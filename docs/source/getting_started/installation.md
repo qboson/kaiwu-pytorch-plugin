@@ -16,13 +16,15 @@ Use one of the following Python versions:
 
 | Python | Kaiwu SDK | NumPy | PyTorch |
 | --- | --- | --- | --- |
-| 3.10 | 1.3.1–1.4.4 (excluding 1.4.2) | >=1.26.4, <3 | >=2.6, <2.16 |
-| 3.12 | 1.4.4 | >=1.26.4, <3 | >=2.6, <2.16 |
+| 3.10 | 1.3.1–1.4.4 (excluding 1.4.2) | >=1.26.4, <3 | >=2.3, <2.16 |
+| 3.12 | 1.4.4 | >=1.26.4, <3 | >=2.3, <2.16 |
 | 3.14 | 1.4.4 | >=2.3.2, <3 | >=2.9, <2.16 |
 
 These are installation constraints. The SDK and other dependencies can
 narrow the available versions. For instance, Kaiwu 1.4.3 pins NumPy to 2.2.6
-and its published wheels require Python 3.10.
+and its published wheels require Python 3.10. The PyTorch lower bound of 2.3
+follows from the NumPy pairing — torch 2.3.1 is the first release compatible
+with the numpy 2.x wheels the SDK pins.
 
 ### Kaiwu SDK compatibility
 
