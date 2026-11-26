@@ -3,6 +3,8 @@
 
 import sys
 
+from .crbm import ConditionalRestrictedBoltzmannMachine
+
 from . import optimization, quantum_ai
 from .bm import (
     abstract_boltzmann_machine,
@@ -64,6 +66,7 @@ sys.modules.update({
 __version__ = "0.4.0"
 
 __all__ = [
+    "ConditionalRestrictedBoltzmannMachine",
     "RestrictedBoltzmannMachine",
     "BoltzmannMachine",
     "EnergyModel",
