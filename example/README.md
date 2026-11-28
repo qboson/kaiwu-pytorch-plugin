@@ -4,6 +4,17 @@
 
 From the repository root, run `python -m pip install .` to use the KPP version that ships with these examples. If you already have a compatible KPP version, keep it and follow the individual example’s instructions for any extra dependencies.
 
+### Node Classification: GCN with a KPP RBM
+
+`example/node_classification/` compares a sparse GCN, a GCN with a KPP RBM
+residual head, and the same head with sampled energy training disabled.
+It includes a SHA256-verified Cora loader, an offline synthetic graph,
+validation-only checkpoint selection and multi-seed JSON reports.
+The default CPU/Gibbs workflow needs no SDK license or additional dependencies.
+
+See [the node-classification example](node_classification/README.md) for commands,
+the transductive evaluation protocol and the optional licensed software annealer.
+
 ### Examples of BoltzmannMachine and RestrictedBoltzmannMachine
 
 * `run_bm.py`: Demonstrates how to use the `BoltzmannMachine` class for model instantiation, sampling, objective function calculation, and parameter optimization. This is suitable for understanding the basic training workflow of a Boltzmann Machine, including sampling and gradient backpropagation.
