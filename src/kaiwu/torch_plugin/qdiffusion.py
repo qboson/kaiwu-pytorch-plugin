@@ -338,6 +338,9 @@ class QDiffusion(nn.Module):
     ) -> dict[str, torch.Tensor]:
         """Builds the one-step training objective used by an external loop.
 
+        Each negative candidate contributes a binary-classification loss.
+        Average these losses per target after the nonlinear transformation.
+
         Args:
             batch: Batch dictionary containing at least ``batch["targets"]``.
             weighting: Per-sample timestep weighting mode.
@@ -384,14 +387,11 @@ class QDiffusion(nn.Module):
         )
         positive_energy = self.energy(noisy_tokens, target, target.ne(self.pad_id))
         positive_stats = self._collect_energy_model_stats()
-        negative_energy = self._score_candidates(noisy_tokens, negative_tokens).mean(
-            dim=1, keepdim=True
-        )
+        negative_energies = self._score_candidates(noisy_tokens, negative_tokens)
         negative_stats = self._collect_energy_model_stats()
 
-        energy_objective = (
-            self.softplus(positive_energy)
-            + self.softplus(-negative_energy)
+        energy_objective = self.softplus(positive_energy) + self.softplus(-negative_energies).mean(
+            dim=1, keepdim=True
         )
         weight = self._compute_loss_weight(timesteps, weighting)
         outputs = {
@@ -401,7 +401,7 @@ class QDiffusion(nn.Module):
             "weight": weight,
             "energy_objective": energy_objective,
             "positive_energy_mean": positive_energy.mean().detach(),
-            "negative_energy_mean": negative_energy.mean().detach(),
+            "negative_energy_mean": negative_energies.mean(dim=1).mean().detach(),
         }
         for prefix, stats in (
             ("positive", positive_stats),

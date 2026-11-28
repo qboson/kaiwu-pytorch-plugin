@@ -108,6 +108,10 @@ Inside `Q-Diffusion.objective(...)`, the training path is:
 5. score positive and negative candidates with the conditioned energy reranker
 6. return `energy_objective` and related tensors to the outer training loop
 
+For each target, the energy objective is `softplus(E_positive)` plus the mean
+of `softplus(-E_negative)` over its sampled candidates. Each negative is a
+separate binary-classification example. Energy diagnostics report mean energies.
+
 ## Shared Assets
 
 - `data/UP000005640_9606.fasta`: bundled example FASTA
