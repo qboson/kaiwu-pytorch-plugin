@@ -462,30 +462,12 @@ msgstr ""
 " or from previous model states."
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-ebms-partition.md:106
-msgid ""
-"**Variational Approximations**  Variational methods replace the intractable "
-"model distribution $P_\\theta$ with a simpler, tractable **variational "
-"distribution** $Q_\\phi$ from a restricted family. The parameters $ \\phi$ "
-"are optimized to make $Q_\\phi$ as close as possible to $P_\\theta$ in the "
-"sense of Kullback-Leibler divergence. This transforms the learning problem "
-"into an optimization over both $ \\theta$ and $\\phi$."
-msgstr ""
-"**Variational Approximations**  Variational methods replace the intractable "
-"model distribution $P_\\theta$ with a simpler, tractable **variational "
-"distribution** $Q_\\phi$ from a restricted family. The parameters $ \\phi$ "
-"are optimized to make $Q_\\phi$ as close as possible to $P_\\theta$ in the "
-"sense of Kullback-Leibler divergence. This transforms the learning problem "
-"into an optimization over both $ \\theta$ and $\\phi$."
+msgid "**Variational Approximations**  Variational methods approximate the model distribution $P_\\theta$ with a tractable **variational distribution** $Q_\\phi$ from a restricted family, such as a mean-field family. Minimizing $D_{\\mathrm{KL}}(Q_\\phi \\| P_\\theta)$ maximizes $H(Q_\\phi) - \\mathbb{E}_{Q_\\phi}[E_\\theta]$, a lower bound on $\\log Z_\\theta$. For a fully observed state $\\mathbf{x}$, substituting this lower bound into $\\log P_\\theta(\\mathbf{x}) = -E_\\theta(\\mathbf{x}) - \\log Z_\\theta$ gives an upper bound on the log-likelihood, not a lower bound."
+msgstr "**Variational Approximations**  Variational methods approximate the model distribution $P_\\theta$ with a tractable **variational distribution** $Q_\\phi$ from a restricted family, such as a mean-field family. Minimizing $D_{\\mathrm{KL}}(Q_\\phi \\| P_\\theta)$ maximizes $H(Q_\\phi) - \\mathbb{E}_{Q_\\phi}[E_\\theta]$, a lower bound on $\\log Z_\\theta$. For a fully observed state $\\mathbf{x}$, substituting this lower bound into $\\log P_\\theta(\\mathbf{x}) = -E_\\theta(\\mathbf{x}) - \\log Z_\\theta$ gives an upper bound on the log-likelihood, not a lower bound."
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-ebms-partition.md:109
-msgid ""
-"While variational methods provide a rigorous lower bound on the log-"
-"likelihood, they often require making strong independence assumptions (e.g.,"
-" mean-field approximations) that can limit the model's expressive power."
-msgstr ""
-"While variational methods provide a rigorous lower bound on the log-"
-"likelihood, they often require making strong independence assumptions (e.g.,"
-" mean-field approximations) that can limit the model's expressive power."
+msgid "A separate variational distribution over hidden units given a visible state can yield a lower bound on the visible log-likelihood. That posterior bound still contains $-\\log Z_\\theta$; a lower bound on $\\log Z_\\theta$ alone does not make it a computable lower bound. Restricted variational families can also make strong independence assumptions that limit approximation accuracy."
+msgstr "A separate variational distribution over hidden units given a visible state can yield a lower bound on the visible log-likelihood. That posterior bound still contains $-\\log Z_\\theta$; a lower bound on $\\log Z_\\theta$ alone does not make it a computable lower bound. Restricted variational families can also make strong independence assumptions that limit approximation accuracy."
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-ebms-partition.md:111
 #, python-brace-format
