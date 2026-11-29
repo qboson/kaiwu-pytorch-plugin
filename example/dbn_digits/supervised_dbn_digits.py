@@ -14,6 +14,7 @@ from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import MinMaxScaler, LabelEncoder
 from sklearn.metrics import confusion_matrix
+from sklearn.utils.multiclass import check_classification_targets
 from sklearn.utils.validation import check_X_y, check_array, check_is_fitted
 
 import torch
@@ -148,6 +149,7 @@ class AbstractSupervisedDBN(BaseEstimator, ABC):
     def fit(self, X, y, pre_train=True):
         """训练模型 - 支持两种模式"""
         X, y = check_X_y(X, y)
+        check_classification_targets(y)
         y_encoded = self.label_encoder.fit_transform(y)
         self.classes_ = self.label_encoder.classes_
 
