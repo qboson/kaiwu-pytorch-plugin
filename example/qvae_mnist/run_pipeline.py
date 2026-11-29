@@ -39,9 +39,9 @@ def main():
     parser.add_argument("--weight-decay", type=float, default=0.01)
 
     # Data parameters
+    parser.add_argument("--dataset-mirror", help="HTTP(S) base URL of the dataset gzip archives")
     parser.add_argument("--name", type=str, default="mnist", help="Dataset name")
     parser.add_argument("--data-path", type=str, default="./data")
-    parser.add_argument("--dataset-mirror", help="HTTP(S) base URL of the dataset gzip archives")
     parser.add_argument("--num-train-samples", type=int, default=60000)
     parser.add_argument("--num-test-samples", type=int, default=10000)
 
