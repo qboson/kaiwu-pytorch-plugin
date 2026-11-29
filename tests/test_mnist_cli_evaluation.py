@@ -2,6 +2,7 @@
 from pathlib import Path
 import runpy
 import sys
+from types import ModuleType
 from unittest.mock import Mock, patch
 
 import pytest
@@ -10,16 +11,24 @@ from torch.utils.data import DataLoader, TensorDataset
 
 
 @pytest.fixture
-def pipeline_main(monkeypatch):
-    """Load the example's real entry point with its optional dependencies."""
-    for name in ("gif", "imageio", "torchvision", "torchmetrics", "pandas", "seaborn", "sklearn"):
-        pytest.importorskip(name)
+def pipeline_main():
+    """Load the real parser and config without importing the training stack."""
     example = Path(__file__).resolve().parents[1] / "example" / "qvae_mnist"
-    monkeypatch.syspath_prepend(str(example))
-    with patch.dict(sys.modules):
-        for name in list(sys.modules):
-            if name.split(".", 1)[0] in {"model", "trainer", "downstream", "utils"}:
-                del sys.modules[name]
+    model = ModuleType("model")
+    model.Config = runpy.run_path(str(example / "model" / "config.py"))["Config"]
+    downstream = ModuleType("downstream")
+    downstream.get_full_pipeline = Mock(
+        side_effect=AssertionError("The test must provide a pipeline builder")
+    )
+    loader = ModuleType("utils.loadMNIST")
+    loader.loadMNIST = Mock(
+        side_effect=AssertionError("The test must provide a data loader")
+    )
+    with patch.dict(sys.modules, {
+        "model": model,
+        "downstream": downstream,
+        "utils.loadMNIST": loader,
+    }):
         yield runpy.run_path(str(example / "run_pipeline.py"))["main"]
 
 
