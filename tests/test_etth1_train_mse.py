@@ -10,7 +10,7 @@ from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
 
-@pytest.mark.parametrize(("batch_limit", "train_mse"), [(1, 0.0), (2, 3.0)])
+@pytest.mark.parametrize(("batch_limit", "train_mse"), [(1, 0.0), (2, 3.0), (5, 3.0)])
 def test_train_mse_counts_processed_target_values(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -35,8 +35,17 @@ def test_train_mse_counts_processed_target_values(
 
     histories = torch.zeros(3, 1, 1)
     targets = torch.tensor([0.0, 0.0, 3.0]).reshape(3, 1, 1)
-    loader = DataLoader(TensorDataset(histories, targets), batch_size=2)
-    loaders = {"train": loader, "val": loader, "test": loader}
+    loaded = []
+
+    class RecordingDataset(TensorDataset):
+        def __getitem__(self, index):
+            loaded.append(index)
+            return super().__getitem__(index)
+
+    batch_size = 2
+    train_loader = DataLoader(RecordingDataset(histories, targets), batch_size=batch_size)
+    eval_loader = DataLoader(TensorDataset(histories, targets), batch_size=batch_size)
+    loaders = {"train": train_loader, "val": eval_loader, "test": eval_loader}
     monkeypatch.setattr(simple_train_example, "build_loaders", lambda _: loaders)
     monkeypatch.setattr(simple_train_example, "DEQForecaster", ConstantForecaster)
     checkpoint = tmp_path / "model.pt"
@@ -50,4 +59,5 @@ def test_train_mse_counts_processed_target_values(
     simple_train_example.main()
 
     assert f"train mse {train_mse:.4f} | val mse 3.0000" in capsys.readouterr().out
+    assert loaded == list(range(min(batch_limit * batch_size, len(histories))))
     assert checkpoint.is_file()
