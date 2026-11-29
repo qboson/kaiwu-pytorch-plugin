@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.utils.validation import check_array
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -484,7 +485,8 @@ class DBNPretrainer(BaseEstimator, TransformerMixin):
         )
 
     def fit(self, X, y=None):
-        """训练模型"""
+        """Pre-train RBM layers after validating finite float32 input."""
+        X = check_array(X, dtype=np.float32)
         self._dbn.create_rbm_layer(X.shape[1])
         self._trainer.train(self._dbn, X)
         return self
