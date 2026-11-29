@@ -131,40 +131,6 @@ def _trainer(
     )
 
 
-@pytest.mark.parametrize("loss_type", ["bernoulli", "mse"])
-@pytest.mark.parametrize("feature_type", ["q", "zeta"])
-def test_pipeline_extraction_skips_decoder_and_preserves_features(
-    tmp_path, loss_type, feature_type
-):
-    trainer = _trainer(tmp_path, use_cuda=False, rows=9)
-    trainer.config.loss_type = loss_type
-    trainer.config.feature_type = feature_type
-    trainer._setup_data()
-    model = trainer._create_model()
-    model.set_dataset_mean(trainer.dataset_mean)
-    images, _ = _tiny_features(rows=9)
-    labels = torch.arange(len(images))
-    loader = DataLoader(TensorDataset(torch.from_numpy(images), labels), batch_size=4)
-    transformer = PipelineTransformer(trainer.config)
-    transformer.trainer = trainer
-
-    decoder_batches = []
-    with model.decoder.register_forward_hook(
-        lambda _module, _inputs, output: decoder_batches.append(len(output))
-    ):
-        torch.manual_seed(17)
-        expected, extracted_labels = trainer.extract_features(loader, feature_type)
-        assert decoder_batches == [4, 4, 1]
-        decoder_batches.clear()
-
-        torch.manual_seed(17)
-        actual = transformer.transform(images)
-        assert decoder_batches == []
-
-    torch.testing.assert_close(extracted_labels, labels)
-    np.testing.assert_array_equal(actual, expected.numpy())
-
-
 class TestTrainerDeviceResolution(unittest.TestCase):
     """Device flag resolution (runs on every machine)."""
 
@@ -374,3 +340,37 @@ def test_training_smoke_produces_checkpoint(tmp_path, monkeypatch):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@pytest.mark.parametrize("loss_type", ["bernoulli", "mse"])
+@pytest.mark.parametrize("feature_type", ["q", "zeta"])
+def test_pipeline_extraction_skips_decoder_and_preserves_features(
+    tmp_path, loss_type, feature_type
+):
+    trainer = _trainer(tmp_path, use_cuda=False, rows=9)
+    trainer.config.loss_type = loss_type
+    trainer.config.feature_type = feature_type
+    trainer._setup_data()
+    model = trainer._create_model()
+    model.set_dataset_mean(trainer.dataset_mean)
+    images, _ = _tiny_features(rows=9)
+    labels = torch.arange(len(images))
+    loader = DataLoader(TensorDataset(torch.from_numpy(images), labels), batch_size=4)
+    transformer = PipelineTransformer(trainer.config)
+    transformer.trainer = trainer
+
+    decoder_batches = []
+    with model.decoder.register_forward_hook(
+        lambda _module, _inputs, output: decoder_batches.append(len(output))
+    ):
+        torch.manual_seed(17)
+        expected, extracted_labels = trainer.extract_features(loader, feature_type)
+        assert decoder_batches == [4, 4, 1]
+        decoder_batches.clear()
+
+        torch.manual_seed(17)
+        actual = transformer.transform(images)
+        assert decoder_batches == []
+
+    torch.testing.assert_close(extracted_labels, labels)
+    np.testing.assert_array_equal(actual, expected.numpy())
