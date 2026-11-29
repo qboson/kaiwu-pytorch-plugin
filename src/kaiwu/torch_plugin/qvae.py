@@ -259,16 +259,16 @@ class QVAE(AutoEncoderBase):
         clipped_mean = torch.clamp(mean.reshape(-1), 0.001, 0.999).detach()
         self._train_bias.copy_(-torch.log(1 / clipped_mean - 1))
 
-    def forward(self, x):
+    def encode_latents(self, x):
         """
-        Forward pass through the QVAE.
+        Encode input and sample its posterior without reconstructing it.
 
         Args:
             x (torch.Tensor): Input tensor of shape (batch_size, input_dim).
 
         Returns:
-            tuple: Reconstructed logits, posterior distribution, encoder logits,
-                and reparameterized latent sample.
+            tuple: Posterior distribution, encoder logits, and reparameterized
+                latent sample.
         """
         x = x.view(-1, self._input_dimension)
 
@@ -288,6 +288,20 @@ class QVAE(AutoEncoderBase):
 
         q = self.encoder(encoder_x)  # encoder must implement forward
         posterior, zeta = self.posterior(q, self.config.dist_beta)
+        return posterior, q, zeta
+
+    def forward(self, x):
+        """
+        Forward pass through the QVAE.
+
+        Args:
+            x (torch.Tensor): Input tensor of shape (batch_size, input_dim).
+
+        Returns:
+            tuple: Reconstructed logits, posterior distribution, encoder logits,
+                and reparameterized latent sample.
+        """
+        posterior, q, zeta = self.encode_latents(x)
 
         recon_x = self.decoder(zeta)  # decoder must implement forward
 

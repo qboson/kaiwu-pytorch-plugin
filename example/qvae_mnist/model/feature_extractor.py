@@ -12,14 +12,17 @@ class FeatureExtractor:
         self.feature_type = feature_type
         self.device = next(qvae_model.parameters()).device
 
-    def extract(self, dataloader, return_labels=True):
-        """提取特征和标签"""
+    def extract(self, dataloader, return_labels=True, *, latent_forward=None):
+        """Extract features and labels, optionally with a latent-only forward pass."""
         self.model.eval()
         features, labels = [], []
         with torch.no_grad():
             for data, label in dataloader:
                 data = data.to(self.device)
-                _, _, q, zeta = self.model(data)  # 返回四个值
+                if latent_forward is None:
+                    _, _, q, zeta = self.model(data)
+                else:
+                    _, q, zeta = latent_forward(data)
                 if self.feature_type == 'q':
                     feat = q.cpu()
                 elif self.feature_type == 'zeta':

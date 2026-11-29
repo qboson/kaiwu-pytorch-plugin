@@ -34,6 +34,7 @@ for _module in (
     "torchmetrics",
     "pandas",
     "seaborn",
+    "sklearn",
     "tqdm",
 ):
     pytest.importorskip(_module)
@@ -91,13 +92,14 @@ def _load_example_classes():
         patcher.syspath_prepend(example_root)
         from model.config import Config as config
         from model.model import MnistQVAE as model
+        from downstream.pipeline import PipelineTransformer as transformer
         from trainer.model_tuner import ModelTuner as tuner
         from trainer.trainer import Trainer as trainer
 
-    return config, model, tuner, trainer
+    return config, model, tuner, trainer, transformer
 
 
-Config, MnistQVAE, ModelTuner, Trainer = _load_example_classes()
+Config, MnistQVAE, ModelTuner, Trainer, PipelineTransformer = _load_example_classes()
 
 
 def _tiny_features(rows: int = 8, cols: int = 4) -> tuple[np.ndarray, np.ndarray]:
@@ -127,6 +129,40 @@ def _trainer(
         custom_train_data=(features, labels),
         custom_test_data=(features, labels),
     )
+
+
+@pytest.mark.parametrize("loss_type", ["bernoulli", "mse"])
+@pytest.mark.parametrize("feature_type", ["q", "zeta"])
+def test_pipeline_extraction_skips_decoder_and_preserves_features(
+    tmp_path, loss_type, feature_type
+):
+    trainer = _trainer(tmp_path, use_cuda=False, rows=9)
+    trainer.config.loss_type = loss_type
+    trainer.config.feature_type = feature_type
+    trainer._setup_data()
+    model = trainer._create_model()
+    model.set_dataset_mean(trainer.dataset_mean)
+    images, _ = _tiny_features(rows=9)
+    labels = torch.arange(len(images))
+    loader = DataLoader(TensorDataset(torch.from_numpy(images), labels), batch_size=4)
+    transformer = PipelineTransformer(trainer.config)
+    transformer.trainer = trainer
+
+    decoder_batches = []
+    with model.decoder.register_forward_hook(
+        lambda _module, _inputs, output: decoder_batches.append(len(output))
+    ):
+        torch.manual_seed(17)
+        expected, extracted_labels = trainer.extract_features(loader, feature_type)
+        assert decoder_batches == [4, 4, 1]
+        decoder_batches.clear()
+
+        torch.manual_seed(17)
+        actual = transformer.transform(images)
+        assert decoder_batches == []
+
+    torch.testing.assert_close(extracted_labels, labels)
+    np.testing.assert_array_equal(actual, expected.numpy())
 
 
 class TestTrainerDeviceResolution(unittest.TestCase):
