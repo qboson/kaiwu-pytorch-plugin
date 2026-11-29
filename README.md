@@ -280,6 +280,12 @@ if __name__ == "__main__":
     print(objective)
 ```
 
+For mixed precision training, `BoltzmannMachine` and `RestrictedBoltzmannMachine`
+evaluate their Hamiltonians outside autocast and promote FP16/BF16 operands to
+at least FP32. Their returned energies and inherited `objective` losses use FP32
+for half precision operands; an FP64 operand retains FP64. Gradients flow back to
+the original state and parameter tensors in their original dtypes.
+
 ### Q-Diffusion Quick Start
 
 Q-Diffusion is available from the top-level plugin package as a generic

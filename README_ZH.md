@@ -282,6 +282,11 @@ if __name__ == "__main__":
     print(objective)
 ```
 
+混合精度训练时，`BoltzmannMachine` 和 `RestrictedBoltzmannMachine` 在 autocast
+之外计算哈密顿量，并将 FP16/BF16 运算输入提升至至少 FP32。半精度输入对应的能量和
+继承的 `objective` 损失使用 FP32；存在 FP64 输入时保留 FP64。梯度仍回传至原始状态
+和参数张量，并使用它们原有的 dtype。
+
 ### Q-Diffusion 快速开始
 
 Q-Diffusion 作为通用离散序列生成核心，已经可以从顶层插件包直接导入：

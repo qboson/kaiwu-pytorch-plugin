@@ -5,6 +5,8 @@
 
 
 """Abstract base class for Boltzmann Machines."""
+from contextlib import nullcontext
+
 import torch
 
 from kaiwu.torch_plugin.usage_stats import kpp_caller_context
@@ -46,6 +48,29 @@ class AbstractBoltzmannMachine(torch.nn.Module):
         if parameter is not None:
             self.device = parameter.device
         return module
+
+    @staticmethod
+    def _energy_context(state: torch.Tensor):
+        """Keep Hamiltonian arithmetic outside lower-precision autocast."""
+        device_type = state.device.type
+        if torch.amp.autocast_mode.is_autocast_available(device_type):
+            return torch.autocast(device_type=device_type, enabled=False)
+        return nullcontext()
+
+    @staticmethod
+    def _energy_inputs(*tensors: torch.Tensor) -> tuple[torch.Tensor, ...]:
+        """Promote low-precision energy operands without detaching gradients.
+
+        Casting before matrix products also avoids an overflowed intermediate
+        being multiplied by an inactive (zero) unit. Leave ordinary FP32/FP64
+        operands unchanged; an FP64 operand retains FP64 when promotion is needed.
+        """
+        if not any(tensor.dtype in (torch.float16, torch.bfloat16) for tensor in tensors):
+            return tensors
+        dtype = torch.float32
+        for tensor in tensors:
+            dtype = torch.promote_types(dtype, tensor.dtype)
+        return tuple(tensor.to(dtype=dtype) for tensor in tensors)
 
     def forward(self, s_all: torch.Tensor) -> torch.Tensor:
         """Computes the Hamiltonian.

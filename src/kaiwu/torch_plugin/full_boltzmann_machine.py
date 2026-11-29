@@ -83,11 +83,17 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
                 N is the number of variables in the model.
 
         Returns:
-            torch.tensor: Hamiltonian of shape (B,).
+            torch.tensor: Hamiltonian of shape (B,). Energy arithmetic bypasses
+                autocast and uses at least FP32 for FP16/BF16 operands. Parameter
+                and input gradients remain connected to their original tensors.
         """
-        return -s_all @ self.linear_bias - 0.5 * torch.sum(
-            s_all.matmul(self.symmetrized_quadratic_coef()) * s_all, dim=-1
-        )
+        with self._energy_context(s_all):
+            state, bias, quadratic = self._energy_inputs(
+                s_all, self.linear_bias, self.symmetrized_quadratic_coef()
+            )
+            return -state @ bias - 0.5 * torch.sum(
+                state.matmul(quadratic) * state, dim=-1
+            )
 
     def _to_ising_matrix(self):
         """Convert Boltzmann Machine to Ising matrix."""
