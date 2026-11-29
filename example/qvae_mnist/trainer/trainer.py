@@ -51,9 +51,10 @@ class Trainer:
         self.custom_test_data = custom_test_data
 
         # 训练设备：由 config.use_cuda 决定，且必须与模型/数据保持一致
-        self.device = torch.device(
-            "cuda" if config.use_cuda and torch.cuda.is_available() else "cpu"
-        )
+        if config.use_cuda and torch.cuda.is_available():
+            self.device = torch.device("cuda", torch.cuda.current_device())
+        else:
+            self.device = torch.device("cpu")
 
         # 输出目录
         self.timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
