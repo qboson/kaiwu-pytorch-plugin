@@ -25,16 +25,16 @@ $$P(\mathbf{s}) = \frac{1}{Z} \exp\left(-\frac{E(\mathbf{s})}{k_B T}\right)$$
 where $k_B$ is Boltzmann's constant and $Z = \sum_{\mathbf{s}} \exp(-E(\mathbf{s})/k_B T)$ is the partition function. At low temperatures, the system freezes into low-energy, ordered states. At high temperatures, thermal fluctuations dominate and spins become randomly oriented.
 
 ## Neurons as Spins, Synapses as Couplings
-The transition from magnetic spins to neural networks requires only a change of interpretation:
+For neurons encoded as $\{-1,+1\}$ spins, the transition from magnetic spins to neural networks uses this dictionary:
 
 | Physics (Ising Model) | Neural Network (Hopfield/Boltzmann) |
 | --- | --- |
-| Spin $s_i \in {-1, +1}$ | Neuron state $x_i \in {0, 1}$ or ${-1, +1}$ |
+| Spin $s_i \in {-1, +1}$ | Neuron state $x_i \in {-1, +1}$ |
 | Coupling strength $J_{ij}$ | Synaptic weight $w_{ij}$ |
 | External field $h_i$ | Neuron bias $b_i$ |
 | Thermal fluctuation $k_B T$ | Stochasticity (inverse temperature $\beta = 1/T$) |
 
-With this dictionary, the energy function of a recurrent neural network becomes:
+With this dictionary, the energy function of a recurrent neural network becomes (the $0/1$ encoding requires the coefficient transformation in Section 1.2):
 
 $$E(\mathbf{x}) = -\sum_{i<j} w_{ij} x_i x_j - \sum_i b_i x_i$$
 
@@ -68,17 +68,19 @@ $$w_{ij} = \frac{1}{N} \sum_{\mu=1}^P \xi_i^\mu \xi_j^\mu$$ (eq-hebbian)
 we are effectively engineering a spin glass whose low-energy configurations correspond to the stored memories $ \{\boldsymbol{\xi}^\mu\}$. However, because the weight matrix mixes contributions from different memories, the energy landscape inevitably develops **spurious minima**—states that are not stored patterns but nevertheless trap the network dynamics.
 
 ## From Deterministic Dynamics to Stochastic Search
-Hopfield's original network employed deterministic, asynchronous updates:
+Hopfield's original network employed deterministic, asynchronous updates for states $x_i \in \{-1,+1\}$:
 
 $$x_i \leftarrow \text{sign}\left( \sum_{j} w_{ij} x_j + b_i \right)$$ (eq-sign-update)
 
 This dynamics is equivalent to moving strictly downhill in the energy landscape. The network will converge to the nearest local minimum, but it may get stuck in a spurious state rather than the intended memory.
 
-The **Boltzmann Machine** introduces a crucial modification: updates become **stochastic**. At a finite temperature $T$, a neuron $i$ is set to state $1$ with probability:
+The **Boltzmann Machine** introduces a crucial modification: updates become **stochastic**. For states $x_i \in \{0,1\}$, at a finite temperature $T$ a neuron $i$ is set to state $1$ with probability:
 
 $$P(x_i = 1) = \sigma\left( \frac{\sum_j w_{ij} x_j + b_i}{T} \right)$$ (eq-stoch-update)
 
 where $ \sigma(z) = 1/(1 + \exp(-z))$ is the sigmoid function. Thermal noise occasionally pushes the system *uphill*, allowing it to escape shallow local minima and explore the energy landscape more thoroughly. As the temperature is gradually reduced (**simulated annealing**), the system is more likely to settle into a deep, low-energy state corresponding to a true memory.
+
+For $s_i \in \{-1,+1\}$ with local field $H_i = \sum_j J_{ij}s_j + h_i$ and energy contribution $-s_i H_i$, the corresponding update is $P(s_i=+1 \mid \mathbf{s}_{-i}) = \sigma(2H_i/T)$. The factor of two comes from the energy difference between $s_i=-1$ and $s_i=+1$.
 
 ## Summary
 This spin-glass analogy provides the essential intuition for the Boltzmann Machine: it is a neural network that, through the introduction of temperature-governed stochasticity, uses the principles of equilibrium statistical mechanics to model probability distributions over data. The subsequent sections will formalize the mathematics of this distribution and its implications for learning.

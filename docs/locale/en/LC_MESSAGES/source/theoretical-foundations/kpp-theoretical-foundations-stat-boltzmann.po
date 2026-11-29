@@ -362,21 +362,8 @@ msgid "The Boltzmann Distribution in Neural Networks"
 msgstr "The Boltzmann Distribution in Neural Networks"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:79
-#, python-brace-format
-msgid ""
-"Translating the physical expression into the language of neural networks "
-"requires only a redefinition of variables. For a Boltzmann machine with "
-"binary units $\\mathbf{x} \\in \\{0,1\\}^N$ (or equivalently "
-"$\\{-1,+1\\}^N$), we absorb the Boltzmann constant into the temperature "
-"parameter and define the **energy function** $E_\\theta(\\mathbf{x})$ "
-"parameterized by biases $\\mathbf{b}$ and symmetric weights $\\mathbf{W}$:"
-msgstr ""
-"Translating the physical expression into the language of neural networks "
-"requires only a redefinition of variables. For a Boltzmann machine with "
-"binary units $\\mathbf{x} \\in \\{0,1\\}^N$ (or equivalently "
-"$\\{-1,+1\\}^N$), we absorb the Boltzmann constant into the temperature "
-"parameter and define the **energy function** $E_\\theta(\\mathbf{x})$ "
-"parameterized by biases $\\mathbf{b}$ and symmetric weights $\\mathbf{W}$:"
+msgid "For a Boltzmann machine with binary units $\\mathbf{x} \\in \\{0,1\\}^N$, we absorb the Boltzmann constant into the temperature parameter and define the **energy function** $E_\\theta(\\mathbf{x})$ parameterized by biases $\\mathbf{b}$ and symmetric weights $\\mathbf{W}$:"
+msgstr "For a Boltzmann machine with binary units $\\mathbf{x} \\in \\{0,1\\}^N$, we absorb the Boltzmann constant into the temperature parameter and define the **energy function** $E_\\theta(\\mathbf{x})$ parameterized by biases $\\mathbf{b}$ and symmetric weights $\\mathbf{W}$:"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:81
 #, python-brace-format
@@ -864,3 +851,7 @@ msgstr ""
 
 #~ msgid "$$P(x_i = 1) = \\sigma\\left( \\sum_j w_{ij} x_j + b_i \\right)$$"
 #~ msgstr ""
+
+
+msgid "The spin encoding $s_i=2x_i-1$ is equivalent only after transforming the coefficients: for the energy above, $J_{ij}=w_{ij}/4$ and $h_i=b_i/2+\\sum_{j\\ne i}w_{ij}/4$, up to an additive energy constant. Its conditional update uses $\\sigma(2H_i/T)$, as described in Section 1.1, rather than the $0/1$ update with unchanged coefficients."
+msgstr "The spin encoding $s_i=2x_i-1$ is equivalent only after transforming the coefficients: for the energy above, $J_{ij}=w_{ij}/4$ and $h_i=b_i/2+\\sum_{j\\ne i}w_{ij}/4$, up to an additive energy constant. Its conditional update uses $\\sigma(2H_i/T)$, as described in Section 1.1, rather than the $0/1$ update with unchanged coefficients."
