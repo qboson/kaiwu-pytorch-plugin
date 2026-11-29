@@ -2,13 +2,44 @@
 """
 MNIST Data Loader
 """
+from urllib.parse import urlsplit
+
 import torch
 from torch.utils.data import DataLoader, Subset
 from torchvision import datasets, transforms
-from torchvision.datasets import MNIST, FashionMNIST, KMNIST
 
 import logging
 logger = logging.getLogger(__name__)
+
+
+class _DatasetMirror:
+    def __init__(self, *args, dataset_mirror=None, **kwargs):
+        if dataset_mirror is not None:
+            url = urlsplit(dataset_mirror)
+            if (
+                url.scheme not in {"http", "https"}
+                or not url.hostname
+                or url.username is not None
+                or url.query
+                or url.fragment
+            ):
+                raise ValueError("dataset_mirror must be an HTTP(S) directory URL")
+            self.mirrors = [dataset_mirror.rstrip("/") + "/"]
+        super().__init__(*args, **kwargs)
+
+
+# TorchVision uses each class name as part of its cache directory.
+class MNIST(_DatasetMirror, datasets.MNIST):
+    pass
+
+
+class FashionMNIST(_DatasetMirror, datasets.FashionMNIST):
+    pass
+
+
+class KMNIST(_DatasetMirror, datasets.KMNIST):
+    pass
+
 
 def loadMNIST(
     name="mnist", 
@@ -16,7 +47,9 @@ def loadMNIST(
     batch_size=100, 
     num_evts_train=60000, 
     num_evts_test=10000,
-    use_cuda=False
+    use_cuda=False,
+    *,
+    dataset_mirror=None,
 ):
     """
     Load MNIST dataset with configurable parameters
@@ -28,6 +61,7 @@ def loadMNIST(
         num_evts_train: number of training samples to use
         num_evts_test: number of test samples to use  
         use_cuda: whether to use CUDA (affects DataLoader settings)
+        dataset_mirror: optional HTTP(S) base URL containing the original gzip archives
     
     Returns:
         train_loader, test_loader: PyTorch DataLoader objects
@@ -56,13 +90,15 @@ def loadMNIST(
         root=data_path, 
         train=True, 
         download=True, 
-        transform=transform
+        transform=transform,
+        dataset_mirror=dataset_mirror,
     )
     test_data = dataset_class(
         root=data_path, 
         train=False, 
         download=True, 
-        transform=transform
+        transform=transform,
+        dataset_mirror=dataset_mirror,
     )
     
     # DataLoader configuration

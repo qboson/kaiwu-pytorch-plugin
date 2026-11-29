@@ -41,6 +41,7 @@ def main():
     # Data parameters
     parser.add_argument("--name", type=str, default="mnist", help="Dataset name")
     parser.add_argument("--data-path", type=str, default="./data")
+    parser.add_argument("--dataset-mirror", help="HTTP(S) base URL of the dataset gzip archives")
     parser.add_argument("--num-train-samples", type=int, default=60000)
     parser.add_argument("--num-test-samples", type=int, default=10000)
 
@@ -72,6 +73,7 @@ def main():
         model_type=args.model_type,
         name=args.name,
         data_path=args.data_path,
+        dataset_mirror=args.dataset_mirror,
         batch_size=args.batch_size,
         num_epochs=args.epochs,
         lr=args.lr,
@@ -106,6 +108,7 @@ def main():
         name=config.name,
         data_path=config.data_path,
         batch_size=config.batch_size,
+        dataset_mirror=config.dataset_mirror,
         num_evts_train=config.num_train_samples,
         num_evts_test=config.num_test_samples,
         use_cuda=config.use_cuda,

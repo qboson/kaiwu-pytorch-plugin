@@ -86,6 +86,7 @@ class Trainer:
             self.train_loader, self.test_loader = loadMNIST(
                 name=self.config.name,
                 data_path=self.config.data_path,
+                dataset_mirror=getattr(self.config, 'dataset_mirror', None),
                 batch_size=self.config.batch_size,
                 num_evts_train=self.config.num_train_samples,
                 num_evts_test=self.config.num_test_samples,
