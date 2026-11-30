@@ -104,6 +104,22 @@ python run_pipeline.py \
 
 `bash run_pipeline.sh` is equivalent to the command above.
 
+### Dataset downloads
+
+If the default dataset host is unavailable, pass `--dataset-mirror` with
+the directory URL of a mirror that serves the selected dataset's four
+original `.gz` archives. For example, the Fashion-MNIST publisher's HTTPS
+bucket can be used with the regular training arguments:
+
+```bash
+python run_pipeline.py --name fashion-mnist \
+  --dataset-mirror https://fashion-mnist.s3.eu-central-1.amazonaws.com/
+```
+
+TorchVision checks the same archive hashes and reuses the same cache under
+`--data-path`. Python callers can pass `dataset_mirror` to `loadMNIST`
+directly or set it on `Config` for a standalone `Trainer`.
+
 ## Outputs
 
 Results are written under `--output-dir` (or
@@ -135,6 +151,7 @@ results.json                     # Config + losses, or test accuracy (CLI)
 ```text
 --name                 Dataset: mnist / fashion-mnist / kmnist (default: mnist)
 --data-path            Where to store/download data (default: ./data)
+--dataset-mirror       Alternate HTTP(S) directory with the original dataset archives
 --num-latent-units     Latent dimensionality, split half/half into RBM
                        visible/hidden units (default: 256)
 --dist-beta            Exponential smoothing scale for latent samples (default: 10.0)
