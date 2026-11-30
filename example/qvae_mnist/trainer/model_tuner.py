@@ -10,7 +10,8 @@ logger.setLevel("WARNING")
 
 
 def _save_checkpoint(payload, checkpoint: str) -> None:
-    """Replace a checkpoint only after its new contents have been written."""
+    """Replace a fully written checkpoint, preserving existing permission bits."""
+    from shutil import copymode
     from tempfile import TemporaryDirectory
 
     checkpoint = os.path.realpath(checkpoint)
@@ -18,6 +19,11 @@ def _save_checkpoint(payload, checkpoint: str) -> None:
         staged = os.path.join(scratch, os.path.basename(checkpoint))
         with open(staged, "wb") as stream:
             torch.save(payload, stream)
+        try:
+            copymode(checkpoint, staged)
+        except FileNotFoundError:
+            # A new checkpoint uses the default permissions from open().
+            pass
         os.replace(staged, checkpoint)
 
 

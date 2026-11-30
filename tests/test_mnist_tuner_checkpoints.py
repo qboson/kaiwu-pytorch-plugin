@@ -1,8 +1,12 @@
 """The MNIST tuner preserves existing checkpoints after interrupted saves."""
 
+import os
 from pathlib import Path
 import runpy
+import shutil
+import stat
 import sys
+from unittest.mock import Mock
 
 import pytest
 import torch
@@ -66,3 +70,27 @@ def test_failed_tuner_save_preserves_previous_checkpoint(
     save("resume")
     assert torch.equal(torch.load(checkpoint, weights_only=True)[key], updated)
     assert list(tmp_path.iterdir()) == [checkpoint]
+
+
+def test_checkpoint_replacement_preserves_mode(tmp_path, monkeypatch, model_tuner):
+    model = nn.Linear(2, 1, bias=False)
+    model_tuner.register_model(model)
+    model_tuner.outpath = tmp_path
+    checkpoint = tmp_path / "model_resume.pt"
+    model_tuner.save_model("resume")
+    if os.name == "posix":
+        checkpoint.chmod(0o600)
+    expected_mode = stat.S_IMODE(checkpoint.stat().st_mode)
+    with torch.no_grad():
+        model.weight.fill_(2.0)
+
+    copy_mode = Mock(wraps=shutil.copymode)
+    monkeypatch.setattr(shutil, "copymode", copy_mode)
+    model_tuner.save_model("resume")
+
+    copy_mode.assert_called_once()
+    original, staged = map(Path, copy_mode.call_args.args)
+    assert original == checkpoint.resolve()
+    assert staged.parent.parent == original.parent
+    assert stat.S_IMODE(checkpoint.stat().st_mode) == expected_mode
+    assert torch.equal(torch.load(checkpoint, weights_only=True)["weight"], model.weight)
