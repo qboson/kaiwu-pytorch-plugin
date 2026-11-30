@@ -4,6 +4,12 @@
 
 在仓库根目录运行 `python -m pip install .`，即可安装与这份示例配套的 KPP。如果已安装兼容版本，按各示例的说明补装额外依赖即可。
 
+### 成组选择傅里叶频率
+
+安装后运行 `python example/feature_selection/harmonic_groups.py`。示例先用 64 个合成观测值拟合傅里叶系数，
+再用 `FeatureSelectionWrapper` 的 `input_feature_axis=1` 同时保留或移除每个频率的正弦、余弦两个分量。
+本地搜索无需提交云任务或下载数据。预期选中每单位时间 2 和 5 个周期的频率，在错开半个采样间隔的未见时刻上，均方根误差接近零。
+
 ### BoltzmannMachine 与 RestrictedBoltzmannMachine 的使用示例
 
 * `run_bm.py`：演示如何使用 `BoltzmannMachine` 类进行模型实例化、采样、目标函数计算和参数优化。适用于理解玻尔兹曼机（Boltzmann Machine）的基本训练流程，包括采样和梯度反向传播。

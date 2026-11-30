@@ -4,6 +4,14 @@
 
 From the repository root, run `python -m pip install .` to use the KPP version that ships with these examples. If you already have a compatible KPP version, keep it and follow the individual example’s instructions for any extra dependencies.
 
+### Selecting Fourier frequency groups
+
+Run `python example/feature_selection/harmonic_groups.py` after setup. The example fits
+a Fourier readout on 64 synthetic observations, then uses `FeatureSelectionWrapper`
+with `input_feature_axis=1` to keep or drop both phase components of each frequency
+together. Local search requires no cloud job or dataset download. Expect frequencies
+2 and 5 (cycles per unit time) and near-zero RMSE on unseen, half-step-shifted times.
+
 ### Examples of BoltzmannMachine and RestrictedBoltzmannMachine
 
 * `run_bm.py`: Demonstrates how to use the `BoltzmannMachine` class for model instantiation, sampling, objective function calculation, and parameter optimization. This is suitable for understanding the basic training workflow of a Boltzmann Machine, including sampling and gradient backpropagation.
