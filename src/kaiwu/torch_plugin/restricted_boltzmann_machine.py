@@ -123,12 +123,18 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
                 and N is the number of variables in the model.
 
         Returns:
-            torch.tensor: Hamiltonian of shape (B,).
+            torch.tensor: Hamiltonian of shape (B,). Energy arithmetic bypasses
+                autocast and uses at least FP32 for FP16/BF16 operands. Parameter
+                and input gradients remain connected to their original tensors.
         """
-        tmp = s_all[:, : self.num_visible].matmul(self.quadratic_coef)
-        return -s_all @ self.linear_bias - torch.sum(
-            tmp * s_all[:, self.num_visible :], dim=-1
-        )
+        with self._energy_context(s_all):
+            state, bias, quadratic = self._energy_inputs(
+                s_all, self.linear_bias, self.quadratic_coef
+            )
+            tmp = state[:, : self.num_visible].matmul(quadratic)
+            return -state @ bias - torch.sum(
+                tmp * state[:, self.num_visible :], dim=-1
+            )
 
     def _to_ising_matrix(self):
         """Convert the Restricted Boltzmann Machine to Ising format."""
