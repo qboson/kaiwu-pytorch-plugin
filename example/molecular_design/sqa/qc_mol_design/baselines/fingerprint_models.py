@@ -51,7 +51,7 @@ def compute_ecfp(smiles_list: List[str], radius: int = 2, nbits: int = 2048) -> 
         else:
             fp = morgan_gen.GetFingerprintAsNumPy(mol).astype(np.float32)
             fps.append(fp)
-    return np.stack(fps)
+    return np.stack(fps) if fps else np.empty((0, nbits), dtype=np.float32)
 
 
 def compute_maccs(smiles_list: List[str], nbits: int = 512) -> np.ndarray:
@@ -75,7 +75,7 @@ def compute_maccs(smiles_list: List[str], nbits: int = 512) -> np.ndarray:
             arr = np.zeros(nbits, dtype=np.float32)
             arr[:167] = np.array(fp, dtype=np.float32)
             fps.append(arr)
-    return np.stack(fps)
+    return np.stack(fps) if fps else np.empty((0, nbits), dtype=np.float32)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
