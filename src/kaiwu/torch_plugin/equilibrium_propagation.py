@@ -303,7 +303,7 @@ class EquilibriumPropagation(nn.Module):
         Raises:
             ValueError: If ``beta > 0`` and ``target`` is missing.
             RuntimeError: If ``sampler.solve`` does not return spin rows of the
-                Ising matrix size.
+                Ising matrix size containing only real ``-1`` or ``+1`` values.
         """
         rows: list[np.ndarray] = []
         for index in range(inputs.shape[0]):
@@ -311,13 +311,16 @@ class EquilibriumPropagation(nn.Module):
             ising_mat = self.ising_matrix(inputs[index], row_target, beta)
             with kpp_caller_context():
                 solution = sampler.solve(ising_mat)
-            spins = np.atleast_2d(np.asarray(solution, dtype=np.float64))
+            spins = np.atleast_2d(np.asarray(solution))
             if spins.ndim != 2 or spins.shape[0] == 0 or spins.shape[1] != ising_mat.shape[0]:
                 raise RuntimeError(
                     f"sampler must return spin rows of length {ising_mat.shape[0]}, "
                     f"got shape {spins.shape}"
                 )
+            if np.iscomplexobj(spins) or not np.all((spins == -1) | (spins == 1)):
+                raise RuntimeError("sampler must return only real -1 or +1 spins")
             # Kaiwu returns an unordered pool. Fix the reference spin before decoding.
+            spins = spins.astype(np.float64, copy=False)
             spins = spins * spins[:, -1:]
             hamiltonian = -np.einsum("bi,ij,bj->b", spins, ising_mat, spins)
             rows.append(spins[int(np.argmin(hamiltonian)), :-1])
