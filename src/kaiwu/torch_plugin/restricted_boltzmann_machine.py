@@ -66,6 +66,21 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         self.get_parameter("linear_bias").data.clamp_(*h_range)
         self.get_parameter("quadratic_coef").data.clamp_(*j_range)
 
+    @staticmethod
+    def _normalize_layer_input(
+        state: torch.Tensor, expected_width: int, name: str
+    ) -> torch.Tensor:
+        """Normalize a 1D or 2D layer state tensor and validate its feature width."""
+        if state.ndim == 1:
+            state = state.unsqueeze(0)
+        elif state.ndim != 2:
+            raise ValueError(f"{name} must be a 1D or 2D tensor")
+        if state.size(1) != expected_width:
+            raise ValueError(
+                f"{name} feature size must be {expected_width}, got {state.size(1)}"
+            )
+        return state
+
     def get_hidden(
         self,
         s_visible: torch.Tensor,
@@ -78,6 +93,9 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             s_visible: Visible layer tensor.
             requires_grad: Whether to allow gradient backpropagation.
         """
+        s_visible = self._normalize_layer_input(
+            s_visible, self.num_visible, "s_visible"
+        )
         context = torch.enable_grad if requires_grad else torch.no_grad
         with context():
             s_all = torch.zeros(
@@ -99,6 +117,9 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         self, s_hidden: torch.Tensor, bernoulli: bool = False
     ) -> torch.Tensor:
         """Propagate hidden spins to the visible layer."""
+        s_hidden = self._normalize_layer_input(
+            s_hidden, self.num_hidden, "s_hidden"
+        )
         with torch.no_grad():
             s_all = torch.zeros(
                 s_hidden.size(0), self.num_hidden + self.num_visible
