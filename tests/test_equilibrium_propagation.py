@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -219,6 +220,21 @@ class TestEquilibriumPropagation(unittest.TestCase):
         flipped = model.equilibrate(inputs, EnumerateSampler(flip_gauge=True))
         for left, right in zip(plain, flipped):
             torch.testing.assert_close(left, right)
+
+    def test_equilibrate_rejects_invalid_candidate_spins(self):
+        """Every returned candidate, including its reference spin, must be valid."""
+        model = linear_model()
+        inputs = torch.zeros((1, 3), dtype=torch.float64)
+        width = sum(model.layer_sizes[1:]) + 1
+        valid = [1] * width
+        for column, value in ((0, 2), (0, np.nan), (0, np.inf), (0, 1 + 2j), (-1, 0)):
+            with self.subTest(column=column, value=value):
+                invalid = [-1] * width
+                invalid[column] = value
+                sampler = Mock(spec=EnumerateSampler)
+                sampler.solve.return_value = np.asarray([valid, invalid])
+                with self.assertRaisesRegex(RuntimeError, r"only real -1 or \+1 spins"):
+                    model.equilibrate(inputs, sampler)
 
     def test_objective_gradient_is_correlation_difference(self):
         """``dL/dW^l = -(s_n^{l-1} s_n^l - s_f^{l-1} s_f^l) / beta``."""
