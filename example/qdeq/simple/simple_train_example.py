@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import time
 
 import torch
@@ -74,7 +75,11 @@ def main() -> None:
         f"(mean forward steps {test['steps']:.1f})"
     )
     args.checkpoint.parent.mkdir(parents=True, exist_ok=True)
-    torch.save({"state_dict": model.state_dict(), "sampler": args.sampler}, args.checkpoint)
+    checkpoint = args.checkpoint.resolve()
+    with TemporaryDirectory(prefix=".qdeq-checkpoint-", dir=checkpoint.parent) as directory:
+        staged_checkpoint = Path(directory) / checkpoint.name
+        torch.save({"state_dict": model.state_dict(), "sampler": args.sampler}, staged_checkpoint)
+        staged_checkpoint.replace(checkpoint)
     print(f"saved {args.checkpoint}")
 
 
