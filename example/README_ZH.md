@@ -4,6 +4,10 @@
 
 在仓库根目录运行 `python -m pip install .`，即可安装与这份示例配套的 KPP。如果已安装兼容版本，按各示例的说明补装额外依赖即可。
 
+### 固定像素预算下的手写数字识别
+
+[像素选择稳定性实验](feature_selection/pixel_stability.md)比较 MAIFS 多次投票选出的像素、相同数量的随机像素以及全部 64 个像素。三组使用同一批留出测试图片；报告同时给出识别准确率和像素选择的一致程度。
+
 ### BoltzmannMachine 与 RestrictedBoltzmannMachine 的使用示例
 
 * `run_bm.py`：演示如何使用 `BoltzmannMachine` 类进行模型实例化、采样、目标函数计算和参数优化。适用于理解玻尔兹曼机（Boltzmann Machine）的基本训练流程，包括采样和梯度反向传播。
