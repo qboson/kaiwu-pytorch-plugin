@@ -30,7 +30,7 @@ The linear neuron has a clear geometric interpretation. The equation $\mathbf{w}
 - Points on one side produce an output of 1.
 - Points on the other side produce an output of 0.
 
-The weight vector $\mathbf{w}$ is perpendicular to the hyperplane and points toward the positive half-space. The bias $b$ determines the perpendicular distance from the origin to the hyperplane (specifically, distance $= -b / \|\mathbf{w}\|$).
+The weight vector $\mathbf{w}$ is perpendicular to the hyperplane and points toward the positive half-space. For $\mathbf{w} \ne 0$, the bias $b$ determines the perpendicular distance from the origin to the hyperplane (specifically, distance $= |b| / \|\mathbf{w}\|$).
 
 This geometric view immediately reveals the fundamental capability and the fundamental limitation of linear neurons. A linear neuron can successfully classify any dataset that is **linearly separable,** which means there exists some hyperplane that perfectly separates the positive examples (label 1) from the negative examples (label 0). For such problems, there exist weight vectors $\mathbf{w}$ and biases $b$ that achieve perfect accuracy.
 

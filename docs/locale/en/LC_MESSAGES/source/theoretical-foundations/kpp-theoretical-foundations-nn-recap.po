@@ -131,14 +131,16 @@ msgstr "Points on the other side produce an output of 0."
 #, python-brace-format
 msgid ""
 "The weight vector $\\mathbf{w}$ is perpendicular to the hyperplane and "
-"points toward the positive half-space. The bias $b$ determines the "
+"points toward the positive half-space. For $\\mathbf{w} \\ne 0$, the bias $b$ "
+"determines the "
 "perpendicular distance from the origin to the hyperplane (specifically, "
-"distance $= -b / \\|\\mathbf{w}\\|$)."
+"distance $= |b| / \\|\\mathbf{w}\\|$)."
 msgstr ""
 "The weight vector $\\mathbf{w}$ is perpendicular to the hyperplane and "
-"points toward the positive half-space. The bias $b$ determines the "
+"points toward the positive half-space. For $\\mathbf{w} \\ne 0$, the bias $b$ "
+"determines the "
 "perpendicular distance from the origin to the hyperplane (specifically, "
-"distance $= -b / \\|\\mathbf{w}\\|$)."
+"distance $= |b| / \\|\\mathbf{w}\\|$)."
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recap.md:35
 #, python-brace-format
