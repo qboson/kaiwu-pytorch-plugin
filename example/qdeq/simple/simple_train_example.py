@@ -11,6 +11,7 @@ The script keeps only the smallest useful training path:
 from __future__ import annotations
 
 import argparse
+from itertools import islice
 from pathlib import Path
 import time
 
@@ -51,19 +52,21 @@ def main() -> None:
 
     for epoch in range(1, args.epochs + 1):
         model.train()
-        start, losses = time.perf_counter(), []
-        for batch, (history, target) in enumerate(loaders["train"]):
-            if batch >= args.max_train_batches:
-                break
+        start = time.perf_counter()
+        squared_error_sum, target_count = 0.0, 0
+        for history, target in islice(loaders["train"], args.max_train_batches):
             loss = torch.nn.functional.mse_loss(model(history), target)
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
-            losses.append(loss.item())
+            batch_elements = target.numel()
+            squared_error_sum += loss.item() * batch_elements
+            target_count += batch_elements
+        train_mse = squared_error_sum / target_count
         stats = model.deq.get_last_stats()
         val = evaluate(model, loaders["val"])
         print(
-            f"epoch {epoch}: train mse {sum(losses) / len(losses):.4f} | val mse {val['mse']:.4f} "
+            f"epoch {epoch}: train mse {train_mse:.4f} | val mse {val['mse']:.4f} "
             f"mae {val['mae']:.4f} | forward steps {stats['forward_nstep']} "
             f"backward steps {stats['backward_nstep']} | {time.perf_counter() - start:.0f}s"
         )
