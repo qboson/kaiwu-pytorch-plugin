@@ -4,6 +4,7 @@ import os
 import sys
 
 import numpy as np
+import pytest
 import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
@@ -119,3 +120,20 @@ def test_fit_weights_updates_mask_with_solver_kwargs(monkeypatch) -> None:
     assert np.array_equal(selector.get_support().astype(int), np.array([1, 0, 1, 0]))
     assert selector.selected_indices().tolist() == [0, 2]
     assert selector.num_selected() == 2
+
+
+@pytest.mark.parametrize("target", [float("nan"), float("inf")])
+def test_fit_weights_rejects_nonfinite_loss_before_optimizer_step(target: float) -> None:
+    """A non-finite batch loss leaves parameters and optimizer state intact."""
+    model = nn.Linear(2, 1)
+    selector = FeatureSelectionWrapper(model, feature_dim=2)
+    initial_parameters = [value.detach().clone() for value in model.parameters()]
+    optimizer = torch.optim.Adam(model.parameters())
+    loader = [(torch.tensor([[1.0, 2.0]]), torch.tensor([[target]]))]
+
+    with pytest.raises(ValueError, match="loss_fn must return a finite scalar tensor"):
+        selector.fit_weights(loader, nn.MSELoss(), optimizer)
+
+    for value, initial in zip(model.parameters(), initial_parameters):
+        torch.testing.assert_close(value, initial)
+    assert not optimizer.state

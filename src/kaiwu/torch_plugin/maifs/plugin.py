@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from math import ceil
+from math import ceil, isfinite
 
 import numpy as np
 import torch
@@ -206,7 +206,7 @@ class FeatureSelectionWrapper(nn.Module):
 
         Raises:
             ValueError: If ``data_loader`` yields no batches or ``loss_fn`` does
-                not return a scalar tensor.
+                not return a finite scalar tensor.
         """
         train_epochs = int(train_epochs)
         self.train()
@@ -222,9 +222,12 @@ class FeatureSelectionWrapper(nn.Module):
                 loss = loss_fn(self(input_batch), target_batch)
                 if loss.ndim != 0:
                     raise ValueError("loss_fn must return a scalar tensor")
+                loss_value = float(loss.detach())
+                if not isfinite(loss_value):
+                    raise ValueError("loss_fn must return a finite scalar tensor")
                 loss.backward()
                 optimizer.step()
-                total_loss += float(loss.detach())
+                total_loss += loss_value
                 batch_count += 1
                 epoch_batches += 1
             if epoch_batches == 0:
