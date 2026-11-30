@@ -4,6 +4,16 @@
 
 在仓库根目录运行 `python -m pip install .`，即可安装与这份示例配套的 KPP。如果已安装兼容版本，按各示例的说明补装额外依赖即可。
 
+### 节点分类：GCN 与 KPP RBM
+
+`example/node_classification/` 对比稀疏 GCN、带 KPP RBM 残差分支的 GCN，
+以及关闭采样能量训练的同结构版本。提供 SHA256 校验的 Cora 加载器、
+离线随机块图、仅按验证集选择检查点和多随机种子 JSON 报告。
+默认 CPU／Gibbs 流程无需 SDK 授权，也不增加额外依赖。
+
+运行命令、传导式评估口径与可选授权软件退火见
+[节点分类示例说明](node_classification/README_ZH.md)。
+
 ### BoltzmannMachine 与 RestrictedBoltzmannMachine 的使用示例
 
 * `run_bm.py`：演示如何使用 `BoltzmannMachine` 类进行模型实例化、采样、目标函数计算和参数优化。适用于理解玻尔兹曼机（Boltzmann Machine）的基本训练流程，包括采样和梯度反向传播。
