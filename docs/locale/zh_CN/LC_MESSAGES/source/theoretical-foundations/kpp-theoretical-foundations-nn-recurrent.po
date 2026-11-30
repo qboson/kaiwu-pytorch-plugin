@@ -345,10 +345,8 @@ msgid ""
 msgstr "**优雅退化**：存储记忆越多，检索噪声越大，但在超过临界容量前不会灾难性失败。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:85
-msgid ""
-"**Parallel processing**: All units update concurrently, allowing fast "
-"retrieval times that are independent of the number of stored memories."
-msgstr "**并行处理**：所有单元可并行更新，使检索时间不依赖于存储记忆的数量。"
+msgid "**Local updates**: The asynchronous dynamics above updates one unit at a time using its local input. Updating all units synchronously can produce cycles and is not covered by the same convergence argument."
+msgstr "**局部更新**：上述异步动力学每次根据局部输入更新一个单元。所有单元同步更新可能产生周期振荡，不适用同一收敛证明。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:87
 msgid "Capacity Limitations and Spurious Attractors"

@@ -82,7 +82,7 @@ The Hopfield network implements content-addressable memory in a distributed, fau
 
 - **Distributed representation**: Each memory is stored across many synaptic weights, and each weight contributes to the storage of many memories.
 - **Graceful degradation**: As more memories are stored, retrieval becomes noisier but does not fail catastrophically until a critical capacity is exceeded.
-- **Parallel processing**: All units update concurrently, allowing fast retrieval times that are independent of the number of stored memories.
+- **Local updates**: The asynchronous dynamics above updates one unit at a time using its local input. Updating all units synchronously can produce cycles and is not covered by the same convergence argument.
 
 ## Capacity Limitations and Spurious Attractors
 The Hopfield network's capacity is not infinite. As the number of stored patterns $P$ increases, the crosstalk noise grows. Beyond a critical **storage capacity** of approximately $ \alpha_c \approx 0.14 N$ (for random, unbiased patterns), the memories are no longer stable. The network undergoes a phase transition in which the intended attractors merge or disappear, and retrieval error rises abruptly.

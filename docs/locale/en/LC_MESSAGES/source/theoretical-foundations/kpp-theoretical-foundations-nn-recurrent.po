@@ -409,12 +409,8 @@ msgstr ""
 "exceeded."
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:85
-msgid ""
-"**Parallel processing**: All units update concurrently, allowing fast "
-"retrieval times that are independent of the number of stored memories."
-msgstr ""
-"**Parallel processing**: All units update concurrently, allowing fast "
-"retrieval times that are independent of the number of stored memories."
+msgid "**Local updates**: The asynchronous dynamics above updates one unit at a time using its local input. Updating all units synchronously can produce cycles and is not covered by the same convergence argument."
+msgstr "**Local updates**: The asynchronous dynamics above updates one unit at a time using its local input. Updating all units synchronously can produce cycles and is not covered by the same convergence argument."
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:87
 msgid "Capacity Limitations and Spurious Attractors"
