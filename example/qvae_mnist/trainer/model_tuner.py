@@ -1,4 +1,6 @@
-import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 import torch
 import numpy as np
 
@@ -7,6 +9,16 @@ from utils.exception import ValueError, TypeError
 
 logger = get_logger(__name__)
 logger.setLevel("WARNING")
+
+
+def _save_checkpoint(payload, checkpoint: Path) -> None:
+    """Replace a checkpoint only after its new contents have been written."""
+    checkpoint = checkpoint.resolve()
+    with TemporaryDirectory(dir=checkpoint.parent) as scratch:
+        staged = Path(scratch) / checkpoint.name
+        with staged.open("wb") as stream:
+            torch.save(payload, stream)
+        staged.replace(checkpoint)
 
 
 class ModelTuner(object):
@@ -26,18 +38,14 @@ class ModelTuner(object):
 
 	def save_model(self,config_string='test'):
 		logger.info("Saving Model")
-		f=open(os.path.join(self.outpath,"model_{0}.pt".format(config_string)),'wb')
-		torch.save(self._model.state_dict(),f)
-		f.close()
-		return
+		checkpoint = Path(self.outpath) / f"model_{config_string}.pt"
+		_save_checkpoint(self._model.state_dict(), checkpoint)
 
 	def save_rbm(self,config_string='test'):
 		logger.info("Saving RBM")
-		f=open(os.path.join(self.outpath,"rbm_{0}.pt".format(config_string)),'wb')
+		checkpoint = Path(self.outpath) / f"rbm_{config_string}.pt"
 		print(self._model.prior)
-		torch.save(self._model.prior,f)
-		f.close()
-		return
+		_save_checkpoint(self._model.prior, checkpoint)
 
 	def register_model(self,model):
 		logger.debug("Register Model")
