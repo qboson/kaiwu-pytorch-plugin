@@ -148,6 +148,25 @@ class TestEquilibriumPropagation(unittest.TestCase):
         ):
             model.ising_matrix(inputs, target=torch.ones(1), beta=0.5)
 
+    def test_nonfinite_beta_is_rejected_before_evaluation(self):
+        """Non-finite nudging cannot fall back to free spins or reach the solver."""
+        model = linear_model()
+        inputs = torch.tensor([[0.3, -0.7, 0.5]], dtype=torch.float64)
+        target = torch.tensor([[1.0, -1.0]], dtype=torch.float64)
+        states = next(all_states(model))
+        sampler = Mock(spec=EnumerateSampler, wraps=EnumerateSampler())
+        operations = (
+            (model.ising_matrix, (inputs[0], target[0])),
+            (model.equilibrate, (inputs, sampler, target)),
+            (model.objective, (inputs, states, states)),
+        )
+        for beta in (float("nan"), float("inf"), float("-inf")):
+            for method, arguments in operations:
+                with self.subTest(beta=beta, operation=method.__name__):
+                    with self.assertRaisesRegex(ValueError, "finite"):
+                        method(*arguments, beta=beta)
+                    sampler.solve.assert_not_called()
+
     def test_free_phase_ignores_unused_targets(self):
         """The free phase needs no target rows, whatever the target batch size."""
         model = linear_model()
