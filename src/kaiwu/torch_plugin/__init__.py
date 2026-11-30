@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Kaiwu-PyTorch-Plugin public API."""
-
+from .quantization import quantization
 from .dbn import UnsupervisedDBN
 from .equilibrium_propagation import EPConv2d, EPLinear, EquilibriumPropagation
 from .full_boltzmann_machine import BoltzmannMachine
@@ -34,6 +34,7 @@ __all__ = [
     "FeatureSelectionWrapper",
     "QuadraticLinearSolver",
     "enable_usage_stats",
+    "quantization",
     "disable_usage_stats",
     "is_usage_stats_enabled",
 ]
