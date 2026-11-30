@@ -104,6 +104,13 @@ python run_pipeline.py \
 
 `bash run_pipeline.sh` is equivalent to the command above.
 
+Add `--reuse-negative-states` (or set `reuse_negative_states=True` in `Config`)
+to share one batch of negative BM states across the VAE and BM training steps.
+The VAE step updates the encoder and decoder, so both steps sample the same BM
+parameters. Sharing cuts solver calls from two to one per training batch.
+By default the two steps draw independently. With a stochastic sampler, sharing
+can change the training trajectory even when the seed is fixed.
+
 ## Outputs
 
 Results are written under `--output-dir` (or
