@@ -275,11 +275,16 @@ def build_config() -> QDEQConfig:
 def evaluate(model: DEQForecaster, loader: DataLoader) -> dict[str, float]:
     """Returns scaled-space MSE and MAE plus the mean forward solver steps."""
     model.eval()
+    embedding = getattr(model, "embed", None)
+    input_weight = getattr(embedding, "weight", None)
     squared, absolute, count, steps = 0.0, 0.0, 0, []
     for history, target in loader:
+        if input_weight is not None:
+            history = history.to(input_weight)
         forecast = model(history)
-        squared += torch.sum((forecast - target) ** 2).item()
-        absolute += torch.sum(torch.abs(forecast - target)).item()
+        error = forecast - target.to(device=forecast.device)
+        squared += error.square().sum().item()
+        absolute += error.abs().sum().item()
         count += target.numel()
         steps.append(model.deq.get_last_stats()["forward_nstep"])
     return {"mse": squared / count, "mae": absolute / count, "steps": float(np.mean(steps))}
