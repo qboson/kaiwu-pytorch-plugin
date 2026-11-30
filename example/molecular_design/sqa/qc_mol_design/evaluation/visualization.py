@@ -60,7 +60,11 @@ def plot_tsne(
     combined = np.vstack([lat_tr, lat_gen])
     labels   = np.array([0] * n_tr + [1] * n_gen)
 
-    tsne  = TSNE(n_components=2, random_state=42, perplexity=30)
+    n_points = len(combined)
+    if n_points < 2:
+        raise ValueError("t-SNE requires at least two sampled points")
+    tsne = TSNE(n_components=2, random_state=42,
+                perplexity=min(30, n_points - 1))
     emb   = tsne.fit_transform(combined)
 
     fig, ax = plt.subplots(figsize=(8, 7))
