@@ -120,13 +120,31 @@ class TestImplicitGradient(unittest.TestCase):
         self.assertIsNotNone(self.layer.weight.grad)
         self.assertGreater(deq.get_last_stats()["backward_nstep"], 0)
 
-    def test_eval_mode_builds_no_implicit_graph(self):
-        """Evaluation without gradients attaches no backward hook."""
-        deq = QDEQ(self.layer, LocalSearchSampler(), solve_config()).eval()
-        with torch.no_grad():
-            out = deq(self.x)
-        self.assertFalse(out.requires_grad)
-        self.assertNotIn("backward_nstep", deq.get_last_stats())
+    def test_eval_matches_implicit_gradients_when_gradients_are_enabled(self):
+        """Evaluation can differentiate through the fixed point without regularizing it."""
+        deq = QDEQ(self.layer, LocalSearchSampler(), solve_config(jac_loss_vecs=2)).eval()
+        out = deq(self.x)
+        (out * self.weight).sum().backward()
+
+        eye = torch.eye(6, dtype=torch.float64)
+        equilibrium = torch.linalg.solve(eye - self.layer.weight.detach(), self.x.detach().T).T
+        torch.testing.assert_close(self.x.grad, self.expected, rtol=1e-5, atol=1e-5)
+        torch.testing.assert_close(
+            self.layer.weight.grad, self.expected.T @ equilibrium, rtol=1e-5, atol=1e-5
+        )
+        self.assertIsNone(deq.last_jac_loss)
+        self.assertGreater(deq.get_last_stats()["backward_nstep"], 0)
+
+    def test_inference_builds_no_implicit_graph(self):
+        """Both gradient-disabling contexts skip the implicit backward path."""
+        deq = QDEQ(self.layer, LocalSearchSampler(), solve_config(jac_loss_vecs=2)).eval()
+        for context in (torch.no_grad, torch.inference_mode):
+            with self.subTest(context=context.__name__):
+                with context():
+                    out = deq(self.x)
+                self.assertFalse(out.requires_grad)
+                self.assertIsNone(deq.last_jac_loss)
+                self.assertNotIn("backward_nstep", deq.get_last_stats())
 
     def test_jacobian_loss_keeps_implicit_gradient(self):
         """Adding the regulariser leaves the implicit gradient of the output unchanged."""
