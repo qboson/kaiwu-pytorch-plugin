@@ -12,7 +12,7 @@ hide_child: false
 > The Boltzmann distribution provides a probabilistic description of equilibrium, but it does not, by itself, explain *why* we must introduce stochasticity into neural dynamics. To appreciate the essential role of noise, we must first examine its absence: the deterministic Hopfield network and its notorious tendency to become trapped in **spurious minima**.
 
 ## The Hopfield Network: Deterministic Descent
-A Hopfield network is a recurrent neural network with symmetric weights $w_{ij} = w_{ji}$ and no self-connections $w_{ii} = 0$. Its state evolves via the deterministic sign update (Eq. {eq}`eq-sign-update`, Section 1.1): asynchronous updates: at each time step, a single unit $i$is selected and its new state is determined by the sign of its total input:
+A Hopfield network is a recurrent neural network with symmetric weights $w_{ij} = w_{ji}$ and no self-connections $w_{ii} = 0$. Its states are $x_i \in \{-1,+1\}$. In the deterministic sign update (Eq. {eq}`eq-sign-update`, Section 1.1), one unit $i$ is selected at each time step and its new state is determined by the sign of its total input:
 
 $$x_i \leftarrow \text{sign}\left( \sum_{j \neq i} w_{ij} x_j + b_i \right)$$
 
@@ -46,11 +46,13 @@ Deterministic downhill dynamics face a fundamental limitation: once the state en
 The core problem is that the network lacks any mechanism for **exploration**. It always takes the greedy, myopic path downhill, never venturing uphill to discover potentially deeper valleys elsewhere. In optimization terms, deterministic descent is a **local** search method with no capacity for global exploration.
 
 ## Enter Noise: Stochastic Dynamics and Thermal Fluctuations
-The Boltzmann machine resolves this impasse by introducing **thermal noise**. Instead of setting a neuron deterministically to the sign of its input (Eq. {eq}`eq-sign-update`, Section 1.1), the state is sampled stochastically (Eq. {eq}`eq-stoch-update`):
+The Boltzmann machine resolves this impasse by introducing **thermal noise**. For binary states $x_i \in \{0,1\}$, the state is sampled stochastically (Eq. {eq}`eq-stoch-update`):
 
 $$P(x_i = 1) = \sigma\left( \frac{\sum_j w_{ij} x_j + b_i}{T} \right)$$
 
 where $\sigma(z) = 1/(1+\exp(-z))$ is the sigmoid function, and $T > 0$ is the **temperature** parameter.
+
+For $\{-1,+1\}$ spins, the corresponding update uses $\sigma(2H_i/T)$ with the spin local field $H_i$, as explained in Section 1.1. Switching encodings also requires transforming the energy coefficients; see Section 1.2.
 
 At finite temperature, the probability of transitioning to a state with *higher* energy is non-zero. Specifically, the ratio of probabilities for two states differing only in unit $i$satisfies:
 

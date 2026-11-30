@@ -76,7 +76,7 @@ which becomes negligible as $N \to \infty$. This is the **thermodynamic limit**.
 This property is important for Boltzmann machines: when the number of units is large, the model's equilibrium distribution is sharply peaked around the mean energy, and the system behaves as if it were isolated with a fixed energy.
 
 ## The Boltzmann Distribution in Neural Networks
-Translating the physical expression into the language of neural networks requires only a redefinition of variables. For a Boltzmann machine with binary units $\mathbf{x} \in \{0,1\}^N$ (or equivalently $\{-1,+1\}^N$), we absorb the Boltzmann constant into the temperature parameter and define the **energy function** $E_\theta(\mathbf{x})$ parameterized by biases $\mathbf{b}$ and symmetric weights $\mathbf{W}$:
+For a Boltzmann machine with binary units $\mathbf{x} \in \{0,1\}^N$, we absorb the Boltzmann constant into the temperature parameter and define the **energy function** $E_\theta(\mathbf{x})$ parameterized by biases $\mathbf{b}$ and symmetric weights $\mathbf{W}$:
 
 $$P_\theta(\mathbf{x}) = \frac{1}{Z_\theta} \exp\left(-E_\theta(\mathbf{x})\right)$$
 
@@ -89,6 +89,8 @@ and the energy is:
 $$E_\theta(\mathbf{x}) = -\sum_i b_i x_i - \sum_{i<j} w_{ij} x_i x_j$$
 
 Here we have set $k_B T = 1$ for notational simplicity; the temperature can be reintroduced as a scaling factor on the energy or, equivalently, as an inverse temperature parameter $\beta = 1/T$. In practice, the temperature is often treated as a hyperparameter controlling the stochasticity of sampling.
+
+The spin encoding $s_i=2x_i-1$ is equivalent only after transforming the coefficients: for the energy above, $J_{ij}=w_{ij}/4$ and $h_i=b_i/2+\sum_{j\ne i}w_{ij}/4$, up to an additive energy constant. Its conditional update uses $\sigma(2H_i/T)$, as described in Section 1.1, rather than the $0/1$ update with unchanged coefficients.
 
 ## The Meaning of Equilibrium in a Neural Context
 When we say a Boltzmann machine samples from its **equilibrium distribution**, we mean that after running the stochastic update dynamics for a sufficiently long time, the probability of observing any particular configuration $\mathbf{x}$ converges to $P_\theta(\mathbf{x})$. This property is guaranteed by the fact that the update rule satisfies **detailed balance,** a condition ensuring that, in equilibrium, the flow of probability from state $\mathbf{x}$ to state $\mathbf{x}'$ exactly balances the reverse flow:

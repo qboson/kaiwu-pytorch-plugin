@@ -43,19 +43,8 @@ msgid "The Hopfield Network: Deterministic Descent"
 msgstr "The Hopfield Network: Deterministic Descent"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:15
-#, python-brace-format
-msgid ""
-"A Hopfield network is a recurrent neural network with symmetric weights "
-"$w_{ij} = w_{ji}$ and no self-connections $w_{ii} = 0$. Its state evolves "
-"via the deterministic sign update (Eq. {eq}`eq-sign-update`, Section 1.1): "
-"asynchronous updates: at each time step, a single unit $i$is selected and "
-"its new state is determined by the sign of its total input:"
-msgstr ""
-"A Hopfield network is a recurrent neural network with symmetric weights "
-"$w_{ij} = w_{ji}$ and no self-connections $w_{ii} = 0$. Its state evolves "
-"via the deterministic sign update (Eq. {eq}`eq-sign-update`, Section 1.1): "
-"asynchronous updates: at each time step, a single unit $i$is selected and "
-"its new state is determined by the sign of its total input:"
+msgid "A Hopfield network is a recurrent neural network with symmetric weights $w_{ij} = w_{ji}$ and no self-connections $w_{ii} = 0$. Its states are $x_i \\in \\{-1,+1\\}$. In the deterministic sign update (Eq. {eq}`eq-sign-update`, Section 1.1), one unit $i$ is selected at each time step and its new state is determined by the sign of its total input:"
+msgstr "A Hopfield network is a recurrent neural network with symmetric weights $w_{ij} = w_{ji}$ and no self-connections $w_{ii} = 0$. Its states are $x_i \\in \\{-1,+1\\}$. In the deterministic sign update (Eq. {eq}`eq-sign-update`, Section 1.1), one unit $i$ is selected at each time step and its new state is determined by the sign of its total input:"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:17
 #, python-brace-format
@@ -243,17 +232,8 @@ msgid "Enter Noise: Stochastic Dynamics and Thermal Fluctuations"
 msgstr "Enter Noise: Stochastic Dynamics and Thermal Fluctuations"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:49
-#, python-brace-format
-msgid ""
-"The Boltzmann machine resolves this impasse by introducing **thermal "
-"noise**. Instead of setting a neuron deterministically to the sign of its "
-"input (Eq. {eq}`eq-sign-update`, Section 1.1), the state is sampled "
-"stochastically (Eq. {eq}`eq-stoch-update`):"
-msgstr ""
-"The Boltzmann machine resolves this impasse by introducing **thermal "
-"noise**. Instead of setting a neuron deterministically to the sign of its "
-"input (Eq. {eq}`eq-sign-update`, Section 1.1), the state is sampled "
-"stochastically (Eq. {eq}`eq-stoch-update`):"
+msgid "The Boltzmann machine resolves this impasse by introducing **thermal noise**. For binary states $x_i \\in \\{0,1\\}$, the state is sampled stochastically (Eq. {eq}`eq-stoch-update`):"
+msgstr "The Boltzmann machine resolves this impasse by introducing **thermal noise**. For binary states $x_i \\in \\{0,1\\}$, the state is sampled stochastically (Eq. {eq}`eq-stoch-update`):"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:51
 msgid "P(x_i = 1) = \\sigma\\left( \\frac{\\sum_j w_{ij} x_j + b_i}{T} \\right)"
@@ -865,3 +845,7 @@ msgstr ""
 
 #~ msgid "$$T_{k+1} = \\alpha T_k, \\quad 0 < \\alpha < 1$$"
 #~ msgstr ""
+
+
+msgid "For $\\{-1,+1\\}$ spins, the corresponding update uses $\\sigma(2H_i/T)$ with the spin local field $H_i$, as explained in Section 1.1. Switching encodings also requires transforming the energy coefficients; see Section 1.2."
+msgstr "For $\\{-1,+1\\}$ spins, the corresponding update uses $\\sigma(2H_i/T)$ with the spin local field $H_i$, as explained in Section 1.1. Switching encodings also requires transforming the energy coefficients; see Section 1.2."
