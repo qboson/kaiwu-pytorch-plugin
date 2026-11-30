@@ -45,6 +45,18 @@ configuration and sampler settings, takes the device from the command line,
 and writes `evaluation.json`. Checkpoints support evaluation, not training resume.
 No new complete convolutional training result is claimed here.
 
+After selecting a checkpoint from runs made with `--validation-only`, evaluate
+it on the official test split with `--test-only`:
+
+```sh
+python example/ep_mnist/train_mnist.py --data-dir data --evaluate runs/ep-tuning/checkpoint.pt --test-only --output-dir runs/ep-final-test
+```
+
+This skips train and validation evaluation and records `test_accuracy` and
+simulated annealing timing and call counts in `evaluation.json`. Evaluation
+uses the saved sampler settings and `--limit-eval` value, if set. To report
+accuracy on all 10000 test images, use a checkpoint saved without `--limit-eval`.
+
 ## Reference results and timing
 
 | Execution | Test accuracy | Total (min) | SA (min) | Non-SA (min) |

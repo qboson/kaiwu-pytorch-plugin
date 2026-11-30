@@ -36,25 +36,21 @@ from kaiwu.classical import SimulatedAnnealingOptimizer
 from kaiwu.torch_plugin import EPConv2d, EPLinear, EquilibriumPropagation
 
 
-def _load_splits(data_dir, n_val, seed, include_test=True):
-    """Return MNIST train, validation and test arrays.
+def _mnist_arrays(dataset):
+    """Flatten and normalize images from one official MNIST split."""
+    features = dataset.data.reshape(len(dataset.data), -1).numpy().astype(np.float32) / 255.0
+    return features, dataset.targets.numpy()
 
-    The official 10000 test images are the test split. ``n_val`` images drawn
-    at random from the 60000 training images are held out for validation.
-    """
+
+def _load_train_val(data_dir, n_val, seed):
+    """Draw validation images at random from the official training split."""
     train = MNIST(data_dir, train=True, download=True)
     if not 0 < n_val < len(train):
         raise ValueError("validation size must be smaller than the training set")
-    features = train.data.reshape(len(train.data), -1).numpy().astype(np.float32) / 255.0
-    labels = train.targets.numpy()
+    features, labels = _mnist_arrays(train)
     order = np.random.default_rng(seed).permutation(len(features))
     val, fit = order[:n_val], order[n_val:]
-    test_split = None
-    if include_test:
-        test = MNIST(data_dir, train=False, download=True)
-        test_x = test.data.reshape(len(test.data), -1).numpy().astype(np.float32) / 255.0
-        test_split = (test_x, test.targets.numpy())
-    return (features[fit], labels[fit]), (features[val], labels[val]), test_split
+    return (features[fit], labels[fit]), (features[val], labels[val])
 
 
 def _build_model(args):
@@ -148,12 +144,17 @@ def _parse_args() -> argparse.Namespace:
                         help="annealing iterations per temperature")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--split-seed", type=int, default=0)
-    parser.add_argument("--validation-only", action="store_true", help="skip the MNIST test set")
+    split_mode = parser.add_mutually_exclusive_group()
+    split_mode.add_argument("--validation-only", action="store_true", help="skip the MNIST test set")
+    split_mode.add_argument("--test-only", action="store_true",
+                            help="evaluate only the official test set with --evaluate")
     parser.add_argument("--evaluate", type=Path, help="evaluate a saved checkpoint")
     parser.add_argument("--output-dir", type=Path, help="new directory for this run")
     parser.add_argument("--device", default="cpu", help="cpu, cuda, or cuda:N; SA remains on CPU")
     parser.add_argument("--threads", type=_positive_int, default=1)
     args = parser.parse_args()
+    if args.test_only and args.evaluate is None:
+        parser.error("--test-only requires --evaluate")
     try:
         args.device = str(select_device(args.device))
     except (ValueError, RuntimeError) as error:
@@ -198,20 +199,19 @@ def _train_epoch(model, sampler, optimizer, loader, beta):
     return total / len(loader.dataset)
 
 
+def _test_loader(config, data_dir):
+    """Build an evaluation loader for the official test split."""
+    test = _mnist_arrays(MNIST(data_dir, train=False, download=True))
+    return DataLoader(_dataset(test, config.limit_eval), batch_size=config.batch_size)
+
+
 def _loaders(config, data_dir, include_test):
     """Build evaluation loaders with consistent split and subset limits."""
-    train, val, test = _load_splits(
-        data_dir, config.n_val, config.split_seed, include_test=include_test
-    )
-    train = _dataset(train, config.limit_train)
-    val = _dataset(val, config.limit_eval)
-    test_loader = None if test is None else DataLoader(
-        _dataset(test, config.limit_eval), batch_size=config.batch_size
-    )
+    train, val = _load_train_val(data_dir, config.n_val, config.split_seed)
     return (
-        DataLoader(train, batch_size=config.batch_size),
-        DataLoader(val, batch_size=config.batch_size),
-        test_loader,
+        DataLoader(_dataset(train, config.limit_train), batch_size=config.batch_size),
+        DataLoader(_dataset(val, config.limit_eval), batch_size=config.batch_size),
+        _test_loader(config, data_dir) if include_test else None,
     )
 
 
@@ -236,31 +236,40 @@ def _metrics(model, settings, train, val):
     }
 
 
+def _test_metrics(model, settings, test):
+    """Measure official test accuracy and timing separately from other phases."""
+    synchronize(model)
+    model._sa_seconds, model._sa_calls = 0.0, 0
+    started = time.perf_counter()
+    accuracy = _accuracy(model, settings, test)
+    synchronize(model)
+    elapsed = time.perf_counter() - started
+    return {
+        "test_accuracy": accuracy,
+        "test_seconds": elapsed,
+        "test_sa_seconds": model._sa_seconds,
+        "test_sa_calls": model._sa_calls,
+        "test_non_sa_seconds": elapsed - model._sa_seconds,
+    }
+
+
 def _evaluate(args, checkpoint, output_dir):
-    """Restore the saved model and evaluate the saved data configuration."""
+    """Restore the saved model and evaluate the requested splits."""
     config = argparse.Namespace(**checkpoint["config"])
     config.device = args.device
     model = _build_model(config)
     model.load_state_dict(checkpoint["state_dict"])
     settings = checkpoint["eval_sampler"]
-    train, val, test = _loaders(
-        config, args.data_dir, not (args.validation_only or checkpoint["config"]["validation_only"])
-    )
-    result = {
-        "checkpoint": str(args.evaluate),
-        "epoch": checkpoint["epoch"],
-        **_metrics(model, settings, train, val),
-    }
+    result = {"checkpoint": str(args.evaluate), "epoch": checkpoint["epoch"]}
+    if args.test_only:
+        test = _test_loader(config, args.data_dir)
+    else:
+        train, val, test = _loaders(
+            config, args.data_dir, not (args.validation_only or config.validation_only)
+        )
+        result.update(_metrics(model, settings, train, val))
     if test is not None:
-        synchronize(model)
-        model._sa_seconds, model._sa_calls = 0.0, 0
-        started = time.perf_counter()
-        result["test_accuracy"] = _accuracy(model, settings, test)
-        synchronize(model)
-        result["test_seconds"] = time.perf_counter() - started
-        result["test_sa_seconds"] = model._sa_seconds
-        result["test_sa_calls"] = model._sa_calls
-        result["test_non_sa_seconds"] = result["test_seconds"] - model._sa_seconds
+        result.update(_test_metrics(model, settings, test))
     _write_json(output_dir / "evaluation.json", result)
     print(json.dumps(result), flush=True)
 
@@ -278,7 +287,7 @@ def _train(args, output_dir):
     rng = np.random.default_rng(args.seed)
     batches = DataLoader(train.dataset, batch_size=args.batch_size, sampler=order)
     config = {key: value for key, value in vars(args).items()
-              if key not in ("data_dir", "output_dir", "evaluate")}
+              if key not in ("data_dir", "output_dir", "evaluate", "test_only")}
     summary = {
         **config,
         "execution": {"torch": torch.__version__, "cuda_runtime": torch.version.cuda,
@@ -318,15 +327,7 @@ def _train(args, output_dir):
         print(json.dumps(row), flush=True)
 
     if test is not None:
-        synchronize(model)
-        model._sa_seconds, model._sa_calls = 0.0, 0
-        started = time.perf_counter()
-        summary["test_accuracy"] = _accuracy(model, eval_settings, test)
-        synchronize(model)
-        summary["test_seconds"] = time.perf_counter() - started
-        summary["test_sa_seconds"] = model._sa_seconds
-        summary["test_sa_calls"] = model._sa_calls
-        summary["test_non_sa_seconds"] = summary["test_seconds"] - model._sa_seconds
+        summary.update(_test_metrics(model, eval_settings, test))
         _write_json(summary_path, summary)
     print(f"wrote {summary_path}", flush=True)
 

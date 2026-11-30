@@ -35,6 +35,15 @@ python example/ep_mnist/train_mnist.py --device cpu --data-dir data --evaluate r
 评估恢复模型配置和采样设置，设备由当前命令指定，输出 `evaluation.json`。
 checkpoint 支持跨设备评估，不支持断点续训；此处不报告新的完整卷积训练结果。
 
+使用 `--validation-only` 完成调参并选定检查点后，可用 `--test-only` 单独评估官方测试集：
+
+```sh
+python example/ep_mnist/train_mnist.py --data-dir data --evaluate runs/ep-tuning/checkpoint.pt --test-only --output-dir runs/ep-final-test
+```
+
+此模式跳过训练集和验证集评估，在 `evaluation.json` 中记录 `test_accuracy`、模拟退火耗时和调用次数。
+评估沿用检查点中的采样设置和 `--limit-eval` 限制。如需报告全部 10000 张测试图的准确率，请选择未设置 `--limit-eval` 时保存的检查点。
+
 ## 参考结果与耗时
 
 | 执行方式 | 测试准确率 | 总耗时（分钟） | SA（分钟） | Non-SA（分钟） |
