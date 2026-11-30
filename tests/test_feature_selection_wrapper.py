@@ -4,6 +4,7 @@ import os
 import sys
 
 import numpy as np
+import pytest
 import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
@@ -56,6 +57,33 @@ def test_wrapper_applies_mask_before_base_model() -> None:
             ]
         ),
     )
+
+
+def test_mask_derivatives_preserve_model_state_before_lazy_initialization() -> None:
+    model = nn.Sequential(nn.Linear(2, 2, bias=False), nn.LazyLinear(1, bias=False))
+    selector = FeatureSelectionWrapper(model, feature_dim=2)
+    x = torch.eye(2)
+    loader = [(x, torch.ones(2, 1))]
+    loss_fn = nn.MSELoss()
+
+    with pytest.raises(ValueError) as error:
+        selector.compute_mask_derivatives(loader, loss_fn)
+
+    assert selector.training and model.training
+    assert model[0].weight.requires_grad
+    assert model[1].has_uninitialized_params()
+    assert "initialize lazy parameters" in str(error.value)
+
+    with torch.no_grad():
+        selector(x)
+    gradient, hessian = selector.compute_mask_derivatives(loader, loss_fn)
+
+    assert gradient.shape == (2,)
+    assert hessian.shape == (2, 2)
+    assert np.isfinite(gradient).all()
+    assert np.isfinite(hessian).all()
+    assert selector.training and model.training
+    assert all(parameter.requires_grad for parameter in model.parameters())
 
 
 def test_fit_weights_updates_mask_with_solver_kwargs(monkeypatch) -> None:
