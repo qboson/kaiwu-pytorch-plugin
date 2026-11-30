@@ -205,6 +205,27 @@ class EquilibriumPropagation(nn.Module):
             layer.out_features for layer in self.layers
         )
 
+    def _validate_input_batch(self, inputs: torch.Tensor) -> None:
+        input_width = self.layer_sizes[0]
+        if inputs.ndim != 2 or inputs.shape[1] != input_width:
+            raise ValueError(
+                f"inputs must have shape (B, {input_width}), got {tuple(inputs.shape)}"
+            )
+
+    @staticmethod
+    def _phase_target(
+        target: torch.Tensor | None, beta: float, expected_shape: tuple[int, ...]
+    ) -> torch.Tensor | None:
+        if beta > 0.0:
+            if target is None:
+                raise ValueError("the nudged phase requires a target")
+            if target.shape != expected_shape:
+                raise ValueError(
+                    f"target must have shape {expected_shape}, got {tuple(target.shape)}"
+                )
+            return target
+        return None
+
     def energy(self, inputs: torch.Tensor, states: Sequence[torch.Tensor]) -> torch.Tensor:
         """Return ``E`` for each row.
 
@@ -219,11 +240,7 @@ class EquilibriumPropagation(nn.Module):
         Raises:
             ValueError: If the input or layer states do not match the network shape.
         """
-        input_width = self.layer_sizes[0]
-        if inputs.ndim != 2 or inputs.shape[1] != input_width:
-            raise ValueError(
-                f"inputs must have shape (B, {input_width}), got {tuple(inputs.shape)}"
-            )
+        self._validate_input_batch(inputs)
         if len(states) != len(self.layers):
             raise ValueError(f"expected {len(self.layers)} layer states, got {len(states)}")
 
@@ -266,11 +283,14 @@ class EquilibriumPropagation(nn.Module):
             ``n`` the number of spins.
 
         Raises:
-            ValueError: If ``beta > 0`` and ``target`` is missing.
+            ValueError: If the input shape is invalid, or a required target is missing
+                or has the wrong shape.
         """
         beta = float(beta)
-        if beta > 0.0 and target is None:
-            raise ValueError("the nudged phase requires a target")
+        input_shape = (self.layer_sizes[0],)
+        if inputs.shape != input_shape:
+            raise ValueError(f"inputs must have shape {input_shape}, got {tuple(inputs.shape)}")
+        target = self._phase_target(target, beta, (self.layer_sizes[-1],))
         widths = self.layer_sizes[1:]
         starts = np.cumsum((0,) + widths).tolist()
         size = starts[-1]
@@ -281,7 +301,7 @@ class EquilibriumPropagation(nn.Module):
                 cols = slice(starts[index], starts[index + 1])
                 field = layer.bias_vector().detach().to(torch.float64)
                 if index == 0:
-                    drive = layer.drive(inputs.reshape(1, -1).to(layer.weight.dtype))
+                    drive = layer.drive(inputs.unsqueeze(0).to(layer.weight.dtype))
                     field = field + drive.reshape(-1).to(torch.float64)
                 else:
                     # Symmetry counts each coupling twice in the quadratic form.
@@ -289,8 +309,8 @@ class EquilibriumPropagation(nn.Module):
                     rows = slice(starts[index - 1], starts[index])
                     matrix[rows, cols] = block
                     matrix[cols, rows] = block.T
-                if index == last and beta > 0.0:
-                    field = field + beta * target.detach().to(torch.float64).reshape(-1)
+                if index == last and target is not None:
+                    field = field + beta * target.detach().to(torch.float64)
                 # The reference spin encodes the local field.
                 half_field = 0.5 * field.cpu()
                 matrix[cols, size] = half_field
@@ -319,12 +339,17 @@ class EquilibriumPropagation(nn.Module):
             layer, output last.
 
         Raises:
-            ValueError: If ``beta > 0`` and ``target`` is missing.
+            ValueError: If the input batch shape is invalid, or a required target is
+                missing or has the wrong shape.
             RuntimeError: If ``sampler.solve`` does not return spin rows of the
                 Ising matrix size.
         """
+        self._validate_input_batch(inputs)
+        beta = float(beta)
+        batch_size = inputs.shape[0]
+        target = self._phase_target(target, beta, (batch_size, self.layer_sizes[-1]))
         rows: list[np.ndarray] = []
-        for index in range(inputs.shape[0]):
+        for index in range(batch_size):
             row_target = None if target is None else target[index]
             ising_mat = self.ising_matrix(inputs[index], row_target, beta)
             with kpp_caller_context():

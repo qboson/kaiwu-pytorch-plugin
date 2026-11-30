@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -114,6 +115,50 @@ class TestEquilibriumPropagation(unittest.TestCase):
         for name, batch, states, error in cases:
             with self.subTest(case=name), self.assertRaisesRegex(ValueError, error):
                 model.energy(batch, states)
+
+    def test_equilibrate_rejects_misaligned_targets_before_solving(self):
+        """An invalid batch should be rejected before any external solver call."""
+        model = linear_model()
+        inputs = torch.ones(2, 3, dtype=torch.float64)
+        targets = torch.ones(2, 2, dtype=torch.float64)
+        cases = (
+            ("unbatched inputs", inputs[0], targets, "inputs must have shape"),
+            ("missing targets", inputs, None, "requires a target"),
+            ("short target batch", inputs, targets[:1], "target must have shape"),
+            ("extra targets", inputs, torch.ones(3, 2), "target must have shape"),
+            ("broadcast target width", inputs, targets[:, :1], "target must have shape"),
+        )
+        for name, batch, target, error in cases:
+            with self.subTest(case=name):
+                sampler = Mock(wraps=EnumerateSampler())
+                with self.assertRaisesRegex(ValueError, error):
+                    model.equilibrate(batch, sampler, target=target, beta=0.5)
+                sampler.solve.assert_not_called()
+
+    def test_ising_matrix_validates_single_input_and_target_rows(self):
+        """Builds an Ising matrix for one input and one non-broadcast target."""
+        model = linear_model()
+        inputs = torch.ones(3, dtype=torch.float64)
+        with self.subTest(case="batched input"), self.assertRaisesRegex(
+            ValueError, "inputs must have shape"
+        ):
+            model.ising_matrix(inputs.reshape(1, -1))
+        with self.subTest(case="broadcast target"), self.assertRaisesRegex(
+            ValueError, "target must have shape"
+        ):
+            model.ising_matrix(inputs, target=torch.ones(1), beta=0.5)
+
+    def test_free_phase_ignores_unused_targets(self):
+        """The free phase needs no target rows, whatever the target batch size."""
+        model = linear_model()
+        inputs = torch.ones(2, 3, dtype=torch.float64)
+        sampler = EnumerateSampler()
+        reference = model.equilibrate(inputs, sampler)
+
+        states = model.equilibrate(inputs, sampler, target=torch.ones(1, 2), beta=0.0)
+
+        for actual, expected in zip(states, reference, strict=True):
+            torch.testing.assert_close(actual, expected)
 
     def test_sdk_hamiltonian_matches_energy_for_both_gauges(self):
         """The actual SDK ranks all states like EP, in either reference gauge."""
