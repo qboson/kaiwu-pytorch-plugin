@@ -143,11 +143,34 @@ class EPConv2d(nn.Module):
     def coupling(self) -> torch.Tensor:
         """Return the ``(in_features, out_features)`` matrix of :meth:`drive`.
 
-        The convolution is linear, so applying it to the identity basis gives
-        its dense matrix.
+        Applying the convolution to the input basis gives the dense matrix.
+        On CUDA, when the output is smaller, applying the adjoint to the
+        output basis gives its transpose with a smaller identity matrix.
         """
-        basis = torch.eye(self.in_features, dtype=self.weight.dtype, device=self.weight.device)
-        return self.drive(basis)
+        drive = self.drive
+        # An overridden drive may define a different linear map.
+        standard_drive = getattr(drive, "__func__", None) is EPConv2d.drive
+        if (
+            self.weight.device.type != "cuda"
+            or self.in_features <= self.out_features
+            or not standard_drive
+        ):
+            basis = torch.eye(self.in_features, dtype=self.weight.dtype, device=self.weight.device)
+            return drive(basis)
+
+        basis = torch.eye(self.out_features, dtype=self.weight.dtype, device=self.weight.device)
+        output_padding = tuple(
+            (size + 2 * self.padding - kernel) % self.stride
+            for size, kernel in zip(self.in_shape[1:], self.weight.shape[-2:])
+        )
+        adjoint = F.conv_transpose2d(
+            basis.reshape(self.out_features, *self.out_shape),
+            self.weight,
+            stride=self.stride,
+            padding=self.padding,
+            output_padding=output_padding,
+        )
+        return adjoint.reshape(self.out_features, self.in_features).T
 
     def bias_vector(self) -> torch.Tensor:
         """Return the bias of every spin, one value per output position."""
