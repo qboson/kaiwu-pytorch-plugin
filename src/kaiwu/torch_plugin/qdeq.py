@@ -123,6 +123,9 @@ def _anderson_solver(
         tuple: The iterate with the lowest tracked residual, and a dict with
         ``"nstep"`` and ``"residual"``.
     """
+    if z0.numel() == 0:
+        return z0, {"nstep": 0, "residual": 0.0}
+
     # Ring buffers of the last m iterates x_i and their images f(x_i), one row
     # per sample; each sample is mixed independently.
     bsz, m = z0.shape[0], max(config.anderson_m, 2)
@@ -487,6 +490,9 @@ class QDEQ(nn.Module):
         Returns:
             torch.Tensor: Differentiable scalar to add to the training loss.
         """
+        if new_z.numel() == 0:
+            return new_z.sum()
+
         # E_p ||J^T p||^2 = ||J||_F^2 for standard normal probes p.
         total = 0
         for _ in range(vecs):
