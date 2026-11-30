@@ -97,6 +97,24 @@ def predictions(model, sampler, inputs):
 class TestEquilibriumPropagation(unittest.TestCase):
     """Energy, Ising mapping and the EP objective."""
 
+    def test_energy_requires_batched_inputs_and_all_layer_states(self):
+        """Missing layers and broadcastable shapes must not produce partial energies."""
+        model = linear_model()
+        inputs = torch.ones(2, 3, dtype=torch.float64)
+        hidden = torch.ones(2, 3, dtype=torch.float64)
+        output = torch.ones(2, 2, dtype=torch.float64)
+        cases = (
+            ("unbatched input", inputs[0], [hidden, output], "inputs must have shape"),
+            ("wrong input width", inputs[:, :1], [hidden, output], "inputs must have shape"),
+            ("missing state", inputs, [hidden], "expected 2 layer states"),
+            ("extra state", inputs, [hidden, output, output], "expected 2 layer states"),
+            ("broadcast batch", inputs, [hidden[:1], output], "state for layer 1 must have shape"),
+            ("broadcast width", inputs, [hidden, output[:, :1]], "state for layer 2 must have shape"),
+        )
+        for name, batch, states, error in cases:
+            with self.subTest(case=name), self.assertRaisesRegex(ValueError, error):
+                model.energy(batch, states)
+
     def test_sdk_hamiltonian_matches_energy_for_both_gauges(self):
         """The actual SDK ranks all states like EP, in either reference gauge."""
         try:

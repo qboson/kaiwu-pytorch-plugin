@@ -215,10 +215,28 @@ class EquilibriumPropagation(nn.Module):
 
         Returns:
             Energies of shape ``(B,)``.
+
+        Raises:
+            ValueError: If the input or layer states do not match the network shape.
         """
-        total = inputs.new_zeros(inputs.shape[0])
+        input_width = self.layer_sizes[0]
+        if inputs.ndim != 2 or inputs.shape[1] != input_width:
+            raise ValueError(
+                f"inputs must have shape (B, {input_width}), got {tuple(inputs.shape)}"
+            )
+        if len(states) != len(self.layers):
+            raise ValueError(f"expected {len(self.layers)} layer states, got {len(states)}")
+
+        batch_size = inputs.shape[0]
+        total = inputs.new_zeros(batch_size)
         previous = inputs
-        for layer, state in zip(self.layers, states):
+        for index, (layer, state) in enumerate(zip(self.layers, states), start=1):
+            expected_shape = (batch_size, layer.out_features)
+            if state.shape != expected_shape:
+                raise ValueError(
+                    f"state for layer {index} must have shape {expected_shape}, "
+                    f"got {tuple(state.shape)}"
+                )
             total = total - (state * (layer.drive(previous) + layer.bias_vector())).sum(-1)
             previous = state
         return total
