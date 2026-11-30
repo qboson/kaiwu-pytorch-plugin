@@ -8,6 +8,7 @@ from math import ceil
 import numpy as np
 import torch
 from torch import nn
+from torch.nn.parameter import is_lazy
 
 from .qubo import solve_qubo
 
@@ -261,11 +262,18 @@ class FeatureSelectionWrapper(nn.Module):
             A tuple containing the mask gradient and Hessian as NumPy arrays.
 
         Raises:
-            ValueError: If ``hessian_mode`` is unsupported, ``data_loader`` yields
-                no batches, or ``loss_fn`` does not return a scalar tensor.
+            ValueError: If ``hessian_mode`` is unsupported, the model has
+                uninitialized parameters, ``data_loader`` yields no batches,
+                or ``loss_fn`` does not return a scalar tensor.
         """
         if hessian_mode not in {"full", "diagonal"}:
             raise ValueError("hessian_mode must be 'full' or 'diagonal'")
+
+        parameters = list(self.model.parameters())
+        if any(is_lazy(parameter) for parameter in parameters):
+            raise ValueError(
+                "initialize lazy parameters with a forward pass before computing mask derivatives"
+            )
 
         input_batches: list[torch.Tensor] = []
         target_batches: list[torch.Tensor] = []
@@ -287,9 +295,9 @@ class FeatureSelectionWrapper(nn.Module):
         input_all = input_all.to(self.mask.device)
         target_all = target_all.to(self.mask.device)
         was_training = self.training
-        original_requires_grad = [p.requires_grad for p in self.model.parameters()]
+        original_requires_grad = [p.requires_grad for p in parameters]
         self.eval()
-        for parameter in self.model.parameters():
+        for parameter in parameters:
             parameter.requires_grad_(False)
 
         try:
@@ -314,7 +322,7 @@ class FeatureSelectionWrapper(nn.Module):
             hessian = torch.stack(rows)
         finally:
             for parameter, requires_grad in zip(
-                self.model.parameters(),
+                parameters,
                 original_requires_grad,
             ):
                 parameter.requires_grad_(requires_grad)
