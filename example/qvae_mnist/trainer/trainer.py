@@ -170,6 +170,8 @@ class Trainer:
         self._setup_data()
         self._create_model()
         self._setup_tuner()
+        self.train_losses = []
+        self.test_losses = []
 
         # 提取测试集标签（用于能量可视化）
         y_test = []
