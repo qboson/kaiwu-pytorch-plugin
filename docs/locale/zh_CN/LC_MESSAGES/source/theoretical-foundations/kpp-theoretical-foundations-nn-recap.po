@@ -116,11 +116,12 @@ msgstr "另一侧的点输出为 0。"
 #, python-brace-format
 msgid ""
 "The weight vector $\\mathbf{w}$ is perpendicular to the hyperplane and "
-"points toward the positive half-space. The bias $b$ determines the "
+"points toward the positive half-space. For $\\mathbf{w} \\ne 0$, the bias $b$ "
+"determines the "
 "perpendicular distance from the origin to the hyperplane (specifically, "
-"distance $= -b / \\|\\mathbf{w}\\|$)."
+"distance $= |b| / \\|\\mathbf{w}\\|$)."
 msgstr ""
-"权重向量 $\\mathbf{w}$ 垂直于超平面，并指向正半空间。偏置 $b$ 决定超平面到原点的垂直距离，具体为 $-b / "
+"权重向量 $\\mathbf{w}$ 垂直于超平面，并指向正半空间。当 $\\mathbf{w} \\ne 0$ 时，偏置 $b$ 决定超平面到原点的垂直距离，具体为 $|b| / "
 "\\|\\mathbf{w}\\|$。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recap.md:35
