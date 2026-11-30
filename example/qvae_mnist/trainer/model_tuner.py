@@ -9,6 +9,24 @@ logger = get_logger(__name__)
 logger.setLevel("WARNING")
 
 
+def _save_checkpoint(payload, checkpoint: str) -> None:
+    """Replace a fully written checkpoint, preserving existing permission bits."""
+    from shutil import copymode
+    from tempfile import TemporaryDirectory
+
+    checkpoint = os.path.realpath(checkpoint)
+    with TemporaryDirectory(dir=os.path.dirname(checkpoint)) as scratch:
+        staged = os.path.join(scratch, os.path.basename(checkpoint))
+        with open(staged, "wb") as stream:
+            torch.save(payload, stream)
+        try:
+            copymode(checkpoint, staged)
+        except FileNotFoundError:
+            # A new checkpoint uses the default permissions from open().
+            pass
+        os.replace(staged, checkpoint)
+
+
 class ModelTuner(object):
 	def __init__(self, config=None):
 		self._config=config
@@ -26,18 +44,14 @@ class ModelTuner(object):
 
 	def save_model(self,config_string='test'):
 		logger.info("Saving Model")
-		f=open(os.path.join(self.outpath,"model_{0}.pt".format(config_string)),'wb')
-		torch.save(self._model.state_dict(),f)
-		f.close()
-		return
+		checkpoint = os.path.join(self.outpath, f"model_{config_string}.pt")
+		_save_checkpoint(self._model.state_dict(), checkpoint)
 
 	def save_rbm(self,config_string='test'):
 		logger.info("Saving RBM")
-		f=open(os.path.join(self.outpath,"rbm_{0}.pt".format(config_string)),'wb')
+		checkpoint = os.path.join(self.outpath, f"rbm_{config_string}.pt")
 		print(self._model.prior)
-		torch.save(self._model.prior,f)
-		f.close()
-		return
+		_save_checkpoint(self._model.prior, checkpoint)
 
 	def register_model(self,model):
 		logger.debug("Register Model")
