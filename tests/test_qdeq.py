@@ -120,6 +120,31 @@ class TestImplicitGradient(unittest.TestCase):
         self.assertIsNotNone(self.layer.weight.grad)
         self.assertGreater(deq.get_last_stats()["backward_nstep"], 0)
 
+    def test_empty_batch_backward(self):
+        """An empty batch produces empty input and zero parameter gradients."""
+        x = self.x[:0].detach().requires_grad_()
+        deq = QDEQ(self.layer, LocalSearchSampler(), solve_config())
+
+        out = deq(x)
+        self.assertEqual(out.shape, x.shape)
+        out.sum().backward()
+
+        torch.testing.assert_close(x.grad, torch.zeros_like(x))
+        torch.testing.assert_close(self.layer.weight.grad, torch.zeros_like(self.layer.weight))
+        stats = deq.get_last_stats()
+        self.assertEqual(stats["backward_nstep"], 0)
+        self.assertEqual(stats["backward_residual"], 0.0)
+
+    def test_empty_batch_jacobian_loss(self):
+        """An empty batch has a differentiable zero Jacobian penalty."""
+        x = self.x[:0].detach().requires_grad_()
+        deq = QDEQ(self.layer, LocalSearchSampler(), solve_config(jac_loss_vecs=2))
+
+        deq(x)
+        torch.testing.assert_close(deq.last_jac_loss, x.new_zeros(()))
+        deq.last_jac_loss.backward()
+        torch.testing.assert_close(self.layer.weight.grad, torch.zeros_like(self.layer.weight))
+
     def test_eval_mode_builds_no_implicit_graph(self):
         """Evaluation without gradients attaches no backward hook."""
         deq = QDEQ(self.layer, LocalSearchSampler(), solve_config()).eval()
