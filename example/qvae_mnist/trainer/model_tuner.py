@@ -1,6 +1,4 @@
-from pathlib import Path
-from tempfile import TemporaryDirectory
-
+import os
 import torch
 import numpy as np
 
@@ -11,14 +9,16 @@ logger = get_logger(__name__)
 logger.setLevel("WARNING")
 
 
-def _save_checkpoint(payload, checkpoint: Path) -> None:
+def _save_checkpoint(payload, checkpoint: str) -> None:
     """Replace a checkpoint only after its new contents have been written."""
-    checkpoint = checkpoint.resolve()
-    with TemporaryDirectory(dir=checkpoint.parent) as scratch:
-        staged = Path(scratch) / checkpoint.name
-        with staged.open("wb") as stream:
+    from tempfile import TemporaryDirectory
+
+    checkpoint = os.path.realpath(checkpoint)
+    with TemporaryDirectory(dir=os.path.dirname(checkpoint)) as scratch:
+        staged = os.path.join(scratch, os.path.basename(checkpoint))
+        with open(staged, "wb") as stream:
             torch.save(payload, stream)
-        staged.replace(checkpoint)
+        os.replace(staged, checkpoint)
 
 
 class ModelTuner(object):
@@ -38,12 +38,12 @@ class ModelTuner(object):
 
 	def save_model(self,config_string='test'):
 		logger.info("Saving Model")
-		checkpoint = Path(self.outpath) / f"model_{config_string}.pt"
+		checkpoint = os.path.join(self.outpath, f"model_{config_string}.pt")
 		_save_checkpoint(self._model.state_dict(), checkpoint)
 
 	def save_rbm(self,config_string='test'):
 		logger.info("Saving RBM")
-		checkpoint = Path(self.outpath) / f"rbm_{config_string}.pt"
+		checkpoint = os.path.join(self.outpath, f"rbm_{config_string}.pt")
 		print(self._model.prior)
 		_save_checkpoint(self._model.prior, checkpoint)
 
