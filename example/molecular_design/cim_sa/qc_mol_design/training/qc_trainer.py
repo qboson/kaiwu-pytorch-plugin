@@ -42,6 +42,7 @@ from qc_mol_design.models.crbm import CRBM
 from qc_mol_design.models.graph_conv import NeuralFingerprint
 from qc_mol_design.models.predictors import MultiPropertyPredictor
 from qc_mol_design.training.cd_trainer import (
+    _precompute_fingerprints,
     _reconstruction_free_energy_difference,
     _train_property_predictor,
 )
@@ -228,33 +229,23 @@ class QCTrainer:
         validation metrics fail to improve over consecutive steps."
         """
         print(f"\n[{tag}] Pre-computing fingerprints ...")
-        train_batches = []
-        self.gcn.eval()
-        with torch.no_grad():
-            for X, adj, deg, y_vec, props in train_loader:
-                X, adj, deg = (t.to(CFG.device) for t in (X, adj, deg))
-                train_batches.append((self.gcn(X, adj, deg).cpu(), y_vec, props))
-
-        # Pre-compute validation fingerprints
-        valid_batches = []
-        with torch.no_grad():
-            for X, adj, deg, y_vec, props in valid_loader:
-                X, adj, deg = (t.to(CFG.device) for t in (X, adj, deg))
-                valid_batches.append((self.gcn(X, adj, deg).cpu(), y_vec, props))
+        train_batches = _precompute_fingerprints(self.gcn, train_loader)
+        valid_batches = _precompute_fingerprints(self.gcn, valid_loader)
 
         print(f"[{tag}] Training CRBM (QC-assisted SA) for {CFG.epochs} epochs ...")
 
         best_val_difference = float("inf")
         best_state = None
         patience_counter = 0
+        crbm_parameter = next(self.crbm.parameters())
 
         for epoch in range(1, CFG.epochs + 1):
             self.crbm.train()
             fe_differences = []
 
             for fp_batch, y_batch, _prop_batch in train_batches:
-                f = fp_batch.to(CFG.device)
-                y = y_batch.to(CFG.device)
+                f = fp_batch.to(crbm_parameter)
+                y = y_batch.to(crbm_parameter)
 
                 difference = _qc_step(
                     self.crbm, y, f, CFG.lr, CFG.grad_clip,
@@ -275,8 +266,8 @@ class QCTrainer:
             with torch.no_grad():
                 val_differences = []
                 for fp_batch, y_batch, _ in valid_batches:
-                    f = fp_batch.to(CFG.device)
-                    y = y_batch.to(CFG.device)
+                    f = fp_batch.to(crbm_parameter)
+                    y = y_batch.to(crbm_parameter)
                     val_differences.append(
                         _reconstruction_free_energy_difference(self.crbm, y, f)
                     )

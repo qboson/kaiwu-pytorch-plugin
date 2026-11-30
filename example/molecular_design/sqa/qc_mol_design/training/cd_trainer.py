@@ -116,6 +116,21 @@ def _multigroup_ce(logits: torch.Tensor, y_onehot: torch.Tensor) -> torch.Tensor
 # Full CD trainer
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _precompute_fingerprints(gcn, loader) -> List[tuple]:
+    """Cache model-precision fingerprints while retaining integer degrees and labels."""
+    batches = []
+    gcn.eval()
+    parameter = next(gcn.parameters())
+    with torch.no_grad():
+        for atoms, adjacency, degrees, labels, properties in loader:
+            fingerprint = gcn(
+                atoms.to(parameter), adjacency.to(parameter),
+                degrees.to(device=parameter.device),
+            ).cpu()
+            batches.append((fingerprint, labels, properties))
+    return batches
+
+
 class CDTrainer:
     """
     Trains the CRBM with contrastive divergence, then trains the separate
@@ -141,13 +156,7 @@ class CDTrainer:
     # ── Pre-compute fingerprints ─────────────────────────────────────────
     def precompute_batches(self, loader: DataLoader) -> List[tuple]:
         """Cache aligned fingerprint, label, and property batches."""
-        batches = []
-        self.gcn.eval()
-        with torch.no_grad():
-            for X, adj, deg, y_vec, props in loader:
-                X, adj, deg = (t.to(CFG.device) for t in (X, adj, deg))
-                batches.append((self.gcn(X, adj, deg).cpu(), y_vec, props))
-        return batches
+        return _precompute_fingerprints(self.gcn, loader)
 
     # ── Training loop ────────────────────────────────────────────────────
     def train(
@@ -176,14 +185,15 @@ class CDTrainer:
         best_val_difference = float("inf")
         best_state = None
         patience_counter = 0
+        crbm_parameter = next(self.crbm.parameters())
 
         for epoch in range(1, CFG.epochs + 1):
             self.crbm.train()
             fe_differences = []
 
             for batch_idx, (fp_batch, y_batch, prop_batch) in enumerate(train_batches):
-                f = fp_batch.to(CFG.device)
-                y = y_batch.to(CFG.device)
+                f = fp_batch.to(crbm_parameter)
+                y = y_batch.to(crbm_parameter)
                 # ── CD update for CRBM ─────────────────────────────────
                 difference = _cd_step(
                     self.crbm, y, f, CFG.lr, CFG.cd_k, CFG.grad_clip
@@ -201,8 +211,8 @@ class CDTrainer:
             with torch.no_grad():
                 val_differences = []
                 for fp_batch, y_batch, _ in valid_batches:
-                    f = fp_batch.to(CFG.device)
-                    y = y_batch.to(CFG.device)
+                    f = fp_batch.to(crbm_parameter)
+                    y = y_batch.to(crbm_parameter)
                     val_differences.append(
                         _reconstruction_free_energy_difference(self.crbm, y, f)
                     )
@@ -283,21 +293,23 @@ def _train_property_predictor(
     best_state = None
     patience_counter = 0
     history: List[Dict] = []
+    crbm_parameter = next(crbm.parameters())
+    predictor_parameter = next(predictor.parameters())
     print(f"[{tag}] Training separate latent-property predictor ...")
 
     for epoch in range(1, CFG.epochs + 1):
         predictor.train()
         train_losses = []
         for fp_batch, y_batch, prop_batch in train_batches:
-            f = fp_batch.to(CFG.device)
-            y = y_batch.to(CFG.device)
-            properties = prop_batch.to(CFG.device)
+            f = fp_batch.to(crbm_parameter)
+            y = y_batch.to(crbm_parameter)
+            properties = prop_batch.to(predictor_parameter)
             with torch.no_grad():
                 # Training molecules have observed labels; Methods then uses
                 # MAP-label inference for unknown validation/test molecules.
                 h = crbm.encode(y, f)
             optimizer.zero_grad()
-            predictions = predictor(h)
+            predictions = predictor(h.to(predictor_parameter))
             loss = sum(
                 F.mse_loss(predictions[name], properties[:, index])
                 for index, name in enumerate(("qed", "logp", "sas"))
@@ -311,10 +323,10 @@ def _train_property_predictor(
         validation_losses = []
         with torch.no_grad():
             for fp_batch, y_batch, prop_batch in valid_batches:
-                f = fp_batch.to(CFG.device)
-                y = y_batch.to(CFG.device)
-                properties = prop_batch.to(CFG.device)
-                predictions = predictor(crbm.encode_unknown(f))
+                f = fp_batch.to(crbm_parameter)
+                y = y_batch.to(crbm_parameter)
+                properties = prop_batch.to(predictor_parameter)
+                predictions = predictor(crbm.encode_unknown(f).to(predictor_parameter))
                 validation_losses.append(float(sum(
                     F.mse_loss(predictions[name], properties[:, index])
                     for index, name in enumerate(("qed", "logp", "sas"))
