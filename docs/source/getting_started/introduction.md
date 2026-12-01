@@ -340,7 +340,7 @@ If Kaiwu-PyTorch-Plugin is helpful for your academic research, you are welcome t
      title = {Kaiwu-PyTorch-Plugin},
      author = {{QBoson Inc.}},
      year = {2024},
-     url = {https://github.com/QBoson/Kaiwu-pytorch-plugin}
+     url = {https://github.com/qboson/kaiwu-pytorch-plugin}
  }
 ```
 
