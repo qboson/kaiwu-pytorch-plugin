@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 import numpy as np
 import pytest
@@ -210,6 +211,67 @@ class TestEquilibriumPropagation(unittest.TestCase):
                 best = brute_force_minimum(model, inputs[row : row + 1], target[row], beta)
                 for state, expected in zip(states, best):
                     torch.testing.assert_close(state[row : row + 1], expected)
+
+    def test_equilibrate_reuses_couplings_within_each_batch(self):
+        """Each layer builds one block and each sample gets its own current matrix."""
+        model = conv_model()
+        conv, output = model.layers[1:]
+        inputs = torch.linspace(-1, 1, 40, dtype=torch.float64).reshape(20, 2)
+        targets = torch.sign(inputs)
+        for beta in (0.0, 1.5):
+            with self.subTest(beta=beta):
+                if beta:
+                    with torch.no_grad():
+                        conv.weight.add_(0.5)
+                        output.weight.add_(0.25)
+                expected = [model.ising_matrix(x, y, beta) for x, y in zip(inputs, targets)]
+                sampler = Mock(wraps=EnumerateSampler())
+                with (
+                    patch.object(EPConv2d, "coupling", autospec=True,
+                                 side_effect=EPConv2d.coupling) as conv_block,
+                    patch.object(EPLinear, "coupling", autospec=True,
+                                 side_effect=EPLinear.coupling) as linear_block,
+                ):
+                    model.equilibrate(inputs, sampler, targets, beta)
+                conv_block.assert_called_once_with(conv)
+                linear_block.assert_called_once_with(output)
+                self.assertEqual(sampler.solve.call_count, len(inputs))
+                for call, reference in zip(sampler.solve.call_args_list, expected):
+                    np.testing.assert_array_equal(call.args[0], reference)
+
+    def test_equilibrate_recomputes_custom_layer_couplings(self):
+        """Both a custom layer and an overridden convolutional drive run per row."""
+        scales = itertools.count(1)
+
+        class ScaledCoupling(EPLinear):
+            def coupling(self):
+                return next(scales) * super().coupling()
+
+        layer = ScaledCoupling(1, 1)
+        conv = EPConv2d((1, 1, 1), 1, kernel_size=1)
+        with torch.no_grad():
+            layer.weight.fill_(2.0)
+            conv.weight.fill_(2.0)
+        model = EquilibriumPropagation([EPLinear(1, 1), layer, conv])
+        sampler = Mock(wraps=EnumerateSampler())
+        with patch.object(conv, "drive", wraps=conv.drive) as drive:
+            model.equilibrate(torch.ones(2, 1), sampler)
+        self.assertEqual(drive.call_count, 2)
+        self.assertEqual([call.args[0][0, 1] for call in sampler.solve.call_args_list], [1, 2])
+
+    def test_equilibrate_uses_overridden_ising_matrix_for_each_sample(self):
+        """A custom per-sample Hamiltonian is the one passed to the sampler."""
+        class ReversedIsing(EquilibriumPropagation):
+            def ising_matrix(self, inputs, target=None, beta=0.0):
+                return -super().ising_matrix(inputs, target, beta)
+
+        model = ReversedIsing(layers=conv_model().layers)
+        inputs = torch.tensor([[0.4, -0.2], [-0.9, 0.6]], dtype=torch.float64)
+        sampler = Mock(wraps=EnumerateSampler())
+        model.equilibrate(inputs, sampler)
+        self.assertEqual(sampler.solve.call_count, len(inputs))
+        for call, row in zip(sampler.solve.call_args_list, inputs):
+            np.testing.assert_array_equal(call.args[0], model.ising_matrix(row))
 
     def test_equilibrate_undoes_the_auxiliary_gauge(self):
         """Rows whose auxiliary spin is ``-1`` decode to the same spins."""
