@@ -114,7 +114,7 @@ def _anderson_solver(
 
     Args:
         func: Fixed-point map; takes and returns tensors shaped like ``z0``.
-        z0: Initial guess with the batch axis first.
+        z0: Initial guess with the batch axis first. A vector is one state.
         config: Supplies ``stop_mode``, ``anderson_m`` and ``anderson_lam``.
         threshold: Maximum number of iterations.
         eps: Stopping tolerance.
@@ -123,6 +123,20 @@ def _anderson_solver(
         tuple: The iterate with the lowest tracked residual, and a dict with
         ``"nstep"`` and ``"residual"``.
     """
+    # A vector has no batch axis. Treating its length as the batch size mixes
+    # each coordinate independently and misses the coupled fixed point.
+    if z0.ndim < 2:
+        original_shape = z0.shape
+
+        def _as_row(candidate: torch.Tensor) -> torch.Tensor:
+            """Evaluate ``func`` on one unbatched state and flatten the image."""
+            return func(candidate.reshape(original_shape)).reshape(1, -1)
+
+        solution, stats = _anderson_solver(
+            _as_row, z0.reshape(1, -1), config, threshold, eps
+        )
+        return solution.reshape(original_shape), stats
+
     # Ring buffers of the last m iterates x_i and their images f(x_i), one row
     # per sample; each sample is mixed independently.
     bsz, m = z0.shape[0], max(config.anderson_m, 2)
