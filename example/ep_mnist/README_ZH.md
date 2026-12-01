@@ -33,6 +33,8 @@ python example/ep_mnist/train_mnist.py --device cpu --data-dir data --evaluate r
 
 每次使用新输出目录；每轮保存 `checkpoint.pt` 和 `summary.json`（卷积为 `summary_conv.json`）。
 评估恢复模型配置和采样设置，设备由当前命令指定，输出 `evaluation.json`。
+默认沿用检查点的数据划分和子集大小。使用 `--limit-train` 和 `--limit-eval` 可以调整
+同一划分中的评估样本数，实际使用的样本数会写入 `evaluation.json`。
 checkpoint 支持跨设备评估，不支持断点续训；此处不报告新的完整卷积训练结果。
 
 ## 参考结果与耗时
