@@ -5,14 +5,16 @@
 The retained experiments used Python 3.10, Kaiwu 1.3.1, PyTorch 2.7.0 and torchvision 0.22.0. Use these versions to reproduce the recorded environment; the plugin's current compatibility ranges are documented in the [repository README](../../README.md).
 Initialize your SDK license locally before real SA execution.
 
+From the repository root, use an isolated Python 3.10 environment. For CUDA,
+install the matching PyTorch 2.7.0 CUDA wheel before running the setup commands.
+
 ```sh
-python -m pip install -e .
-python -m pip install -r example/ep_mnist/requirements.txt
+python -m pip install . "kaiwu==1.3.1" "torch==2.7.0" -r example/ep_mnist/requirements.txt
 python example/ep_mnist/train_mnist.py --device cpu --threads 1 --epochs 3 --seed 0 --split-seed 0 --data-dir data --output-dir runs/ep-cpu
 python example/ep_mnist/train_mnist.py --device cuda --threads 1 --epochs 3 --seed 0 --split-seed 0 --data-dir data --output-dir runs/ep-cuda
 ```
 
-Use `--device cuda:N` to select a GPU and install the matching PyTorch CUDA wheel.
+Use `--device cuda:N` to select a GPU.
 The default device is CPU and the default epoch count is one. Parameters are
 initialized on CPU before migration; TF32 is disabled. Set OMP_NUM_THREADS=1
 and MKL_NUM_THREADS=1 to reproduce the recorded thread configuration.

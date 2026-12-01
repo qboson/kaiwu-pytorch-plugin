@@ -5,14 +5,15 @@
 保留的实验使用 Python 3.10、Kaiwu 1.3.1、PyTorch 2.7.0 和 torchvision 0.22.0。复现记录中的环境时请使用这些版本；插件当前的兼容范围见[仓库 README](../../README_ZH.md)。
 实际调用模拟退火前，在本地初始化 SDK 授权。
 
+在仓库根目录下使用独立的 Python 3.10 环境。使用 CUDA 时，请先安装匹配的 PyTorch 2.7.0 CUDA wheel，再运行以下安装命令。
+
 ```sh
-python -m pip install -e .
-python -m pip install -r example/ep_mnist/requirements.txt
+python -m pip install . "kaiwu==1.3.1" "torch==2.7.0" -r example/ep_mnist/requirements.txt
 python example/ep_mnist/train_mnist.py --device cpu --threads 1 --epochs 3 --seed 0 --split-seed 0 --data-dir data --output-dir runs/ep-cpu
 python example/ep_mnist/train_mnist.py --device cuda --threads 1 --epochs 3 --seed 0 --split-seed 0 --data-dir data --output-dir runs/ep-cuda
 ```
 
-默认 CPU、训练一轮；`--device cuda:N` 可选择 GPU，需要安装对应的 CUDA PyTorch。
+默认使用 CPU 并训练一轮。使用 `--device cuda:N` 选择 GPU。
 参数先在 CPU 初始化后迁移，关闭 TF32。复现实验时设置 OMP_NUM_THREADS=1、MKL_NUM_THREADS=1。
 快速检查可增加 `--limit-train 20 --limit-eval 20`；调参使用 `--validation-only`，不加载测试集。
 
