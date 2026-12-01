@@ -479,7 +479,11 @@ def maybe_add_pca(adata):
     """
     if "X_pca" in adata.obsm:
         return
-    n_comps = min(50, adata.n_obs - 1, adata.n_vars - 1)
+    n_vars = adata.n_vars
+    if "highly_variable" in adata.var:
+        # Scanpy uses this gene subset by default when the annotation exists.
+        n_vars = int(adata.var["highly_variable"].sum())
+    n_comps = min(50, adata.n_obs - 1, n_vars - 1)
     if n_comps > 1:
         sc.pp.pca(adata, n_comps=n_comps)
 
