@@ -22,6 +22,7 @@ from example.financial_portfolio.baselines import (
     exact_bruteforce_qubo_portfolio,
     greedy_topk_sharpe_portfolio,
 )
+from example.financial_portfolio.benchmark import format_comparison_table
 from example.financial_portfolio.dataset import (
     generate_synthetic_market_returns,
     load_returns_csv,
@@ -142,6 +143,50 @@ def test_metrics_hand_verified_return_vol_sharpe_and_drawdown():
     assert metrics["sharpe_ratio"] == pytest.approx(0.0, abs=1e-12)
     assert metrics["cardinality_feasible"] == 1.0
     assert compute_optimality_gap(-0.08, -0.10) == pytest.approx(0.2, rel=1e-12)
+
+
+def test_metrics_without_cardinality_reports_na_and_miss_reports_no():
+    """Unconstrained Equal-Weight feasibility is N/A; a cardinality miss is NO."""
+    rets = np.array(
+        [[0.01, -0.01], [0.02, 0.00], [-0.01, 0.01]], dtype=np.float64
+    )
+    weights = equal_weight_portfolio(2)
+
+    unconstrained = evaluate_portfolio_out_of_sample(
+        weights=weights, test_returns=rets, target_k=None
+    )
+    assert unconstrained["num_selected"] == 2.0
+    assert unconstrained["cardinality_feasible"] is None
+    table = format_comparison_table(
+        [
+            {
+                "strategy": "Equal-Weight (1/N)",
+                "metrics": unconstrained,
+                "optimality_gap": 0.0,
+                "elapsed_sec": 0.0,
+            }
+        ]
+    )
+    assert "N/A" in table
+    assert "YES" not in table
+    assert "NO" not in table
+
+    infeasible = evaluate_portfolio_out_of_sample(
+        weights=weights, test_returns=rets, target_k=1
+    )
+    assert infeasible["cardinality_feasible"] == 0.0
+    infeasible_table = format_comparison_table(
+        [
+            {
+                "strategy": "Equal-Weight (1/N)",
+                "metrics": infeasible,
+                "optimality_gap": 0.0,
+                "elapsed_sec": 0.0,
+            }
+        ]
+    )
+    assert "NO" in infeasible_table
+    assert "YES" not in infeasible_table
 
 
 def test_sampler_factory_supports_local_sa_kaiwu_sa_and_cim(monkeypatch, tmp_path):

@@ -129,11 +129,14 @@ out-of-sample future test days, $\gamma=2.5$, auto-calibrated $\lambda=0.3226$):
 
 | Strategy | Ann. Return ↑ | Ann. Vol ↓ | Sharpe ↑ | MaxDD ↓ | Feasible | Opt. Gap ↓ | CPU Time |
 |---|---:|---:|---:|---:|:---:|---:|---:|
-| Equal-Weight (`1/N`, 16 assets) | 12.48% | 13.89% | 0.916 | 7.29% | YES | N/A | 0.000 s |
+| Equal-Weight (`1/N`, 16 assets) | 12.48% | 13.89% | 0.916 | 7.29% | N/A | N/A | 0.000 s |
 | Greedy Top-K Sharpe (`K=5`) | 4.65% | 23.09% | 0.312 | 17.96% | YES | 96.54% | 0.000 s |
 | Exact Brute-Force (`K=5`, 4,368 subsets) | 11.52% | **13.77%** | 0.861 | 9.39% | YES | **0.00%** | 0.007 s |
 | QUBO-Ising (`local_sa`, `K=5`) | 11.52% | **13.77%** | 0.861 | 9.39% | YES | **0.00%** | 0.020 s |
 | QUBO-Ising + RBM (`local_sa`, `K=5`) | 11.52% | **13.77%** | 0.861 | 9.39% | YES | **0.00%** | 1.875 s |
+
+`Equal-Weight (1/N)` applies no cardinality constraint, so its `Feasible`
+column is reported as `N/A` (not applicable) rather than `YES`.
 
 Key observations:
 - `QUBO-Ising (local_sa)` recovers the **exact global Markowitz optimum**

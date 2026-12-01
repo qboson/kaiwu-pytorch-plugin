@@ -25,8 +25,13 @@ def evaluate_portfolio_out_of_sample(
     target_k: Optional[int] = None,
     trading_days_per_year: int = 252,
     risk_free_rate: float = 0.0,
-) -> Dict[str, float]:
-    """Compute annualized return, volatility, Sharpe ratio, drawdown, and feasibility."""
+) -> Dict[str, Optional[float]]:
+    """Compute annualized metrics and cardinality feasibility.
+
+    ``cardinality_feasible`` is ``None`` when no cardinality constraint applies
+    (``target_k is None``), so callers can render it as ``N/A`` instead of
+    incorrectly reporting an unconstrained portfolio as feasible.
+    """
     w = np.asarray(weights, dtype=np.float64).ravel()
     rets = np.asarray(test_returns, dtype=np.float64)
     if rets.ndim != 2 or rets.shape[1] != len(w):
@@ -58,10 +63,10 @@ def evaluate_portfolio_out_of_sample(
     max_drawdown = float(np.max(np.maximum(drawdowns, 0.0)))
 
     num_selected = int(np.sum(w > 1e-9))
-    feasible = (
+    feasible: Optional[float] = (
         float(num_selected == target_k)
         if target_k is not None
-        else 1.0
+        else None
     )
 
     return {

@@ -178,6 +178,13 @@ def _evaluate_strategy(
     }
 
 
+def _format_feasibility(value: Optional[float]) -> str:
+    """Render cardinality feasibility, using N/A for unconstrained portfolios."""
+    if value is None or math.isnan(value):
+        return "N/A"
+    return "YES" if value >= 0.5 else "NO"
+
+
 def format_comparison_table(results: List[Dict[str, object]]) -> str:
     """Format out-of-sample portfolio results into a fixed-width table."""
     header = (
@@ -188,7 +195,7 @@ def format_comparison_table(results: List[Dict[str, object]]) -> str:
     lines = [header, sep]
     for row in results:
         metrics = row["metrics"]
-        feas_str = "YES" if metrics["cardinality_feasible"] >= 0.5 else "NO"
+        feas_str = _format_feasibility(metrics["cardinality_feasible"])
         gap_val = row["optimality_gap"]
         gap_str = f"{100.0 * float(gap_val):7.2f}%" if gap_val is not None else "    N/A "
         lines.append(
