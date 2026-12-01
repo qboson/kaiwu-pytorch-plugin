@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Kaiwu-PyTorch-Plugin 0.2.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-08 15:02+0800\n"
+"POT-Creation-Date: 2026-11-30 18:26+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: en <LL@li.org>\n"
@@ -67,6 +67,15 @@ msgstr ""
 "equilibrium. Instead, we can initialize the chain at a **data point** and "
 "run it for only a small number of steps, often just **one,** and then treat "
 "the resulting state as an approximate sample from the model distribution."
+
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-ebms-cd.md:17
+#, python-brace-format
+msgid ""
+"Why should this work? Consider the gradient of the log-likelihood (Eq. "
+"{eq}`eq-nll-gradient-tf`, Section 3.1):"
+msgstr ""
+"Why should this work? Consider the gradient of the log-likelihood (Eq. "
+"{eq}`eq-nll-gradient-tf`, Section 3.1):"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-ebms-cd.md:19
 msgid ""
@@ -648,13 +657,6 @@ msgid ""
 msgstr ""
 "CD enabled the practical training of RBMs and deep belief networks, playing "
 "a pivotal role in the deep learning renaissance of the 2000s."
-
-msgid ""
-"Why should this work? Consider the gradient of the negative log-likelihood "
-"(Eq. {eq}`eq-nll-gradient-tf`, Section 3.1):"
-msgstr ""
-"Why should this work? Consider the gradient of the negative log-likelihood "
-"(Eq. {eq}`eq-nll-gradient-tf`, Section 3.1):"
 
 #~ msgid ""
 #~ "Why should this work? Consider the gradient of the negative log-likelihood:"

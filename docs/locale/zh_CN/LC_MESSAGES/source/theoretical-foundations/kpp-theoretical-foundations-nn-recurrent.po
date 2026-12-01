@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Kaiwu-PyTorch-Plugin 0.2.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-08 15:02+0800\n"
+"POT-Creation-Date: 2026-11-30 18:26+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: zh <LL@li.org>\n"
@@ -112,6 +112,17 @@ msgstr "w_{ij} = w_{ji},\\quad \\forall i, j"
 msgid "and there are no self-connections: $w_{ii} = 0$."
 msgstr "并且没有自连接：$w_{ii} = 0$。"
 
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:31
+#, python-brace-format
+msgid ""
+"The network operates in discrete time. At each time step, a single unit is "
+"selected at random (or according to a fixed schedule) and its state is "
+"updated according to the deterministic sign update (Eq. {eq}`eq-sign-"
+"update`, Section 1.1):"
+msgstr ""
+"网络以离散时间运行。在每个时间步，随机（或按固定调度）选择一个单元，并按照确定性符号更新规则 (Eq. {eq}`eq-sign-update`，第 "
+"1.1 节) 更新其状态："
+
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:33
 #, python-brace-format
 msgid "x_i \\leftarrow \\text{sign}\\left( \\sum_{j \\neq i} w_{ij} x_j + b_i \\right)"
@@ -163,10 +174,15 @@ msgstr ""
 "\\mathbf{b}^\\top \\mathbf{x}"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:46
+#, python-brace-format
 msgid ""
-"To verify that energy never increases, consider a flip of unit $i$from $x_i$"
-" to $x_i' = -x_i$. The change in energy is:"
-msgstr "为了验证能量不会增加，考虑单元 $i$ 从 $x_i$ 翻转到 $x_i' = -x_i$。能量变化为："
+"For $x_i \\in \\{-1,+1\\}$, flipping a unit means $x_i' = -x_i$; the $0/1$ "
+"encoding uses $x_i' = 1 - x_i$ with the coefficient transformation in "
+"Section 1.2. To verify that energy never increases, consider a flip of unit "
+"$i$ from $x_i$ to $x_i' = -x_i$. The change in energy is:"
+msgstr ""
+"对于 $x_i \\in \\{-1,+1\\}$，翻转一个单元意味着 $x_i' = -x_i$；$0/1$ 编码则使用 $x_i' = 1 - "
+"x_i$，并配合第 1.2 节的系数变换。为了验证能量不会增加，考虑单元 $i$ 从 $x_i$ 翻转到 $x_i' = -x_i$。能量变化为："
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:48
 #, python-brace-format
@@ -195,11 +211,11 @@ msgid ""
 "Because the energy is bounded below (for finite weights and binary units), "
 "the network must eventually reach a **local minimum** of the energy "
 "function, where no single-unit flip can further lower the energy. These "
-"local minima are the **attractors** of the dynamic, which states toward "
-"which nearby initial configurations evolve."
+"local minima are the **attractors** of the dynamics: states toward which "
+"nearby initial configurations evolve."
 msgstr ""
-"由于能量对有限权重和二值单元而言有下界，网络最终必然到达能量函数的 "
-"**局部极小值**，此时任何单个单元翻转都无法进一步降低能量。这些局部极小值就是动力学的 **吸引子**，附近初始构型都会朝它们演化。"
+"由于能量（对有限权重和二值单元而言）有下界，网络最终必然到达能量函数的 "
+"**局部极小值**，此时任何单个单元翻转都无法进一步降低能量。这些局部极小值就是动力学的 **吸引子**：附近的初始构型都会朝它们演化。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:54
 msgid "Storing Memories as Attractors"
@@ -218,6 +234,17 @@ msgstr ""
 "Hopfield 网络不仅是一个动力学奇观；它还是 **内容寻址记忆** 模型。目标是把一组期望模式 $\\{\\boldsymbol{\\xi}^1,"
 " \\boldsymbol{\\xi}^2, \\ldots, \\boldsymbol{\\xi}^P\\}$ "
 "存储为网络动力学的吸引子。当以某个存储模式的损坏版本或部分版本作为初始状态时，网络沿能量景观确定性下降，恢复完整的原始记忆。"
+
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:57
+#, python-brace-format
+msgid ""
+"The **Hebbian learning rule** provides a biologically inspired prescription "
+"for setting weights. For binary $ \\{-1, +1\\}$patterns, the weight between "
+"units $i$ and $j$ is set by the Hebbian rule (Eq. {eq}`eq-hebbian`, Section "
+"1.1):"
+msgstr ""
+"**Hebbian 学习规则** 提供了一种受生物学启发的权重设置方法。对于二值 $\\{-1, +1\\}$ 模式，单元 $i$ 与 $j$ "
+"之间的权重由 Hebbian 规则 (Eq. {eq}`eq-hebbian`，第 1.1 节) 设置："
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:59
 #, python-brace-format
@@ -346,9 +373,10 @@ msgstr "**优雅退化**：存储记忆越多，检索噪声越大，但在超�
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:85
 msgid ""
-"**Parallel processing**: All units update concurrently, allowing fast "
-"retrieval times that are independent of the number of stored memories."
-msgstr "**并行处理**：所有单元可并行更新，使检索时间不依赖于存储记忆的数量。"
+"**Local updates**: The asynchronous dynamics above updates one unit at a "
+"time using its local input. Updating all units synchronously can produce "
+"cycles and is not covered by the same convergence argument."
+msgstr "**局部更新**：上述异步动力学每次使用单元的局部输入更新一个单元。同步更新所有单元可能产生循环，且不受同一收敛论证的约束。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:87
 msgid "Capacity Limitations and Spurious Attractors"
@@ -379,9 +407,10 @@ msgstr "**混合状态**：奇数个存储模式的线性组合。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:93
 msgid ""
-"**Spin-reversed states**: The global negation of any stored pattern is also "
-"an attractor."
-msgstr "**自旋反转状态**：任意存储模式的全局取反也可能成为吸引子。"
+"**Spin-reversed states**: With zero external bias ($b_i = 0$), the global "
+"negation of any stored pattern is also an attractor. A non-zero bias breaks "
+"this symmetry."
+msgstr "**自旋反转状态**：当外部偏置为零（$b_i = 0$）时，任意存储模式的全局取反也是一个吸引子。非零偏置会打破这种对称性。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:94
 msgid ""
@@ -427,6 +456,16 @@ msgstr ""
 msgid "P(x_i = 1) = \\sigma\\left( \\frac{\\sum_j w_{ij} x_j + b_i}{T} \\right)"
 msgstr "P(x_i = 1) = \\sigma\\left( \\frac{\\sum_j w_{ij} x_j + b_i}{T} \\right)"
 
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:105
+#, python-brace-format
+msgid ""
+"This single stochastic update (Eq. {eq}`eq-stoch-update`, Section 1.1) "
+"transforms the Hopfield network from a deterministic content-addressable "
+"memory into a **probabilistic generative model** capable of:"
+msgstr ""
+"这一单步随机更新 (Eq. {eq}`eq-stoch-update`，第 1.1 节) 将 Hopfield "
+"网络从确定性的内容寻址记忆转化为一种**概率生成模型**，使其能够："
+
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:107
 msgid ""
 "**Sampling from a distribution**: The network no longer converges to a "
@@ -458,6 +497,17 @@ msgid ""
 msgstr ""
 "实际上，玻尔兹曼机使系统能够从正则系综中采样（见 [1.2 玻尔兹曼分布与平衡](kpp-theoretical-foundations-stat-"
 "boltzmann.md)），而不只是下降到最近的确定性不动点。"
+
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:113
+#, python-brace-format
+msgid ""
+"The connection is profound: the Hopfield network defines the **energy "
+"landscape**, while the Boltzmann machine defines the **probability "
+"distribution** over that landscape. The two are intimately related by the "
+"Boltzmann distribution (Eq. {eq}`eq-boltzmann-dist`, Section 1.2):"
+msgstr ""
+"二者之间的联系深刻：Hopfield 网络定义了**能量景观**，而玻尔兹曼机定义了该景观上的**概率分布**。二者通过玻尔兹曼分布 (Eq. "
+"{eq}`eq-boltzmann-dist`，第 1.2 节) 紧密关联："
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:115
 #, python-brace-format
@@ -520,48 +570,12 @@ msgid ""
 "inference."
 msgstr "Hopfield 能量函数成为 **玻尔兹曼分布** 的基础，将确定性吸引子动力学与概率推断连接起来。"
 
-msgid ""
-"The network operates in discrete time. At each time step, a single unit is "
-"selected at random (or according to a fixed schedule) and its state is "
-"updated according to the deterministic sign update (Eq. {eq}`eq-sign-"
-"update`, Section 1.1):"
-msgstr ""
-"网络以离散时间运行。在每个时间步，随机（或按固定调度）选择一个单元，并按照确定性符号更新规则 (Eq. {eq}`eq-sign-update`，第 "
-"1.1 节) 更新其状态："
-
-msgid ""
-"The **Hebbian learning rule** provides a biologically inspired prescription "
-"for setting weights. For binary $ \\{-1, +1\\}$patterns, the weight between "
-"units $i$ and $j$ is set by the Hebbian rule (Eq. {eq}`eq-hebbian`, Section "
-"1.1):"
-msgstr ""
-"**Hebbian 学习规则** 提供了一种受生物学启发的权重设置方法。对于二值 $\\{-1, +1\\}$ 模式，单元 $i$ 与 $j$ "
-"之间的权重由 Hebbian 规则 (Eq. {eq}`eq-hebbian`，第 1.1 节) 设置："
-
-msgid ""
-"This single stochastic update (Eq. {eq}`eq-stoch-update`, Section 1.1) "
-"transforms the Hopfield network from a deterministic content-addressable "
-"memory into a **probabilistic generative model** capable of:"
-msgstr ""
-"这一单步随机更新 (Eq. {eq}`eq-stoch-update`，第 1.1 节) 将 Hopfield "
-"网络从确定性的内容寻址记忆转化为一种**概率生成模型**，使其能够："
-
-msgid ""
-"The connection is profound: the Hopfield network defines the **energy "
-"landscape**, while the Boltzmann machine defines the **probability "
-"distribution** over that landscape. The two are intimately related by the "
-"Boltzmann distribution (Eq. {eq}`eq-boltzmann-dist`, Section 1.2):"
-msgstr ""
-"二者之间的联系深刻：Hopfield 网络定义了**能量景观**，而玻尔兹曼机定义了该景观上的**概率分布**。二者通过玻尔兹曼分布 (Eq. "
-"{eq}`eq-boltzmann-dist`，第 1.2 节) 紧密关联："
-
 #~ msgid ""
 #~ "The network operates in discrete time. At each time step, a single unit is "
 #~ "selected at random (or according to a fixed schedule) and its state is "
 #~ "updated according to a deterministic rule:"
 #~ msgstr "网络以离散时间运行。每个时间步随机选择一个单元（或按固定计划选择），并按照确定性规则更新其状态："
 
-#, python-brace-format
 #~ msgid ""
 #~ "The **Hebbian learning rule** provides a biologically inspired prescription "
 #~ "for setting weights. For binary $ \\{-1, +1\\}$patterns, the weight between "
@@ -675,3 +689,8 @@ msgstr ""
 
 #~ msgid "$$P(\\mathbf{x}) = \\frac{1}{Z} \\exp\\left(-E(\\mathbf{x}) / T\\right)$$"
 #~ msgstr ""
+
+#~ msgid ""
+#~ "**Parallel processing**: All units update concurrently, allowing fast "
+#~ "retrieval times that are independent of the number of stored memories."
+#~ msgstr "**并行处理**：所有单元可并行更新，使检索时间不依赖于存储记忆的数量。"

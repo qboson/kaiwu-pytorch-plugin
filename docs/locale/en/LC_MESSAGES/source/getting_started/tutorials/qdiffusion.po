@@ -2,46 +2,662 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: KPP docs\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-11-30 18:26+0800\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: en <LL@li.org>\n"
 "Language: en\n"
+"MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Generated-By: Babel 2.17.0\n"
 
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/qdiffusion.md:1
+#: ../../source/getting_started/tutorials/qdiffusion.md:1
 msgid "Q-Diffusion for Protein Sequence Generation"
 msgstr "Q-Diffusion for Protein Sequence Generation"
 
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/qdiffusion.md:3
+#: ../../source/getting_started/tutorials/qdiffusion.md:3
 msgid ""
-"**Status**: Coming soon — placeholder page; will be expanded into a full "
-"tutorial."
+"This case study applies the Q-Diffusion framework to protein sequence "
+"generation. It demonstrates how DPLM (Protein Language Model) proposal "
+"models are combined with a BM energy reranker to improve generated sequence "
+"quality. For the overall model hierarchy and how Q-Diffusion fits into KPP's"
+" architecture, see [Architecture Overview](architecture_overview.md)."
 msgstr ""
-"**Status**: Coming soon — placeholder page; will be expanded into a full "
-"tutorial."
+"This case study applies the Q-Diffusion framework to protein sequence "
+"generation. It demonstrates how DPLM (Protein Language Model) proposal "
+"models are combined with a BM energy reranker to improve generated sequence "
+"quality. For the overall model hierarchy and how Q-Diffusion fits into KPP's"
+" architecture, see [Architecture Overview](architecture_overview.md)."
 
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/qdiffusion.md:5
-msgid ""
-"Discrete diffusion generation for proteins with the generic `Q-Diffusion` "
-"core (`src/kaiwu/torch_plugin/qdiffusion.py`) and a DPLM backbone: load a "
-"UniProt proteome FASTA, train with the `objective(...)` interface, and "
-"generate sequences with `generate(...)`."
-msgstr ""
-"Discrete diffusion generation for proteins with the generic `Q-Diffusion` "
-"core (`src/kaiwu/torch_plugin/qdiffusion.py`) and a DPLM backbone: load a "
-"UniProt proteome FASTA, train with the `objective(...)` interface, and "
-"generate sequences with `generate(...)`."
+#: ../../source/getting_started/tutorials/qdiffusion.md:5
+msgid "Overview"
+msgstr "Overview"
 
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/qdiffusion.md:7
-msgid ""
-"**Examples**: `example/qdiffusion/simple/simple_train_example.py` · "
-"`example/qdiffusion/simple/simple_generate_example.py`"
-msgstr ""
-"**Examples**: `example/qdiffusion/simple/simple_train_example.py` · "
-"`example/qdiffusion/simple/simple_generate_example.py`"
+#: ../../source/getting_started/tutorials/qdiffusion.md:7
+msgid "By the end of this case study you will be able to:"
+msgstr "By the end of this case study you will be able to:"
 
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/qdiffusion.md:9
+#: ../../source/getting_started/tutorials/qdiffusion.md:9
 msgid ""
-"**DPLM adaptation**: `example/qdiffusion/dplm/` · **Data**: UniProt proteome"
-" UP000005640"
+"Understand how Q-Diffusion combines DPLM proposal models with BM energy "
+"reranking"
 msgstr ""
-"**DPLM adaptation**: `example/qdiffusion/dplm/` · **Data**: UniProt proteome"
-" UP000005640"
+"Understand how Q-Diffusion combines DPLM proposal models with BM energy "
+"reranking"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:10
+msgid ""
+"Train an energy reranker on top of a pre-trained protein language model"
+msgstr ""
+"Train an energy reranker on top of a pre-trained protein language model"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:11
+msgid ""
+"Generate protein sequences and evaluate them with ESM2 embedding distances"
+msgstr ""
+"Generate protein sequences and evaluate them with ESM2 embedding distances"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:12
+msgid "Compare baseline vs guided generation quality"
+msgstr "Compare baseline vs guided generation quality"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:14
+msgid "Running the Example"
+msgstr "Running the Example"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:16
+msgid "**Dependencies**:"
+msgstr "**Dependencies**:"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:22
+msgid "**Run**:"
+msgstr "**Run**:"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:30
+msgid "Or run the full DPLM workflow:"
+msgstr "Or run the full DPLM workflow:"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:36
+msgid "**Key files**:"
+msgstr "**Key files**:"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:38
+msgid "`simple/simple_train_example.py`: minimal Q-Diffusion training example"
+msgstr ""
+"`simple/simple_train_example.py`: minimal Q-Diffusion training example"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:39
+msgid "`simple/simple_generate_example.py`: minimal generation example"
+msgstr "`simple/simple_generate_example.py`: minimal generation example"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:40
+msgid "`dplm/utils/dplm_builder.py`: DPLM → Q-Diffusion assembly helper"
+msgstr "`dplm/utils/dplm_builder.py`: DPLM → Q-Diffusion assembly helper"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:41
+msgid "`dplm/models/bm.py`: BM energy reranker (`BMConditionedEnergyModel`)"
+msgstr "`dplm/models/bm.py`: BM energy reranker (`BMConditionedEnergyModel`)"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:42
+msgid "`dplm/workflows/train.py`: full training and evaluation workflow"
+msgstr "`dplm/workflows/train.py`: full training and evaluation workflow"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:44
+msgid "How It Works"
+msgstr "How It Works"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:46
+msgid ""
+"Q-Diffusion for protein sequences combines a DPLM proposal model with a BM "
+"energy reranker:"
+msgstr ""
+"Q-Diffusion for protein sequences combines a DPLM proposal model with a BM "
+"energy reranker:"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:56
+msgid "The key components:"
+msgstr "The key components:"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:58
+msgid ""
+"**DPLM proposal model**: pre-trained protein language model produces logits "
+"for each position."
+msgstr ""
+"**DPLM proposal model**: pre-trained protein language model produces logits "
+"for each position."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:59
+msgid ""
+"**BM energy reranker**: scores candidate sequences using a Boltzmann Machine"
+" energy function."
+msgstr ""
+"**BM energy reranker**: scores candidate sequences using a Boltzmann Machine"
+" energy function."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:60
+msgid ""
+"**Energy-guided generation**: candidates are weighted by energy, improving "
+"sequence quality."
+msgstr ""
+"**Energy-guided generation**: candidates are weighted by energy, improving "
+"sequence quality."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:61
+msgid ""
+"**ESM2 evaluation**: generated sequences are compared to the reference "
+"proteome using ESM2 embedding distances."
+msgstr ""
+"**ESM2 evaluation**: generated sequences are compared to the reference "
+"proteome using ESM2 embedding distances."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:63
+msgid ""
+"The training objective optimizes the energy reranker, while the DPLM "
+"proposal model remains frozen."
+msgstr ""
+"The training objective optimizes the energy reranker, while the DPLM "
+"proposal model remains frozen."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:67
+msgid "Quick Start"
+msgstr "Quick Start"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:69
+msgid ""
+"The steps below condense "
+"`example/qdiffusion/simple/simple_train_example.py`, the minimal teaching "
+"example, with imports omitted; run the script for the complete walkthrough."
+msgstr ""
+"The steps below condense "
+"`example/qdiffusion/simple/simple_train_example.py`, the minimal teaching "
+"example, with imports omitted; run the script for the complete walkthrough."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:71
+msgid ""
+"**1. Build the generator.** `build_qdiffusion` assembles the frozen DPLM "
+"proposal model and the trainable BM energy reranker; both checkpoint "
+"arguments are Hugging Face model IDs."
+msgstr ""
+"**1. Build the generator.** `build_qdiffusion` assembles the frozen DPLM "
+"proposal model and the trainable BM energy reranker; both checkpoint "
+"arguments are Hugging Face model IDs."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:82
+msgid ""
+"**2. Tokenize one mini-batch.** Encode a few FASTA sequences with the "
+"generator's own tokenizer; `targets` is the only tensor the outer loop needs"
+" — `objective` creates the noisy states, samples candidates, and builds the "
+"energy loss."
+msgstr ""
+"**2. Tokenize one mini-batch.** Encode a few FASTA sequences with the "
+"generator's own tokenizer; `targets` is the only tensor the outer loop needs"
+" — `objective` creates the noisy states, samples candidates, and builds the "
+"energy loss."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:90
+msgid ""
+"**3. Optimize the energy objective.** Only the energy-reranker parameters "
+"are trainable; `objective` returns `energy_objective` (plus `logits` and "
+"`loss_mask` for monitoring)."
+msgstr ""
+"**3. Optimize the energy objective.** Only the energy-reranker parameters "
+"are trainable; `objective` returns `energy_objective` (plus `logits` and "
+"`loss_mask` for monitoring)."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:102
+msgid "Key Code"
+msgstr "Key Code"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:104
+msgid "1. Q-Diffusion Model Assembly"
+msgstr "1. Q-Diffusion Model Assembly"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:106
+msgid ""
+"The `dplm_builder.py` assembles a Q-Diffusion model from a DPLM proposal "
+"model and a BM energy reranker:"
+msgstr ""
+"The `dplm_builder.py` assembles a Q-Diffusion model from a DPLM proposal "
+"model and a BM energy reranker:"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:113
+msgid "Key assembly details:"
+msgstr "Key assembly details:"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:114
+msgid "Proposal model: DPLM protein language model (frozen)"
+msgstr "Proposal model: DPLM protein language model (frozen)"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:115
+msgid "Energy backend: Boltzmann Machine (trainable)"
+msgstr "Energy backend: Boltzmann Machine (trainable)"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:116
+msgid ""
+"Output: the core `kaiwu.torch_plugin.QDiffusion` module described in the "
+"next section."
+msgstr ""
+"Output: the core `kaiwu.torch_plugin.QDiffusion` module described in the "
+"next section."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:118
+msgid "2. The QDiffusion Model"
+msgstr "2. The QDiffusion Model"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:120
+msgid ""
+"`build_qdiffusion` returns the core `kaiwu.torch_plugin.QDiffusion` wrapper."
+" Its constructor wires the four parts:"
+msgstr ""
+"`build_qdiffusion` returns the core `kaiwu.torch_plugin.QDiffusion` wrapper."
+" Its constructor wires the four parts:"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:126
+msgid ""
+"**proposal_model**: the frozen DPLM backbone that predicts token logits "
+"(`freeze_proposal=True` freezes it here)."
+msgstr ""
+"**proposal_model**: the frozen DPLM backbone that predicts token logits "
+"(`freeze_proposal=True` freezes it here)."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:127
+msgid ""
+"**energy_model**: the trainable BM energy reranker that scores candidates."
+msgstr ""
+"**energy_model**: the trainable BM energy reranker that scores candidates."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:128
+msgid ""
+"**token_spec**: special-token metadata (`mask_id`, `pad_id`, `bos_id`, "
+"`eos_id`)."
+msgstr ""
+"**token_spec**: special-token metadata (`mask_id`, `pad_id`, `bos_id`, "
+"`eos_id`)."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:129
+msgid ""
+"**config**: a `QDiffusionConfig` with generation and training defaults."
+msgstr ""
+"**config**: a `QDiffusionConfig` with generation and training defaults."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:131
+msgid "The wrapper exposes both training and decoding APIs:"
+msgstr "The wrapper exposes both training and decoding APIs:"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "API"
+msgstr "API"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "Purpose"
+msgstr "Purpose"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "`objective(batch)`"
+msgstr "`objective(batch)`"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid ""
+"Builds the one-step training objective; returns logits, masks, and "
+"`energy_objective`."
+msgstr ""
+"Builds the one-step training objective; returns logits, masks, and "
+"`energy_objective`."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "`generate(input_tokens, max_steps=500, …)`"
+msgstr "`generate(input_tokens, max_steps=500, …)`"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "Runs the full iterative decoding loop."
+msgstr "Runs the full iterative decoding loop."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "`step(state, partial_masks=None)`"
+msgstr "`step(state, partial_masks=None)`"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "Runs one denoising/reranking step."
+msgstr "Runs one denoising/reranking step."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "`proposal(noisy_tokens)` / `energy(noisy, candidate)`"
+msgstr "`proposal(noisy_tokens)` / `energy(noisy, candidate)`"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "Direct calls to the two backbones."
+msgstr "Direct calls to the two backbones."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "`tokenizer`"
+msgstr "`tokenizer`"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "The tokenizer carried by `token_spec`."
+msgstr "The tokenizer carried by `token_spec`."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:141
+msgid "**Key config parameters** (`QDiffusionConfig`):"
+msgstr "**Key config parameters** (`QDiffusionConfig`):"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "Parameter"
+msgstr "Parameter"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "Default"
+msgstr "Default"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "Meaning"
+msgstr "Meaning"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "`num_diffusion_timesteps`"
+msgstr "`num_diffusion_timesteps`"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "500"
+msgstr "500"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "Number of discrete noising steps in the objective."
+msgstr "Number of discrete noising steps in the objective."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "`num_candidates`"
+msgstr "`num_candidates`"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "1"
+msgstr "1"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "Proposal candidates sampled per decode step."
+msgstr "Proposal candidates sampled per decode step."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "`proposal_temperature`"
+msgstr "`proposal_temperature`"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "0.0"
+msgstr "0.0"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "Temperature for proposal-side sampling."
+msgstr "Temperature for proposal-side sampling."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "`proposal_noise_scale`"
+msgstr "`proposal_noise_scale`"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "1.0"
+msgstr "1.0"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "Gumbel noise scale during proposal sampling."
+msgstr "Gumbel noise scale during proposal sampling."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "`energy_temperature`"
+msgstr "`energy_temperature`"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "Temperature converting energies into rerank weights."
+msgstr "Temperature converting energies into rerank weights."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "`disable_resample`"
+msgstr "`disable_resample`"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "False"
+msgstr "False"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "Disables repetition-collapse resampling."
+msgstr "Disables repetition-collapse resampling."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "`resample_ratio`"
+msgstr "`resample_ratio`"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "0.25"
+msgstr "0.25"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "Frequency threshold that triggers resampling."
+msgstr "Frequency threshold that triggers resampling."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "`resample_top_p`"
+msgstr "`resample_top_p`"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "0.95"
+msgstr "0.95"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "Top-p cutoff used during resampling."
+msgstr "Top-p cutoff used during resampling."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "`decoding_strategy`"
+msgstr "`decoding_strategy`"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "\"reparam-uncond-deterministic-linear\""
+msgstr "\"reparam-uncond-deterministic-linear\""
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:122
+msgid "Skeptical-remasking strategy string."
+msgstr "Skeptical-remasking strategy string."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:155
+msgid ""
+"The Quick Start passes `num_candidates=4`, overriding the default of 1. The "
+"remaining defaults are kept."
+msgstr ""
+"The Quick Start passes `num_candidates=4`, overriding the default of 1. The "
+"remaining defaults are kept."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:157
+msgid "3. The EnergyModel Interface"
+msgstr "3. The EnergyModel Interface"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:159
+msgid ""
+"The energy side is the `kaiwu.torch_plugin.EnergyModel` interface. Its "
+"scoring chain turns token candidates into BM-space energies:"
+msgstr ""
+"The energy side is the `kaiwu.torch_plugin.EnergyModel` interface. Its "
+"scoring chain turns token candidates into BM-space energies:"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:165
+msgid ""
+"**Discretize**: `discretize_visible_state` maps visible logits to BM visible"
+" conditions via sigmoid."
+msgstr ""
+"**Discretize**: `discretize_visible_state` maps visible logits to BM visible"
+" conditions via sigmoid."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:166
+msgid ""
+"**Sample**: `sample_hidden_state` draws BM hidden states with "
+"`condition_sample` for each visible assignment."
+msgstr ""
+"**Sample**: `sample_hidden_state` draws BM hidden states with "
+"`condition_sample` for each visible assignment."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:167
+msgid "**Score**: the BM energy of each full state is averaged per candidate."
+msgstr ""
+"**Score**: the BM energy of each full state is averaged per candidate."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:168
+msgid ""
+"**Diagnose**: `get_last_stats` returns sampling diagnostics (visible/hidden "
+"on-ratios)."
+msgstr ""
+"**Diagnose**: `get_last_stats` returns sampling diagnostics (visible/hidden "
+"on-ratios)."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:170
+msgid ""
+"`score_conditioned` is the abstract entry point; subclasses implement it. "
+"This example uses `BMConditionedEnergyModel`, which bridges token space to "
+"BM space and then calls the chain above:"
+msgstr ""
+"`score_conditioned` is the abstract entry point; subclasses implement it. "
+"This example uses `BMConditionedEnergyModel`, which bridges token space to "
+"BM space and then calls the chain above:"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:176
+msgid ""
+"The scoring chain is backend-agnostic: the hidden-state sampler is supplied "
+"at construction time, so the same interface supports classical and quantum "
+"samplers."
+msgstr ""
+"The scoring chain is backend-agnostic: the hidden-state sampler is supplied "
+"at construction time, so the same interface supports classical and quantum "
+"samplers."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:178
+msgid "4. Training Objective"
+msgstr "4. Training Objective"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:180
+msgid ""
+"The Q-Diffusion objective combines proposal logits with energy reranking:"
+msgstr ""
+"The Q-Diffusion objective combines proposal logits with energy reranking:"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:186
+msgid "Key training details:"
+msgstr "Key training details:"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:187
+msgid "Proposal model: frozen, produces logits"
+msgstr "Proposal model: frozen, produces logits"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:188
+msgid "Energy reranker: trainable, scores candidates"
+msgstr "Energy reranker: trainable, scores candidates"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:189
+msgid "Loss: energy objective mean, backpropagated through the reranker"
+msgstr "Loss: energy objective mean, backpropagated through the reranker"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:191
+msgid "5. Generation and Evaluation"
+msgstr "5. Generation and Evaluation"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:193
+msgid ""
+"The generation loop samples from the proposal model and reranks with energy:"
+msgstr ""
+"The generation loop samples from the proposal model and reranks with energy:"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:199
+msgid "Training and Evaluation"
+msgstr "Training and Evaluation"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:201
+msgid "**Training curves**: energy objective loss over epochs."
+msgstr "**Training curves**: energy objective loss over epochs."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:202
+msgid ""
+"**Generated samples**: protein sequences generated by the guided workflow."
+msgstr ""
+"**Generated samples**: protein sequences generated by the guided workflow."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:203
+msgid ""
+"**ESM2 distance**: cosine and L2 distances between generated and reference "
+"proteome embeddings."
+msgstr ""
+"**ESM2 distance**: cosine and L2 distances between generated and reference "
+"proteome embeddings."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:204
+msgid ""
+"**Baseline vs guided**: compare baseline (DPLM only) vs guided (DPLM + BM "
+"reranker) quality."
+msgstr ""
+"**Baseline vs guided**: compare baseline (DPLM only) vs guided (DPLM + BM "
+"reranker) quality."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:208
+msgid "Summary"
+msgstr "Summary"
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:210
+msgid ""
+"Q-Diffusion combines DPLM proposal models with BM energy reranking for "
+"protein generation."
+msgstr ""
+"Q-Diffusion combines DPLM proposal models with BM energy reranking for "
+"protein generation."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:211
+msgid ""
+"The energy reranker is trained on top of a frozen protein language model."
+msgstr ""
+"The energy reranker is trained on top of a frozen protein language model."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:212
+msgid ""
+"Guided generation improves sequence quality measured by ESM2 embedding "
+"distances."
+msgstr ""
+"Guided generation improves sequence quality measured by ESM2 embedding "
+"distances."
+
+#: ../../source/getting_started/tutorials/qdiffusion.md:213
+msgid ""
+"The Q-Diffusion pipeline combines a frozen DPLM proposal model with a "
+"trainable BM energy reranker, and the same assembly pattern transfers to "
+"other proposal models."
+msgstr ""
+"The Q-Diffusion pipeline combines a frozen DPLM proposal model with a "
+"trainable BM energy reranker, and the same assembly pattern transfers to "
+"other proposal models."
+
+#~ msgid ""
+#~ "**Status**: Coming soon — placeholder page; will be expanded into a full "
+#~ "tutorial."
+#~ msgstr ""
+#~ "**Status**: Coming soon — placeholder page; will be expanded into a full "
+#~ "tutorial."
+
+#~ msgid ""
+#~ "Discrete diffusion generation for proteins with the generic `Q-Diffusion` "
+#~ "core (`src/kaiwu/torch_plugin/qdiffusion.py`) and a DPLM backbone: load a "
+#~ "UniProt proteome FASTA, train with the `objective(...)` interface, and "
+#~ "generate sequences with `generate(...)`."
+#~ msgstr ""
+#~ "Discrete diffusion generation for proteins with the generic `Q-Diffusion` "
+#~ "core (`src/kaiwu/torch_plugin/qdiffusion.py`) and a DPLM backbone: load a "
+#~ "UniProt proteome FASTA, train with the `objective(...)` interface, and "
+#~ "generate sequences with `generate(...)`."
+
+#~ msgid ""
+#~ "**Examples**: `example/qdiffusion/simple/simple_train_example.py` · "
+#~ "`example/qdiffusion/simple/simple_generate_example.py`"
+#~ msgstr ""
+#~ "**Examples**: `example/qdiffusion/simple/simple_train_example.py` · "
+#~ "`example/qdiffusion/simple/simple_generate_example.py`"
+
+#~ msgid ""
+#~ "**DPLM adaptation**: `example/qdiffusion/dplm/` · **Data**: UniProt proteome"
+#~ " UP000005640"
+#~ msgstr ""
+#~ "**DPLM adaptation**: `example/qdiffusion/dplm/` · **Data**: UniProt proteome"
+#~ " UP000005640"

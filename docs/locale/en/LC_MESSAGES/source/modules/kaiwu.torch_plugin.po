@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-09-23 18:46+0800\n"
+"POT-Creation-Date: 2026-11-30 18:26+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,23 +17,23 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.17.0\n"
 
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/modules/kaiwu.torch_plugin.md:1
+#: ../../source/modules/kaiwu.torch_plugin.md:1
 msgid "模块手册"
 msgstr "Module contents"
 
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/modules/kaiwu.torch_plugin.md:3
+#: ../../source/modules/kaiwu.torch_plugin.md:3
 msgid "Module contents"
 msgstr "Module contents"
 
 #: kaiwu.torch_plugin:1 of
-msgid "玻尔兹曼机"
-msgstr "Boltzmann Machine"
+msgid "Kaiwu-PyTorch-Plugin public API."
+msgstr "Kaiwu-PyTorch-Plugin public API."
 
 #: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine:1
 #: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine:1
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine:1
 #: of
-msgid "基类：:py:class:`~kaiwu.torch_plugin.abstract_boltzmann_machine.AbstractBoltzmannMachine`"
+msgid ""
+"基类：:py:class:`~kaiwu.torch_plugin.abstract_boltzmann_machine.AbstractBoltzmannMachine`"
 msgstr ""
 "Base class: "
 ":py:class:`~kaiwu.torch_plugin.abstract_boltzmann_machine.AbstractBoltzmannMachine`"
@@ -42,7 +42,7 @@ msgstr ""
 msgid "Boltzmann Machine."
 msgstr "Boltzmann Machine."
 
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/modules/kaiwu.torch_plugin.md
+#: ../../source/modules/kaiwu.torch_plugin.md
 msgid "参数"
 msgstr "Parameters"
 
@@ -51,28 +51,16 @@ msgid "Total number of nodes in the model."
 msgstr "Total number of nodes in the model."
 
 #: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine:5 of
-msgid "quadratic coefficent,"
-msgstr "quadratic coefficent,"
+msgid "Quadratic coefficient with shape ``[num_nodes, num_nodes]``."
+msgstr "Quadratic coefficient with shape ``[num_nodes, num_nodes]``."
 
 #: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine:8 of
-msgid "shape is [num_nodes, num_nodes]"
-msgstr "shape is [num_nodes, num_nodes]"
+msgid "linear bias, shape is [num_nodes]"
+msgstr "linear bias, shape is [num_nodes]"
 
 #: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine:10 of
-msgid ""
-"linear_bias (torch.FloatTensor, optional): linear bias, shape is "
-"[num_nodes]"
-msgstr ""
-"linear_bias (torch.FloatTensor, optional): linear bias, shape is "
-"[num_nodes]"
-
-#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine:12 of
-msgid ""
-"device (torch.device, optional): Device for tensor construction. If "
-"``None``, uses CPU."
-msgstr ""
-"device (torch.device, optional): Device for tensor construction. If "
-"``None``, uses CPU."
+msgid "Device for tensor construction; uses CPU when ``None``."
+msgstr "Device for tensor construction; uses CPU when ``None``."
 
 #: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.clip_parameters:1
 #: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine.clip_parameters:1
@@ -107,7 +95,7 @@ msgstr "Optimizer used for sampling from the model."
 msgid "State of the visible layer."
 msgstr "State of the visible layer."
 
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/modules/kaiwu.torch_plugin.md
+#: ../../source/modules/kaiwu.torch_plugin.md
 msgid "返回"
 msgstr "Returns"
 
@@ -120,51 +108,51 @@ msgstr ""
 "Spins sampled from the model     (shape determined by ``sampler`` and "
 "``sample_params``)."
 
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/modules/kaiwu.torch_plugin.md
+#: ../../source/modules/kaiwu.torch_plugin.md
 msgid "返回类型"
 msgstr "Return type"
 
 #: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.forward:1
 #: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine.forward:1
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.energy:1
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.forward:1
 #: of
 msgid "Compute the Hamiltonian."
 msgstr "Compute the Hamiltonian."
 
 #: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.forward:3 of
 msgid ""
-"Tensor of shape (B, N), where B is batch size, N is the number of "
-"variables in the model."
+"Tensor of shape (B, N), where B is batch size, N is the number of variables "
+"in the model."
 msgstr ""
-"Tensor of shape (B, N), where B is batch size, N is the number of "
-"variables in the model."
+"Tensor of shape (B, N), where B is batch size, N is the number of variables "
+"in the model."
 
 #: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.forward:7
 #: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine.forward:7
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.energy:10
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.forward:7
 #: of
 msgid "Hamiltonian of shape (B,)."
 msgstr "Hamiltonian of shape (B,)."
 
-#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.gibbs_sample:1 of
+#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.gibbs_sample:1
+#: of
 msgid "Sample from the Boltzmann Machine."
 msgstr "Sample from the Boltzmann Machine."
 
-#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.gibbs_sample:3 of
+#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.gibbs_sample:3
+#: of
 msgid "Number of Gibbs sampling steps."
 msgstr "Number of Gibbs sampling steps."
 
-#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.gibbs_sample:5 of
+#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.gibbs_sample:5
+#: of
 msgid ""
-"State of the visible layer, shape (B, num_visible). If ``None``, randomly"
-" initialize visible layer."
+"State of the visible layer, shape (B, num_visible). If ``None``, randomly "
+"initialize visible layer."
 msgstr ""
-"State of the visible layer, shape (B, num_visible). If ``None``, randomly"
-" initialize visible layer."
+"State of the visible layer, shape (B, num_visible). If ``None``, randomly "
+"initialize visible layer."
 
-#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.gibbs_sample:8 of
+#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.gibbs_sample:8
+#: of
 msgid "Number of samples. If ``None``, uses batch size of s_visible."
 msgstr "Number of samples. If ``None``, uses batch size of s_visible."
 
@@ -181,411 +169,1045 @@ msgstr "Number of hidden nodes."
 msgid "Quadratic coefficient"
 msgstr "Quadratic coefficient"
 
-#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.visible_bias:1 of
+#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.visible_bias:1
+#: of
 msgid "Get the visible bias."
 msgstr "Get the visible bias."
 
-#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.visible_bias:3 of
+#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.visible_bias:3
+#: of
 msgid "Number of visible nodes."
 msgstr "Number of visible nodes."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine:1
-#: of
-msgid "Create a Gaussian-Bernoulli Restricted Boltzmann Machine."
-msgstr "Create a Gaussian-Bernoulli Restricted Boltzmann Machine."
+#: kaiwu.torch_plugin.dbn.UnsupervisedDBN:1
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:1
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear:1
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation:1
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:1
+#: kaiwu.torch_plugin.qdeq.QDEQ:1 kaiwu.torch_plugin.qdiffusion.EnergyModel:1
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:1 of
+msgid "基类：:py:class:`~torch.nn.modules.module.Module`"
+msgstr "Base class: :py:class:`~torch.nn.modules.module.Module`"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine:3
-#: of
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:1 of
 msgid ""
-"A Gaussian-Bernoulli Restricted Boltzmann Machine has one Gaussian "
-"partition and one Bernoulli partition. ``is_visible_gaussian`` indicates "
-"whether the visible nodes correspond to the Gaussian side."
+"Convolutional layer over a ``(channels, height, width)`` previous layer."
 msgstr ""
-"A Gaussian-Bernoulli Restricted Boltzmann Machine has one Gaussian "
-"partition and one Bernoulli partition. ``is_visible_gaussian`` indicates "
-"whether the visible nodes correspond to the Gaussian side."
+"Convolutional layer over a ``(channels, height, width)`` previous layer."
 
-#: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine:3
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine:7
-#: of
-msgid "Number of visible nodes in the model."
-msgstr "Number of visible nodes in the model."
-
-#: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine:5
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine:9
-#: of
-msgid "Number of hidden nodes in the model."
-msgstr "Number of hidden nodes in the model."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine:11
-#: of
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:3 of
 msgid ""
-"Whether visible nodes are Gaussian and hidden nodes are Bernoulli. "
-"Defaults to True."
+"Spins are laid out like the flattened output of ``F.conv2d``. Each output "
+"channel has one bias shared by all of its positions."
 msgstr ""
-"Whether visible nodes are Gaussian and hidden nodes are Bernoulli. "
-"Defaults to True."
+"Spins are laid out like the flattened output of ``F.conv2d``. Each output "
+"channel has one bias shared by all of its positions."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine:14
-#: of
-msgid "Small value to avoid numerical issues. Defaults to 1e-8."
-msgstr "Small value to avoid numerical issues. Defaults to 1e-8."
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:6 of
+msgid "``(channels, height, width)`` of the previous layer."
+msgstr "``(channels, height, width)`` of the previous layer."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine:17
-#: of
-msgid "Data type for tensor construction. Defaults to torch.float32."
-msgstr "Data type for tensor construction. Defaults to torch.float32."
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:8 of
+msgid "Number of output channels."
+msgstr "Number of output channels."
 
-#: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine:12
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine:20
-#: of
-msgid "Device to construct tensors."
-msgstr "Device to construct tensors."
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:9 of
+msgid "Side of the square kernel."
+msgstr "Side of the square kernel."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.cd_gibbs_sample:1
-#: of
-msgid "Perform contrastive divergence Gibbs sampling."
-msgstr "Perform contrastive divergence Gibbs sampling."
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:10 of
+msgid "Convolution stride."
+msgstr "Convolution stride."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.cd_gibbs_sample:3
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.gibbs_sample:3
-#: of
-msgid "Number of Gibbs sampling steps to perform."
-msgstr "Number of Gibbs sampling steps to perform."
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:11 of
+msgid "Zero padding on each side."
+msgstr "Zero padding on each side."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.cd_gibbs_sample:5
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.gibbs_sample:5
-#: of
-msgid "Number of initial steps to discard."
-msgstr "Number of initial steps to discard."
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:12
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear:5 of
+msgid "Parameter device. Defaults to CPU."
+msgstr "Parameter device. Defaults to CPU."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.cd_gibbs_sample:7
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.conditional_gibbs_sample:3
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_gaussian:3
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.marginal_energy:3
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.positive_phase_energy_expectation:3
-#: of
-msgid "State of Gaussian nodes."
-msgstr "State of Gaussian nodes."
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:13
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear:6 of
+msgid "Parameter dtype."
+msgstr "Parameter dtype."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.cd_gibbs_sample:9
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.conditional_gibbs_sample:5
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_bernoulli:3
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.marginal_energy:5
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.positive_phase_energy_expectation:5
-#: of
-msgid "State of Bernoulli nodes."
-msgstr "State of Bernoulli nodes."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.cd_gibbs_sample:12
-#: of
-msgid "Samples generated through CD Gibbs sampling."
-msgstr "Samples generated through CD Gibbs sampling."
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/modules/kaiwu.torch_plugin.md
+#: ../../source/modules/kaiwu.torch_plugin.md
 msgid "抛出"
 msgstr "Raises"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.cd_gibbs_sample:15
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.conditional_gibbs_sample:14
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.positive_phase_energy_expectation:14
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:15 of
+msgid "If the kernel does not fit the padded input."
+msgstr "If the kernel does not fit the padded input."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d.bias_vector:1 of
+msgid "Return the bias of every spin, one value per output position."
+msgstr "Return the bias of every spin, one value per output position."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d.coupling:1
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear.coupling:1 of
+msgid "Return the ``(in_features, out_features)`` matrix of :meth:`drive`."
+msgstr "Return the ``(in_features, out_features)`` matrix of :meth:`drive`."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d.coupling:3 of
+msgid ""
+"The convolution is linear, so applying it to the identity basis gives its "
+"dense matrix."
+msgstr ""
+"The convolution is linear, so applying it to the identity basis gives its "
+"dense matrix."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d.drive:1 of
+msgid "Convolve rows of shape ``(B, in_features)`` and flatten the result."
+msgstr "Convolve rows of shape ``(B, in_features)`` and flatten the result."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d.forward:1
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear.forward:1 of
+msgid "Compute the drive. Same as :meth:`drive`."
+msgstr "Compute the drive. Same as :meth:`drive`."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear:1 of
+msgid "Fully connected layer: ``D(s) = s @ weight``."
+msgstr "Fully connected layer: ``D(s) = s @ weight``."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear:3 of
+msgid "Width of the previous layer."
+msgstr "Width of the previous layer."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear:4 of
+msgid "Number of spins in this layer."
+msgstr "Number of spins in this layer."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear.bias_vector:1 of
+msgid "Return the bias of every spin in this layer."
+msgstr "Return the bias of every spin in this layer."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear.drive:1 of
+msgid "Return ``previous @ weight`` for rows of shape ``(B, in_features)``."
+msgstr "Return ``previous @ weight`` for rows of shape ``(B, in_features)``."
+
+#: kaiwu.torch_plugin.qdiffusion.EnergyModel:1 of
+msgid "Energy-side model interface used by QDiffusion candidate scoring."
+msgstr "Energy-side model interface used by QDiffusion candidate scoring."
+
+#: kaiwu.torch_plugin.qdiffusion.EnergyModel.discretize_visible_state:1 of
+msgid "Converts visible logits into normalized BM visible conditions."
+msgstr "Converts visible logits into normalized BM visible conditions."
+
+#: kaiwu.torch_plugin.qdiffusion.EnergyModel.forward:1 of
+msgid "Runs conditioned energy scoring through the PyTorch module API."
+msgstr "Runs conditioned energy scoring through the PyTorch module API."
+
+#: kaiwu.torch_plugin.qdiffusion.EnergyModel.get_last_stats:1 of
+msgid "Returns lightweight sampler diagnostics from the last score call."
+msgstr "Returns lightweight sampler diagnostics from the last score call."
+
+#: kaiwu.torch_plugin.qdiffusion.EnergyModel.sample_hidden_state:1 of
+msgid "Samples BM hidden states for each visible assignment."
+msgstr "Samples BM hidden states for each visible assignment."
+
+#: kaiwu.torch_plugin.qdiffusion.EnergyModel.score_conditioned:1 of
+msgid "Scores candidates conditioned on noisy tokens."
+msgstr "Scores candidates conditioned on noisy tokens."
+
+#: kaiwu.torch_plugin.qdiffusion.EnergyModel.score_visible_logits:1 of
+msgid "Scores visible logits under the conditioned BM energy model."
+msgstr "Scores visible logits under the conditioned BM energy model."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation:1 of
+msgid "Equilibrium-propagation network built from a stack of layers."
+msgstr "Equilibrium-propagation network built from a stack of layers."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation:3 of
+msgid ""
+":class:`EPLinear` or :class:`EPConv2d` layers from the input through the "
+"output."
+msgstr ""
+":class:`EPLinear` or :class:`EPConv2d` layers from the input through the "
+"output."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation:5 of
+msgid ""
+"Widths from the input through the output. Builds one :class:`EPLinear` per "
+"pair when ``layers`` is not given."
+msgstr ""
+"Widths from the input through the output. Builds one :class:`EPLinear` per "
+"pair when ``layers`` is not given."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation:8 of
+msgid "Device of layers built from ``layer_sizes``."
+msgstr "Device of layers built from ``layer_sizes``."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation:10 of
+msgid "Dtype of layers built from ``layer_sizes``."
+msgstr "Dtype of layers built from ``layer_sizes``."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation:12 of
+msgid ""
+"If neither or both of ``layers`` and ``layer_sizes`` are     given, or if "
+"adjacent layers disagree on their width."
+msgstr ""
+"If neither or both of ``layers`` and ``layer_sizes`` are     given, or if "
+"adjacent layers disagree on their width."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.energy:1
+#: of
+msgid "Return ``E`` for each row."
+msgstr "Return ``E`` for each row."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.energy:3
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.equilibrate:3
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.objective:7
+#: of
+msgid "Clamped inputs of shape ``(B, n_in)``."
+msgstr "Clamped inputs of shape ``(B, n_in)``."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.energy:4
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.equilibrate:10
+#: of
+msgid "One ``(B, n_l)`` tensor of ``+-1`` spins per layer, output last."
+msgstr "One ``(B, n_l)`` tensor of ``+-1`` spins per layer, output last."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.energy:7
+#: of
+msgid "Energies of shape ``(B,)``."
+msgstr "Energies of shape ``(B,)``."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.equilibrate:1
+#: of
+msgid "Relax each row with ``sampler`` and return the lowest-energy spins."
+msgstr "Relax each row with ``sampler`` and return the lowest-energy spins."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.equilibrate:4
 #: of
 msgid ""
-"If neither or both of s_gaussian and s_bernoulli are provided,     or if "
-"input tensors have incorrect shapes."
+"Kaiwu optimizer whose ``solve(ising_mat)`` returns ``+-1`` rows with the "
+"auxiliary spin last."
 msgstr ""
-"If neither or both of s_gaussian and s_bernoulli are provided,     or if "
-"input tensors have incorrect shapes."
+"Kaiwu optimizer whose ``solve(ising_mat)`` returns ``+-1`` rows with the "
+"auxiliary spin last."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.conditional_gibbs_sample:1
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.equilibrate:6
+#: of
+msgid "``+-1`` targets of shape ``(B, n_out)``. Required when ``beta > 0``."
+msgstr "``+-1`` targets of shape ``(B, n_out)``. Required when ``beta > 0``."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.equilibrate:8
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.ising_matrix:11
+#: of
+msgid "Nudging coefficient."
+msgstr "Nudging coefficient."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.equilibrate:13
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.ising_matrix:16
+#: of
+msgid "If ``beta > 0`` and ``target`` is missing."
+msgstr "If ``beta > 0`` and ``target`` is missing."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.equilibrate:14
 #: of
 msgid ""
-"Perform conditional Gibbs sampling given either Gaussian or Bernoulli "
-"nodes."
+"If ``sampler.solve`` does not return spin rows of the     Ising matrix size."
 msgstr ""
-"Perform conditional Gibbs sampling given either Gaussian or Bernoulli "
-"nodes."
+"If ``sampler.solve`` does not return spin rows of the     Ising matrix size."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.conditional_gibbs_sample:7
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.forward:1
 #: of
-msgid "Whether to use deterministic sampling. Defaults to False."
-msgstr "Whether to use deterministic sampling. Defaults to False."
+msgid "Compute the free energy. Same as :meth:`energy`."
+msgstr "Compute the free energy. Same as :meth:`energy`."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.conditional_gibbs_sample:11
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.ising_matrix:1
 #: of
-msgid "Samples with fixed nodes and sampled complementary nodes."
-msgstr "Samples with fixed nodes and sampled complementary nodes."
+msgid "Return the Ising matrix of one sample, auxiliary spin last."
+msgstr "Return the Ising matrix of one sample, auxiliary spin last."
 
-#: kaiwu.torch_plugin.GaussianBernoulliRestrictedBoltzmannMachine.diag_precision:1
-#: of
-msgid "Diagonal precision matrix (inverse variance)."
-msgstr "Diagonal precision matrix (inverse variance)."
-
-#: kaiwu.torch_plugin.GaussianBernoulliRestrictedBoltzmannMachine.diag_precision
-#: kaiwu.torch_plugin.GaussianBernoulliRestrictedBoltzmannMachine.std
-#: kaiwu.torch_plugin.GaussianBernoulliRestrictedBoltzmannMachine.var of
-msgid "type"
-msgstr "type"
-
-#: kaiwu.torch_plugin.GaussianBernoulliRestrictedBoltzmannMachine.diag_precision:3
-#: kaiwu.torch_plugin.GaussianBernoulliRestrictedBoltzmannMachine.std:3
-#: kaiwu.torch_plugin.GaussianBernoulliRestrictedBoltzmannMachine.var:3 of
-msgid "torch.tensor"
-msgstr "torch.tensor"
-
-#: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine.forward:3
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.energy:3
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.forward:3
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.ising_matrix:3
 #: of
 msgid ""
-"Tensor of shape (B, N), where B is the batch size, and N is the number of"
-" variables in the model."
+"For spins ``s`` and ``z = [s, 1]``, ``-z^T J z`` equals ``E + beta * 1/2 "
+"||s^L - y||^2`` up to a constant that does not depend on ``s``. Columns "
+"follow layer order, with each convolutional block flattened in channel, "
+"height, width order."
 msgstr ""
-"Tensor of shape (B, N), where B is the batch size, and N is the number of"
-" variables in the model."
+"For spins ``s`` and ``z = [s, 1]``, ``-z^T J z`` equals ``E + beta * 1/2 "
+"||s^L - y||^2`` up to a constant that does not depend on ``s``. Columns "
+"follow layer order, with each convolutional block flattened in channel, "
+"height, width order."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.energy:6
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:27
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.ising_matrix:8
 #: of
-msgid "Whether to enable gradient computation. Defaults to False."
-msgstr "Whether to enable gradient computation. Defaults to False."
+msgid "One clamped input of shape ``(n_in,)``."
+msgstr "One clamped input of shape ``(n_in,)``."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.energy:13
-#: of
-msgid "If s_all is not a 2-D tensor or has inconsistent node numbers."
-msgstr "If s_all is not a 2-D tensor or has inconsistent node numbers."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.gibbs_sample:1
-#: of
-msgid "Perform Gibbs sampling for the Gaussian-Bernoulli RBM."
-msgstr "Perform Gibbs sampling for the Gaussian-Bernoulli RBM."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.gibbs_sample:7
-#: of
-msgid "Whether to start with Gaussian or Bernoulli nodes."
-msgstr "Whether to start with Gaussian or Bernoulli nodes."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.gibbs_sample:9
-#: of
-msgid "External sampler for initialization if provided."
-msgstr "External sampler for initialization if provided."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.gibbs_sample:11
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:25
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:25
-#: of
-msgid "Number of samples to generate."
-msgstr "Number of samples to generate."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.gibbs_sample:14
-#: of
-msgid "Samples generated through Gibbs sampling."
-msgstr "Samples generated through Gibbs sampling."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.gibbs_sample:17
-#: of
-msgid "If starting conditions are invalid."
-msgstr "If starting conditions are invalid."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_bernoulli:1
-#: of
-msgid "Sample according to given Bernoulli nodes."
-msgstr "Sample according to given Bernoulli nodes."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_bernoulli:5
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_gaussian:8
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.ising_matrix:9
 #: of
 msgid ""
-"If True return optimal results, else return results with randomness. "
-"Defaults to False."
+"``+-1`` output target of shape ``(n_out,)``. Required when ``beta > 0``."
 msgstr ""
-"If True return optimal results, else return results with randomness. "
-"Defaults to False."
+"``+-1`` output target of shape ``(n_out,)``. Required when ``beta > 0``."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_bernoulli:9
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_gaussian:12
-#: of
-msgid "Complete state tensor with both Gaussian and Bernoulli nodes."
-msgstr "Complete state tensor with both Gaussian and Bernoulli nodes."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_bernoulli:12
-#: of
-msgid "If s_bernoulli is not a 2-D tensor or has inconsistent node numbers."
-msgstr "If s_bernoulli is not a 2-D tensor or has inconsistent node numbers."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_gaussian:1
-#: of
-msgid "Sample according to given Gaussian nodes."
-msgstr "Sample according to given Gaussian nodes."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_gaussian:5
-#: of
-msgid "If True return 0/1, else return probability. Defaults to True."
-msgstr "If True return 0/1, else return probability. Defaults to True."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_gaussian:15
-#: of
-msgid "If s_gaussian is not a 2-D tensor or has inconsistent node numbers."
-msgstr "If s_gaussian is not a 2-D tensor or has inconsistent node numbers."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.init_parameter:1
-#: of
-msgid "Initialize model parameters with normal distribution."
-msgstr "Initialize model parameters with normal distribution."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.init_parameter:3
-#: of
-msgid "Initial variance for Gaussian units. Defaults to 1."
-msgstr "Initial variance for Gaussian units. Defaults to 1."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.init_parameter:6
-#: of
-msgid "Standard deviation for parameter initialization. Defaults to 0.01."
-msgstr "Standard deviation for parameter initialization. Defaults to 0.01."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.init_parameter:9
-#: of
-msgid "Maximum factor for clipping parameters. Defaults to 16."
-msgstr "Maximum factor for clipping parameters. Defaults to 16."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.marginal_energy:1
-#: of
-msgid "Compute the Free Hamiltonian of given Gaussian or Bernoulli nodes."
-msgstr "Compute the Free Hamiltonian of given Gaussian or Bernoulli nodes."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.marginal_energy:8
-#: of
-msgid "Free Hamiltonian of given Gaussian or Bernoulli nodes."
-msgstr "Free Hamiltonian of given Gaussian or Bernoulli nodes."
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.marginal_energy:11
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.ising_matrix:13
 #: of
 msgid ""
-"If neither or both of s_gaussian and s_bernoulli are provided,     or if "
-"the input tensors have incorrect shapes."
+"Symmetric ``float64`` matrix of shape ``(n + 1, n + 1)``, ``n`` the number "
+"of spins."
 msgstr ""
-"If neither or both of s_gaussian and s_bernoulli are provided,     or if "
-"the input tensors have incorrect shapes."
+"Symmetric ``float64`` matrix of shape ``(n + 1, n + 1)``, ``n`` the number "
+"of spins."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.positive_phase_energy_expectation:1
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.objective:1
+#: of
+msgid "Return the EP loss ``mean((E_nudged - E_free) / beta)``."
+msgstr "Return the EP loss ``mean((E_nudged - E_free) / beta)``."
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.objective:3
 #: of
 msgid ""
-"Compute the expectation of Hamiltonian with given Gaussian or Bernoulli "
-"nodes."
+"The solver states are constants. Differentiating the energies gives the "
+"free-minus-nudged correlation difference, so minimising it with any PyTorch "
+"optimizer applies the EP update."
 msgstr ""
-"Compute the expectation of Hamiltonian with given Gaussian or Bernoulli "
-"nodes."
+"The solver states are constants. Differentiating the energies gives the "
+"free-minus-nudged correlation difference, so minimising it with any PyTorch "
+"optimizer applies the EP update."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.positive_phase_energy_expectation:7
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.objective:8
 #: of
-msgid "Whether to enable gradient computation. Defaults to True."
-msgstr "Whether to enable gradient computation. Defaults to True."
+msgid "States from ``beta == 0``."
+msgstr "States from ``beta == 0``."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.positive_phase_energy_expectation:11
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.objective:9
 #: of
-msgid "Expected Hamiltonian values."
-msgstr "Expected Hamiltonian values."
+msgid "States from ``beta``."
+msgstr "States from ``beta``."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:1
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.objective:10
 #: of
-msgid "General sampling method supporting different sampling strategies."
-msgstr "General sampling method supporting different sampling strategies."
+msgid "Strictly positive nudging coefficient."
+msgstr "Strictly positive nudging coefficient."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:3
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:3
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.objective:12
 #: of
-msgid "External sampler for customized sampling."
-msgstr "External sampler for customized sampling."
+msgid "Scalar loss."
+msgstr "Scalar loss."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:5
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:5
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.objective:14
+#: of
+msgid "If ``beta`` is not strictly positive."
+msgstr "If ``beta`` is not strictly positive."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:1 of
+msgid "Wrap a PyTorch model with a hard 0/1 feature-selection mask."
+msgstr "Wrap a PyTorch model with a hard 0/1 feature-selection mask."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:3 of
+msgid "PyTorch model that receives masked inputs."
+msgstr "PyTorch model that receives masked inputs."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:4 of
+msgid "Number of input features controlled by the mask."
+msgstr "Number of input features controlled by the mask."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:5 of
+msgid "Linear penalty applied to selected features."
+msgstr "Linear penalty applied to selected features."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:6 of
+msgid "Optional target number of selected features."
+msgstr "Optional target number of selected features."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:7 of
+msgid "Optional lower bound for selected features."
+msgstr "Optional lower bound for selected features."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:8 of
+msgid "Optional upper bound for selected features."
+msgstr "Optional upper bound for selected features."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:9 of
+msgid "Built-in solver name, such as ``\"local_search\",\"sa\",\"kaiwu_cim\"``."
+msgstr "Built-in solver name, such as ``\"local_search\",\"sa\",\"kaiwu_cim\"``."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:10 of
+msgid "Optional number of epochs between mask updates."
+msgstr "Optional number of epochs between mask updates."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:11 of
+msgid "Axis that contains the selectable features."
+msgstr "Axis that contains the selectable features."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:12 of
+msgid "Optional keyword arguments passed to the solver."
+msgstr "Optional keyword arguments passed to the solver."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:14 of
+msgid "Initialized PyTorch feature-selection wrapper."
+msgstr "Initialized PyTorch feature-selection wrapper."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:17 of
+msgid "If ``model`` is not an ``nn.Module``."
+msgstr "If ``model`` is not an ``nn.Module``."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:18 of
+msgid ""
+"If feature counts, feature-count bounds, or solver names are     invalid."
+msgstr ""
+"If feature counts, feature-count bounds, or solver names are     invalid."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:21 of
+msgid "示例"
+msgstr "示例"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.apply_mask:1 of
+msgid "Apply the current or provided feature mask to an input tensor."
+msgstr "Apply the current or provided feature mask to an input tensor."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.apply_mask:3 of
+msgid "Input tensor to mask."
+msgstr "Input tensor to mask."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.apply_mask:4 of
+msgid "Optional mask to use instead of ``self.mask``."
+msgstr "Optional mask to use instead of ``self.mask``."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.apply_mask:6 of
+msgid "The masked input tensor."
+msgstr "The masked input tensor."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.compute_mask_derivatives:1
+#: of
+msgid "Compute the loss gradient and Hessian with respect to a soft mask."
+msgstr "Compute the loss gradient and Hessian with respect to a soft mask."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.compute_mask_derivatives:3
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.fit_weights:3
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.update_mask:3 of
+msgid "Iterable that yields ``(input_batch, target_batch)``."
+msgstr "Iterable that yields ``(input_batch, target_batch)``."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.compute_mask_derivatives:4
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.fit_weights:4
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.update_mask:4 of
+msgid "Loss function returning a scalar tensor."
+msgstr "Loss function returning a scalar tensor."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.compute_mask_derivatives:5
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.update_mask:5 of
+msgid ""
+"``\"full\"`` for the full Hessian or ``\"diagonal\"`` for diagonal-only "
+"Hessian rows."
+msgstr ""
+"``\"full\"`` for the full Hessian or ``\"diagonal\"`` for diagonal-only "
+"Hessian rows."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.compute_mask_derivatives:7
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.update_mask:7 of
+msgid "Optional maximum number of samples used for derivatives."
+msgstr "Optional maximum number of samples used for derivatives."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.compute_mask_derivatives:9
+#: of
+msgid "A tuple containing the mask gradient and Hessian as NumPy arrays."
+msgstr "A tuple containing the mask gradient and Hessian as NumPy arrays."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.compute_mask_derivatives:11
 #: of
 msgid ""
-"Sampling mode ('gibbs' or 'customized'). Defaults to ``\"gibbs\"`` when "
-"omitted."
+"If ``hessian_mode`` is unsupported, ``data_loader`` yields     no batches, "
+"or ``loss_fn`` does not return a scalar tensor."
 msgstr ""
-"Sampling mode ('gibbs' or 'customized'). Defaults to ``\"gibbs\"`` when "
-"omitted."
+"If ``hessian_mode`` is unsupported, ``data_loader`` yields     no batches, "
+"or ``loss_fn`` does not return a scalar tensor."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:8
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:8
-#: of
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.fit_weights:1 of
+msgid "Train wrapped-model weights and optionally refresh the feature mask."
+msgstr "Train wrapped-model weights and optionally refresh the feature mask."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.fit_weights:5 of
+msgid "Optimizer for the wrapped model parameters."
+msgstr "Optimizer for the wrapped model parameters."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.fit_weights:6 of
+msgid "Number of training epochs to run."
+msgstr "Number of training epochs to run."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.fit_weights:8 of
+msgid "Mean loss over all processed batches."
+msgstr "Mean loss over all processed batches."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.fit_weights:10 of
 msgid ""
-"Purpose of sampling ('general', 'conditional' or 'cd'). Defaults to "
-"\"general\"."
+"If ``data_loader`` yields no batches or ``loss_fn`` does     not return a "
+"scalar tensor."
 msgstr ""
-"Purpose of sampling ('general', 'conditional' or 'cd'). Defaults to "
-"\"general\"."
+"If ``data_loader`` yields no batches or ``loss_fn`` does     not return a "
+"scalar tensor."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:11
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:11
-#: of
-msgid "Number of Gibbs steps if using Gibbs sampling."
-msgstr "Number of Gibbs steps if using Gibbs sampling."
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.forward:1 of
+msgid "Run a forward pass with the feature-selection mask applied."
+msgstr "Run a forward pass with the feature-selection mask applied."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:14
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:14
-#: of
-msgid "Number of burn-in steps if using Gibbs sampling."
-msgstr "Number of burn-in steps if using Gibbs sampling."
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.forward:3 of
+msgid "Input tensor for the wrapped model."
+msgstr "Input tensor for the wrapped model."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:17
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:17
-#: of
-msgid "Whether to start with Gaussian nodes."
-msgstr "Whether to start with Gaussian nodes."
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.forward:5 of
+msgid "The wrapped model output for the masked input."
+msgstr "The wrapped model output for the masked input."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:19
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:19
-#: of
-msgid "Gaussian nodes state for conditional sampling."
-msgstr "Gaussian nodes state for conditional sampling."
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.get_support:1 of
+msgid "Return the current feature mask as booleans."
+msgstr "Return the current feature mask as booleans."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:22
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:22
-#: of
-msgid "Bernoulli nodes state for conditional sampling."
-msgstr "Bernoulli nodes state for conditional sampling."
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.get_support:3 of
+msgid "Boolean array where selected features are ``True``."
+msgstr "Boolean array where selected features are ``True``."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:28
-#: of
-msgid "Generated samples."
-msgstr "Generated samples."
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.num_selected:1 of
+msgid "Return the number of currently selected features."
+msgstr "Return the number of currently selected features."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:31
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.num_selected:3 of
+msgid "Number of selected features in the current mask."
+msgstr "Number of selected features in the current mask."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.selected_indices:1
 #: of
+msgid "Return the indices of currently selected features."
+msgstr "Return the indices of currently selected features."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.selected_indices:3
+#: of
+msgid "One-dimensional array of selected feature indices."
+msgstr "One-dimensional array of selected feature indices."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.update_mask:1 of
+msgid "Compute and store one updated feature mask."
+msgstr "Compute and store one updated feature mask."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.update_mask:9 of
+msgid "The newly selected binary mask as a NumPy array."
+msgstr "The newly selected binary mask as a NumPy array."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.update_mask:11 of
+msgid "If derivative computation or projection validation fails."
+msgstr "If derivative computation or projection validation fails."
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.update_mask:12 of
+msgid "If the configured QUBO solver fails."
+msgstr "If the configured QUBO solver fails."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ:1 of
 msgid ""
-"If invalid sampling mode/purpose is provided or required     parameters "
-"are missing."
+"Deep equilibrium wrapper that turns a weight-tied layer into a fixed-point "
+"layer."
 msgstr ""
-"If invalid sampling mode/purpose is provided or required     parameters "
-"are missing."
+"Deep equilibrium wrapper that turns a weight-tied layer into a fixed-point "
+"layer."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:1
-#: of
-msgid "Compute energy of samples generated by specified sampling strategy."
-msgstr "Compute energy of samples generated by specified sampling strategy."
+#: kaiwu.torch_plugin.qdeq.QDEQ:3 of
+msgid ""
+"``layer(z, x)`` must return a tensor shaped like ``z``. ``QDEQ(x)`` finds "
+"``z*`` with ``layer(z*, x) = z*`` and returns ``layer(z*, x)``. In training "
+"mode gradients reach the layer's parameters and ``x`` through the implicit "
+"function theorem; the solver steps are never backpropagated through."
+msgstr ""
+"``layer(z, x)`` must return a tensor shaped like ``z``. ``QDEQ(x)`` finds "
+"``z*`` with ``layer(z*, x) = z*`` and returns ``layer(z*, x)``. In training "
+"mode gradients reach the layer's parameters and ``x`` through the implicit "
+"function theorem; the solver steps are never backpropagated through."
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:31
-#: of
-msgid "Energy values of the generated samples."
-msgstr "Energy values of the generated samples."
+#: kaiwu.torch_plugin.qdeq.QDEQ:8 of
+msgid ""
+"``layer`` must behave identically while solving and during the final call. "
+"Subclasses can override ``solve_context`` and ``reattach_context`` to switch"
+" state such as dropout or fake quantisation between the two."
+msgstr ""
+"``layer`` must behave identically while solving and during the final call. "
+"Subclasses can override ``solve_context`` and ``reattach_context`` to switch"
+" state such as dropout or fake quantisation between the two."
 
-#: kaiwu.torch_plugin.GaussianBernoulliRestrictedBoltzmannMachine.std:1 of
-msgid "Standard deviation of Gaussian units."
-msgstr "Standard deviation of Gaussian units."
+#: kaiwu.torch_plugin.qdeq.QDEQ:12 of
+msgid "Weight-tied layer ``layer(z, x) -> z_next``."
+msgstr "Weight-tied layer ``layer(z, x) -> z_next``."
 
-#: kaiwu.torch_plugin.GaussianBernoulliRestrictedBoltzmannMachine.var:1 of
-msgid "Variance of Gaussian units, clipped to avoid numerical issues."
-msgstr "Variance of Gaussian units, clipped to avoid numerical issues."
+#: kaiwu.torch_plugin.qdeq.QDEQ:13 of
+msgid ""
+"Kaiwu SDK optimizer that chooses each forward update, e.g. "
+"``SimulatedAnnealingOptimizer`` or a CIM optimizer. "
+"``sampler.solve(ising_mat)`` must return spin rows maximising ``s^T "
+"ising_mat s``. Subclasses that override ``solve_fixed_point`` may pass "
+"``None``."
+msgstr ""
+"Kaiwu SDK optimizer that chooses each forward update, e.g. "
+"``SimulatedAnnealingOptimizer`` or a CIM optimizer. "
+"``sampler.solve(ising_mat)`` must return spin rows maximising ``s^T "
+"ising_mat s``. Subclasses that override ``solve_fixed_point`` may pass "
+"``None``."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ:18 of
+msgid "Solver configuration. Defaults to ``QDEQConfig()``."
+msgstr "Solver configuration. Defaults to ``QDEQConfig()``."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ:20 of
+msgid "If ``config.stop_mode`` is not ``\"rel\"`` or ``\"abs\"``."
+msgstr "If ``config.stop_mode`` is not ``\"rel\"`` or ``\"abs\"``."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.forward:1 of
+msgid "Returns the layer output at its fixed point."
+msgstr "Returns the layer output at its fixed point."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.forward:3 of
+msgid "Input injected into every layer call."
+msgstr "Input injected into every layer call."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.forward:4 of
+msgid ""
+"Initial guess for the fixed point. Defaults to zeros shaped like ``x``."
+msgstr ""
+"Initial guess for the fixed point. Defaults to zeros shaped like ``x``."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.forward:6 of
+msgid "``layer(z*, x)``."
+msgstr "``layer(z*, x)``."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.get_last_stats:1 of
+msgid "Returns solver statistics from the last forward and backward pass."
+msgstr "Returns solver statistics from the last forward and backward pass."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.get_last_stats:3 of
+msgid ""
+"A copy with ``forward_nstep``, ``forward_residual`` and "
+"``forward_sampler_time`` (seconds); after ``backward()`` also "
+"``backward_nstep`` and ``backward_residual``."
+msgstr ""
+"A copy with ``forward_nstep``, ``forward_residual`` and "
+"``forward_sampler_time`` (seconds); after ``backward()`` also "
+"``backward_nstep`` and ``backward_residual``."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.jacobian_loss:1 of
+msgid ""
+"Hutchinson estimate of ``||d new_z / d z_star||_F^2 / z_star.numel()``."
+msgstr ""
+"Hutchinson estimate of ``||d new_z / d z_star||_F^2 / z_star.numel()``."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.jacobian_loss:3 of
+msgid "Layer output at the fixed point."
+msgstr "Layer output at the fixed point."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.jacobian_loss:4 of
+msgid "Fixed point with ``requires_grad`` set."
+msgstr "Fixed point with ``requires_grad`` set."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.jacobian_loss:5 of
+msgid "Number of random probe vectors."
+msgstr "Number of random probe vectors."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.jacobian_loss:7 of
+msgid "Differentiable scalar to add to the training loss."
+msgstr "Differentiable scalar to add to the training loss."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.reattach_context:1 of
+msgid ""
+"Context entered around the final layer call. Override to switch layer state."
+msgstr ""
+"Context entered around the final layer call. Override to switch layer state."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.reattach_context:3
+#: kaiwu.torch_plugin.qdeq.QDEQ.solve_context:3 of
+msgid "A no-op context by default."
+msgstr "A no-op context by default."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.solve_context:1 of
+msgid ""
+"Context entered around the fixed-point solve. Override to switch layer "
+"state."
+msgstr ""
+"Context entered around the fixed-point solve. Override to switch layer "
+"state."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.solve_fixed_point:1 of
+msgid ""
+"Finds ``z = func(z)`` with the Ising solver. Override to use another solver."
+msgstr ""
+"Finds ``z = func(z)`` with the Ising solver. Override to use another solver."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.solve_fixed_point:3 of
+msgid "Called under ``torch.no_grad()`` and ``solve_context``."
+msgstr "Called under ``torch.no_grad()`` and ``solve_context``."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.solve_fixed_point:5 of
+msgid "Fixed-point map ``z -> layer(z, x)``."
+msgstr "Fixed-point map ``z -> layer(z, x)``."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.solve_fixed_point:6 of
+msgid "Initial guess."
+msgstr "Initial guess."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.solve_fixed_point:8 of
+msgid ""
+"The fixed point and a dict of statistics, stored with a ``forward_`` prefix "
+"in ``get_last_stats()``."
+msgstr ""
+"The fixed point and a dict of statistics, stored with a ``forward_`` prefix "
+"in ``get_last_stats()``."
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.solve_fixed_point:12 of
+msgid "If no sampler was given."
+msgstr "If no sampler was given."
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver:1
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:1
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:1 of
+msgid "基类：:py:class:`object`"
+msgstr "基类：:py:class:`object`"
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:1 of
+msgid "Configuration for ``QDEQ``."
+msgstr "Configuration for ``QDEQ``."
+
+#: ../../source/modules/kaiwu.torch_plugin.md
+msgid "变量"
+msgstr "变量"
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:3 of
+msgid "Maximum number of forward solver steps."
+msgstr "Maximum number of forward solver steps."
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:6 of
+msgid "Maximum number of backward solver steps."
+msgstr "Maximum number of backward solver steps."
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:9 of
+msgid "Forward stopping tolerance."
+msgstr "Forward stopping tolerance."
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:12 of
+msgid "Backward stopping tolerance."
+msgstr "Backward stopping tolerance."
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:15 of
+msgid ""
+"``\"rel\"`` tracks ``||f(z) - z|| / ||f(z)||``; ``\"abs\"`` tracks ``||f(z) "
+"- z||``."
+msgstr ""
+"``\"rel\"`` tracks ``||f(z) - z|| / ||f(z)||``; ``\"abs\"`` tracks ``||f(z) "
+"- z||``."
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:19 of
+msgid "Search directions per Ising step."
+msgstr "Search directions per Ising step."
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:22 of
+msgid "Binary variables encoding each direction's coefficient."
+msgstr "Binary variables encoding each direction's coefficient."
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:25 of
+msgid ""
+"Half-width of each coefficient's range, in units of ``||f(z) - z|| / "
+"sqrt(num_basis)``."
+msgstr ""
+"Half-width of each coefficient's range, in units of ``||f(z) - z|| / "
+"sqrt(num_basis)``."
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:29 of
+msgid "Step of the finite-difference Jacobian estimate."
+msgstr "Step of the finite-difference Jacobian estimate."
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:32 of
+msgid "Past residuals and updates kept as search directions."
+msgstr "Past residuals and updates kept as search directions."
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:35 of
+msgid "Number of past iterates mixed by the backward Anderson solver."
+msgstr "Number of past iterates mixed by the backward Anderson solver."
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:38 of
+msgid "Regularisation of the backward Anderson mixing problem."
+msgstr "Regularisation of the backward Anderson mixing problem."
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:41 of
+msgid ""
+"Probe vectors for the Jacobian regulariser stored in ``QDEQ.last_jac_loss``;"
+" ``0`` disables it."
+msgstr ""
+"Probe vectors for the Jacobian regulariser stored in ``QDEQ.last_jac_loss``;"
+" ``0`` disables it."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:1 of
+msgid ""
+"Energy-guided discrete diffusion wrapper over generic sequence backbones. "
+"Initializes a QDiffusion model."
+msgstr ""
+"Energy-guided discrete diffusion wrapper over generic sequence backbones. "
+"Initializes a QDiffusion model."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:4 of
+msgid "The class combines two backbone roles:"
+msgstr "The class combines two backbone roles:"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:6 of
+msgid ""
+"a proposal model that predicts token logits for the current noisy state"
+msgstr ""
+"a proposal model that predicts token logits for the current noisy state"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:7 of
+msgid "an energy model that reranks candidate reconstructions"
+msgstr "an energy model that reranks candidate reconstructions"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:9 of
+msgid ""
+"It exposes both training-oriented APIs such as ``objective`` and decoding-"
+"oriented APIs such as ``initialize_state``, ``step``, and ``generate``."
+msgstr ""
+"It exposes both training-oriented APIs such as ``objective`` and decoding-"
+"oriented APIs such as ``initialize_state``, ``step``, and ``generate``."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:13 of
+msgid "Backbone used to predict proposal logits."
+msgstr "Backbone used to predict proposal logits."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:14 of
+msgid "Energy-side model used to encode and score candidates."
+msgstr "Energy-side model used to encode and score candidates."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:15 of
+msgid "Special-token metadata required by the generator."
+msgstr "Special-token metadata required by the generator."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:16 of
+msgid "Optional generation/training configuration."
+msgstr "Optional generation/training configuration."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:17 of
+msgid "Floating point dtype tracked by the wrapper."
+msgstr "Floating point dtype tracked by the wrapper."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:18 of
+msgid "Optional target device. When omitted, infer from parameters."
+msgstr "Optional target device. When omitted, infer from parameters."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:19 of
+msgid "Whether to freeze proposal model parameters."
+msgstr "Whether to freeze proposal model parameters."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.energy:1 of
+msgid "Scores candidate reconstructions conditioned on the noisy state."
+msgstr "Scores candidate reconstructions conditioned on the noisy state."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.energy:3 of
+msgid "Noisy token tensor used as conditioning input."
+msgstr "Noisy token tensor used as conditioning input."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.energy:4 of
+msgid "Candidate clean token tensor to score."
+msgstr "Candidate clean token tensor to score."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.energy:5 of
+msgid "Optional attention mask for the energy model."
+msgstr "Optional attention mask for the energy model."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.energy:7 of
+msgid "A tensor of scalar energies with shape ``[batch, 1]``."
+msgstr "A tensor of scalar energies with shape ``[batch, 1]``."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.forward:1 of
+msgid "Runs the proposal model on the current noisy state."
+msgstr "Runs the proposal model on the current noisy state."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.forward:3
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.proposal:3 of
+msgid "Current noisy token tensor."
+msgstr "Current noisy token tensor."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.forward:4
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.proposal:4 of
+msgid "Additional keyword arguments forwarded to the proposal model."
+msgstr "Additional keyword arguments forwarded to the proposal model."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.forward:6
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.proposal:6 of
+msgid "Proposal logits over the token vocabulary."
+msgstr "Proposal logits over the token vocabulary."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.forward:9 of
+msgid "If the proposal model does not implement ``forward``."
+msgstr "If the proposal model does not implement ``forward``."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.generate:1 of
+msgid "Runs a complete iterative decoding loop inside the core class."
+msgstr "Runs a complete iterative decoding loop inside the core class."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.generate:3
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.initialize_state:3 of
+msgid "Initial token tensor."
+msgstr "Initial token tensor."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.generate:4 of
+msgid "Number of decode iterations to run."
+msgstr "Number of decode iterations to run."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.generate:5
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.initialize_state:4
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.step:4 of
+msgid "Optional boolean mask of fixed positions."
+msgstr "Optional boolean mask of fixed positions."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.generate:6 of
+msgid "Sampling temperature stored in the decode state."
+msgstr "Sampling temperature stored in the decode state."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.generate:7 of
+msgid "Whether to return the full final state dictionary."
+msgstr "Whether to return the full final state dictionary."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.generate:9 of
+msgid "Either the final token tensor or the full decode state."
+msgstr "Either the final token tensor or the full decode state."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.get_non_special_symbol_mask:1 of
+msgid "Returns a boolean mask of editable non-special-token positions."
+msgstr "Returns a boolean mask of editable non-special-token positions."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.get_non_special_symbol_mask:3 of
+msgid "Token tensor to inspect."
+msgstr "Token tensor to inspect."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.get_non_special_symbol_mask:4 of
+msgid "Optional boolean mask of positions that should remain fixed."
+msgstr "Optional boolean mask of positions that should remain fixed."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.get_non_special_symbol_mask:6 of
+msgid "A boolean mask where ``True`` marks editable non-special positions."
+msgstr "A boolean mask where ``True`` marks editable non-special positions."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.initialize_state:1 of
+msgid "Creates the initial decoding state for an external generation loop."
+msgstr "Creates the initial decoding state for an external generation loop."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.initialize_state:5 of
+msgid "Planned number of decode iterations."
+msgstr "Planned number of decode iterations."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.initialize_state:6 of
+msgid "Sampling temperature stored in the state payload."
+msgstr "Sampling temperature stored in the state payload."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.initialize_state:8 of
+msgid "A mutable state dictionary suitable for repeated ``step`` calls."
+msgstr "A mutable state dictionary suitable for repeated ``step`` calls."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.objective:1 of
+msgid "Builds the one-step training objective used by an external loop."
+msgstr "Builds the one-step training objective used by an external loop."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.objective:3 of
+msgid "Batch dictionary containing at least ``batch[\"targets\"]``."
+msgstr "Batch dictionary containing at least ``batch[\"targets\"]``."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.objective:4 of
+msgid "Per-sample timestep weighting mode."
+msgstr "Per-sample timestep weighting mode."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.objective:6 of
+msgid ""
+"A dictionary containing proposal logits, supervision masks, loss weights, "
+"and the EBM objective term."
+msgstr ""
+"A dictionary containing proposal logits, supervision masks, loss weights, "
+"and the EBM objective term."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.proposal:1 of
+msgid "Semantic alias around ``forward`` for proposal-side calls."
+msgstr "Semantic alias around ``forward`` for proposal-side calls."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.step:1 of
+msgid "Runs one denoising/reranking step and returns updated state."
+msgstr "Runs one denoising/reranking step and returns updated state."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.step:3 of
+msgid "Current decode state created by ``initialize_state``."
+msgstr "Current decode state created by ``initialize_state``."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.step:6 of
+msgid "The updated decode state after one iteration."
+msgstr "The updated decode state after one iteration."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.to:1 of
+msgid "Moves the module and refreshes cached device/dtype metadata."
+msgstr "Moves the module and refreshes cached device/dtype metadata."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.to:3 of
+msgid "Positional arguments forwarded to ``nn.Module.to``."
+msgstr "Positional arguments forwarded to ``nn.Module.to``."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.to:4 of
+msgid "Keyword arguments forwarded to ``nn.Module.to``."
+msgstr "Keyword arguments forwarded to ``nn.Module.to``."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.to:6 of
+msgid "The moved module instance."
+msgstr "The moved module instance."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:1 of
+msgid "Configuration for energy-guided discrete generation."
+msgstr "Configuration for energy-guided discrete generation."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:3 of
+msgid "Number of discrete noising steps used by the training objective."
+msgstr "Number of discrete noising steps used by the training objective."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:7 of
+msgid "Whether to use the coupled corruption variant."
+msgstr "Whether to use the coupled corruption variant."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:10 of
+msgid "Number of proposal candidates sampled at each decode step."
+msgstr "Number of proposal candidates sampled at each decode step."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:13 of
+msgid "Temperature used for proposal-side sampling."
+msgstr "Temperature used for proposal-side sampling."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:16 of
+msgid "Gumbel noise scale used during proposal sampling."
+msgstr "Gumbel noise scale used during proposal sampling."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:19 of
+msgid "Temperature used when converting energies into reranking weights."
+msgstr "Temperature used when converting energies into reranking weights."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:23 of
+msgid "Whether to disable repetition-collapse resampling."
+msgstr "Whether to disable repetition-collapse resampling."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:26 of
+msgid ""
+"Editable-content frequency ratio that triggers resampling for tokens "
+"occurring at least twice; the comparison is strict."
+msgstr ""
+"Editable-content frequency ratio that triggers resampling for tokens "
+"occurring at least twice; the comparison is strict."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:30 of
+msgid "Top-p cutoff used during resampling."
+msgstr "Top-p cutoff used during resampling."
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:33 of
+msgid "Skeptical-remasking strategy string."
+msgstr "Skeptical-remasking strategy string."
 
 #: kaiwu.torch_plugin.qvae.QVAE:1 of
 msgid "基类：:py:class:`~kaiwu.torch_plugin.qvae.AutoEncoderBase`"
 msgstr "Base class: :py:class:`~kaiwu.torch_plugin.qvae.AutoEncoderBase`"
 
 #: kaiwu.torch_plugin.qvae.QVAE:1 of
-msgid "Quantum Variational Autoencoder integrated into AutoEncoderBase framework."
-msgstr "Quantum Variational Autoencoder integrated into AutoEncoderBase framework."
+msgid ""
+"Quantum Variational Autoencoder integrated into AutoEncoderBase framework."
+msgstr ""
+"Quantum Variational Autoencoder integrated into AutoEncoderBase framework."
 
 #: kaiwu.torch_plugin.qvae.QVAE:3 of
 msgid "Dimensionality of input features."
@@ -597,41 +1219,35 @@ msgstr "Activation function for hidden layers."
 
 #: kaiwu.torch_plugin.qvae.QVAE:7 of
 msgid ""
-"Configuration object containing: - num_latent_units (int) - loss_type "
-"(str): 'bernoulli' or 'mse' - dist_beta (float, default=10.0) - kl_beta "
-"(float, default=1e-6) - weight_decay (float, default=0.01)"
+"Configuration with ``num_latent_units`` (int), ``loss_type`` "
+"(``'bernoulli'`` or ``'mse'``), ``dist_beta`` (float), ``kl_beta`` (float), "
+"and ``weight_decay`` (float)."
 msgstr ""
-"Configuration object containing: - num_latent_units (int) - loss_type "
-"(str): 'bernoulli' or 'mse' - dist_beta (float, default=10.0) - kl_beta "
-"(float, default=1e-6) - weight_decay (float, default=0.01)"
+"Configuration with ``num_latent_units`` (int), ``loss_type`` "
+"(``'bernoulli'`` or ``'mse'``), ``dist_beta`` (float), ``kl_beta`` (float), "
+"and ``weight_decay`` (float)."
+
+#: kaiwu.torch_plugin.qvae.QVAE:11 of
+msgid "Pre-created encoder. Created by the subclass factory when omitted."
+msgstr "Pre-created encoder. Created by the subclass factory when omitted."
 
 #: kaiwu.torch_plugin.qvae.QVAE:14 of
-msgid "Type of sampler for BM ('sa' or 'cim')."
-msgstr "Type of sampler for BM ('sa' or 'cim')."
+msgid "Pre-created decoder. Created by the subclass factory when omitted."
+msgstr "Pre-created decoder. Created by the subclass factory when omitted."
 
-#: kaiwu.torch_plugin.qvae.QVAE:16 of
-msgid "Number of batches for conditional decoding (0 = no conditioning)."
-msgstr "Number of batches for conditional decoding (0 = no conditioning)."
-
-#: kaiwu.torch_plugin.qvae.QVAE:18 of
-msgid "Pre-created Boltzmann Machine."
-msgstr "Pre-created Boltzmann Machine."
+#: kaiwu.torch_plugin.qvae.QVAE:17 of
+msgid ""
+"Pre-created Boltzmann machine. Created by the subclass factory when omitted."
+msgstr ""
+"Pre-created Boltzmann machine. Created by the subclass factory when omitted."
 
 #: kaiwu.torch_plugin.qvae.QVAE:20 of
-msgid "Pre-created encoder."
-msgstr "Pre-created encoder."
+msgid "Pre-created sampler. Created by the subclass factory when omitted."
+msgstr "Pre-created sampler. Created by the subclass factory when omitted."
 
-#: kaiwu.torch_plugin.qvae.QVAE:22 of
-msgid "Pre-created decoder."
-msgstr "Pre-created decoder."
-
-#: kaiwu.torch_plugin.qvae.QVAE:24 of
-msgid "Pre-created sampler."
-msgstr "Pre-created sampler."
-
-#: kaiwu.torch_plugin.qvae.QVAE:26 of
-msgid "Additional keyword arguments for AutoEncoderBase."
-msgstr "Additional keyword arguments for AutoEncoderBase."
+#: kaiwu.torch_plugin.qvae.QVAE:23 of
+msgid "Type of sampler for BM ('sa' or 'cim')."
+msgstr "Type of sampler for BM ('sa' or 'cim')."
 
 #: kaiwu.torch_plugin.qvae.QVAE.bm_loss:1 of
 msgid "Compute BM loss for updating BM parameters separately."
@@ -639,11 +1255,11 @@ msgstr "Compute BM loss for updating BM parameters separately."
 
 #: kaiwu.torch_plugin.qvae.QVAE.bm_loss:3 of
 msgid ""
-"Encoder output logits (batch_size, latent_dim). Must be detached to "
-"prevent gradients flowing to encoder."
+"Encoder output logits (batch_size, latent_dim). Must be detached to prevent "
+"gradients flowing to encoder."
 msgstr ""
-"Encoder output logits (batch_size, latent_dim). Must be detached to "
-"prevent gradients flowing to encoder."
+"Encoder output logits (batch_size, latent_dim). Must be detached to prevent "
+"gradients flowing to encoder."
 
 #: kaiwu.torch_plugin.qvae.QVAE.bm_loss:6 of
 msgid "L2 regularization coefficient for BM parameters."
@@ -654,12 +1270,28 @@ msgid "BM loss scalar."
 msgstr "BM loss scalar."
 
 #: kaiwu.torch_plugin.qvae.QVAE.create_networks:1 of
-msgid "Create encoder, decoder, BM and sampler. Subclasses must override."
-msgstr "Create encoder, decoder, BM and sampler. Subclasses must override."
+msgid "Create components that were not supplied to the constructor."
+msgstr "Create components that were not supplied to the constructor."
 
 #: kaiwu.torch_plugin.qvae.QVAE.energy:1 of
-msgid "计算 BM 能量（用于评估）"
-msgstr "Compute the BM energy (for evaluation)"
+msgid "Compute the Boltzmann-machine energy for each input sample."
+msgstr "Compute the Boltzmann-machine energy for each input sample."
+
+#: kaiwu.torch_plugin.qvae.QVAE.energy:3 of
+msgid "Input samples with the input feature dimension."
+msgstr "Input samples with the input feature dimension."
+
+#: kaiwu.torch_plugin.qvae.QVAE.energy:5 of
+msgid ""
+"Loss type to validate against the model configuration. Defaults to the "
+"configured loss type."
+msgstr ""
+"Loss type to validate against the model configuration. Defaults to the "
+"configured loss type."
+
+#: kaiwu.torch_plugin.qvae.QVAE.energy:9 of
+msgid "One energy value per input sample."
+msgstr "One energy value per input sample."
 
 #: kaiwu.torch_plugin.qvae.QVAE.forward:1 of
 msgid "Forward pass through the QVAE."
@@ -669,59 +1301,71 @@ msgstr "Forward pass through the QVAE."
 msgid "Input tensor of shape (batch_size, input_dim)."
 msgstr "Input tensor of shape (batch_size, input_dim)."
 
-#: kaiwu.torch_plugin.qvae.QVAE.forward:5 of
-msgid "Batch indices for conditional decoding. Required if n_batches > 0."
-msgstr "Batch indices for conditional decoding. Required if n_batches > 0."
-
-#: kaiwu.torch_plugin.qvae.QVAE.forward:9 of
+#: kaiwu.torch_plugin.qvae.QVAE.forward:6 of
 msgid ""
-"(recon_x, posterior, q, zeta)     - recon_x: Reconstructed logits "
-"(batch_size, input_dim)     - posterior: Posterior distribution object "
-"(MixtureGeneric)     - q: Encoder output logits (batch_size, latent_dim)"
-"     - zeta: Reparameterized latent sample (batch_size, latent_dim)"
+"Reconstructed logits, posterior distribution, encoder logits,     and "
+"reparameterized latent sample."
 msgstr ""
-"(recon_x, posterior, q, zeta)     - recon_x: Reconstructed logits "
-"(batch_size, input_dim)     - posterior: Posterior distribution object "
-"(MixtureGeneric)     - q: Encoder output logits (batch_size, latent_dim)"
-"     - zeta: Reparameterized latent sample (batch_size, latent_dim)"
+"Reconstructed logits, posterior distribution, encoder logits,     and "
+"reparameterized latent sample."
 
 #: kaiwu.torch_plugin.qvae.QVAE.forward:8 of
 msgid "Reconstructed logits, posterior distribution, encoder logits,"
-msgstr ""
+msgstr "Reconstructed logits, posterior distribution, encoder logits,"
 
 #: kaiwu.torch_plugin.qvae.QVAE.forward:9 of
 msgid "and reparameterized latent sample."
-msgstr ""
+msgstr "and reparameterized latent sample."
 
 #: kaiwu.torch_plugin.qvae.QVAE.loss:1 of
-msgid "Compute total loss (reconstruction + KL + weight decay)."
-msgstr "Compute total loss (reconstruction + KL + weight decay)."
+msgid ""
+"Compute reconstruction + weighted KL gradient surrogate + weight decay."
+msgstr ""
+"Compute reconstruction + weighted KL gradient surrogate + weight decay."
 
 #: kaiwu.torch_plugin.qvae.QVAE.loss:3 of
+msgid ""
+"The surrogate value is not a normalized KL divergence or negative ELBO. It "
+"can be negative; compare reconstruction metrics separately."
+msgstr ""
+"The surrogate value is not a normalized KL divergence or negative ELBO. It "
+"can be negative; compare reconstruction metrics separately."
+
+#: kaiwu.torch_plugin.qvae.QVAE.loss:6 of
+msgid ""
+"Store the current batch's unweighted reconstruction and KL terms in "
+"``last_recon_loss`` and ``last_kl_loss`` as detached scalar tensors for "
+"logging. The returned total loss remains differentiable."
+msgstr ""
+"Store the current batch's unweighted reconstruction and KL terms in "
+"``last_recon_loss`` and ``last_kl_loss`` as detached scalar tensors for "
+"logging. The returned total loss remains differentiable."
+
+#: kaiwu.torch_plugin.qvae.QVAE.loss:10 of
 msgid "Input tensor (batch_size, input_dim)."
 msgstr "Input tensor (batch_size, input_dim)."
 
-#: kaiwu.torch_plugin.qvae.QVAE.loss:5 of
+#: kaiwu.torch_plugin.qvae.QVAE.loss:12 of
 msgid "Reconstructed logits (batch_size, input_dim)."
 msgstr "Reconstructed logits (batch_size, input_dim)."
 
-#: kaiwu.torch_plugin.qvae.QVAE.loss:7 of
+#: kaiwu.torch_plugin.qvae.QVAE.loss:14 of
 msgid "Posterior distribution object."
 msgstr "Posterior distribution object."
 
-#: kaiwu.torch_plugin.qvae.QVAE.loss:9 of
+#: kaiwu.torch_plugin.qvae.QVAE.loss:16 of
 msgid "Encoder logits (batch_size, latent_dim)."
 msgstr "Encoder logits (batch_size, latent_dim)."
 
-#: kaiwu.torch_plugin.qvae.QVAE.loss:11 of
+#: kaiwu.torch_plugin.qvae.QVAE.loss:18 of
 msgid "Latent sample (batch_size, latent_dim)."
 msgstr "Latent sample (batch_size, latent_dim)."
 
-#: kaiwu.torch_plugin.qvae.QVAE.loss:14 of
+#: kaiwu.torch_plugin.qvae.QVAE.loss:21 of
 msgid "Total loss scalar."
 msgstr "Total loss scalar."
 
-#: kaiwu.torch_plugin.qvae.QVAE.loss:17 of
+#: kaiwu.torch_plugin.qvae.QVAE.loss:24 of
 msgid "If loss_type is not supported."
 msgstr "If loss_type is not supported."
 
@@ -738,21 +1382,92 @@ msgid "Mixture parameter for MixtureGeneric."
 msgstr "Mixture parameter for MixtureGeneric."
 
 #: kaiwu.torch_plugin.qvae.QVAE.posterior:8 of
-msgid ""
-"(posterior_dist, zeta)     - posterior_dist: MixtureGeneric object     - "
-"zeta: Reparameterized sample (batch_size, latent_dim)"
-msgstr ""
-"(posterior_dist, zeta)     - posterior_dist: MixtureGeneric object     - "
-"zeta: Reparameterized sample (batch_size, latent_dim)"
+msgid "Posterior distribution and reparameterized latent sample."
+msgstr "Posterior distribution and reparameterized latent sample."
 
 #: kaiwu.torch_plugin.qvae.QVAE.set_train_bias:1 of
 msgid "Compute train bias from dataset mean for Bernoulli reconstruction."
 msgstr "Compute train bias from dataset mean for Bernoulli reconstruction."
 
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver:1 of
+msgid "Convert QUBO quadratic and linear terms to an Ising matrix."
+msgstr "Convert QUBO quadratic and linear terms to an Ising matrix."
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.qubo_matrix_to_ising_matrix:1
+#: of
+msgid ""
+"Convert an upper-triangular QUBO matrix to an auxiliary-spin Ising matrix."
+msgstr ""
+"Convert an upper-triangular QUBO matrix to an auxiliary-spin Ising matrix."
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.qubo_matrix_to_ising_matrix:3
+#: of
+msgid ""
+"The returned upper-triangular matrix ``M`` represents the positive objective"
+" ``s.T @ M @ s``. With ``x = (s[:-1] * s[-1] + 1) / 2``, this equals ``x.T @"
+" qubo_matrix @ x`` up to a state-independent constant. SDK adapters convert "
+"it to ``-(M + M.T) / 2`` for submission."
+msgstr ""
+"The returned upper-triangular matrix ``M`` represents the positive objective"
+" ``s.T @ M @ s``. With ``x = (s[:-1] * s[-1] + 1) / 2``, this equals ``x.T @"
+" qubo_matrix @ x`` up to a state-independent constant. SDK adapters convert "
+"it to ``-(M + M.T) / 2`` for submission."
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.qubo_matrix_to_ising_matrix:8
+#: of
+msgid "Upper-triangular QUBO matrix."
+msgstr "Upper-triangular QUBO matrix."
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.qubo_matrix_to_ising_matrix:10
+#: of
+msgid "Ising matrix with one auxiliary spin appended."
+msgstr "Ising matrix with one auxiliary spin appended."
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.qubo_matrix_to_ising_matrix:12
+#: of
+msgid "If ``qubo_matrix`` is not a finite square matrix."
+msgstr "If ``qubo_matrix`` is not a finite square matrix."
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.solve:1 of
+msgid "Convert QUBO terms to the equivalent Ising matrix."
+msgstr "Convert QUBO terms to the equivalent Ising matrix."
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.solve:3 of
+msgid ""
+"QUBO quadratic term ``Q`` in ``0.5 * x.T @ Q @ x + linear_vector @ x``."
+msgstr ""
+"QUBO quadratic term ``Q`` in ``0.5 * x.T @ Q @ x + linear_vector @ x``."
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.solve:5 of
+msgid "QUBO linear term."
+msgstr "QUBO linear term."
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.solve:7 of
+msgid ""
+"Upper-triangular positive Ising objective with one auxiliary spin appended, "
+"using the convention of ``qubo_matrix_to_ising_matrix``."
+msgstr ""
+"Upper-triangular positive Ising objective with one auxiliary spin appended, "
+"using the convention of ``qubo_matrix_to_ising_matrix``."
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.solve:10 of
+msgid "If terms have incompatible shapes or non-finite values."
+msgstr "If terms have incompatible shapes or non-finite values."
+
 #: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine:1
 #: of
 msgid "Create a Restricted Boltzmann Machine."
 msgstr "Create a Restricted Boltzmann Machine."
+
+#: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine:3
+#: of
+msgid "Number of visible nodes in the model."
+msgstr "Number of visible nodes in the model."
+
+#: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine:5
+#: of
+msgid "Number of hidden nodes in the model."
+msgstr "Number of hidden nodes in the model."
 
 #: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine:7
 #: of
@@ -763,6 +1478,20 @@ msgstr "quadratic coefficent, shape is [num_visible, num_hidden]"
 #: of
 msgid "linear bias, shape is [num_hidden]"
 msgstr "linear bias, shape is [num_hidden]"
+
+#: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine:12
+#: of
+msgid "Device to construct tensors."
+msgstr "Device to construct tensors."
+
+#: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine.forward:3
+#: of
+msgid ""
+"Tensor of shape (B, N), where B is the batch size, and N is the number of "
+"variables in the model."
+msgstr ""
+"Tensor of shape (B, N), where B is the batch size, and N is the number of "
+"variables in the model."
 
 #: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine.get_hidden:1
 #: of
@@ -784,14 +1513,6 @@ msgstr "Whether to allow gradient backpropagation."
 msgid "Propagate hidden spins to the visible layer."
 msgstr "Propagate hidden spins to the visible layer."
 
-#: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine.gibbs_step_with_grad:1
-#: of
-msgid "可微分Gibbs采样，输入为可见层概率（batch, num_visible），进行k步交替采样， 最后一步保留梯度至概率分布（STE）。"
-msgstr ""
-"Differentiable Gibbs sampling: takes visible-layer probabilities (batch, "
-"num_visible) as input, performs k-step alternating sampling, and retains "
-"gradients to the probability distribution in the last step (STE)."
-
 #: kaiwu.torch_plugin.RestrictedBoltzmannMachine.hidden_bias:1 of
 msgid "Return the hidden bias."
 msgstr "Return the hidden bias."
@@ -799,10 +1520,6 @@ msgstr "Return the hidden bias."
 #: kaiwu.torch_plugin.RestrictedBoltzmannMachine.visible_bias:1 of
 msgid "Return the visible bias."
 msgstr "Return the visible bias."
-
-#: kaiwu.torch_plugin.dbn.UnsupervisedDBN:1 of
-msgid "基类：:py:class:`~torch.nn.modules.module.Module`"
-msgstr "Base class: :py:class:`~torch.nn.modules.module.Module`"
 
 #: kaiwu.torch_plugin.dbn.UnsupervisedDBN:1 of
 msgid "A general unsupervised Deep Belief Network (DBN) architecture."
@@ -814,11 +1531,11 @@ msgstr "This model is a stack of Restricted Boltzmann Machines (RBMs)."
 
 #: kaiwu.torch_plugin.dbn.UnsupervisedDBN:5 of
 msgid ""
-"A list of integers representing the number of hidden units in each layer."
-" Defaults to [100, 100]."
+"A list of integers representing the number of hidden units in each layer. "
+"Defaults to [100, 100]."
 msgstr ""
-"A list of integers representing the number of hidden units in each layer."
-" Defaults to [100, 100]."
+"A list of integers representing the number of hidden units in each layer. "
+"Defaults to [100, 100]."
 
 #: kaiwu.torch_plugin.dbn.UnsupervisedDBN.create_rbm_layer:1 of
 msgid "Creates the layers of RBMs for the DBN."
@@ -924,11 +1641,11 @@ msgstr ""
 
 #: kaiwu.torch_plugin.dbn.UnsupervisedDBN.reconstruct_with_rbm:11 of
 msgid ""
-"A tuple containing:     - The reconstructed visible layer data.     - The"
-" reconstruction error for each sample."
+"A tuple containing:     - The reconstructed visible layer data.     - The "
+"reconstruction error for each sample."
 msgstr ""
-"A tuple containing:     - The reconstructed visible layer data.     - The"
-" reconstruction error for each sample."
+"A tuple containing:     - The reconstructed visible layer data.     - The "
+"reconstruction error for each sample."
 
 #: kaiwu.torch_plugin.dbn.UnsupervisedDBN.transform:1 of
 msgid "An sklearn-compatible transform method."
@@ -938,11 +1655,63 @@ msgstr "An sklearn-compatible transform method."
 msgid "The transformed data."
 msgstr "The transformed data."
 
+#: kaiwu.torch_plugin.usage_stats.disable_usage_stats:1 of
+msgid ""
+"Disable KPP caller attribution without changing SDK telemetry settings."
+msgstr ""
+"Disable KPP caller attribution without changing SDK telemetry settings."
+
+#: kaiwu.torch_plugin.usage_stats.enable_usage_stats:1 of
+msgid "Enable kpp usage statistics (enabled by default; usually not needed)."
+msgstr "Enable kpp usage statistics (enabled by default; usually not needed)."
+
+#: kaiwu.torch_plugin.usage_stats.is_usage_stats_enabled:1 of
+msgid "Return whether usage statistics are currently enabled."
+msgstr "Return whether usage statistics are currently enabled."
+
+#: ../../source/modules/kaiwu.torch_plugin.md:12
+msgid "MAIFS QUBO and SDK energy conventions"
+msgstr "MAIFS QUBO and SDK energy conventions"
+
+#: ../../source/modules/kaiwu.torch_plugin.md:14
+msgid ""
+"`QuadraticLinearSolver.solve(Q, l)` represents the binary objective `0.5 * "
+"x.T @ Q @ x + l @ x`. Its public `qubo_matrix_to_ising_matrix(U)` helper "
+"takes an upper-triangular QUBO coefficient matrix and returns an upper-"
+"triangular spin coefficient matrix `M`. The positive spin objective `s.T @ M"
+" @ s` equals the QUBO objective up to an additive constant, where `x = "
+"(s[:-1] * s[-1] + 1) / 2`. Both global spin gauges encode the same binary "
+"state. The local-search backend minimizes this positive objective."
+msgstr ""
+"`QuadraticLinearSolver.solve(Q, l)` represents the binary objective `0.5 * "
+"x.T @ Q @ x + l @ x`. Its public `qubo_matrix_to_ising_matrix(U)` helper "
+"takes an upper-triangular QUBO coefficient matrix and returns an upper-"
+"triangular spin coefficient matrix `M`. The positive spin objective `s.T @ M"
+" @ s` equals the QUBO objective up to an additive constant, where `x = "
+"(s[:-1] * s[-1] + 1) / 2`. Both global spin gauges encode the same binary "
+"state. The local-search backend minimizes this positive objective."
+
+#: ../../source/modules/kaiwu.torch_plugin.md:22
+msgid ""
+"Kaiwu SDK 1.3.1 evaluates its Hamiltonian as `-s.T @ J @ s`. MAIFS therefore"
+" submits `J = -(M + M.T) / 2` to SA and CIM. This preserves the QUBO energy "
+"differences and supplies the symmetric matrix required by SA's single-spin "
+"energy updates. CIM receives this conversion before precision adaptation and"
+" variable splitting, so splitting penalties retain their intended sign. "
+"Precision settings still control quantization; the conversion does not make "
+"a heuristic solver exact."
+msgstr ""
+"Kaiwu SDK 1.3.1 evaluates its Hamiltonian as `-s.T @ J @ s`. MAIFS therefore"
+" submits `J = -(M + M.T) / 2` to SA and CIM. This preserves the QUBO energy "
+"differences and supplies the symmetric matrix required by SA's single-spin "
+"energy updates. CIM receives this conversion before precision adaptation and"
+" variable splitting, so splitting penalties retain their intended sign. "
+"Precision settings still control quantization; the conversion does not make "
+"a heuristic solver exact."
+
 #~ msgid ""
-#~ "Configuration object containing: - "
-#~ "num_latent_units (int) - loss_type (str): "
-#~ "'bernoulli' or 'mse' - dist_beta (float)"
-#~ " - kl_beta (float) - weight_decay "
+#~ "Configuration object containing: - num_latent_units (int) - loss_type (str):"
+#~ " 'bernoulli' or 'mse' - dist_beta (float) - kl_beta (float) - weight_decay "
 #~ "(float)"
 #~ msgstr ""
 
@@ -986,25 +1755,23 @@ msgstr "The transformed data."
 #~ msgstr ""
 
 #~ msgid ""
-#~ "Energy-guided discrete diffusion wrapper "
-#~ "over generic sequence backbones. Initializes"
-#~ " a QDiffusion model."
+#~ "Energy-guided discrete diffusion wrapper over generic sequence backbones. "
+#~ "Initializes a QDiffusion model."
 #~ msgstr ""
 
 #~ msgid "The class combines two backbone roles:"
 #~ msgstr ""
 
-#~ msgid "a proposal model that predicts token logits for the current noisy state"
+#~ msgid ""
+#~ "a proposal model that predicts token logits for the current noisy state"
 #~ msgstr ""
 
 #~ msgid "an energy model that reranks candidate reconstructions"
 #~ msgstr ""
 
 #~ msgid ""
-#~ "It exposes both training-oriented APIs"
-#~ " such as ``objective`` and decoding-"
-#~ "oriented APIs such as ``initialize_state``,"
-#~ " ``step``, and ``generate``."
+#~ "It exposes both training-oriented APIs such as ``objective`` and decoding-"
+#~ "oriented APIs such as ``initialize_state``, ``step``, and ``generate``."
 #~ msgstr ""
 
 #~ msgid "Backbone used to predict proposal logits."
@@ -1113,9 +1880,8 @@ msgstr "The transformed data."
 #~ msgstr ""
 
 #~ msgid ""
-#~ "A dictionary containing proposal logits, "
-#~ "supervision masks, loss weights, and the"
-#~ " EBM objective term."
+#~ "A dictionary containing proposal logits, supervision masks, loss weights, "
+#~ "and the EBM objective term."
 #~ msgstr ""
 
 #~ msgid "Semantic alias around ``forward`` for proposal-side calls."
@@ -1191,9 +1957,8 @@ msgstr "The transformed data."
 #~ msgstr ""
 
 #~ msgid ""
-#~ "Configuration with ``num_latent_units`` (int), "
-#~ "``loss_type`` (``'bernoulli'`` or ``'mse'``), "
-#~ "``dist_beta`` (float), ``kl_beta`` (float), "
+#~ "Configuration with ``num_latent_units`` (int), ``loss_type`` "
+#~ "(``'bernoulli'`` or ``'mse'``), ``dist_beta`` (float), ``kl_beta`` (float), "
 #~ "and ``weight_decay`` (float)."
 #~ msgstr ""
 
@@ -1204,8 +1969,7 @@ msgstr "The transformed data."
 #~ msgstr ""
 
 #~ msgid ""
-#~ "Pre-created Boltzmann machine. Created "
-#~ "by the subclass factory when omitted."
+#~ "Pre-created Boltzmann machine. Created by the subclass factory when omitted."
 #~ msgstr ""
 
 #~ msgid "Pre-created sampler. Created by the subclass factory when omitted."
@@ -1221,8 +1985,7 @@ msgstr "The transformed data."
 #~ msgstr ""
 
 #~ msgid ""
-#~ "Loss type to validate against the "
-#~ "model configuration. Defaults to the "
+#~ "Loss type to validate against the model configuration. Defaults to the "
 #~ "configured loss type."
 #~ msgstr ""
 
@@ -1230,15 +1993,15 @@ msgstr "The transformed data."
 #~ msgstr ""
 
 #~ msgid ""
-#~ "Reconstructed logits, posterior distribution, "
-#~ "encoder logits,     and reparameterized latent"
-#~ " sample."
+#~ "Reconstructed logits, posterior distribution, encoder logits,     and "
+#~ "reparameterized latent sample."
 #~ msgstr ""
 
 #~ msgid "Posterior distribution and reparameterized latent sample."
 #~ msgstr ""
 
-#~ msgid "Disable kpp usage statistics. No data will be reported after disabling."
+#~ msgid ""
+#~ "Disable kpp usage statistics. No data will be reported after disabling."
 #~ msgstr ""
 
 #~ msgid "Enable kpp usage statistics (enabled by default; usually not needed)."
@@ -1286,3 +2049,273 @@ msgstr "The transformed data."
 #~ msgid "zeta: Reparameterized sample (batch_size, latent_dim)"
 #~ msgstr "zeta: Reparameterized sample (batch_size, latent_dim)"
 
+#~ msgid "玻尔兹曼机"
+#~ msgstr "Boltzmann Machine"
+
+#~ msgid "quadratic coefficent,"
+#~ msgstr "quadratic coefficent,"
+
+#~ msgid "shape is [num_nodes, num_nodes]"
+#~ msgstr "shape is [num_nodes, num_nodes]"
+
+#~ msgid ""
+#~ "linear_bias (torch.FloatTensor, optional): linear bias, shape is [num_nodes]"
+#~ msgstr ""
+#~ "linear_bias (torch.FloatTensor, optional): linear bias, shape is [num_nodes]"
+
+#~ msgid ""
+#~ "device (torch.device, optional): Device for tensor construction. If "
+#~ "``None``, uses CPU."
+#~ msgstr ""
+#~ "device (torch.device, optional): Device for tensor construction. If "
+#~ "``None``, uses CPU."
+
+#~ msgid "Create a Gaussian-Bernoulli Restricted Boltzmann Machine."
+#~ msgstr "Create a Gaussian-Bernoulli Restricted Boltzmann Machine."
+
+#~ msgid ""
+#~ "A Gaussian-Bernoulli Restricted Boltzmann Machine has one Gaussian partition"
+#~ " and one Bernoulli partition. ``is_visible_gaussian`` indicates whether the "
+#~ "visible nodes correspond to the Gaussian side."
+#~ msgstr ""
+#~ "A Gaussian-Bernoulli Restricted Boltzmann Machine has one Gaussian partition"
+#~ " and one Bernoulli partition. ``is_visible_gaussian`` indicates whether the "
+#~ "visible nodes correspond to the Gaussian side."
+
+#~ msgid ""
+#~ "Whether visible nodes are Gaussian and hidden nodes are Bernoulli. Defaults "
+#~ "to True."
+#~ msgstr ""
+#~ "Whether visible nodes are Gaussian and hidden nodes are Bernoulli. Defaults "
+#~ "to True."
+
+#~ msgid "Small value to avoid numerical issues. Defaults to 1e-8."
+#~ msgstr "Small value to avoid numerical issues. Defaults to 1e-8."
+
+#~ msgid "Data type for tensor construction. Defaults to torch.float32."
+#~ msgstr "Data type for tensor construction. Defaults to torch.float32."
+
+#~ msgid "Perform contrastive divergence Gibbs sampling."
+#~ msgstr "Perform contrastive divergence Gibbs sampling."
+
+#~ msgid "Number of Gibbs sampling steps to perform."
+#~ msgstr "Number of Gibbs sampling steps to perform."
+
+#~ msgid "State of Gaussian nodes."
+#~ msgstr "State of Gaussian nodes."
+
+#~ msgid "State of Bernoulli nodes."
+#~ msgstr "State of Bernoulli nodes."
+
+#~ msgid "Samples generated through CD Gibbs sampling."
+#~ msgstr "Samples generated through CD Gibbs sampling."
+
+#~ msgid ""
+#~ "If neither or both of s_gaussian and s_bernoulli are provided,     or if "
+#~ "input tensors have incorrect shapes."
+#~ msgstr ""
+#~ "If neither or both of s_gaussian and s_bernoulli are provided,     or if "
+#~ "input tensors have incorrect shapes."
+
+#~ msgid ""
+#~ "Perform conditional Gibbs sampling given either Gaussian or Bernoulli nodes."
+#~ msgstr ""
+#~ "Perform conditional Gibbs sampling given either Gaussian or Bernoulli nodes."
+
+#~ msgid "Whether to use deterministic sampling. Defaults to False."
+#~ msgstr "Whether to use deterministic sampling. Defaults to False."
+
+#~ msgid "Samples with fixed nodes and sampled complementary nodes."
+#~ msgstr "Samples with fixed nodes and sampled complementary nodes."
+
+#~ msgid "Diagonal precision matrix (inverse variance)."
+#~ msgstr "Diagonal precision matrix (inverse variance)."
+
+#~ msgid "type"
+#~ msgstr "type"
+
+#~ msgid "torch.tensor"
+#~ msgstr "torch.tensor"
+
+#~ msgid "Whether to enable gradient computation. Defaults to False."
+#~ msgstr "Whether to enable gradient computation. Defaults to False."
+
+#~ msgid "If s_all is not a 2-D tensor or has inconsistent node numbers."
+#~ msgstr "If s_all is not a 2-D tensor or has inconsistent node numbers."
+
+#~ msgid "Perform Gibbs sampling for the Gaussian-Bernoulli RBM."
+#~ msgstr "Perform Gibbs sampling for the Gaussian-Bernoulli RBM."
+
+#~ msgid "Whether to start with Gaussian or Bernoulli nodes."
+#~ msgstr "Whether to start with Gaussian or Bernoulli nodes."
+
+#~ msgid "External sampler for initialization if provided."
+#~ msgstr "External sampler for initialization if provided."
+
+#~ msgid "Samples generated through Gibbs sampling."
+#~ msgstr "Samples generated through Gibbs sampling."
+
+#~ msgid "If starting conditions are invalid."
+#~ msgstr "If starting conditions are invalid."
+
+#~ msgid "Sample according to given Bernoulli nodes."
+#~ msgstr "Sample according to given Bernoulli nodes."
+
+#~ msgid ""
+#~ "If True return optimal results, else return results with randomness. "
+#~ "Defaults to False."
+#~ msgstr ""
+#~ "If True return optimal results, else return results with randomness. "
+#~ "Defaults to False."
+
+#~ msgid "Complete state tensor with both Gaussian and Bernoulli nodes."
+#~ msgstr "Complete state tensor with both Gaussian and Bernoulli nodes."
+
+#~ msgid "If s_bernoulli is not a 2-D tensor or has inconsistent node numbers."
+#~ msgstr "If s_bernoulli is not a 2-D tensor or has inconsistent node numbers."
+
+#~ msgid "Sample according to given Gaussian nodes."
+#~ msgstr "Sample according to given Gaussian nodes."
+
+#~ msgid "If True return 0/1, else return probability. Defaults to True."
+#~ msgstr "If True return 0/1, else return probability. Defaults to True."
+
+#~ msgid "If s_gaussian is not a 2-D tensor or has inconsistent node numbers."
+#~ msgstr "If s_gaussian is not a 2-D tensor or has inconsistent node numbers."
+
+#~ msgid "Initialize model parameters with normal distribution."
+#~ msgstr "Initialize model parameters with normal distribution."
+
+#~ msgid "Initial variance for Gaussian units. Defaults to 1."
+#~ msgstr "Initial variance for Gaussian units. Defaults to 1."
+
+#~ msgid "Standard deviation for parameter initialization. Defaults to 0.01."
+#~ msgstr "Standard deviation for parameter initialization. Defaults to 0.01."
+
+#~ msgid "Maximum factor for clipping parameters. Defaults to 16."
+#~ msgstr "Maximum factor for clipping parameters. Defaults to 16."
+
+#~ msgid "Compute the Free Hamiltonian of given Gaussian or Bernoulli nodes."
+#~ msgstr "Compute the Free Hamiltonian of given Gaussian or Bernoulli nodes."
+
+#~ msgid "Free Hamiltonian of given Gaussian or Bernoulli nodes."
+#~ msgstr "Free Hamiltonian of given Gaussian or Bernoulli nodes."
+
+#~ msgid ""
+#~ "If neither or both of s_gaussian and s_bernoulli are provided,     or if the"
+#~ " input tensors have incorrect shapes."
+#~ msgstr ""
+#~ "If neither or both of s_gaussian and s_bernoulli are provided,     or if the"
+#~ " input tensors have incorrect shapes."
+
+#~ msgid ""
+#~ "Compute the expectation of Hamiltonian with given Gaussian or Bernoulli "
+#~ "nodes."
+#~ msgstr ""
+#~ "Compute the expectation of Hamiltonian with given Gaussian or Bernoulli "
+#~ "nodes."
+
+#~ msgid "Whether to enable gradient computation. Defaults to True."
+#~ msgstr "Whether to enable gradient computation. Defaults to True."
+
+#~ msgid "Expected Hamiltonian values."
+#~ msgstr "Expected Hamiltonian values."
+
+#~ msgid "General sampling method supporting different sampling strategies."
+#~ msgstr "General sampling method supporting different sampling strategies."
+
+#~ msgid "External sampler for customized sampling."
+#~ msgstr "External sampler for customized sampling."
+
+#~ msgid ""
+#~ "Sampling mode ('gibbs' or 'customized'). Defaults to ``\"gibbs\"`` when "
+#~ "omitted."
+#~ msgstr ""
+#~ "Sampling mode ('gibbs' or 'customized'). Defaults to ``\"gibbs\"`` when "
+#~ "omitted."
+
+#~ msgid ""
+#~ "Purpose of sampling ('general', 'conditional' or 'cd'). Defaults to "
+#~ "\"general\"."
+#~ msgstr ""
+#~ "Purpose of sampling ('general', 'conditional' or 'cd'). Defaults to "
+#~ "\"general\"."
+
+#~ msgid "Number of burn-in steps if using Gibbs sampling."
+#~ msgstr "Number of burn-in steps if using Gibbs sampling."
+
+#~ msgid "Whether to start with Gaussian nodes."
+#~ msgstr "Whether to start with Gaussian nodes."
+
+#~ msgid "Gaussian nodes state for conditional sampling."
+#~ msgstr "Gaussian nodes state for conditional sampling."
+
+#~ msgid "Bernoulli nodes state for conditional sampling."
+#~ msgstr "Bernoulli nodes state for conditional sampling."
+
+#~ msgid "Generated samples."
+#~ msgstr "Generated samples."
+
+#~ msgid ""
+#~ "If invalid sampling mode/purpose is provided or required     parameters are "
+#~ "missing."
+#~ msgstr ""
+#~ "If invalid sampling mode/purpose is provided or required     parameters are "
+#~ "missing."
+
+#~ msgid "Compute energy of samples generated by specified sampling strategy."
+#~ msgstr "Compute energy of samples generated by specified sampling strategy."
+
+#~ msgid "Standard deviation of Gaussian units."
+#~ msgstr "Standard deviation of Gaussian units."
+
+#~ msgid "Variance of Gaussian units, clipped to avoid numerical issues."
+#~ msgstr "Variance of Gaussian units, clipped to avoid numerical issues."
+
+#~ msgid "Number of batches for conditional decoding (0 = no conditioning)."
+#~ msgstr "Number of batches for conditional decoding (0 = no conditioning)."
+
+#~ msgid "Pre-created Boltzmann Machine."
+#~ msgstr "Pre-created Boltzmann Machine."
+
+#~ msgid "Pre-created encoder."
+#~ msgstr "Pre-created encoder."
+
+#~ msgid "Pre-created decoder."
+#~ msgstr "Pre-created decoder."
+
+#~ msgid "Pre-created sampler."
+#~ msgstr "Pre-created sampler."
+
+#~ msgid "Create encoder, decoder, BM and sampler. Subclasses must override."
+#~ msgstr "Create encoder, decoder, BM and sampler. Subclasses must override."
+
+#~ msgid "计算 BM 能量（用于评估）"
+#~ msgstr "Compute the BM energy (for evaluation)"
+
+#~ msgid "Batch indices for conditional decoding. Required if n_batches > 0."
+#~ msgstr "Batch indices for conditional decoding. Required if n_batches > 0."
+
+#~ msgid ""
+#~ "(recon_x, posterior, q, zeta)     - recon_x: Reconstructed logits "
+#~ "(batch_size, input_dim)     - posterior: Posterior distribution object "
+#~ "(MixtureGeneric)     - q: Encoder output logits (batch_size, latent_dim)"
+#~ "     - zeta: Reparameterized latent sample (batch_size, latent_dim)"
+#~ msgstr ""
+#~ "(recon_x, posterior, q, zeta)     - recon_x: Reconstructed logits "
+#~ "(batch_size, input_dim)     - posterior: Posterior distribution object "
+#~ "(MixtureGeneric)     - q: Encoder output logits (batch_size, latent_dim)"
+#~ "     - zeta: Reparameterized latent sample (batch_size, latent_dim)"
+
+#~ msgid ""
+#~ "(posterior_dist, zeta)     - posterior_dist: MixtureGeneric object     - "
+#~ "zeta: Reparameterized sample (batch_size, latent_dim)"
+#~ msgstr ""
+#~ "(posterior_dist, zeta)     - posterior_dist: MixtureGeneric object     - "
+#~ "zeta: Reparameterized sample (batch_size, latent_dim)"
+
+#~ msgid "可微分Gibbs采样，输入为可见层概率（batch, num_visible），进行k步交替采样， 最后一步保留梯度至概率分布（STE）。"
+#~ msgstr ""
+#~ "Differentiable Gibbs sampling: takes visible-layer probabilities (batch, "
+#~ "num_visible) as input, performs k-step alternating sampling, and retains "
+#~ "gradients to the probability distribution in the last step (STE)."

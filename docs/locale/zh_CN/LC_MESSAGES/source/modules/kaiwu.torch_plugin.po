@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-09-09 14:45+0800\n"
+"POT-Creation-Date: 2026-11-30 18:26+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -16,30 +16,31 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.17.0\n"
 
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/modules/kaiwu.torch_plugin.md:1
+#: ../../source/modules/kaiwu.torch_plugin.md:1
 msgid "模块手册"
 msgstr "模块手册"
 
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/modules/kaiwu.torch_plugin.md:3
+#: ../../source/modules/kaiwu.torch_plugin.md:3
 msgid "Module contents"
 msgstr "模块内容"
 
 #: kaiwu.torch_plugin:1 of
-msgid "玻尔兹曼机"
-msgstr "玻尔兹曼机"
+msgid "Kaiwu-PyTorch-Plugin public API."
+msgstr "Kaiwu-PyTorch-Plugin 公共 API。"
 
 #: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine:1
 #: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine:1
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine:1
 #: of
-msgid "基类：:py:class:`~kaiwu.torch_plugin.abstract_boltzmann_machine.AbstractBoltzmannMachine`"
-msgstr "基类：:py:class:`~kaiwu.torch_plugin.abstract_boltzmann_machine.AbstractBoltzmannMachine`"
+msgid ""
+"基类：:py:class:`~kaiwu.torch_plugin.abstract_boltzmann_machine.AbstractBoltzmannMachine`"
+msgstr ""
+"基类：:py:class:`~kaiwu.torch_plugin.abstract_boltzmann_machine.AbstractBoltzmannMachine`"
 
 #: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine:1 of
 msgid "Boltzmann Machine."
 msgstr "玻尔兹曼机。"
 
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/modules/kaiwu.torch_plugin.md
+#: ../../source/modules/kaiwu.torch_plugin.md
 msgid "参数"
 msgstr "参数"
 
@@ -48,24 +49,16 @@ msgid "Total number of nodes in the model."
 msgstr "模型中的节点总数。"
 
 #: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine:5 of
-msgid "quadratic coefficent,"
-msgstr "二次项系数"
+msgid "Quadratic coefficient with shape ``[num_nodes, num_nodes]``."
+msgstr "二次项系数，形状为 ``[num_nodes, num_nodes]``。"
 
 #: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine:8 of
-msgid "shape is [num_nodes, num_nodes]"
-msgstr "形状为 [num_nodes, num_nodes]。"
+msgid "linear bias, shape is [num_nodes]"
+msgstr "线性偏置，形状为 [num_nodes]"
 
 #: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine:10 of
-msgid ""
-"linear_bias (torch.FloatTensor, optional): linear bias, shape is "
-"[num_nodes]"
-msgstr "linear_bias（torch.FloatTensor，可选）：线性偏置，形状为 [num_nodes]。"
-
-#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine:12 of
-msgid ""
-"device (torch.device, optional): Device for tensor construction. If "
-"``None``, uses CPU."
-msgstr "device（torch.device，可选）：用于张量构建的设备。若为 ``None``，则使用 CPU。"
+msgid "Device for tensor construction; uses CPU when ``None``."
+msgstr "构建张量所用设备；为 ``None`` 时使用 CPU。"
 
 #: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.clip_parameters:1
 #: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine.clip_parameters:1
@@ -100,7 +93,7 @@ msgstr "用于从模型中采样的优化器。"
 msgid "State of the visible layer."
 msgstr "可见层状态。"
 
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/modules/kaiwu.torch_plugin.md
+#: ../../source/modules/kaiwu.torch_plugin.md
 msgid "返回"
 msgstr "返回"
 
@@ -111,47 +104,47 @@ msgid ""
 "``sample_params``)."
 msgstr "从模型中采样的自旋（形状由 ``sampler`` 和 ``sample_params`` 决定）。"
 
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/modules/kaiwu.torch_plugin.md
+#: ../../source/modules/kaiwu.torch_plugin.md
 msgid "返回类型"
 msgstr "返回类型"
 
 #: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.forward:1
 #: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine.forward:1
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.energy:1
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.forward:1
 #: of
 msgid "Compute the Hamiltonian."
 msgstr "计算哈密顿量。"
 
 #: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.forward:3 of
 msgid ""
-"Tensor of shape (B, N), where B is batch size, N is the number of "
-"variables in the model."
+"Tensor of shape (B, N), where B is batch size, N is the number of variables "
+"in the model."
 msgstr "形状为 (B, N) 的张量，其中 B 是批次大小，N 是模型中的变量数。"
 
 #: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.forward:7
 #: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine.forward:7
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.energy:10
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.forward:7
 #: of
 msgid "Hamiltonian of shape (B,)."
 msgstr "形状为 (B,) 的哈密顿量。"
 
-#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.gibbs_sample:1 of
+#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.gibbs_sample:1
+#: of
 msgid "Sample from the Boltzmann Machine."
 msgstr "从玻尔兹曼机中采样。"
 
-#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.gibbs_sample:3 of
+#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.gibbs_sample:3
+#: of
 msgid "Number of Gibbs sampling steps."
 msgstr "吉布斯采样步数。"
 
-#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.gibbs_sample:5 of
+#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.gibbs_sample:5
+#: of
 msgid ""
-"State of the visible layer, shape (B, num_visible). If ``None``, randomly"
-" initialize visible layer."
+"State of the visible layer, shape (B, num_visible). If ``None``, randomly "
+"initialize visible layer."
 msgstr "可见层状态，形状为 (B, num_visible)。若为 ``None``，则随机初始化可见层。"
 
-#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.gibbs_sample:8 of
+#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.gibbs_sample:8
+#: of
 msgid "Number of samples. If ``None``, uses batch size of s_visible."
 msgstr "样本数量；若为 ``None``，则使用 s_visible 的批次大小。"
 
@@ -168,389 +161,987 @@ msgstr "隐藏节点数。"
 msgid "Quadratic coefficient"
 msgstr "二次项系数"
 
-#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.visible_bias:1 of
+#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.visible_bias:1
+#: of
 msgid "Get the visible bias."
 msgstr "获取可见层偏置。"
 
-#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.visible_bias:3 of
+#: kaiwu.torch_plugin.full_boltzmann_machine.BoltzmannMachine.visible_bias:3
+#: of
 msgid "Number of visible nodes."
 msgstr "可见节点数。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine:1
-#: of
-msgid "Create a Gaussian-Bernoulli Restricted Boltzmann Machine."
-msgstr "创建高斯-伯努利受限玻尔兹曼机。"
+#: kaiwu.torch_plugin.dbn.UnsupervisedDBN:1
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:1
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear:1
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation:1
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:1
+#: kaiwu.torch_plugin.qdeq.QDEQ:1 kaiwu.torch_plugin.qdiffusion.EnergyModel:1
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:1 of
+msgid "基类：:py:class:`~torch.nn.modules.module.Module`"
+msgstr "基类：:py:class:`~torch.nn.modules.module.Module`"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine:3
-#: of
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:1 of
 msgid ""
-"A Gaussian-Bernoulli Restricted Boltzmann Machine has one Gaussian "
-"partition and one Bernoulli partition. ``is_visible_gaussian`` indicates "
-"whether the visible nodes correspond to the Gaussian side."
-msgstr ""
-"高斯-伯努利受限玻尔兹曼机（Gaussian-Bernoulli "
-"RBM）包含一个高斯分区和一个伯努利分区。``is_visible_gaussian`` 指示可见节点是否对应高斯一侧。"
+"Convolutional layer over a ``(channels, height, width)`` previous layer."
+msgstr "作用于 ``(channels, height, width)`` 形状上一层的卷积层。"
 
-#: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine:3
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine:7
-#: of
-msgid "Number of visible nodes in the model."
-msgstr "模型中的可见节点数。"
-
-#: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine:5
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine:9
-#: of
-msgid "Number of hidden nodes in the model."
-msgstr "模型中的隐藏节点数。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine:11
-#: of
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:3 of
 msgid ""
-"Whether visible nodes are Gaussian and hidden nodes are Bernoulli. "
-"Defaults to True."
-msgstr "可见节点是否为高斯分布、隐节点是否为伯努利分布。默认为 True。"
+"Spins are laid out like the flattened output of ``F.conv2d``. Each output "
+"channel has one bias shared by all of its positions."
+msgstr "自旋的排布方式与 ``F.conv2d`` 的展平输出一致。每个输出通道拥有一个偏置，由其所有位置共享。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine:14
-#: of
-msgid "Small value to avoid numerical issues. Defaults to 1e-8."
-msgstr "用于避免数值问题的小值。默认为 1e-8。"
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:6 of
+msgid "``(channels, height, width)`` of the previous layer."
+msgstr "上一层的 ``(channels, height, width)``。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine:17
-#: of
-msgid "Data type for tensor construction. Defaults to torch.float32."
-msgstr "张量构建的数据类型。默认为 torch.float32。"
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:8 of
+msgid "Number of output channels."
+msgstr "输出通道数。"
 
-#: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine:12
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine:20
-#: of
-msgid "Device to construct tensors."
-msgstr "用于构造张量的设备。"
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:9 of
+msgid "Side of the square kernel."
+msgstr "方形卷积核的边长。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.cd_gibbs_sample:1
-#: of
-msgid "Perform contrastive divergence Gibbs sampling."
-msgstr "执行对比散度（CD）Gibbs 采样。"
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:10 of
+msgid "Convolution stride."
+msgstr "卷积步长。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.cd_gibbs_sample:3
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.gibbs_sample:3
-#: of
-msgid "Number of Gibbs sampling steps to perform."
-msgstr "要执行的 Gibbs 采样步数。"
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:11 of
+msgid "Zero padding on each side."
+msgstr "每侧的零填充。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.cd_gibbs_sample:5
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.gibbs_sample:5
-#: of
-msgid "Number of initial steps to discard."
-msgstr "需要丢弃的初始步数。"
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:12
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear:5 of
+msgid "Parameter device. Defaults to CPU."
+msgstr "参数设备。默认为 CPU。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.cd_gibbs_sample:7
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.conditional_gibbs_sample:3
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_gaussian:3
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.marginal_energy:3
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.positive_phase_energy_expectation:3
-#: of
-msgid "State of Gaussian nodes."
-msgstr "高斯节点的状态。"
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:13
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear:6 of
+msgid "Parameter dtype."
+msgstr "参数的 dtype。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.cd_gibbs_sample:9
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.conditional_gibbs_sample:5
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_bernoulli:3
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.marginal_energy:5
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.positive_phase_energy_expectation:5
-#: of
-msgid "State of Bernoulli nodes."
-msgstr "伯努利节点的状态。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.cd_gibbs_sample:12
-#: of
-msgid "Samples generated through CD Gibbs sampling."
-msgstr "通过 CD Gibbs 采样生成的样本。"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/modules/kaiwu.torch_plugin.md
+#: ../../source/modules/kaiwu.torch_plugin.md
 msgid "抛出"
 msgstr "抛出"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.cd_gibbs_sample:15
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.conditional_gibbs_sample:14
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.positive_phase_energy_expectation:14
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d:15 of
+msgid "If the kernel does not fit the padded input."
+msgstr "如果卷积核无法适配填充后的输入。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d.bias_vector:1 of
+msgid "Return the bias of every spin, one value per output position."
+msgstr "返回每个自旋的偏置，每个输出位置对应一个值。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d.coupling:1
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear.coupling:1 of
+msgid "Return the ``(in_features, out_features)`` matrix of :meth:`drive`."
+msgstr "返回 :meth:`drive` 的 ``(in_features, out_features)`` 矩阵。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d.coupling:3 of
+msgid ""
+"The convolution is linear, so applying it to the identity basis gives its "
+"dense matrix."
+msgstr "卷积是线性运算，因此将其作用于单位基即可得到其稠密矩阵。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d.drive:1 of
+msgid "Convolve rows of shape ``(B, in_features)`` and flatten the result."
+msgstr "对形状为 ``(B, in_features)`` 的行执行卷积并展平结果。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPConv2d.forward:1
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear.forward:1 of
+msgid "Compute the drive. Same as :meth:`drive`."
+msgstr "计算 drive。等同于 :meth:`drive`。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear:1 of
+msgid "Fully connected layer: ``D(s) = s @ weight``."
+msgstr "全连接层：``D(s) = s @ weight``。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear:3 of
+msgid "Width of the previous layer."
+msgstr "上一层的宽度。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear:4 of
+msgid "Number of spins in this layer."
+msgstr "该层中的自旋数量。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear.bias_vector:1 of
+msgid "Return the bias of every spin in this layer."
+msgstr "返回该层中每个自旋的偏置。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EPLinear.drive:1 of
+msgid "Return ``previous @ weight`` for rows of shape ``(B, in_features)``."
+msgstr "对形状为 ``(B, in_features)`` 的行返回 ``previous @ weight``。"
+
+#: kaiwu.torch_plugin.qdiffusion.EnergyModel:1 of
+msgid "Energy-side model interface used by QDiffusion candidate scoring."
+msgstr "QDiffusion 候选打分所使用的能量侧模型接口。"
+
+#: kaiwu.torch_plugin.qdiffusion.EnergyModel.discretize_visible_state:1 of
+msgid "Converts visible logits into normalized BM visible conditions."
+msgstr "将可见单元 logits 转换为归一化的 BM 可见条件。"
+
+#: kaiwu.torch_plugin.qdiffusion.EnergyModel.forward:1 of
+msgid "Runs conditioned energy scoring through the PyTorch module API."
+msgstr "通过 PyTorch 模块 API 执行条件能量打分。"
+
+#: kaiwu.torch_plugin.qdiffusion.EnergyModel.get_last_stats:1 of
+msgid "Returns lightweight sampler diagnostics from the last score call."
+msgstr "返回上一次打分调用产生的轻量级采样器诊断信息。"
+
+#: kaiwu.torch_plugin.qdiffusion.EnergyModel.sample_hidden_state:1 of
+msgid "Samples BM hidden states for each visible assignment."
+msgstr "为每个可见单元取值采样 BM 隐状态。"
+
+#: kaiwu.torch_plugin.qdiffusion.EnergyModel.score_conditioned:1 of
+msgid "Scores candidates conditioned on noisy tokens."
+msgstr "基于含噪 token 条件对候选项打分。"
+
+#: kaiwu.torch_plugin.qdiffusion.EnergyModel.score_visible_logits:1 of
+msgid "Scores visible logits under the conditioned BM energy model."
+msgstr "在条件化 BM 能量模型下对可见单元 logits 打分。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation:1 of
+msgid "Equilibrium-propagation network built from a stack of layers."
+msgstr "由层堆叠构建的平衡传播网络。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation:3 of
+msgid ""
+":class:`EPLinear` or :class:`EPConv2d` layers from the input through the "
+"output."
+msgstr "从输入到输出的 :class:`EPLinear` 或 :class:`EPConv2d` 层。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation:5 of
+msgid ""
+"Widths from the input through the output. Builds one :class:`EPLinear` per "
+"pair when ``layers`` is not given."
+msgstr "从输入到输出的各层宽度。未提供 ``layers`` 时，为每一对宽度各构建一个 :class:`EPLinear`。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation:8 of
+msgid "Device of layers built from ``layer_sizes``."
+msgstr "由 ``layer_sizes`` 构建的层所用的设备。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation:10 of
+msgid "Dtype of layers built from ``layer_sizes``."
+msgstr "由 ``layer_sizes`` 构建的层的 dtype。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation:12 of
+msgid ""
+"If neither or both of ``layers`` and ``layer_sizes`` are     given, or if "
+"adjacent layers disagree on their width."
+msgstr "如果 ``layers`` 与 ``layer_sizes`` 均未提供或两者同时提供，或相邻层的宽度不一致。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.energy:1
+#: of
+msgid "Return ``E`` for each row."
+msgstr "返回每一行的 ``E``。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.energy:3
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.equilibrate:3
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.objective:7
+#: of
+msgid "Clamped inputs of shape ``(B, n_in)``."
+msgstr "形状为 ``(B, n_in)`` 的钳位输入。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.energy:4
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.equilibrate:10
+#: of
+msgid "One ``(B, n_l)`` tensor of ``+-1`` spins per layer, output last."
+msgstr "每层一个包含 ``+-1`` 自旋的 ``(B, n_l)`` 张量，输出层排在最后。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.energy:7
+#: of
+msgid "Energies of shape ``(B,)``."
+msgstr "形状为 ``(B,)`` 的能量。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.equilibrate:1
+#: of
+msgid "Relax each row with ``sampler`` and return the lowest-energy spins."
+msgstr "使用 ``sampler`` 对每一行进行弛豫，并返回能量最低的自旋。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.equilibrate:4
 #: of
 msgid ""
-"If neither or both of s_gaussian and s_bernoulli are provided,     or if "
-"input tensors have incorrect shapes."
-msgstr "如果 s_gaussian 和 s_bernoulli 均未提供或同时提供，或输入张量形状不正确。"
+"Kaiwu optimizer whose ``solve(ising_mat)`` returns ``+-1`` rows with the "
+"auxiliary spin last."
+msgstr "Kaiwu 优化器，其 ``solve(ising_mat)`` 返回 ``+-1`` 行，且辅助自旋排在最后。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.conditional_gibbs_sample:1
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.equilibrate:6
+#: of
+msgid "``+-1`` targets of shape ``(B, n_out)``. Required when ``beta > 0``."
+msgstr "形状为 ``(B, n_out)`` 的 ``+-1`` 目标。当 ``beta > 0`` 时必需。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.equilibrate:8
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.ising_matrix:11
+#: of
+msgid "Nudging coefficient."
+msgstr "微扰系数。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.equilibrate:13
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.ising_matrix:16
+#: of
+msgid "If ``beta > 0`` and ``target`` is missing."
+msgstr "如果 ``beta > 0`` 且未提供 ``target``。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.equilibrate:14
 #: of
 msgid ""
-"Perform conditional Gibbs sampling given either Gaussian or Bernoulli "
-"nodes."
-msgstr "在给定高斯节点或伯努利节点的条件下执行条件 Gibbs 采样。"
+"If ``sampler.solve`` does not return spin rows of the     Ising matrix size."
+msgstr "如果 ``sampler.solve`` 返回的自旋行与伊辛矩阵尺寸不一致。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.conditional_gibbs_sample:7
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.forward:1
 #: of
-msgid "Whether to use deterministic sampling. Defaults to False."
-msgstr "是否使用确定性采样。默认为 False。"
+msgid "Compute the free energy. Same as :meth:`energy`."
+msgstr "计算自由能。等同于 :meth:`energy`。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.conditional_gibbs_sample:11
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.ising_matrix:1
 #: of
-msgid "Samples with fixed nodes and sampled complementary nodes."
-msgstr "包含固定节点与采样的互补节点的样本。"
+msgid "Return the Ising matrix of one sample, auxiliary spin last."
+msgstr "返回单个样本的伊辛矩阵，辅助自旋位于最后。"
 
-#: kaiwu.torch_plugin.GaussianBernoulliRestrictedBoltzmannMachine.diag_precision:1
-#: of
-msgid "Diagonal precision matrix (inverse variance)."
-msgstr "对角精度矩阵（方差的倒数）。"
-
-#: kaiwu.torch_plugin.GaussianBernoulliRestrictedBoltzmannMachine.diag_precision
-#: kaiwu.torch_plugin.GaussianBernoulliRestrictedBoltzmannMachine.std
-#: kaiwu.torch_plugin.GaussianBernoulliRestrictedBoltzmannMachine.var of
-msgid "type"
-msgstr "类型"
-
-#: kaiwu.torch_plugin.GaussianBernoulliRestrictedBoltzmannMachine.diag_precision:3
-#: kaiwu.torch_plugin.GaussianBernoulliRestrictedBoltzmannMachine.std:3
-#: kaiwu.torch_plugin.GaussianBernoulliRestrictedBoltzmannMachine.var:3 of
-msgid "torch.tensor"
-msgstr "torch.tensor"
-
-#: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine.forward:3
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.energy:3
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.forward:3
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.ising_matrix:3
 #: of
 msgid ""
-"Tensor of shape (B, N), where B is the batch size, and N is the number of"
-" variables in the model."
-msgstr "形状为 (B, N) 的张量，其中 B 是批次大小，N 是模型中的变量数。"
+"For spins ``s`` and ``z = [s, 1]``, ``-z^T J z`` equals ``E + beta * 1/2 "
+"||s^L - y||^2`` up to a constant that does not depend on ``s``. Columns "
+"follow layer order, with each convolutional block flattened in channel, "
+"height, width order."
+msgstr ""
+"对于自旋 ``s`` 与 ``z = [s, 1]``，``-z^T J z`` 等于 ``E + beta * 1/2 ||s^L - y||^2``"
+" 相差一个不依赖于 ``s`` 的常数。列的排列遵循层的顺序，每个卷积块按通道、高度、宽度的顺序展平。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.energy:6
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:27
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.ising_matrix:8
 #: of
-msgid "Whether to enable gradient computation. Defaults to False."
-msgstr "是否启用梯度计算。默认为 False。"
+msgid "One clamped input of shape ``(n_in,)``."
+msgstr "一个形状为 ``(n_in,)`` 的钳位输入。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.energy:13
-#: of
-msgid "If s_all is not a 2-D tensor or has inconsistent node numbers."
-msgstr "如果 s_all 不是二维张量或节点数量不一致。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.gibbs_sample:1
-#: of
-msgid "Perform Gibbs sampling for the Gaussian-Bernoulli RBM."
-msgstr "为高斯-伯努利 RBM 执行 Gibbs 采样。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.gibbs_sample:7
-#: of
-msgid "Whether to start with Gaussian or Bernoulli nodes."
-msgstr "是否从高斯节点或伯努利节点开始。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.gibbs_sample:9
-#: of
-msgid "External sampler for initialization if provided."
-msgstr "用于初始化的外部采样器（如果提供）。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.gibbs_sample:11
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:25
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:25
-#: of
-msgid "Number of samples to generate."
-msgstr "要生成的样本数量。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.gibbs_sample:14
-#: of
-msgid "Samples generated through Gibbs sampling."
-msgstr "通过 Gibbs 采样生成的样本。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.gibbs_sample:17
-#: of
-msgid "If starting conditions are invalid."
-msgstr "如果起始条件无效。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_bernoulli:1
-#: of
-msgid "Sample according to given Bernoulli nodes."
-msgstr "根据给定的伯努利节点采样。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_bernoulli:5
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_gaussian:8
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.ising_matrix:9
 #: of
 msgid ""
-"If True return optimal results, else return results with randomness. "
-"Defaults to False."
-msgstr "若为 True 返回最优结果，否则返回带随机性的结果。默认为 False。"
+"``+-1`` output target of shape ``(n_out,)``. Required when ``beta > 0``."
+msgstr "形状为 ``(n_out,)`` 的 ``+-1`` 输出目标。当 ``beta > 0`` 时必需。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_bernoulli:9
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_gaussian:12
-#: of
-msgid "Complete state tensor with both Gaussian and Bernoulli nodes."
-msgstr "同时包含高斯节点与伯努利节点的完整状态张量。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_bernoulli:12
-#: of
-msgid "If s_bernoulli is not a 2-D tensor or has inconsistent node numbers."
-msgstr "如果 s_bernoulli 不是二维张量或节点数量不一致。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_gaussian:1
-#: of
-msgid "Sample according to given Gaussian nodes."
-msgstr "根据给定的高斯节点采样。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_gaussian:5
-#: of
-msgid "If True return 0/1, else return probability. Defaults to True."
-msgstr "若为 True 返回 0/1，否则返回概率。默认为 True。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.infer_from_gaussian:15
-#: of
-msgid "If s_gaussian is not a 2-D tensor or has inconsistent node numbers."
-msgstr "如果 s_gaussian 不是二维张量或节点数量不一致。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.init_parameter:1
-#: of
-msgid "Initialize model parameters with normal distribution."
-msgstr "使用正态分布初始化模型参数。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.init_parameter:3
-#: of
-msgid "Initial variance for Gaussian units. Defaults to 1."
-msgstr "高斯单元的初始方差。默认为 1。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.init_parameter:6
-#: of
-msgid "Standard deviation for parameter initialization. Defaults to 0.01."
-msgstr "参数初始化的标准差。默认为 0.01。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.init_parameter:9
-#: of
-msgid "Maximum factor for clipping parameters. Defaults to 16."
-msgstr "参数裁剪的最大因子。默认为 16。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.marginal_energy:1
-#: of
-msgid "Compute the Free Hamiltonian of given Gaussian or Bernoulli nodes."
-msgstr "计算给定高斯节点或伯努利节点的自由哈密顿量。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.marginal_energy:8
-#: of
-msgid "Free Hamiltonian of given Gaussian or Bernoulli nodes."
-msgstr "给定高斯节点或伯努利节点的自由哈密顿量。"
-
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.marginal_energy:11
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.ising_matrix:13
 #: of
 msgid ""
-"If neither or both of s_gaussian and s_bernoulli are provided,     or if "
-"the input tensors have incorrect shapes."
-msgstr "如果 s_gaussian 和 s_bernoulli 均未提供或同时提供，或输入张量形状不正确。"
+"Symmetric ``float64`` matrix of shape ``(n + 1, n + 1)``, ``n`` the number "
+"of spins."
+msgstr "形状为 ``(n + 1, n + 1)`` 的对称 ``float64`` 矩阵，``n`` 为自旋数量。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.positive_phase_energy_expectation:1
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.objective:1
+#: of
+msgid "Return the EP loss ``mean((E_nudged - E_free) / beta)``."
+msgstr "返回 EP 损失 ``mean((E_nudged - E_free) / beta)``。"
+
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.objective:3
 #: of
 msgid ""
-"Compute the expectation of Hamiltonian with given Gaussian or Bernoulli "
-"nodes."
-msgstr "计算给定高斯节点或伯努利节点的哈密顿量期望。"
+"The solver states are constants. Differentiating the energies gives the "
+"free-minus-nudged correlation difference, so minimising it with any PyTorch "
+"optimizer applies the EP update."
+msgstr "求解器状态是常量。对能量求导得到自由态减去微扰态的相关性差值，因此用任意 PyTorch 优化器最小化它即可施加 EP 更新。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.positive_phase_energy_expectation:7
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.objective:8
 #: of
-msgid "Whether to enable gradient computation. Defaults to True."
-msgstr "是否启用梯度计算。默认为 True。"
+msgid "States from ``beta == 0``."
+msgstr "由 ``beta == 0`` 得到的状态。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.positive_phase_energy_expectation:11
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.objective:9
 #: of
-msgid "Expected Hamiltonian values."
-msgstr "期望的哈密顿量值。"
+msgid "States from ``beta``."
+msgstr "由 ``beta`` 得到的状态。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:1
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.objective:10
 #: of
-msgid "General sampling method supporting different sampling strategies."
-msgstr "支持不同采样策略的通用采样方法。"
+msgid "Strictly positive nudging coefficient."
+msgstr "严格为正的微扰系数。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:3
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:3
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.objective:12
 #: of
-msgid "External sampler for customized sampling."
-msgstr "用于自定义采样的外部采样器。"
+msgid "Scalar loss."
+msgstr "标量损失。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:5
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:5
+#: kaiwu.torch_plugin.equilibrium_propagation.EquilibriumPropagation.objective:14
+#: of
+msgid "If ``beta`` is not strictly positive."
+msgstr "如果 ``beta`` 不是严格为正。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:1 of
+msgid "Wrap a PyTorch model with a hard 0/1 feature-selection mask."
+msgstr "用硬性 0/1 特征选择掩码包装 PyTorch 模型。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:3 of
+msgid "PyTorch model that receives masked inputs."
+msgstr "接收掩码输入的 PyTorch 模型。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:4 of
+msgid "Number of input features controlled by the mask."
+msgstr "掩码控制的输入特征数量。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:5 of
+msgid "Linear penalty applied to selected features."
+msgstr "作用于被选特征的线性惩罚。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:6 of
+msgid "Optional target number of selected features."
+msgstr "可选的被选特征目标数量。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:7 of
+msgid "Optional lower bound for selected features."
+msgstr "可选的被选特征数量下界。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:8 of
+msgid "Optional upper bound for selected features."
+msgstr "可选的被选特征数量上界。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:9 of
+msgid "Built-in solver name, such as ``\"local_search\",\"sa\",\"kaiwu_cim\"``."
+msgstr "内置求解器名称，例如 ``\"local_search\",\"sa\",\"kaiwu_cim\"``。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:10 of
+msgid "Optional number of epochs between mask updates."
+msgstr "可选的两次掩码更新之间的 epoch 数。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:11 of
+msgid "Axis that contains the selectable features."
+msgstr "包含可选特征的轴。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:12 of
+msgid "Optional keyword arguments passed to the solver."
+msgstr "传递给求解器的其他关键字参数。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:14 of
+msgid "Initialized PyTorch feature-selection wrapper."
+msgstr "已初始化的 PyTorch 特征选择包装器。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:17 of
+msgid "If ``model`` is not an ``nn.Module``."
+msgstr "如果 ``model`` 不是 ``nn.Module``。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:18 of
+msgid ""
+"If feature counts, feature-count bounds, or solver names are     invalid."
+msgstr "如果特征数量、特征数量边界或求解器名称无效。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper:21 of
+msgid "示例"
+msgstr "示例"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.apply_mask:1 of
+msgid "Apply the current or provided feature mask to an input tensor."
+msgstr "将当前或提供的特征掩码应用于输入张量。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.apply_mask:3 of
+msgid "Input tensor to mask."
+msgstr "要掩码的输入张量。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.apply_mask:4 of
+msgid "Optional mask to use instead of ``self.mask``."
+msgstr "可选的掩码，用于替代 ``self.mask``。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.apply_mask:6 of
+msgid "The masked input tensor."
+msgstr "掩码后的输入张量。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.compute_mask_derivatives:1
+#: of
+msgid "Compute the loss gradient and Hessian with respect to a soft mask."
+msgstr "计算损失关于软掩码的梯度与 Hessian。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.compute_mask_derivatives:3
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.fit_weights:3
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.update_mask:3 of
+msgid "Iterable that yields ``(input_batch, target_batch)``."
+msgstr "产出 ``(input_batch, target_batch)`` 的可迭代对象。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.compute_mask_derivatives:4
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.fit_weights:4
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.update_mask:4 of
+msgid "Loss function returning a scalar tensor."
+msgstr "返回标量张量的损失函数。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.compute_mask_derivatives:5
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.update_mask:5 of
+msgid ""
+"``\"full\"`` for the full Hessian or ``\"diagonal\"`` for diagonal-only "
+"Hessian rows."
+msgstr "``\"full\"`` 表示完整 Hessian，``\"diagonal\"`` 表示仅含对角线的 Hessian 行。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.compute_mask_derivatives:7
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.update_mask:7 of
+msgid "Optional maximum number of samples used for derivatives."
+msgstr "可选的用于求导的最大样本数。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.compute_mask_derivatives:9
+#: of
+msgid "A tuple containing the mask gradient and Hessian as NumPy arrays."
+msgstr "一个元组，包含以 NumPy 数组表示的掩码梯度与 Hessian。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.compute_mask_derivatives:11
 #: of
 msgid ""
-"Sampling mode ('gibbs' or 'customized'). Defaults to ``\"gibbs\"`` when "
-"omitted."
-msgstr "采样模式（'gibbs' 或 'customized'）。省略时默认为 ``\"gibbs\"``。"
+"If ``hessian_mode`` is unsupported, ``data_loader`` yields     no batches, "
+"or ``loss_fn`` does not return a scalar tensor."
+msgstr ""
+"如果 ``hessian_mode`` 不受支持、``data_loader`` 未产出任何批次，或 ``loss_fn`` 未返回标量张量。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:8
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:8
-#: of
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.fit_weights:1 of
+msgid "Train wrapped-model weights and optionally refresh the feature mask."
+msgstr "训练被包装模型的权重，并可选择刷新特征掩码。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.fit_weights:5 of
+msgid "Optimizer for the wrapped model parameters."
+msgstr "用于被包装模型参数的优化器。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.fit_weights:6 of
+msgid "Number of training epochs to run."
+msgstr "要执行的训练 epoch 数。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.fit_weights:8 of
+msgid "Mean loss over all processed batches."
+msgstr "所有已处理批次上的平均损失。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.fit_weights:10 of
 msgid ""
-"Purpose of sampling ('general', 'conditional' or 'cd'). Defaults to "
-"\"general\"."
-msgstr "采样目的（'general'、'conditional' 或 'cd'）。默认为 \"general\"。"
+"If ``data_loader`` yields no batches or ``loss_fn`` does     not return a "
+"scalar tensor."
+msgstr "如果 ``data_loader`` 未产出任何批次，或 ``loss_fn`` 未返回标量张量。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:11
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:11
-#: of
-msgid "Number of Gibbs steps if using Gibbs sampling."
-msgstr "使用 Gibbs 采样时的采样步数。"
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.forward:1 of
+msgid "Run a forward pass with the feature-selection mask applied."
+msgstr "在应用特征选择掩码的情况下执行一次前向传播。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:14
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:14
-#: of
-msgid "Number of burn-in steps if using Gibbs sampling."
-msgstr "使用 Gibbs 采样时的预热（burn-in）步数。"
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.forward:3 of
+msgid "Input tensor for the wrapped model."
+msgstr "传入被包装模型的输入张量。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:17
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:17
-#: of
-msgid "Whether to start with Gaussian nodes."
-msgstr "是否从高斯节点开始。"
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.forward:5 of
+msgid "The wrapped model output for the masked input."
+msgstr "被包装模型对掩码输入的输出。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:19
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:19
-#: of
-msgid "Gaussian nodes state for conditional sampling."
-msgstr "条件采样时的高斯节点状态。"
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.get_support:1 of
+msgid "Return the current feature mask as booleans."
+msgstr "以布尔值形式返回当前特征掩码。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:22
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:22
-#: of
-msgid "Bernoulli nodes state for conditional sampling."
-msgstr "条件采样时的伯努利节点状态。"
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.get_support:3 of
+msgid "Boolean array where selected features are ``True``."
+msgstr "布尔数组，被选特征为 ``True``。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:28
-#: of
-msgid "Generated samples."
-msgstr "生成的样本。"
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.num_selected:1 of
+msgid "Return the number of currently selected features."
+msgstr "返回当前被选特征的数量。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sample:31
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.num_selected:3 of
+msgid "Number of selected features in the current mask."
+msgstr "当前掩码中被选特征的数量。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.selected_indices:1
 #: of
+msgid "Return the indices of currently selected features."
+msgstr "返回当前被选特征的索引。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.selected_indices:3
+#: of
+msgid "One-dimensional array of selected feature indices."
+msgstr "被选特征索引的一维数组。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.update_mask:1 of
+msgid "Compute and store one updated feature mask."
+msgstr "计算并存储一个更新后的特征掩码。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.update_mask:9 of
+msgid "The newly selected binary mask as a NumPy array."
+msgstr "以 NumPy 数组形式给出的新选中的二值掩码。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.update_mask:11 of
+msgid "If derivative computation or projection validation fails."
+msgstr "如果导数计算或投影校验失败。"
+
+#: kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper.update_mask:12 of
+msgid "If the configured QUBO solver fails."
+msgstr "如果所配置的 QUBO 求解器失败。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ:1 of
 msgid ""
-"If invalid sampling mode/purpose is provided or required     parameters "
-"are missing."
-msgstr "如果提供了无效的采样模式/目的，或缺少所需参数。"
+"Deep equilibrium wrapper that turns a weight-tied layer into a fixed-point "
+"layer."
+msgstr "深度平衡包装器，将权重绑定的层转换为不动点层。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:1
-#: of
-msgid "Compute energy of samples generated by specified sampling strategy."
-msgstr "计算由指定采样策略生成的样本的能量。"
+#: kaiwu.torch_plugin.qdeq.QDEQ:3 of
+msgid ""
+"``layer(z, x)`` must return a tensor shaped like ``z``. ``QDEQ(x)`` finds "
+"``z*`` with ``layer(z*, x) = z*`` and returns ``layer(z*, x)``. In training "
+"mode gradients reach the layer's parameters and ``x`` through the implicit "
+"function theorem; the solver steps are never backpropagated through."
+msgstr ""
+"``layer(z, x)`` 必须返回与 ``z`` 形状相同的张量。``QDEQ(x)`` 求解满足 ``layer(z*, x) = z*`` 的"
+" ``z*`` 并返回 ``layer(z*, x)``。训练模式下，梯度通过隐函数定理到达层的参数与 ``x``；求解器的迭代步骤永远不会被反向传播。"
 
-#: kaiwu.torch_plugin.restricted_gaussian_bernoulli_boltzmann_machine.GaussianBernoulliRestrictedBoltzmannMachine.sampling_energy:31
-#: of
-msgid "Energy values of the generated samples."
-msgstr "生成样本的能量值。"
+#: kaiwu.torch_plugin.qdeq.QDEQ:8 of
+msgid ""
+"``layer`` must behave identically while solving and during the final call. "
+"Subclasses can override ``solve_context`` and ``reattach_context`` to switch"
+" state such as dropout or fake quantisation between the two."
+msgstr ""
+"``layer`` 在求解期间与最终调用期间必须表现出完全一致的行为。子类可重写 ``solve_context`` 和 "
+"``reattach_context``，以便在两者之间切换 dropout、伪量化等状态。"
 
-#: kaiwu.torch_plugin.GaussianBernoulliRestrictedBoltzmannMachine.std:1 of
-msgid "Standard deviation of Gaussian units."
-msgstr "高斯单元的标准差。"
+#: kaiwu.torch_plugin.qdeq.QDEQ:12 of
+msgid "Weight-tied layer ``layer(z, x) -> z_next``."
+msgstr "权重绑定层 ``layer(z, x) -> z_next``。"
 
-#: kaiwu.torch_plugin.GaussianBernoulliRestrictedBoltzmannMachine.var:1 of
-msgid "Variance of Gaussian units, clipped to avoid numerical issues."
-msgstr "高斯单元的方差，经过裁剪以避免数值问题。"
+#: kaiwu.torch_plugin.qdeq.QDEQ:13 of
+msgid ""
+"Kaiwu SDK optimizer that chooses each forward update, e.g. "
+"``SimulatedAnnealingOptimizer`` or a CIM optimizer. "
+"``sampler.solve(ising_mat)`` must return spin rows maximising ``s^T "
+"ising_mat s``. Subclasses that override ``solve_fixed_point`` may pass "
+"``None``."
+msgstr ""
+"用于选择每次前向更新的 Kaiwu SDK 优化器，例如 ``SimulatedAnnealingOptimizer`` 或 CIM "
+"优化器。``sampler.solve(ising_mat)`` 必须返回使 ``s^T ising_mat s`` 最大化的自旋行。重写 "
+"``solve_fixed_point`` 的子类可传入 ``None``。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ:18 of
+msgid "Solver configuration. Defaults to ``QDEQConfig()``."
+msgstr "求解器配置。默认为 ``QDEQConfig()``。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ:20 of
+msgid "If ``config.stop_mode`` is not ``\"rel\"`` or ``\"abs\"``."
+msgstr "如果 ``config.stop_mode`` 不是 ``\"rel\"`` 或 ``\"abs\"``。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.forward:1 of
+msgid "Returns the layer output at its fixed point."
+msgstr "返回不动点处的层输出。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.forward:3 of
+msgid "Input injected into every layer call."
+msgstr "注入到每次层调用中的输入。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.forward:4 of
+msgid ""
+"Initial guess for the fixed point. Defaults to zeros shaped like ``x``."
+msgstr "不动点的初始猜测。默认为与 ``x`` 形状相同的零张量。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.forward:6 of
+msgid "``layer(z*, x)``."
+msgstr "``layer(z*, x)``。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.get_last_stats:1 of
+msgid "Returns solver statistics from the last forward and backward pass."
+msgstr "返回上一次前向与反向传播的求解器统计信息。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.get_last_stats:3 of
+msgid ""
+"A copy with ``forward_nstep``, ``forward_residual`` and "
+"``forward_sampler_time`` (seconds); after ``backward()`` also "
+"``backward_nstep`` and ``backward_residual``."
+msgstr ""
+"一个副本，包含 ``forward_nstep``、``forward_residual`` 和 "
+"``forward_sampler_time``（单位为秒）；在 ``backward()`` 之后还包含 ``backward_nstep`` 和 "
+"``backward_residual``。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.jacobian_loss:1 of
+msgid ""
+"Hutchinson estimate of ``||d new_z / d z_star||_F^2 / z_star.numel()``."
+msgstr "``||d new_z / d z_star||_F^2 / z_star.numel()`` 的 Hutchinson 估计。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.jacobian_loss:3 of
+msgid "Layer output at the fixed point."
+msgstr "不动点处的层输出。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.jacobian_loss:4 of
+msgid "Fixed point with ``requires_grad`` set."
+msgstr "设置了 ``requires_grad`` 的不动点。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.jacobian_loss:5 of
+msgid "Number of random probe vectors."
+msgstr "随机探测向量的数量。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.jacobian_loss:7 of
+msgid "Differentiable scalar to add to the training loss."
+msgstr "可加到训练损失上的可微标量。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.reattach_context:1 of
+msgid ""
+"Context entered around the final layer call. Override to switch layer state."
+msgstr "在最终层调用期间进入的上下文。可重写以切换层状态。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.reattach_context:3
+#: kaiwu.torch_plugin.qdeq.QDEQ.solve_context:3 of
+msgid "A no-op context by default."
+msgstr "默认为空操作上下文。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.solve_context:1 of
+msgid ""
+"Context entered around the fixed-point solve. Override to switch layer "
+"state."
+msgstr "在不动点求解期间进入的上下文。可重写以切换层状态。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.solve_fixed_point:1 of
+msgid ""
+"Finds ``z = func(z)`` with the Ising solver. Override to use another solver."
+msgstr "使用伊辛求解器求解 ``z = func(z)``。可重写以使用其他求解器。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.solve_fixed_point:3 of
+msgid "Called under ``torch.no_grad()`` and ``solve_context``."
+msgstr "在 ``torch.no_grad()`` 和 ``solve_context`` 下调用。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.solve_fixed_point:5 of
+msgid "Fixed-point map ``z -> layer(z, x)``."
+msgstr "不动点映射 ``z -> layer(z, x)``。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.solve_fixed_point:6 of
+msgid "Initial guess."
+msgstr "初始猜测。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.solve_fixed_point:8 of
+msgid ""
+"The fixed point and a dict of statistics, stored with a ``forward_`` prefix "
+"in ``get_last_stats()``."
+msgstr "不动点与一个统计信息字典，以 ``forward_`` 前缀存储在 ``get_last_stats()`` 中。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQ.solve_fixed_point:12 of
+msgid "If no sampler was given."
+msgstr "如果未提供采样器。"
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver:1
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:1
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:1 of
+msgid "基类：:py:class:`object`"
+msgstr "基类：:py:class:`object`"
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:1 of
+msgid "Configuration for ``QDEQ``."
+msgstr "``QDEQ`` 的配置。"
+
+#: ../../source/modules/kaiwu.torch_plugin.md
+msgid "变量"
+msgstr "变量"
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:3 of
+msgid "Maximum number of forward solver steps."
+msgstr "前向求解器的最大步数。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:6 of
+msgid "Maximum number of backward solver steps."
+msgstr "反向求解器的最大步数。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:9 of
+msgid "Forward stopping tolerance."
+msgstr "前向停止容差。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:12 of
+msgid "Backward stopping tolerance."
+msgstr "反向停止容差。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:15 of
+msgid ""
+"``\"rel\"`` tracks ``||f(z) - z|| / ||f(z)||``; ``\"abs\"`` tracks ``||f(z) "
+"- z||``."
+msgstr "``\"rel\"`` 跟踪 ``||f(z) - z|| / ||f(z)||``；``\"abs\"`` 跟踪 ``||f(z) - z||``。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:19 of
+msgid "Search directions per Ising step."
+msgstr "每次伊辛步的搜索方向数量。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:22 of
+msgid "Binary variables encoding each direction's coefficient."
+msgstr "编码每个方向系数的二值变量。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:25 of
+msgid ""
+"Half-width of each coefficient's range, in units of ``||f(z) - z|| / "
+"sqrt(num_basis)``."
+msgstr "每个系数取值范围的半宽，单位为 ``||f(z) - z|| / sqrt(num_basis)``。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:29 of
+msgid "Step of the finite-difference Jacobian estimate."
+msgstr "有限差分雅可比估计的步长。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:32 of
+msgid "Past residuals and updates kept as search directions."
+msgstr "保留为搜索方向的过去残差与更新。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:35 of
+msgid "Number of past iterates mixed by the backward Anderson solver."
+msgstr "反向 Anderson 求解器所混合的过去迭代数量。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:38 of
+msgid "Regularisation of the backward Anderson mixing problem."
+msgstr "反向 Anderson 混合问题的正则化。"
+
+#: kaiwu.torch_plugin.qdeq.QDEQConfig:41 of
+msgid ""
+"Probe vectors for the Jacobian regulariser stored in ``QDEQ.last_jac_loss``;"
+" ``0`` disables it."
+msgstr "雅可比正则项的探测向量，存储在 ``QDEQ.last_jac_loss`` 中；``0`` 表示禁用。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:1 of
+msgid ""
+"Energy-guided discrete diffusion wrapper over generic sequence backbones. "
+"Initializes a QDiffusion model."
+msgstr "作用于通用序列骨干网络的能量引导离散扩散包装器。初始化 QDiffusion 模型。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:4 of
+msgid "The class combines two backbone roles:"
+msgstr "该类结合了两种骨干角色："
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:6 of
+msgid ""
+"a proposal model that predicts token logits for the current noisy state"
+msgstr "一种提议模型，为当前含噪状态预测 token logits"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:7 of
+msgid "an energy model that reranks candidate reconstructions"
+msgstr "一种能量模型，用于对候选重建结果重新排序"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:9 of
+msgid ""
+"It exposes both training-oriented APIs such as ``objective`` and decoding-"
+"oriented APIs such as ``initialize_state``, ``step``, and ``generate``."
+msgstr ""
+"它同时提供面向训练的 API（例如 ``objective``）与面向解码的 API（例如 ``initialize_state``、``step`` "
+"和 ``generate``）。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:13 of
+msgid "Backbone used to predict proposal logits."
+msgstr "用于预测提议 logits 的骨干网络。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:14 of
+msgid "Energy-side model used to encode and score candidates."
+msgstr "用于编码候选项并打分的能量侧模型。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:15 of
+msgid "Special-token metadata required by the generator."
+msgstr "生成器所需的特殊 token 元数据。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:16 of
+msgid "Optional generation/training configuration."
+msgstr "可选的生成/训练配置。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:17 of
+msgid "Floating point dtype tracked by the wrapper."
+msgstr "包装器跟踪的浮点 dtype。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:18 of
+msgid "Optional target device. When omitted, infer from parameters."
+msgstr "可选的目标设备。省略时从参数推断。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion:19 of
+msgid "Whether to freeze proposal model parameters."
+msgstr "是否冻结提议模型参数。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.energy:1 of
+msgid "Scores candidate reconstructions conditioned on the noisy state."
+msgstr "基于含噪状态的条件对候选重建结果打分。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.energy:3 of
+msgid "Noisy token tensor used as conditioning input."
+msgstr "用作条件输入的含噪 token 张量。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.energy:4 of
+msgid "Candidate clean token tensor to score."
+msgstr "待打分的候选干净 token 张量。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.energy:5 of
+msgid "Optional attention mask for the energy model."
+msgstr "能量模型可选的注意力掩码。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.energy:7 of
+msgid "A tensor of scalar energies with shape ``[batch, 1]``."
+msgstr "形状为 ``[batch, 1]`` 的标量能量张量。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.forward:1 of
+msgid "Runs the proposal model on the current noisy state."
+msgstr "在当前含噪状态上运行提议模型。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.forward:3
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.proposal:3 of
+msgid "Current noisy token tensor."
+msgstr "当前含噪 token 张量。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.forward:4
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.proposal:4 of
+msgid "Additional keyword arguments forwarded to the proposal model."
+msgstr "转发给提议模型的其他关键字参数。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.forward:6
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.proposal:6 of
+msgid "Proposal logits over the token vocabulary."
+msgstr "词表上的提议 logits。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.forward:9 of
+msgid "If the proposal model does not implement ``forward``."
+msgstr "如果提议模型未实现 ``forward``。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.generate:1 of
+msgid "Runs a complete iterative decoding loop inside the core class."
+msgstr "在核心类内部运行完整的迭代解码循环。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.generate:3
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.initialize_state:3 of
+msgid "Initial token tensor."
+msgstr "初始 token 张量。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.generate:4 of
+msgid "Number of decode iterations to run."
+msgstr "要执行的解码迭代次数。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.generate:5
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.initialize_state:4
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.step:4 of
+msgid "Optional boolean mask of fixed positions."
+msgstr "可选的固定位置布尔掩码。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.generate:6 of
+msgid "Sampling temperature stored in the decode state."
+msgstr "存储在解码状态中的采样温度。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.generate:7 of
+msgid "Whether to return the full final state dictionary."
+msgstr "是否返回完整的最终状态字典。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.generate:9 of
+msgid "Either the final token tensor or the full decode state."
+msgstr "最终 token 张量或完整解码状态。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.get_non_special_symbol_mask:1 of
+msgid "Returns a boolean mask of editable non-special-token positions."
+msgstr "返回可编辑的非特殊 token 位置的布尔掩码。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.get_non_special_symbol_mask:3 of
+msgid "Token tensor to inspect."
+msgstr "要检查的 token 张量。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.get_non_special_symbol_mask:4 of
+msgid "Optional boolean mask of positions that should remain fixed."
+msgstr "可选的、表示应保持固定位置的布尔掩码。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.get_non_special_symbol_mask:6 of
+msgid "A boolean mask where ``True`` marks editable non-special positions."
+msgstr "布尔掩码，``True`` 表示可编辑的非特殊位置。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.initialize_state:1 of
+msgid "Creates the initial decoding state for an external generation loop."
+msgstr "为外部生成循环创建初始解码状态。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.initialize_state:5 of
+msgid "Planned number of decode iterations."
+msgstr "计划执行的解码迭代次数。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.initialize_state:6 of
+msgid "Sampling temperature stored in the state payload."
+msgstr "存储在状态负载中的采样温度。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.initialize_state:8 of
+msgid "A mutable state dictionary suitable for repeated ``step`` calls."
+msgstr "适合反复调用 ``step`` 的可变状态字典。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.objective:1 of
+msgid "Builds the one-step training objective used by an external loop."
+msgstr "构建供外部循环使用的单步训练目标。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.objective:3 of
+msgid "Batch dictionary containing at least ``batch[\"targets\"]``."
+msgstr "批次字典，至少包含 ``batch[\"targets\"]``。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.objective:4 of
+msgid "Per-sample timestep weighting mode."
+msgstr "逐样本时间步加权模式。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.objective:6 of
+msgid ""
+"A dictionary containing proposal logits, supervision masks, loss weights, "
+"and the EBM objective term."
+msgstr "一个字典，包含提议 logits、监督掩码、损失权重以及 EBM 目标项。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.proposal:1 of
+msgid "Semantic alias around ``forward`` for proposal-side calls."
+msgstr "围绕 ``forward`` 的语义别名，用于提议侧调用。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.step:1 of
+msgid "Runs one denoising/reranking step and returns updated state."
+msgstr "执行一次去噪/重排步骤并返回更新后的状态。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.step:3 of
+msgid "Current decode state created by ``initialize_state``."
+msgstr "由 ``initialize_state`` 创建的当前解码状态。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.step:6 of
+msgid "The updated decode state after one iteration."
+msgstr "一次迭代后更新得到的解码状态。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.to:1 of
+msgid "Moves the module and refreshes cached device/dtype metadata."
+msgstr "移动模块并刷新缓存的设备/dtype 元数据。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.to:3 of
+msgid "Positional arguments forwarded to ``nn.Module.to``."
+msgstr "转发给 ``nn.Module.to`` 的位置参数。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.to:4 of
+msgid "Keyword arguments forwarded to ``nn.Module.to``."
+msgstr "转发给 ``nn.Module.to`` 的关键字参数。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusion.to:6 of
+msgid "The moved module instance."
+msgstr "移动后的模块实例。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:1 of
+msgid "Configuration for energy-guided discrete generation."
+msgstr "能量引导离散生成的配置。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:3 of
+msgid "Number of discrete noising steps used by the training objective."
+msgstr "训练目标使用的离散加噪步数。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:7 of
+msgid "Whether to use the coupled corruption variant."
+msgstr "是否使用耦合损坏变体。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:10 of
+msgid "Number of proposal candidates sampled at each decode step."
+msgstr "每个解码步采样的提议候选数量。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:13 of
+msgid "Temperature used for proposal-side sampling."
+msgstr "提议侧采样使用的温度。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:16 of
+msgid "Gumbel noise scale used during proposal sampling."
+msgstr "提议采样期间使用的 Gumbel 噪声尺度。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:19 of
+msgid "Temperature used when converting energies into reranking weights."
+msgstr "将能量转换为重排权重时使用的温度。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:23 of
+msgid "Whether to disable repetition-collapse resampling."
+msgstr "是否禁用重复坍缩重采样。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:26 of
+msgid ""
+"Editable-content frequency ratio that triggers resampling for tokens "
+"occurring at least twice; the comparison is strict."
+msgstr "触发重采样的可编辑内容频率比例，针对至少出现两次的 token；该比较是严格的。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:30 of
+msgid "Top-p cutoff used during resampling."
+msgstr "重采样期间使用的 top-p 截断。"
+
+#: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:33 of
+msgid "Skeptical-remasking strategy string."
+msgstr "skeptical-remasking 策略字符串。"
 
 #: kaiwu.torch_plugin.qvae.QVAE:1 of
 msgid "基类：:py:class:`~kaiwu.torch_plugin.qvae.AutoEncoderBase`"
 msgstr "基类：:py:class:`~kaiwu.torch_plugin.qvae.AutoEncoderBase`"
 
 #: kaiwu.torch_plugin.qvae.QVAE:1 of
-msgid "Quantum Variational Autoencoder integrated into AutoEncoderBase framework."
+msgid ""
+"Quantum Variational Autoencoder integrated into AutoEncoderBase framework."
 msgstr "集成到 AutoEncoderBase 框架中的量子变分自编码器。"
 
 #: kaiwu.torch_plugin.qvae.QVAE:3 of
@@ -564,41 +1155,33 @@ msgstr "隐藏层的激活函数。"
 #: kaiwu.torch_plugin.qvae.QVAE:7 of
 #, 
 msgid ""
-"Configuration object containing: - num_latent_units (int) - loss_type "
-"(str): 'bernoulli' or 'mse' - dist_beta (float, default=10.0) - kl_beta "
-"(float, default=1e-6) - weight_decay (float, default=0.01)"
+"Configuration with ``num_latent_units`` (int), ``loss_type`` "
+"(``'bernoulli'`` or ``'mse'``), ``dist_beta`` (float), ``kl_beta`` (float), "
+"and ``weight_decay`` (float)."
 msgstr ""
-"配置对象，包含：- num_latent_units（int）- loss_type（str）：'bernoulli' 或 'mse'- "
-"dist_beta（float，默认 10.0）- kl_beta（float，默认 1e-6）- weight_decay（float，默认 "
-"0.01）"
+"配置包含 ``num_latent_units``（int）、``loss_type``（``'bernoulli'`` 或 "
+"``'mse'``）、``dist_beta``（float）、``kl_beta``（float）与 ``weight_decay``（float）。"
+
+#: kaiwu.torch_plugin.qvae.QVAE:11 of
+msgid "Pre-created encoder. Created by the subclass factory when omitted."
+msgstr "预创建的编码器。省略时由子类工厂创建。"
 
 #: kaiwu.torch_plugin.qvae.QVAE:14 of
-msgid "Type of sampler for BM ('sa' or 'cim')."
-msgstr "BM 的采样器类型（``sa`` 或 ``cim``）。"
+msgid "Pre-created decoder. Created by the subclass factory when omitted."
+msgstr "预创建的解码器。省略时由子类工厂创建。"
 
-#: kaiwu.torch_plugin.qvae.QVAE:16 of
-msgid "Number of batches for conditional decoding (0 = no conditioning)."
-msgstr "条件解码的批次数（0 = 无条件约束）。"
-
-#: kaiwu.torch_plugin.qvae.QVAE:18 of
-msgid "Pre-created Boltzmann Machine."
-msgstr "预先创建的玻尔兹曼机。"
+#: kaiwu.torch_plugin.qvae.QVAE:17 of
+msgid ""
+"Pre-created Boltzmann machine. Created by the subclass factory when omitted."
+msgstr "预创建的玻尔兹曼机。省略时由子类工厂创建。"
 
 #: kaiwu.torch_plugin.qvae.QVAE:20 of
-msgid "Pre-created encoder."
-msgstr "预先创建的编码器。"
+msgid "Pre-created sampler. Created by the subclass factory when omitted."
+msgstr "预创建的采样器。省略时由子类工厂创建。"
 
-#: kaiwu.torch_plugin.qvae.QVAE:22 of
-msgid "Pre-created decoder."
-msgstr "预先创建的解码器。"
-
-#: kaiwu.torch_plugin.qvae.QVAE:24 of
-msgid "Pre-created sampler."
-msgstr "预先创建的采样器。"
-
-#: kaiwu.torch_plugin.qvae.QVAE:26 of
-msgid "Additional keyword arguments for AutoEncoderBase."
-msgstr "传递给 AutoEncoderBase 的其他关键字参数。"
+#: kaiwu.torch_plugin.qvae.QVAE:23 of
+msgid "Type of sampler for BM ('sa' or 'cim')."
+msgstr "BM 的采样器类型（``sa`` 或 ``cim``）。"
 
 #: kaiwu.torch_plugin.qvae.QVAE.bm_loss:1 of
 msgid "Compute BM loss for updating BM parameters separately."
@@ -606,8 +1189,8 @@ msgstr "计算用于单独更新 BM 参数的 BM 损失。"
 
 #: kaiwu.torch_plugin.qvae.QVAE.bm_loss:3 of
 msgid ""
-"Encoder output logits (batch_size, latent_dim). Must be detached to "
-"prevent gradients flowing to encoder."
+"Encoder output logits (batch_size, latent_dim). Must be detached to prevent "
+"gradients flowing to encoder."
 msgstr "编码器输出 logits，形状为 (batch_size, latent_dim)。必须分离以防止梯度流向编码器。"
 
 #: kaiwu.torch_plugin.qvae.QVAE.bm_loss:6 of
@@ -619,12 +1202,26 @@ msgid "BM loss scalar."
 msgstr "BM 损失标量。"
 
 #: kaiwu.torch_plugin.qvae.QVAE.create_networks:1 of
-msgid "Create encoder, decoder, BM and sampler. Subclasses must override."
-msgstr "创建编码器、解码器、BM 和采样器。子类必须重写该方法。"
+msgid "Create components that were not supplied to the constructor."
+msgstr "创建未提供给构造函数的组件。"
 
 #: kaiwu.torch_plugin.qvae.QVAE.energy:1 of
-msgid "计算 BM 能量（用于评估）"
-msgstr "计算 BM 能量（用于评估）"
+msgid "Compute the Boltzmann-machine energy for each input sample."
+msgstr "计算每个输入样本的玻尔兹曼机能量。"
+
+#: kaiwu.torch_plugin.qvae.QVAE.energy:3 of
+msgid "Input samples with the input feature dimension."
+msgstr "具有输入特征维度的输入样本。"
+
+#: kaiwu.torch_plugin.qvae.QVAE.energy:5 of
+msgid ""
+"Loss type to validate against the model configuration. Defaults to the "
+"configured loss type."
+msgstr "需要依据模型配置校验的损失类型。默认为已配置的损失类型。"
+
+#: kaiwu.torch_plugin.qvae.QVAE.energy:9 of
+msgid "One energy value per input sample."
+msgstr "每个输入样本对应一个能量值。"
 
 #: kaiwu.torch_plugin.qvae.QVAE.forward:1 of
 msgid "Forward pass through the QVAE."
@@ -634,60 +1231,65 @@ msgstr "执行 QVAE 的前向传播。"
 msgid "Input tensor of shape (batch_size, input_dim)."
 msgstr "形状为 (batch_size, input_dim) 的输入张量。"
 
-#: kaiwu.torch_plugin.qvae.QVAE.forward:5 of
-msgid "Batch indices for conditional decoding. Required if n_batches > 0."
-msgstr "条件解码的批次索引。当 n_batches > 0 时必填。"
-
-#: kaiwu.torch_plugin.qvae.QVAE.forward:9 of
+#: kaiwu.torch_plugin.qvae.QVAE.forward:6 of
 msgid ""
-"(recon_x, posterior, q, zeta)     - recon_x: Reconstructed logits "
-"(batch_size, input_dim)     - posterior: Posterior distribution object "
-"(MixtureGeneric)     - q: Encoder output logits (batch_size, latent_dim)"
-"     - zeta: Reparameterized latent sample (batch_size, latent_dim)"
-msgstr ""
-"(recon_x, posterior, q, zeta)     - recon_x：重构的逻辑值（batch_size, input_dim）"
-"     - posterior：后验分布对象（MixtureGeneric）     - q：编码器输出的逻辑值（batch_size, "
-"latent_dim）     - zeta：重参数化的潜变量样本（batch_size, latent_dim）"
+"Reconstructed logits, posterior distribution, encoder logits,     and "
+"reparameterized latent sample."
+msgstr "重建 logits、后验分布、编码器 logits 和重参数化潜变量样本。"
 
 #: kaiwu.torch_plugin.qvae.QVAE.forward:8 of
-#, fuzzy
 msgid "Reconstructed logits, posterior distribution, encoder logits,"
-msgstr "重建 logits、后验分布、编码器 logits 和重参数化的潜变量样本。"
+msgstr "重建 logits、后验分布、编码器 logits，"
 
 #: kaiwu.torch_plugin.qvae.QVAE.forward:9 of
-#, fuzzy
 msgid "and reparameterized latent sample."
-msgstr "后验分布和重参数化的潜变量样本。"
+msgstr "以及重参数化潜变量样本。"
 
 #: kaiwu.torch_plugin.qvae.QVAE.loss:1 of
-msgid "Compute total loss (reconstruction + KL + weight decay)."
-msgstr "计算总损失（重建损失 + KL 损失 + 权重衰减）。"
+msgid ""
+"Compute reconstruction + weighted KL gradient surrogate + weight decay."
+msgstr "计算重建 + 加权 KL 梯度代理项 + 权重衰减。"
 
 #: kaiwu.torch_plugin.qvae.QVAE.loss:3 of
+msgid ""
+"The surrogate value is not a normalized KL divergence or negative ELBO. It "
+"can be negative; compare reconstruction metrics separately."
+msgstr "该代理值不是归一化的 KL 散度或负 ELBO。它可能为负；请单独比较重建指标。"
+
+#: kaiwu.torch_plugin.qvae.QVAE.loss:6 of
+msgid ""
+"Store the current batch's unweighted reconstruction and KL terms in "
+"``last_recon_loss`` and ``last_kl_loss`` as detached scalar tensors for "
+"logging. The returned total loss remains differentiable."
+msgstr ""
+"将当前批次未加权的重建项与 KL 项以分离的标量张量形式存储到 ``last_recon_loss`` 和 ``last_kl_loss`` "
+"中，供日志记录使用。返回的总损失保持可微。"
+
+#: kaiwu.torch_plugin.qvae.QVAE.loss:10 of
 msgid "Input tensor (batch_size, input_dim)."
 msgstr "输入张量，形状为 (batch_size, input_dim)。"
 
-#: kaiwu.torch_plugin.qvae.QVAE.loss:5 of
+#: kaiwu.torch_plugin.qvae.QVAE.loss:12 of
 msgid "Reconstructed logits (batch_size, input_dim)."
 msgstr "重建 logits，形状为 (batch_size, input_dim)。"
 
-#: kaiwu.torch_plugin.qvae.QVAE.loss:7 of
+#: kaiwu.torch_plugin.qvae.QVAE.loss:14 of
 msgid "Posterior distribution object."
 msgstr "后验分布对象。"
 
-#: kaiwu.torch_plugin.qvae.QVAE.loss:9 of
+#: kaiwu.torch_plugin.qvae.QVAE.loss:16 of
 msgid "Encoder logits (batch_size, latent_dim)."
 msgstr "编码器 logits，形状为 (batch_size, latent_dim)。"
 
-#: kaiwu.torch_plugin.qvae.QVAE.loss:11 of
+#: kaiwu.torch_plugin.qvae.QVAE.loss:18 of
 msgid "Latent sample (batch_size, latent_dim)."
 msgstr "潜变量样本，形状为 (batch_size, latent_dim)。"
 
-#: kaiwu.torch_plugin.qvae.QVAE.loss:14 of
+#: kaiwu.torch_plugin.qvae.QVAE.loss:21 of
 msgid "Total loss scalar."
 msgstr "总损失标量。"
 
-#: kaiwu.torch_plugin.qvae.QVAE.loss:17 of
+#: kaiwu.torch_plugin.qvae.QVAE.loss:24 of
 msgid "If loss_type is not supported."
 msgstr "当不支持 ``loss_type`` 时。"
 
@@ -704,21 +1306,87 @@ msgid "Mixture parameter for MixtureGeneric."
 msgstr "MixtureGeneric 的混合参数。"
 
 #: kaiwu.torch_plugin.qvae.QVAE.posterior:8 of
-msgid ""
-"(posterior_dist, zeta)     - posterior_dist: MixtureGeneric object     - "
-"zeta: Reparameterized sample (batch_size, latent_dim)"
-msgstr ""
-"(posterior_dist, zeta)     - posterior_dist：MixtureGeneric 对象     - "
-"zeta：重参数化样本（batch_size, latent_dim）"
+msgid "Posterior distribution and reparameterized latent sample."
+msgstr "后验分布与重参数化潜变量样本。"
 
 #: kaiwu.torch_plugin.qvae.QVAE.set_train_bias:1 of
 msgid "Compute train bias from dataset mean for Bernoulli reconstruction."
 msgstr "根据数据集均值计算伯努利重建的训练偏置。"
 
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver:1 of
+msgid "Convert QUBO quadratic and linear terms to an Ising matrix."
+msgstr "将 QUBO 二次项与线性项转换为伊辛矩阵。"
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.qubo_matrix_to_ising_matrix:1
+#: of
+msgid ""
+"Convert an upper-triangular QUBO matrix to an auxiliary-spin Ising matrix."
+msgstr "将上三角 QUBO 矩阵转换为带辅助自旋的伊辛矩阵。"
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.qubo_matrix_to_ising_matrix:3
+#: of
+msgid ""
+"The returned upper-triangular matrix ``M`` represents the positive objective"
+" ``s.T @ M @ s``. With ``x = (s[:-1] * s[-1] + 1) / 2``, this equals ``x.T @"
+" qubo_matrix @ x`` up to a state-independent constant. SDK adapters convert "
+"it to ``-(M + M.T) / 2`` for submission."
+msgstr ""
+"返回的上三角矩阵 ``M`` 表示正目标 ``s.T @ M @ s``。取 ``x = (s[:-1] * s[-1] + 1) / 2`` 时，它与"
+" ``x.T @ qubo_matrix @ x`` 相差一个与状态无关的常数。SDK 适配器会在提交前将其转换为 ``-(M + M.T) / "
+"2``。"
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.qubo_matrix_to_ising_matrix:8
+#: of
+msgid "Upper-triangular QUBO matrix."
+msgstr "上三角 QUBO 矩阵。"
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.qubo_matrix_to_ising_matrix:10
+#: of
+msgid "Ising matrix with one auxiliary spin appended."
+msgstr "追加了一个辅助自旋的伊辛矩阵。"
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.qubo_matrix_to_ising_matrix:12
+#: of
+msgid "If ``qubo_matrix`` is not a finite square matrix."
+msgstr "如果 ``qubo_matrix`` 不是有限的方阵。"
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.solve:1 of
+msgid "Convert QUBO terms to the equivalent Ising matrix."
+msgstr "将 QUBO 项转换为等价的伊辛矩阵。"
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.solve:3 of
+msgid ""
+"QUBO quadratic term ``Q`` in ``0.5 * x.T @ Q @ x + linear_vector @ x``."
+msgstr "``0.5 * x.T @ Q @ x + linear_vector @ x`` 中的 QUBO 二次项 ``Q``。"
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.solve:5 of
+msgid "QUBO linear term."
+msgstr "QUBO 线性项。"
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.solve:7 of
+msgid ""
+"Upper-triangular positive Ising objective with one auxiliary spin appended, "
+"using the convention of ``qubo_matrix_to_ising_matrix``."
+msgstr "追加了一个辅助自旋的上三角正伊辛目标，遵循 ``qubo_matrix_to_ising_matrix`` 的约定。"
+
+#: kaiwu.torch_plugin.maifs.qubo.QuadraticLinearSolver.solve:10 of
+msgid "If terms have incompatible shapes or non-finite values."
+msgstr "如果各项的形状不兼容或包含非有限值。"
+
 #: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine:1
 #: of
 msgid "Create a Restricted Boltzmann Machine."
 msgstr "创建受限玻尔兹曼机。"
+
+#: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine:3
+#: of
+msgid "Number of visible nodes in the model."
+msgstr "模型中的可见节点数。"
+
+#: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine:5
+#: of
+msgid "Number of hidden nodes in the model."
+msgstr "模型中的隐藏节点数。"
 
 #: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine:7
 #: of
@@ -729,6 +1397,18 @@ msgstr "二次项系数，形状为 [num_visible, num_hidden]。"
 #: of
 msgid "linear bias, shape is [num_hidden]"
 msgstr "线性偏置，形状为 [num_hidden]。"
+
+#: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine:12
+#: of
+msgid "Device to construct tensors."
+msgstr "用于构造张量的设备。"
+
+#: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine.forward:3
+#: of
+msgid ""
+"Tensor of shape (B, N), where B is the batch size, and N is the number of "
+"variables in the model."
+msgstr "形状为 (B, N) 的张量，其中 B 是批次大小，N 是模型中的变量数。"
 
 #: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine.get_hidden:1
 #: of
@@ -750,11 +1430,6 @@ msgstr "是否允许梯度反向传播。"
 msgid "Propagate hidden spins to the visible layer."
 msgstr "将隐藏层自旋传播到可见层。"
 
-#: kaiwu.torch_plugin.restricted_boltzmann_machine.RestrictedBoltzmannMachine.gibbs_step_with_grad:1
-#: of
-msgid "可微分Gibbs采样，输入为可见层概率（batch, num_visible），进行k步交替采样， 最后一步保留梯度至概率分布（STE）。"
-msgstr "可微分Gibbs采样，输入为可见层概率（batch, num_visible），进行k步交替采样， 最后一步保留梯度至概率分布（STE）。"
-
 #: kaiwu.torch_plugin.RestrictedBoltzmannMachine.hidden_bias:1 of
 msgid "Return the hidden bias."
 msgstr "返回隐藏层偏置。"
@@ -762,10 +1437,6 @@ msgstr "返回隐藏层偏置。"
 #: kaiwu.torch_plugin.RestrictedBoltzmannMachine.visible_bias:1 of
 msgid "Return the visible bias."
 msgstr "返回可见层偏置。"
-
-#: kaiwu.torch_plugin.dbn.UnsupervisedDBN:1 of
-msgid "基类：:py:class:`~torch.nn.modules.module.Module`"
-msgstr "基类：:py:class:`~torch.nn.modules.module.Module`"
 
 #: kaiwu.torch_plugin.dbn.UnsupervisedDBN:1 of
 msgid "A general unsupervised Deep Belief Network (DBN) architecture."
@@ -777,8 +1448,8 @@ msgstr "该模型由受限玻尔兹曼机（RBM）堆叠而成。"
 
 #: kaiwu.torch_plugin.dbn.UnsupervisedDBN:5 of
 msgid ""
-"A list of integers representing the number of hidden units in each layer."
-" Defaults to [100, 100]."
+"A list of integers representing the number of hidden units in each layer. "
+"Defaults to [100, 100]."
 msgstr "表示每层隐藏单元数量的整数列表，默认为 [100, 100]。"
 
 #: kaiwu.torch_plugin.dbn.UnsupervisedDBN.create_rbm_layer:1 of
@@ -883,8 +1554,8 @@ msgstr "执行计算的设备；若为 None，则使用 RBM 的设备，默认�
 
 #: kaiwu.torch_plugin.dbn.UnsupervisedDBN.reconstruct_with_rbm:11 of
 msgid ""
-"A tuple containing:     - The reconstructed visible layer data.     - The"
-" reconstruction error for each sample."
+"A tuple containing:     - The reconstructed visible layer data.     - The "
+"reconstruction error for each sample."
 msgstr "包含以下内容的元组：重建后的可见层数据，以及每个样本的重建误差。"
 
 #: kaiwu.torch_plugin.dbn.UnsupervisedDBN.transform:1 of
@@ -894,6 +1565,52 @@ msgstr "兼容 sklearn 的 transform 方法。"
 #: kaiwu.torch_plugin.dbn.UnsupervisedDBN.transform:6 of
 msgid "The transformed data."
 msgstr "转换后的数据。"
+
+#: kaiwu.torch_plugin.usage_stats.disable_usage_stats:1 of
+msgid ""
+"Disable KPP caller attribution without changing SDK telemetry settings."
+msgstr "禁用 KPP 调用方归因，且不更改 SDK 遥测设置。"
+
+#: kaiwu.torch_plugin.usage_stats.enable_usage_stats:1 of
+msgid "Enable kpp usage statistics (enabled by default; usually not needed)."
+msgstr "启用 kpp 使用统计（默认已启用；通常无需调用）。"
+
+#: kaiwu.torch_plugin.usage_stats.is_usage_stats_enabled:1 of
+msgid "Return whether usage statistics are currently enabled."
+msgstr "返回使用统计当前是否已启用。"
+
+#: ../../source/modules/kaiwu.torch_plugin.md:12
+msgid "MAIFS QUBO and SDK energy conventions"
+msgstr "MAIFS QUBO 与 SDK 能量约定"
+
+#: ../../source/modules/kaiwu.torch_plugin.md:14
+msgid ""
+"`QuadraticLinearSolver.solve(Q, l)` represents the binary objective `0.5 * "
+"x.T @ Q @ x + l @ x`. Its public `qubo_matrix_to_ising_matrix(U)` helper "
+"takes an upper-triangular QUBO coefficient matrix and returns an upper-"
+"triangular spin coefficient matrix `M`. The positive spin objective `s.T @ M"
+" @ s` equals the QUBO objective up to an additive constant, where `x = "
+"(s[:-1] * s[-1] + 1) / 2`. Both global spin gauges encode the same binary "
+"state. The local-search backend minimizes this positive objective."
+msgstr ""
+"`QuadraticLinearSolver.solve(Q, l)` 表示二值目标 `0.5 * x.T @ Q @ x + l @ "
+"x`。其公开辅助方法 `qubo_matrix_to_ising_matrix(U)` 接收上三角 QUBO 系数矩阵，返回上三角自旋系数矩阵 "
+"`M`。正自旋目标 `s.T @ M @ s` 与 QUBO 目标相差一个可加常数，其中 `x = (s[:-1] * s[-1] + 1) / "
+"2`。两种全局自旋规范编码同一个二值状态。局部搜索后端最小化该正目标。"
+
+#: ../../source/modules/kaiwu.torch_plugin.md:22
+msgid ""
+"Kaiwu SDK 1.3.1 evaluates its Hamiltonian as `-s.T @ J @ s`. MAIFS therefore"
+" submits `J = -(M + M.T) / 2` to SA and CIM. This preserves the QUBO energy "
+"differences and supplies the symmetric matrix required by SA's single-spin "
+"energy updates. CIM receives this conversion before precision adaptation and"
+" variable splitting, so splitting penalties retain their intended sign. "
+"Precision settings still control quantization; the conversion does not make "
+"a heuristic solver exact."
+msgstr ""
+"Kaiwu SDK 1.3.1 以 `-s.T @ J @ s` 计算其哈密顿量。因此 MAIFS 向 SA 和 CIM 提交 `J = -(M + "
+"M.T) / 2`。这既保留了 QUBO 能量差，又提供了 SA 单自旋能量更新所需的对称矩阵。CIM "
+"在精度适配与变量拆分之前接收该转换，因此拆分惩罚保持预期的符号。精度设置仍控制量化；该转换不会使启发式求解器变得精确。"
 
 #~ msgid "Kaiwu-PyTorch-Plugin public API."
 #~ msgstr "开物 PyTorch 插件公共 API。"
@@ -926,25 +1643,23 @@ msgstr "转换后的数据。"
 #~ msgstr "在条件玻尔兹曼机能量模型下对可见层 logits 进行评分。"
 
 #~ msgid ""
-#~ "Energy-guided discrete diffusion wrapper "
-#~ "over generic sequence backbones. Initializes"
-#~ " a QDiffusion model."
+#~ "Energy-guided discrete diffusion wrapper over generic sequence backbones. "
+#~ "Initializes a QDiffusion model."
 #~ msgstr "基于通用序列骨干网络的能量引导离散扩散封装。初始化 QDiffusion 模型。"
 
 #~ msgid "The class combines two backbone roles:"
 #~ msgstr "该类组合了两种骨干网络角色："
 
-#~ msgid "a proposal model that predicts token logits for the current noisy state"
+#~ msgid ""
+#~ "a proposal model that predicts token logits for the current noisy state"
 #~ msgstr "预测当前噪声状态 token logits 的提议模型"
 
 #~ msgid "an energy model that reranks candidate reconstructions"
 #~ msgstr "对候选重建结果重新排序的能量模型"
 
 #~ msgid ""
-#~ "It exposes both training-oriented APIs"
-#~ " such as ``objective`` and decoding-"
-#~ "oriented APIs such as ``initialize_state``,"
-#~ " ``step``, and ``generate``."
+#~ "It exposes both training-oriented APIs such as ``objective`` and decoding-"
+#~ "oriented APIs such as ``initialize_state``, ``step``, and ``generate``."
 #~ msgstr ""
 #~ "该类同时提供面向训练的 API，例如 ``objective``；也提供面向解码的 API，例如 "
 #~ "``initialize_state``、``step`` 和 ``generate``。"
@@ -1052,9 +1767,8 @@ msgstr "转换后的数据。"
 #~ msgstr "逐样本时间步加权模式。"
 
 #~ msgid ""
-#~ "A dictionary containing proposal logits, "
-#~ "supervision masks, loss weights, and the"
-#~ " EBM objective term."
+#~ "A dictionary containing proposal logits, supervision masks, loss weights, "
+#~ "and the EBM objective term."
 #~ msgstr "包含提议 logits、监督掩码、损失权重和 EBM 目标项的字典。"
 
 #~ msgid "Semantic alias around ``forward`` for proposal-side calls."
@@ -1136,8 +1850,7 @@ msgstr "转换后的数据。"
 #~ msgstr "预先创建的解码器。未提供时由子类工厂创建。"
 
 #~ msgid ""
-#~ "Pre-created Boltzmann machine. Created "
-#~ "by the subclass factory when omitted."
+#~ "Pre-created Boltzmann machine. Created by the subclass factory when omitted."
 #~ msgstr "预先创建的玻尔兹曼机。未提供时由子类工厂创建。"
 
 #~ msgid "Pre-created sampler. Created by the subclass factory when omitted."
@@ -1153,21 +1866,20 @@ msgstr "转换后的数据。"
 #~ msgstr "具有输入特征维度的输入样本。"
 
 #~ msgid ""
-#~ "Loss type to validate against the "
-#~ "model configuration. Defaults to the "
+#~ "Loss type to validate against the model configuration. Defaults to the "
 #~ "configured loss type."
 #~ msgstr "用于与模型配置进行校验的损失类型。默认使用配置的损失类型。"
 
 #~ msgid ""
-#~ "Reconstructed logits, posterior distribution, "
-#~ "encoder logits,     and reparameterized latent"
-#~ " sample."
+#~ "Reconstructed logits, posterior distribution, encoder logits,     and "
+#~ "reparameterized latent sample."
 #~ msgstr "重建 logits、后验分布、编码器 logits 和重参数化的潜变量样本。"
 
 #~ msgid "Posterior distribution and reparameterized latent sample."
 #~ msgstr "后验分布和重参数化的潜变量样本。"
 
-#~ msgid "Disable kpp usage statistics. No data will be reported after disabling."
+#~ msgid ""
+#~ "Disable kpp usage statistics. No data will be reported after disabling."
 #~ msgstr "禁用 kpp 使用情况统计。禁用后不会上报任何数据。"
 
 #~ msgid "Enable kpp usage statistics (enabled by default; usually not needed)."
@@ -1215,3 +1927,248 @@ msgstr "转换后的数据。"
 #~ msgid "zeta: Reparameterized sample (batch_size, latent_dim)"
 #~ msgstr "zeta：重参数化样本（batch_size, latent_dim）"
 
+#~ msgid "玻尔兹曼机"
+#~ msgstr "玻尔兹曼机"
+
+#~ msgid "quadratic coefficent,"
+#~ msgstr "二次项系数"
+
+#~ msgid "shape is [num_nodes, num_nodes]"
+#~ msgstr "形状为 [num_nodes, num_nodes]。"
+
+#~ msgid ""
+#~ "linear_bias (torch.FloatTensor, optional): linear bias, shape is [num_nodes]"
+#~ msgstr "linear_bias（torch.FloatTensor，可选）：线性偏置，形状为 [num_nodes]。"
+
+#~ msgid ""
+#~ "device (torch.device, optional): Device for tensor construction. If "
+#~ "``None``, uses CPU."
+#~ msgstr "device（torch.device，可选）：用于张量构建的设备。若为 ``None``，则使用 CPU。"
+
+#~ msgid "Create a Gaussian-Bernoulli Restricted Boltzmann Machine."
+#~ msgstr "创建高斯-伯努利受限玻尔兹曼机。"
+
+#~ msgid ""
+#~ "A Gaussian-Bernoulli Restricted Boltzmann Machine has one Gaussian partition"
+#~ " and one Bernoulli partition. ``is_visible_gaussian`` indicates whether the "
+#~ "visible nodes correspond to the Gaussian side."
+#~ msgstr ""
+#~ "高斯-伯努利受限玻尔兹曼机（Gaussian-Bernoulli "
+#~ "RBM）包含一个高斯分区和一个伯努利分区。``is_visible_gaussian`` 指示可见节点是否对应高斯一侧。"
+
+#~ msgid ""
+#~ "Whether visible nodes are Gaussian and hidden nodes are Bernoulli. Defaults "
+#~ "to True."
+#~ msgstr "可见节点是否为高斯分布、隐节点是否为伯努利分布。默认为 True。"
+
+#~ msgid "Small value to avoid numerical issues. Defaults to 1e-8."
+#~ msgstr "用于避免数值问题的小值。默认为 1e-8。"
+
+#~ msgid "Data type for tensor construction. Defaults to torch.float32."
+#~ msgstr "张量构建的数据类型。默认为 torch.float32。"
+
+#~ msgid "Perform contrastive divergence Gibbs sampling."
+#~ msgstr "执行对比散度（CD）Gibbs 采样。"
+
+#~ msgid "Number of Gibbs sampling steps to perform."
+#~ msgstr "要执行的 Gibbs 采样步数。"
+
+#~ msgid "State of Gaussian nodes."
+#~ msgstr "高斯节点的状态。"
+
+#~ msgid "State of Bernoulli nodes."
+#~ msgstr "伯努利节点的状态。"
+
+#~ msgid "Samples generated through CD Gibbs sampling."
+#~ msgstr "通过 CD Gibbs 采样生成的样本。"
+
+#~ msgid ""
+#~ "If neither or both of s_gaussian and s_bernoulli are provided,     or if "
+#~ "input tensors have incorrect shapes."
+#~ msgstr "如果 s_gaussian 和 s_bernoulli 均未提供或同时提供，或输入张量形状不正确。"
+
+#~ msgid ""
+#~ "Perform conditional Gibbs sampling given either Gaussian or Bernoulli nodes."
+#~ msgstr "在给定高斯节点或伯努利节点的条件下执行条件 Gibbs 采样。"
+
+#~ msgid "Whether to use deterministic sampling. Defaults to False."
+#~ msgstr "是否使用确定性采样。默认为 False。"
+
+#~ msgid "Samples with fixed nodes and sampled complementary nodes."
+#~ msgstr "包含固定节点与采样的互补节点的样本。"
+
+#~ msgid "Diagonal precision matrix (inverse variance)."
+#~ msgstr "对角精度矩阵（方差的倒数）。"
+
+#~ msgid "type"
+#~ msgstr "类型"
+
+#~ msgid "torch.tensor"
+#~ msgstr "torch.tensor"
+
+#~ msgid "Whether to enable gradient computation. Defaults to False."
+#~ msgstr "是否启用梯度计算。默认为 False。"
+
+#~ msgid "If s_all is not a 2-D tensor or has inconsistent node numbers."
+#~ msgstr "如果 s_all 不是二维张量或节点数量不一致。"
+
+#~ msgid "Perform Gibbs sampling for the Gaussian-Bernoulli RBM."
+#~ msgstr "为高斯-伯努利 RBM 执行 Gibbs 采样。"
+
+#~ msgid "Whether to start with Gaussian or Bernoulli nodes."
+#~ msgstr "是否从高斯节点或伯努利节点开始。"
+
+#~ msgid "External sampler for initialization if provided."
+#~ msgstr "用于初始化的外部采样器（如果提供）。"
+
+#~ msgid "Samples generated through Gibbs sampling."
+#~ msgstr "通过 Gibbs 采样生成的样本。"
+
+#~ msgid "If starting conditions are invalid."
+#~ msgstr "如果起始条件无效。"
+
+#~ msgid "Sample according to given Bernoulli nodes."
+#~ msgstr "根据给定的伯努利节点采样。"
+
+#~ msgid ""
+#~ "If True return optimal results, else return results with randomness. "
+#~ "Defaults to False."
+#~ msgstr "若为 True 返回最优结果，否则返回带随机性的结果。默认为 False。"
+
+#~ msgid "Complete state tensor with both Gaussian and Bernoulli nodes."
+#~ msgstr "同时包含高斯节点与伯努利节点的完整状态张量。"
+
+#~ msgid "If s_bernoulli is not a 2-D tensor or has inconsistent node numbers."
+#~ msgstr "如果 s_bernoulli 不是二维张量或节点数量不一致。"
+
+#~ msgid "Sample according to given Gaussian nodes."
+#~ msgstr "根据给定的高斯节点采样。"
+
+#~ msgid "If True return 0/1, else return probability. Defaults to True."
+#~ msgstr "若为 True 返回 0/1，否则返回概率。默认为 True。"
+
+#~ msgid "If s_gaussian is not a 2-D tensor or has inconsistent node numbers."
+#~ msgstr "如果 s_gaussian 不是二维张量或节点数量不一致。"
+
+#~ msgid "Initialize model parameters with normal distribution."
+#~ msgstr "使用正态分布初始化模型参数。"
+
+#~ msgid "Initial variance for Gaussian units. Defaults to 1."
+#~ msgstr "高斯单元的初始方差。默认为 1。"
+
+#~ msgid "Standard deviation for parameter initialization. Defaults to 0.01."
+#~ msgstr "参数初始化的标准差。默认为 0.01。"
+
+#~ msgid "Maximum factor for clipping parameters. Defaults to 16."
+#~ msgstr "参数裁剪的最大因子。默认为 16。"
+
+#~ msgid "Compute the Free Hamiltonian of given Gaussian or Bernoulli nodes."
+#~ msgstr "计算给定高斯节点或伯努利节点的自由哈密顿量。"
+
+#~ msgid "Free Hamiltonian of given Gaussian or Bernoulli nodes."
+#~ msgstr "给定高斯节点或伯努利节点的自由哈密顿量。"
+
+#~ msgid ""
+#~ "If neither or both of s_gaussian and s_bernoulli are provided,     or if the"
+#~ " input tensors have incorrect shapes."
+#~ msgstr "如果 s_gaussian 和 s_bernoulli 均未提供或同时提供，或输入张量形状不正确。"
+
+#~ msgid ""
+#~ "Compute the expectation of Hamiltonian with given Gaussian or Bernoulli "
+#~ "nodes."
+#~ msgstr "计算给定高斯节点或伯努利节点的哈密顿量期望。"
+
+#~ msgid "Whether to enable gradient computation. Defaults to True."
+#~ msgstr "是否启用梯度计算。默认为 True。"
+
+#~ msgid "Expected Hamiltonian values."
+#~ msgstr "期望的哈密顿量值。"
+
+#~ msgid "General sampling method supporting different sampling strategies."
+#~ msgstr "支持不同采样策略的通用采样方法。"
+
+#~ msgid "External sampler for customized sampling."
+#~ msgstr "用于自定义采样的外部采样器。"
+
+#~ msgid ""
+#~ "Sampling mode ('gibbs' or 'customized'). Defaults to ``\"gibbs\"`` when "
+#~ "omitted."
+#~ msgstr "采样模式（'gibbs' 或 'customized'）。省略时默认为 ``\"gibbs\"``。"
+
+#~ msgid ""
+#~ "Purpose of sampling ('general', 'conditional' or 'cd'). Defaults to "
+#~ "\"general\"."
+#~ msgstr "采样目的（'general'、'conditional' 或 'cd'）。默认为 \"general\"。"
+
+#~ msgid "Number of burn-in steps if using Gibbs sampling."
+#~ msgstr "使用 Gibbs 采样时的预热（burn-in）步数。"
+
+#~ msgid "Whether to start with Gaussian nodes."
+#~ msgstr "是否从高斯节点开始。"
+
+#~ msgid "Gaussian nodes state for conditional sampling."
+#~ msgstr "条件采样时的高斯节点状态。"
+
+#~ msgid "Bernoulli nodes state for conditional sampling."
+#~ msgstr "条件采样时的伯努利节点状态。"
+
+#~ msgid "Generated samples."
+#~ msgstr "生成的样本。"
+
+#~ msgid ""
+#~ "If invalid sampling mode/purpose is provided or required     parameters are "
+#~ "missing."
+#~ msgstr "如果提供了无效的采样模式/目的，或缺少所需参数。"
+
+#~ msgid "Compute energy of samples generated by specified sampling strategy."
+#~ msgstr "计算由指定采样策略生成的样本的能量。"
+
+#~ msgid "Standard deviation of Gaussian units."
+#~ msgstr "高斯单元的标准差。"
+
+#~ msgid "Variance of Gaussian units, clipped to avoid numerical issues."
+#~ msgstr "高斯单元的方差，经过裁剪以避免数值问题。"
+
+#~ msgid "Number of batches for conditional decoding (0 = no conditioning)."
+#~ msgstr "条件解码的批次数（0 = 无条件约束）。"
+
+#~ msgid "Pre-created Boltzmann Machine."
+#~ msgstr "预先创建的玻尔兹曼机。"
+
+#~ msgid "Pre-created encoder."
+#~ msgstr "预先创建的编码器。"
+
+#~ msgid "Pre-created decoder."
+#~ msgstr "预先创建的解码器。"
+
+#~ msgid "Pre-created sampler."
+#~ msgstr "预先创建的采样器。"
+
+#~ msgid "Create encoder, decoder, BM and sampler. Subclasses must override."
+#~ msgstr "创建编码器、解码器、BM 和采样器。子类必须重写该方法。"
+
+#~ msgid "计算 BM 能量（用于评估）"
+#~ msgstr "计算 BM 能量（用于评估）"
+
+#~ msgid "Batch indices for conditional decoding. Required if n_batches > 0."
+#~ msgstr "条件解码的批次索引。当 n_batches > 0 时必填。"
+
+#~ msgid ""
+#~ "(recon_x, posterior, q, zeta)     - recon_x: Reconstructed logits "
+#~ "(batch_size, input_dim)     - posterior: Posterior distribution object "
+#~ "(MixtureGeneric)     - q: Encoder output logits (batch_size, latent_dim)"
+#~ "     - zeta: Reparameterized latent sample (batch_size, latent_dim)"
+#~ msgstr ""
+#~ "(recon_x, posterior, q, zeta)     - recon_x：重构的逻辑值（batch_size, input_dim）"
+#~ "     - posterior：后验分布对象（MixtureGeneric）     - q：编码器输出的逻辑值（batch_size, "
+#~ "latent_dim）     - zeta：重参数化的潜变量样本（batch_size, latent_dim）"
+
+#~ msgid ""
+#~ "(posterior_dist, zeta)     - posterior_dist: MixtureGeneric object     - "
+#~ "zeta: Reparameterized sample (batch_size, latent_dim)"
+#~ msgstr ""
+#~ "(posterior_dist, zeta)     - posterior_dist：MixtureGeneric 对象     - "
+#~ "zeta：重参数化样本（batch_size, latent_dim）"
+
+#~ msgid "可微分Gibbs采样，输入为可见层概率（batch, num_visible），进行k步交替采样， 最后一步保留梯度至概率分布（STE）。"
+#~ msgstr "可微分Gibbs采样，输入为可见层概率（batch, num_visible），进行k步交替采样， 最后一步保留梯度至概率分布（STE）。"

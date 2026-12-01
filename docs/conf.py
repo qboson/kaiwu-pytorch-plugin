@@ -71,6 +71,7 @@ exclude_patterns = [
     ".DS_Store",
     "README.md",
     "source/getting_started/start.md",
+    "locale_sync_report.md",
 ]
 
 # -- Options for HTML output -------------------------------------------------

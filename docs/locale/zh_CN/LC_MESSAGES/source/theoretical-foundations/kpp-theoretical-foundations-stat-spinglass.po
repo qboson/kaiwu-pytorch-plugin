@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Kaiwu-PyTorch-Plugin 0.2.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-08 15:02+0800\n"
+"POT-Creation-Date: 2026-11-30 18:26+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: zh <LL@li.org>\n"
@@ -97,10 +97,11 @@ msgid "Neurons as Spins, Synapses as Couplings"
 msgstr "神经元作为自旋，突触作为耦合"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:28
+#, python-brace-format
 msgid ""
-"The transition from magnetic spins to neural networks requires only a change"
-" of interpretation:"
-msgstr "从磁自旋过渡到神经网络，只需要改变解释方式："
+"For neurons encoded as $\\{-1,+1\\}$ spins, the transition from magnetic "
+"spins to neural networks uses this dictionary:"
+msgstr "对于编码为 $\\{-1,+1\\}$ 自旋的神经元，从磁性自旋到神经网络的过渡可借助如下对照表："
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md
 msgid "Physics (Ising Model)"
@@ -112,13 +113,13 @@ msgstr "神经网络（Hopfield/Boltzmann）"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md
 #, python-brace-format
-msgid "Spin $s_i \\in {-1, +1}$"
-msgstr "自旋 $s_i \\in {-1, +1}$"
+msgid "Spin $s_i \\in \\{-1, +1\\}$"
+msgstr "自旋 $s_i \\in \\{-1, +1\\}$"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md
 #, python-brace-format
-msgid "Neuron state $x_i \\in {0, 1}$ or ${-1, +1}$"
-msgstr "神经元状态 $x_i \\in {0, 1}$ 或 ${-1, +1}$"
+msgid "Neuron state $x_i \\in \\{-1, +1\\}$"
+msgstr "神经元状态 $x_i \\in \\{-1, +1\\}$"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md
 #, python-brace-format
@@ -149,8 +150,9 @@ msgstr "随机性（逆温度 $\\beta = 1/T$）"
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:37
 msgid ""
 "With this dictionary, the energy function of a recurrent neural network "
-"becomes:"
-msgstr "有了这张“词典”，循环神经网络的能量函数可以写为："
+"becomes (the $0/1$ encoding requires the coefficient transformation in "
+"Section 1.2):"
+msgstr "有了这张对照表，循环神经网络的能量函数变为（$0/1$ 编码需要按第 1.2 节进行系数变换）："
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:39
 #, python-brace-format
@@ -293,9 +295,11 @@ msgid "From Deterministic Dynamics to Stochastic Search"
 msgstr "从确定性动力学到随机搜索"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:71
+#, python-brace-format
 msgid ""
-"Hopfield's original network employed deterministic, asynchronous updates:"
-msgstr "Hopfield 最初的网络采用确定性的异步更新："
+"Hopfield's original network employed deterministic, asynchronous updates for"
+" states $x_i \\in \\{-1,+1\\}$:"
+msgstr "Hopfield 最初的网络对状态 $x_i \\in \\{-1,+1\\}$ 采用确定性的异步更新："
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:73
 #, python-brace-format
@@ -310,11 +314,14 @@ msgid ""
 msgstr "这种动力学等价于沿着能量景观严格下坡移动。网络会收敛到最近的局部极小值，但这个极小值可能是伪状态，而不是目标记忆。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:77
+#, python-brace-format
 msgid ""
 "The **Boltzmann Machine** introduces a crucial modification: updates become "
-"**stochastic**. At a finite temperature $T$, a neuron $i$ is set to state "
-"$1$ with probability:"
-msgstr "**玻尔兹曼机** 引入了一个关键修改：更新变为 **随机** 的。在有限温度 $T$ 下，神经元 $i$ 被置为状态 $1$ 的概率为："
+"**stochastic**. For states $x_i \\in \\{0,1\\}$, at a finite temperature $T$"
+" a neuron $i$ is set to state $1$ with probability:"
+msgstr ""
+"**玻尔兹曼机** 引入了一个关键修改：更新变为 **随机** 的。对于状态 $x_i \\in \\{0,1\\}$，在有限温度 $T$ 下，神经元 "
+"$i$ 被置为状态 $1$ 的概率为："
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:79
 msgid "P(x_i = 1) = \\sigma\\left( \\frac{\\sum_j w_{ij} x_j + b_i}{T} \\right)"
@@ -333,10 +340,22 @@ msgstr ""
 "函数。热噪声会偶尔把系统推向上坡方向，使它能够逃离浅层局部极小值，并更充分地探索能量景观。随着温度逐渐降低（**模拟退火**），系统更有可能落入一个深的低能状态，对应真正的记忆。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:83
+#, python-brace-format
+msgid ""
+"For $s_i \\in \\{-1,+1\\}$ with local field $H_i = \\sum_j J_{ij}s_j + h_i$ "
+"and energy contribution $-s_i H_i$, the corresponding update is $P(s_i=+1 "
+"\\mid \\mathbf{s}_{-i}) = \\sigma(2H_i/T)$. The factor of two comes from the"
+" energy difference between $s_i=-1$ and $s_i=+1$."
+msgstr ""
+"对于 $s_i \\in \\{-1,+1\\}$、局部场 $H_i = \\sum_j J_{ij}s_j + h_i$、能量贡献 $-s_i "
+"H_i$ 的情形，相应的更新为 $P(s_i=+1 \\mid \\mathbf{s}_{-i}) = \\sigma(2H_i/T)$。因子 2 来自"
+" $s_i=-1$ 与 $s_i=+1$ 之间的能量差。"
+
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:85
 msgid "Summary"
 msgstr "小结"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:84
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:86
 msgid ""
 "This spin-glass analogy provides the essential intuition for the Boltzmann "
 "Machine: it is a neural network that, through the introduction of "

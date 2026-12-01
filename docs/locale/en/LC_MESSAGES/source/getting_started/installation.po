@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Kaiwu-PyTorch-Plugin 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-14 15:29+0800\n"
+"POT-Creation-Date: 2026-11-30 18:26+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: en <LL@li.org>\n"
@@ -36,86 +36,118 @@ msgid "System Requirements"
 msgstr "System Requirements"
 
 #: ../../source/getting_started/installation.md:15
-msgid ""
-"Before installation, ensure your system meets the following requirements:"
-msgstr ""
-"Before installation, ensure your system meets the following requirements:"
-
-#: ../../source/getting_started/installation.md
-msgid "Dependency"
-msgstr "Dependency"
-
-#: ../../source/getting_started/installation.md
-msgid "Required Version"
-msgstr "Required Version"
-
-#: ../../source/getting_started/installation.md
-msgid "Role"
-msgstr "Role"
+msgid "Use one of the following Python versions:"
+msgstr "Use one of the following Python versions:"
 
 #: ../../source/getting_started/installation.md
 msgid "Python"
 msgstr "Python"
 
 #: ../../source/getting_started/installation.md
-msgid "3.10"
-msgstr "3.10"
-
-#: ../../source/getting_started/installation.md
-msgid "Base runtime (tested against 3.10 specifically)"
-msgstr "Base runtime (tested against 3.10 specifically)"
-
-#: ../../source/getting_started/installation.md
-msgid "PyTorch"
-msgstr "PyTorch"
-
-#: ../../source/getting_started/installation.md
-msgid "2.7"
-msgstr "2.7"
-
-#: ../../source/getting_started/installation.md
-msgid "Tensor operations & automatic differentiation"
-msgstr "Tensor operations & automatic differentiation"
+msgid "Kaiwu SDK"
+msgstr "Kaiwu SDK"
 
 #: ../../source/getting_started/installation.md
 msgid "NumPy"
 msgstr "NumPy"
 
 #: ../../source/getting_started/installation.md
-msgid "2.2.6"
-msgstr "2.2.6"
+msgid "PyTorch"
+msgstr "PyTorch"
 
 #: ../../source/getting_started/installation.md
-msgid "Linear algebra & SDK interfacing"
-msgstr "Linear algebra & SDK interfacing"
+msgid "3.10"
+msgstr "3.10"
 
 #: ../../source/getting_started/installation.md
-msgid "Kaiwu SDK"
-msgstr "Kaiwu SDK"
+msgid "1.3.1–1.4.4 (excluding 1.4.2)"
+msgstr "1.3.1–1.4.4 (excluding 1.4.2)"
 
 #: ../../source/getting_started/installation.md
-msgid "v1.3.1+"
-msgstr "v1.3.1+"
+msgid ">=1.26.4, <3"
+msgstr ">=1.26.4, <3"
 
 #: ../../source/getting_started/installation.md
-msgid "Ising optimization backend (classical SA + quantum CIM)"
-msgstr "Ising optimization backend (classical SA + quantum CIM)"
+msgid ">=2.6, <2.16"
+msgstr ">=2.6, <2.16"
 
-#: ../../source/getting_started/installation.md:24
+#: ../../source/getting_started/installation.md
+msgid "3.12"
+msgstr "3.12"
+
+#: ../../source/getting_started/installation.md
+msgid "1.4.4"
+msgstr "1.4.4"
+
+#: ../../source/getting_started/installation.md
+msgid "3.14"
+msgstr "3.14"
+
+#: ../../source/getting_started/installation.md
+msgid ">=2.3.2, <3"
+msgstr ">=2.3.2, <3"
+
+#: ../../source/getting_started/installation.md
+msgid ">=2.9, <2.16"
+msgstr ">=2.9, <2.16"
+
+#: ../../source/getting_started/installation.md:23
 msgid ""
-"**Note:** Exact versions of PyTorch and NumPy are pinned in "
-"`requirements/requirements.txt`. Kaiwu SDK v1.3.1 is the current recommended"
-" release."
+"These are installation constraints. The SDK and other dependencies can "
+"narrow the available versions. For instance, Kaiwu 1.4.3 pins NumPy to 2.2.6"
+" and its published wheels require Python 3.10."
 msgstr ""
-"**Note:** Exact versions of PyTorch and NumPy are pinned in "
-"`requirements/requirements.txt`. Kaiwu SDK v1.3.1 is the current recommended"
-" release."
+"These are installation constraints. The SDK and other dependencies can "
+"narrow the available versions. For instance, Kaiwu 1.4.3 pins NumPy to 2.2.6"
+" and its published wheels require Python 3.10."
 
-#: ../../source/getting_started/installation.md:26
+#: ../../source/getting_started/installation.md:27
+msgid "Kaiwu SDK compatibility"
+msgstr "Kaiwu SDK compatibility"
+
+#: ../../source/getting_started/installation.md:29
+msgid ""
+"On Python 3.10, install a specific SDK version in the same command as the "
+"plugin:"
+msgstr ""
+"On Python 3.10, install a specific SDK version in the same command as the "
+"plugin:"
+
+#: ../../source/getting_started/installation.md:35
+msgid ""
+"Use an isolated environment for each SDK version. Use regular installation "
+"for SDK 1.3.1 because its regular `kaiwu` package hides the editable plugin."
+" KPP handles the `PrecisionReducer` move from `kaiwu.cim` to "
+"`kaiwu.preprocess` and translates old and new CIM mode names."
+msgstr ""
+"Use an isolated environment for each SDK version. Use regular installation "
+"for SDK 1.3.1 because its regular `kaiwu` package hides the editable plugin."
+" KPP handles the `PrecisionReducer` move from `kaiwu.cim` to "
+"`kaiwu.preprocess` and translates old and new CIM mode names."
+
+#: ../../source/getting_started/installation.md:40
+msgid ""
+"CI runs Linux combinations for Kaiwu 1.4.4 and selected older releases on "
+"pushes and pull requests. Choose `default` or `all` when running CI "
+"manually. The exact cases are listed in [the compatibility "
+"matrix](https://github.com/QBoson/kaiwu-pytorch-"
+"plugin/blob/main/.github/compatibility-matrix.json). The Linux matrix tests "
+"on CPU. Pushing a release tag runs the full matrix before publishing to "
+"PyPI."
+msgstr ""
+"CI runs Linux combinations for Kaiwu 1.4.4 and selected older releases on "
+"pushes and pull requests. Choose `default` or `all` when running CI "
+"manually. The exact cases are listed in [the compatibility "
+"matrix](https://github.com/QBoson/kaiwu-pytorch-"
+"plugin/blob/main/.github/compatibility-matrix.json). The Linux matrix tests "
+"on CPU. Pushing a release tag runs the full matrix before publishing to "
+"PyPI."
+
+#: ../../source/getting_started/installation.md:47
 msgid "Check the Python version:"
 msgstr "Check the Python version:"
 
-#: ../../source/getting_started/installation.md:33
+#: ../../source/getting_started/installation.md:54
 msgid ""
 "If you need to install Python 3.10, please visit the <u>Python 3.10 download"
 " page</u>."
@@ -123,27 +155,27 @@ msgstr ""
 "If you need to install Python 3.10, please visit the <u>Python 3.10 download"
 " page</u>."
 
-#: ../../source/getting_started/installation.md:35
+#: ../../source/getting_started/installation.md:56
 msgid "Install Kaiwu-PyTorch-Plugin"
 msgstr "Install Kaiwu-PyTorch-Plugin"
 
-#: ../../source/getting_started/installation.md:37
+#: ../../source/getting_started/installation.md:58
 msgid ""
-"You can choose either local setup (conda/pip) or Docker setup (recommended "
-"for reproducibility and isolation)."
+"Install KPP from PyPI for regular use. The Docker setup provides a Jupyter "
+"environment."
 msgstr ""
-"You can choose either local setup (conda/pip) or Docker setup (recommended "
-"for reproducibility and isolation)."
+"Install KPP from PyPI for regular use. The Docker setup provides a Jupyter "
+"environment."
 
-#: ../../source/getting_started/installation.md:38
+#: ../../source/getting_started/installation.md:60
 msgid "Option 1: Local Setup (conda/pip)"
 msgstr "Option 1: Local Setup (conda/pip)"
 
-#: ../../source/getting_started/installation.md:40
+#: ../../source/getting_started/installation.md:62
 msgid "Step-by-Step Guide"
 msgstr "Step-by-Step Guide"
 
-#: ../../source/getting_started/installation.md:42
+#: ../../source/getting_started/installation.md:64
 msgid ""
 "**Create and Activate Environment** It is recommended to use conda to create"
 " an isolated Python environment:"
@@ -151,39 +183,39 @@ msgstr ""
 "**Create and Activate Environment** It is recommended to use conda to create"
 " an isolated Python environment:"
 
-#: ../../source/getting_started/installation.md:52
+#: ../../source/getting_started/installation.md:74
+msgid "**Install KPP from PyPI**"
+msgstr "**Install KPP from PyPI**"
+
+#: ../../source/getting_started/installation.md:79
 msgid ""
-"**Clone the Repository** Clone the project from GitHub to your local "
-"machine:"
+"Pip installs a compatible Kaiwu SDK along with KPP. Python 3.12 and 3.14 "
+"require KPP 0.4.0 or later."
 msgstr ""
-"**Clone the Repository** Clone the project from GitHub to your local "
-"machine:"
+"Pip installs a compatible Kaiwu SDK along with KPP. Python 3.12 and 3.14 "
+"require KPP 0.4.0 or later."
 
-#: ../../source/getting_started/installation.md:59
-msgid "**Install Dependencies** Install the project dependencies:"
-msgstr "**Install Dependencies** Install the project dependencies:"
+#: ../../source/getting_started/installation.md:82
+msgid ""
+"See the [examples index](https://github.com/QBoson/kaiwu-pytorch-"
+"plugin/tree/main/example) for dependencies specific to each example."
+msgstr ""
+"See the [examples index](https://github.com/QBoson/kaiwu-pytorch-"
+"plugin/tree/main/example) for dependencies specific to each example."
 
-#: ../../source/getting_started/installation.md:65
-msgid "**Install the Plugin**"
-msgstr "**Install the Plugin**"
-
-#: ../../source/getting_started/installation.md:70
+#: ../../source/getting_started/installation.md:85
 msgid "Checkpoint"
 msgstr "Checkpoint"
 
-#: ../../source/getting_started/installation.md:72
-msgid "Run"
-msgstr "Run"
+#: ../../source/getting_started/installation.md:87
+msgid "Check that KPP imports and reports its version."
+msgstr "Check that KPP imports and reports its version."
 
-#: ../../source/getting_started/installation.md:76
-msgid "to confirm PyTorch is installed."
-msgstr "to confirm PyTorch is installed."
-
-#: ../../source/getting_started/installation.md:78
+#: ../../source/getting_started/installation.md:92
 msgid "Option 2: Docker Setup (no local environment required)"
 msgstr "Option 2: Docker Setup (no local environment required)"
 
-#: ../../source/getting_started/installation.md:80
+#: ../../source/getting_started/installation.md:94
 msgid ""
 "The Docker setup builds a pre‑configured Jupyter notebook environment with "
 "all dependencies (including the Kaiwu SDK) already installed."
@@ -191,15 +223,15 @@ msgstr ""
 "The Docker setup builds a pre‑configured Jupyter notebook environment with "
 "all dependencies (including the Kaiwu SDK) already installed."
 
-#: ../../source/getting_started/installation.md:82
+#: ../../source/getting_started/installation.md:96
 msgid "Required Project Structure"
 msgstr "Required Project Structure"
 
-#: ../../source/getting_started/installation.md:93
+#: ../../source/getting_started/installation.md:106
 msgid "Docker Commands"
 msgstr "Docker Commands"
 
-#: ../../source/getting_started/installation.md:95
+#: ../../source/getting_started/installation.md:108
 msgid ""
 "**Clone the repository** Clone the project from GitHub to your local "
 "machine:"
@@ -207,31 +239,31 @@ msgstr ""
 "**Clone the repository** Clone the project from GitHub to your local "
 "machine:"
 
-#: ../../source/getting_started/installation.md:102
+#: ../../source/getting_started/installation.md:115
 msgid "**Build the Docker image**"
 msgstr "**Build the Docker image**"
 
-#: ../../source/getting_started/installation.md:107
+#: ../../source/getting_started/installation.md:120
 msgid "**Start the Jupyter notebook server**"
 msgstr "**Start the Jupyter notebook server**"
 
-#: ../../source/getting_started/installation.md:112
+#: ../../source/getting_started/installation.md:125
 msgid "Access"
 msgstr "Access"
 
-#: ../../source/getting_started/installation.md:114
+#: ../../source/getting_started/installation.md:127
 msgid "Open `http://localhost:8888` (no token required)"
 msgstr "Open `http://localhost:8888` (no token required)"
 
-#: ../../source/getting_started/installation.md:115
+#: ../../source/getting_started/installation.md:128
 msgid "Project root mounted at `/home/jovyan/work`"
 msgstr "Project root mounted at `/home/jovyan/work`"
 
-#: ../../source/getting_started/installation.md:116
+#: ../../source/getting_started/installation.md:129
 msgid "Use JupyterLab Terminal for command-line work"
 msgstr "Use JupyterLab Terminal for command-line work"
 
-#: ../../source/getting_started/installation.md:122
+#: ../../source/getting_started/installation.md:135
 msgid ""
 "This mounts your local repository into the container, so any changes you "
 "make locally will be reflected immediately inside Jupyter."
@@ -239,19 +271,19 @@ msgstr ""
 "This mounts your local repository into the container, so any changes you "
 "make locally will be reflected immediately inside Jupyter."
 
-#: ../../source/getting_started/installation.md:124
+#: ../../source/getting_started/installation.md:137
 msgid "Stop the Server"
 msgstr "Stop the Server"
 
-#: ../../source/getting_started/installation.md:126
+#: ../../source/getting_started/installation.md:139
 msgid "Press `Ctrl+C`, then run:"
 msgstr "Press `Ctrl+C`, then run:"
 
-#: ../../source/getting_started/installation.md:131
+#: ../../source/getting_started/installation.md:144
 msgid "Project Structure & Package Layout"
 msgstr "Project Structure & Package Layout"
 
-#: ../../source/getting_started/installation.md:158
+#: ../../source/getting_started/installation.md:171
 msgid "Key Code Entities"
 msgstr "Key Code Entities"
 
@@ -303,71 +335,67 @@ msgstr ""
 "RBM variant with real-valued visible units (Gaussian distribution) and "
 "binary hidden units (Bernoulli distribution), or vice versa"
 
-#: ../../source/getting_started/installation.md:167
+#: ../../source/getting_started/installation.md:180
 msgid "Kaiwu SDK Configuration & License"
 msgstr "Kaiwu SDK Configuration & License"
 
-#: ../../source/getting_started/installation.md:169
+#: ../../source/getting_started/installation.md:182
 msgid ""
-"Kaiwu-PyTorch-Plugin depends on the **Kaiwu SDK** to provide quantum "
-"computing capabilities. The Kaiwu SDK is a proprietary backend that provides"
-" both classical simulation (SA) and quantum execution (CIM), and must be "
-"installed separately."
+"Kaiwu-PyTorch-Plugin uses the **Kaiwu SDK** for classical simulation (SA) "
+"and quantum execution (CIM). Installing KPP also installs a compatible SDK."
 msgstr ""
-"Kaiwu-PyTorch-Plugin depends on the **Kaiwu SDK** to provide quantum "
-"computing capabilities. The Kaiwu SDK is a proprietary backend that provides"
-" both classical simulation (SA) and quantum execution (CIM), and must be "
-"installed separately."
+"Kaiwu-PyTorch-Plugin uses the **Kaiwu SDK** for classical simulation (SA) "
+"and quantum execution (CIM). Installing KPP also installs a compatible SDK."
 
-#: ../../source/getting_started/installation.md:171
+#: ../../source/getting_started/installation.md:184
 msgid "Step 1: Obtain & Install SDK"
 msgstr "Step 1: Obtain & Install SDK"
 
-#: ../../source/getting_started/installation.md:172
-msgid "Option A: Install from PyPI (Recommended)"
-msgstr "Option A: Install from PyPI (Recommended)"
+#: ../../source/getting_started/installation.md:185
+msgid "Option A: Install KPP with its SDK (Recommended)"
+msgstr "Option A: Install KPP with its SDK (Recommended)"
 
-#: ../../source/getting_started/installation.md:174
-msgid "The Kaiwu SDK is available on PyPI. You can install it directly:"
-msgstr "The Kaiwu SDK is available on PyPI. You can install it directly:"
+#: ../../source/getting_started/installation.md:187
+msgid ""
+"Use the PyPI installation command in **Local Setup** above. Python 3.12 and "
+"3.14 use Kaiwu 1.4.4 with KPP 0.4.0."
+msgstr ""
+"Use the PyPI installation command in **Local Setup** above. Python 3.12 and "
+"3.14 use Kaiwu 1.4.4 with KPP 0.4.0."
 
-#: ../../source/getting_started/installation.md:180
-msgid "Alternatively, add the following line to your `requirements.txt`:"
-msgstr "Alternatively, add the following line to your `requirements.txt`:"
-
-#: ../../source/getting_started/installation.md:186
+#: ../../source/getting_started/installation.md:190
 msgid "Option B: Install from Official Wheel"
 msgstr "Option B: Install from Official Wheel"
 
-#: ../../source/getting_started/installation.md:188
-msgid ""
-"If you need a specific version or have network restrictions, download the "
-"SDK wheel from the QBoson platform:"
-msgstr ""
-"If you need a specific version or have network restrictions, download the "
-"SDK wheel from the QBoson platform:"
+#: ../../source/getting_started/installation.md:192
+msgid "If you have a local SDK wheel, you can install it together with KPP:"
+msgstr "If you have a local SDK wheel, you can install it together with KPP:"
 
-#: ../../source/getting_started/installation.md:190
+#: ../../source/getting_started/installation.md:194
 msgid "Visit the <u>Kaiwu SDK download page</u> on the QBoson platform"
 msgstr "Visit the <u>Kaiwu SDK download page</u> on the QBoson platform"
 
-#: ../../source/getting_started/installation.md:191
+#: ../../source/getting_started/installation.md:195
 msgid ""
-"Download the wheel package suitable for your system (e.g., "
-"`kaiwu-1.3.1-py3-none-any.whl`)"
+"Download a supported SDK wheel that matches your Python version, operating "
+"system, and architecture."
 msgstr ""
-"Download the wheel package suitable for your system (e.g., "
-"`kaiwu-1.3.1-py3-none-any.whl`)"
+"Download a supported SDK wheel that matches your Python version, operating "
+"system, and architecture."
 
-#: ../../source/getting_started/installation.md:192
-msgid "Install the wheel:"
-msgstr "Install the wheel:"
+#: ../../source/getting_started/installation.md:196
+msgid ""
+"Install the wheel alongside KPP. This example uses Python 3.12 on Linux "
+"x86_64:"
+msgstr ""
+"Install the wheel alongside KPP. This example uses Python 3.12 on Linux "
+"x86_64:"
 
-#: ../../source/getting_started/installation.md:198
+#: ../../source/getting_started/installation.md:202
 msgid "Step 2: Set Environment Variables"
 msgstr "Step 2: Set Environment Variables"
 
-#: ../../source/getting_started/installation.md:200
+#: ../../source/getting_started/installation.md:204
 msgid ""
 "After installation, you need to configure the SDK authorization credentials."
 " Set the following environment variables:"
@@ -375,7 +403,7 @@ msgstr ""
 "After installation, you need to configure the SDK authorization credentials."
 " Set the following environment variables:"
 
-#: ../../source/getting_started/installation.md:207
+#: ../../source/getting_started/installation.md:211
 msgid ""
 "**Important:** The environment variable name is `SDK_CODE`, **not** "
 "`SDK_TOKEN`. Using the wrong variable name will cause authentication to "
@@ -385,15 +413,15 @@ msgstr ""
 "`SDK_TOKEN`. Using the wrong variable name will cause authentication to "
 "fail."
 
-#: ../../source/getting_started/installation.md:209
+#: ../../source/getting_started/installation.md:213
 msgid "Step 3: Initialize License in Code"
 msgstr "Step 3: Initialize License in Code"
 
-#: ../../source/getting_started/installation.md:211
+#: ../../source/getting_started/installation.md:215
 msgid "Then initialize the license in your code:"
 msgstr "Then initialize the license in your code:"
 
-#: ../../source/getting_started/installation.md:223
+#: ../../source/getting_started/installation.md:227
 msgid ""
 "**Note:** Always keep credentials in environment variables, never hardcode "
 "them in source code, as they could be accidentally committed to version "
@@ -405,15 +433,15 @@ msgstr ""
 "control. The credentials can be obtained from the <u>Kaiwu SDK page</u> on "
 "the QBoson platform."
 
-#: ../../source/getting_started/installation.md:225
+#: ../../source/getting_started/installation.md:229
 msgid "Obtain Quantum Computer Access"
 msgstr "Obtain Quantum Computer Access"
 
-#: ../../source/getting_started/installation.md:226
+#: ../../source/getting_started/installation.md:230
 msgid "How to Get QPU Access"
 msgstr "How to Get QPU Access"
 
-#: ../../source/getting_started/installation.md:227
+#: ../../source/getting_started/installation.md:231
 msgid ""
 "To experience true quantum computing capabilities, you need to obtain access"
 " to a quantum computer:"
@@ -421,35 +449,35 @@ msgstr ""
 "To experience true quantum computing capabilities, you need to obtain access"
 " to a quantum computer:"
 
-#: ../../source/getting_started/installation.md:229
+#: ../../source/getting_started/installation.md:233
 msgid "Register an account on the <u>QBoson platform</u>"
 msgstr "Register an account on the <u>QBoson platform</u>"
 
-#: ../../source/getting_started/installation.md:230
-msgid ""
-"Contact the official staff through the platform to request a quota for the "
-"real quantum device"
-msgstr ""
-"Contact the official staff through the platform to request a quota for the "
-"real quantum device"
-
-#: ../../source/getting_started/installation.md:232
-msgid ""
-"**Note:** Before obtaining access to the real quantum device, you can use "
-"simulators for development and testing. The Kaiwu SDK provides various "
-"classical optimizers (such as the simulated annealing optimizer) as "
-"classical alternatives to the quantum sampler."
-msgstr ""
-"**Note:** Before obtaining access to the real quantum device, you can use "
-"simulators for development and testing. The Kaiwu SDK provides various "
-"classical optimizers (such as the simulated annealing optimizer) as "
-"classical alternatives to the quantum sampler."
-
 #: ../../source/getting_started/installation.md:234
+msgid ""
+"Contact the official staff through the platform to request a quota for the "
+"real quantum device"
+msgstr ""
+"Contact the official staff through the platform to request a quota for the "
+"real quantum device"
+
+#: ../../source/getting_started/installation.md:236
+msgid ""
+"**Note:** Before obtaining access to the real quantum device, you can use "
+"simulators for development and testing. The Kaiwu SDK provides various "
+"classical optimizers (such as the simulated annealing optimizer) as "
+"classical alternatives to the quantum sampler."
+msgstr ""
+"**Note:** Before obtaining access to the real quantum device, you can use "
+"simulators for development and testing. The Kaiwu SDK provides various "
+"classical optimizers (such as the simulated annealing optimizer) as "
+"classical alternatives to the quantum sampler."
+
+#: ../../source/getting_started/installation.md:238
 msgid "Development Workflow Recommendation:"
 msgstr "Development Workflow Recommendation:"
 
-#: ../../source/getting_started/installation.md:253
+#: ../../source/getting_started/installation.md:257
 msgid ""
 "**Note:** Always validate your model with the classical simulator before "
 "consuming QPU quota."
@@ -457,11 +485,11 @@ msgstr ""
 "**Note:** Always validate your model with the classical simulator before "
 "consuming QPU quota."
 
-#: ../../source/getting_started/installation.md:254
+#: ../../source/getting_started/installation.md:258
 msgid "Verify Installation"
 msgstr "Verify Installation"
 
-#: ../../source/getting_started/installation.md:256
+#: ../../source/getting_started/installation.md:260
 msgid ""
 "After installation, run the following code to verify that the installation "
 "was successful:"
@@ -469,21 +497,21 @@ msgstr ""
 "After installation, run the following code to verify that the installation "
 "was successful:"
 
-#: ../../source/getting_started/installation.md:258
+#: ../../source/getting_started/installation.md:262
 msgid "Three Verification Steps"
 msgstr "Three Verification Steps"
 
-#: ../../source/getting_started/installation.md:260
+#: ../../source/getting_started/installation.md:264
 msgid ""
 "**Check versions:** Confirm PyTorch (2.x) & Kaiwu SDK (v1.3.1+) are loaded"
 msgstr ""
 "**Check versions:** Confirm PyTorch (2.x) & Kaiwu SDK (v1.3.1+) are loaded"
 
-#: ../../source/getting_started/installation.md:261
+#: ../../source/getting_started/installation.md:265
 msgid "**Test SDK backend:** Verify the classical SA solver works"
 msgstr "**Test SDK backend:** Verify the classical SA solver works"
 
-#: ../../source/getting_started/installation.md:262
+#: ../../source/getting_started/installation.md:266
 msgid ""
 "**Instantiate KPP model:** Confirm `RestrictedBoltzmannMachine` imports and "
 "initializes"
@@ -491,15 +519,15 @@ msgstr ""
 "**Instantiate KPP model:** Confirm `RestrictedBoltzmannMachine` imports and "
 "initializes"
 
-#: ../../source/getting_started/installation.md:264
+#: ../../source/getting_started/installation.md:268
 msgid "Smoke-Test Code"
 msgstr "Smoke-Test Code"
 
-#: ../../source/getting_started/installation.md:289
+#: ../../source/getting_started/installation.md:293
 msgid "Expected Output"
 msgstr "Expected Output"
 
-#: ../../source/getting_started/installation.md:298
+#: ../../source/getting_started/installation.md:302
 msgid ""
 "If no error occurs, your environment is ready. You can now build models and "
 "validate with classical samplers, then switch to the quantum sampler."
@@ -507,23 +535,23 @@ msgstr ""
 "If no error occurs, your environment is ready. You can now build models and "
 "validate with classical samplers, then switch to the quantum sampler."
 
-#: ../../source/getting_started/installation.md:300
+#: ../../source/getting_started/installation.md:304
 msgid "Development Environment Setup (Optional)"
 msgstr "Development Environment Setup (Optional)"
 
-#: ../../source/getting_started/installation.md:302
+#: ../../source/getting_started/installation.md:306
 msgid ""
-"If you plan to participate in the development of the plugin, you can install"
-" the development dependencies:"
+"To develop KPP, clone the repository and install the source package and "
+"development dependencies:"
 msgstr ""
-"If you plan to participate in the development of the plugin, you can install"
-" the development dependencies:"
+"To develop KPP, clone the repository and install the source package and "
+"development dependencies:"
 
-#: ../../source/getting_started/installation.md:308
+#: ../../source/getting_started/installation.md:314
 msgid "Run tests:"
 msgstr "Run tests:"
 
-#: ../../source/getting_started/installation.md:318
+#: ../../source/getting_started/installation.md:324
 msgid "Lint code style:"
 msgstr "Lint code style:"
 
@@ -788,3 +816,111 @@ msgstr "Lint code style:"
 
 #~ msgid "A: Navigate to the project directory and pull the latest code:"
 #~ msgstr ""
+
+#~ msgid ""
+#~ "Before installation, ensure your system meets the following requirements:"
+#~ msgstr ""
+#~ "Before installation, ensure your system meets the following requirements:"
+
+#~ msgid "Dependency"
+#~ msgstr "Dependency"
+
+#~ msgid "Required Version"
+#~ msgstr "Required Version"
+
+#~ msgid "Role"
+#~ msgstr "Role"
+
+#~ msgid "Base runtime (tested against 3.10 specifically)"
+#~ msgstr "Base runtime (tested against 3.10 specifically)"
+
+#~ msgid "2.7"
+#~ msgstr "2.7"
+
+#~ msgid "Tensor operations & automatic differentiation"
+#~ msgstr "Tensor operations & automatic differentiation"
+
+#~ msgid "2.2.6"
+#~ msgstr "2.2.6"
+
+#~ msgid "Linear algebra & SDK interfacing"
+#~ msgstr "Linear algebra & SDK interfacing"
+
+#~ msgid "v1.3.1+"
+#~ msgstr "v1.3.1+"
+
+#~ msgid "Ising optimization backend (classical SA + quantum CIM)"
+#~ msgstr "Ising optimization backend (classical SA + quantum CIM)"
+
+#~ msgid ""
+#~ "**Note:** Exact versions of PyTorch and NumPy are pinned in "
+#~ "`requirements/requirements.txt`. Kaiwu SDK v1.3.1 is the current recommended"
+#~ " release."
+#~ msgstr ""
+#~ "**Note:** Exact versions of PyTorch and NumPy are pinned in "
+#~ "`requirements/requirements.txt`. Kaiwu SDK v1.3.1 is the current recommended"
+#~ " release."
+
+#~ msgid ""
+#~ "You can choose either local setup (conda/pip) or Docker setup (recommended "
+#~ "for reproducibility and isolation)."
+#~ msgstr ""
+#~ "You can choose either local setup (conda/pip) or Docker setup (recommended "
+#~ "for reproducibility and isolation)."
+
+#~ msgid ""
+#~ "**Clone the Repository** Clone the project from GitHub to your local "
+#~ "machine:"
+#~ msgstr ""
+#~ "**Clone the Repository** Clone the project from GitHub to your local "
+#~ "machine:"
+
+#~ msgid "**Install Dependencies** Install the project dependencies:"
+#~ msgstr "**Install Dependencies** Install the project dependencies:"
+
+#~ msgid "Run"
+#~ msgstr "Run"
+
+#~ msgid "to confirm PyTorch is installed."
+#~ msgstr "to confirm PyTorch is installed."
+
+#~ msgid ""
+#~ "Kaiwu-PyTorch-Plugin depends on the **Kaiwu SDK** to provide quantum "
+#~ "computing capabilities. The Kaiwu SDK is a proprietary backend that provides"
+#~ " both classical simulation (SA) and quantum execution (CIM), and must be "
+#~ "installed separately."
+#~ msgstr ""
+#~ "Kaiwu-PyTorch-Plugin depends on the **Kaiwu SDK** to provide quantum "
+#~ "computing capabilities. The Kaiwu SDK is a proprietary backend that provides"
+#~ " both classical simulation (SA) and quantum execution (CIM), and must be "
+#~ "installed separately."
+
+#~ msgid "The Kaiwu SDK is available on PyPI. You can install it directly:"
+#~ msgstr "The Kaiwu SDK is available on PyPI. You can install it directly:"
+
+#~ msgid "Alternatively, add the following line to your `requirements.txt`:"
+#~ msgstr "Alternatively, add the following line to your `requirements.txt`:"
+
+#~ msgid ""
+#~ "If you need a specific version or have network restrictions, download the "
+#~ "SDK wheel from the QBoson platform:"
+#~ msgstr ""
+#~ "If you need a specific version or have network restrictions, download the "
+#~ "SDK wheel from the QBoson platform:"
+
+#~ msgid ""
+#~ "Download the wheel package suitable for your system (e.g., "
+#~ "`kaiwu-1.3.1-py3-none-any.whl`)"
+#~ msgstr ""
+#~ "Download the wheel package suitable for your system (e.g., "
+#~ "`kaiwu-1.3.1-py3-none-any.whl`)"
+
+#~ msgid "Install the wheel:"
+#~ msgstr "Install the wheel:"
+
+#~ msgid ""
+#~ "If you plan to participate in the development of the plugin, you can install"
+#~ " the development dependencies:"
+#~ msgstr ""
+#~ "If you plan to participate in the development of the plugin, you can install"
+#~ " the development dependencies:"

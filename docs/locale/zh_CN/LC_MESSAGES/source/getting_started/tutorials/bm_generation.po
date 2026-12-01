@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Kaiwu-PyTorch-Plugin 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-15 17:37+0800\n"
+"POT-Creation-Date: 2026-12-01 17:53+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: zh <LL@li.org>\n"
@@ -18,7 +18,7 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"Generated-By: Babel 2.17.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/getting_started/tutorials/bm_generation.md:1
 msgid ""
@@ -306,11 +306,18 @@ msgstr ""
 msgid ""
 "All sampling runs on multiple workers: each batch is split across processes,"
 " so the two conditional samplings proceed in parallel. A cosine schedule "
-"with linear warmup stabilizes early training. All sampling operations stay "
-"inside the PyTorch computation graph, enabling end-to-end backpropagation."
+"with linear warmup stabilizes early training. Sampling is a surrogate "
+"objective rather than a differentiable operation: positive- and negative-"
+"phase samples are drawn under ``torch.no_grad()`` and detached, then enter "
+"the objective as constant inputs. Gradients flow through the "
+"energy/objective to the model parameters (e.g., ``quadratic_coef`` and "
+"``linear_bias``); the sampler itself does not participate in "
+"backpropagation."
 msgstr ""
-"所有采样都在多个 worker 上运行：每个批次按进程切分，两个条件采样并行执行。带线性 warmup 的余弦调度稳定训练初期。所有采样操作都嵌入 "
-"PyTorch 计算图，支持端到端反向传播。"
+"所有采样均在多个 worker 上运行：每个批次按进程切分，两个条件采样并行执行。带线性 warmup "
+"的余弦调度可稳定训练初期。采样是一种代理目标而非可微分操作：正相与负相样本在 ``torch.no_grad()`` 下抽取并被 "
+"detach，随后作为常量输入进入目标函数。梯度经能量/目标函数流向模型参数（如 ``quadratic_coef`` 和 "
+"``linear_bias``）；采样器本身不参与反向传播。"
 
 #: ../../source/getting_started/tutorials/bm_generation.md:86
 msgid ""
@@ -321,11 +328,11 @@ msgstr ""
 "此处使用的采样器抽象，即在不改动流水线其余部分的前提下在 SA ↔ CIM 之间切换，在[将量子采样器集成到 "
 "PyTorch](quantum_sampling_pytorch.md)中介绍。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:88
+#: ../../source/getting_started/tutorials/bm_generation.md:90
 msgid "Quick Start"
 msgstr "快速开始"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:90
+#: ../../source/getting_started/tutorials/bm_generation.md:92
 msgid ""
 "The steps below condense `example/bm_generation/train_bm.ipynb` with imports"
 " omitted; the notebook is the fully runnable walkthrough."
@@ -333,7 +340,7 @@ msgstr ""
 "以下步骤浓缩自 `example/bm_generation/train_bm.ipynb`，省略了 import；该 notebook "
 "即完整可运行的演练。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:92
+#: ../../source/getting_started/tutorials/bm_generation.md:94
 msgid ""
 "**1. Build the sampler.** Use simulated annealing (SA) for local debugging; "
 "for quantum hardware, swap in a `CIMOptimizer` wrapped in "
@@ -342,7 +349,7 @@ msgstr ""
 "**1. 构建采样器。** 本地调试使用模拟退火（SA）；接入量子硬件时，换成经 `PrecisionReducer` 包装的 "
 "`CIMOptimizer`——流水线其余部分保持不变。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:101
+#: ../../source/getting_started/tutorials/bm_generation.md:103
 msgid ""
 "**2. Wrap the data.** `CSVDataset` takes a numpy array shaped `(num_columns,"
 " num_rows)` and `DataLoader` provides batching."
@@ -350,7 +357,7 @@ msgstr ""
 "**2. 封装数据。** `CSVDataset` 接收形状为 `(num_columns, num_rows)` 的 numpy "
 "数组，`DataLoader` 负责分批。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:108
+#: ../../source/getting_started/tutorials/bm_generation.md:110
 msgid ""
 "**3. Initialize the trainer.** `Trainer` requires three positional "
 "arguments, `(data, saver, worker)`: the dataloader, a `Saver` for "
@@ -362,7 +369,7 @@ msgstr ""
 "worker)`：数据加载器、用于保存检查点与损失日志的 `Saver`，以及采样器。`num_output` "
 "指定用于条件（NCL）项的尾部可见单元；此处为 `0`，因此本次运行为纯无监督生成（见上文工作原理）。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:116
+#: ../../source/getting_started/tutorials/bm_generation.md:118
 msgid ""
 "**4. Set the hyperparameters.** Learning rates go through "
 "`set_learning_parameters`; the KL / NCL balance goes through "
@@ -374,13 +381,13 @@ msgstr ""
 "`set_cost_parameter` 设置——`alpha` 控制 KL 项相对 NCL 项的权重。`beta` 仅用于 API "
 "兼容，当前目标函数不使用它。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:123
+#: ../../source/getting_started/tutorials/bm_generation.md:125
 msgid ""
 "**5. Train.** Training counts steps rather than epochs; `num_processes` "
 "parallelizes the positive-phase conditional sampling across workers."
 msgstr "**5. 训练。** 训练按步数而非轮数（epoch）计数；`num_processes` 将正相条件采样并行到多个进程。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:129
+#: ../../source/getting_started/tutorials/bm_generation.md:131
 msgid ""
 "After training, `sample_bm.ipynb` loads the checkpoint, samples joint "
 "visible+hidden states with the same sampler, deduplicates them, and compares"
@@ -388,35 +395,35 @@ msgid ""
 msgstr ""
 "训练结束后，`sample_bm.ipynb` 加载检查点，用同一采样器采样完整的可见+隐藏联合状态，去重后通过 PCA 将可见层切片与训练数据对比。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:131
+#: ../../source/getting_started/tutorials/bm_generation.md:133
 msgid "Key Code"
 msgstr "核心代码"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:133
+#: ../../source/getting_started/tutorials/bm_generation.md:135
 msgid "1. Trainer Initialization"
 msgstr "1\\. 训练器初始化"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:135
+#: ../../source/getting_started/tutorials/bm_generation.md:137
 msgid ""
 "The `Trainer` class initializes a fully connected `BoltzmannMachine` and "
 "sets up shared memory for multiprocess sampling:"
 msgstr "`Trainer` 类初始化一个全连接的 `BoltzmannMachine`，并为多进程采样设置共享内存："
 
-#: ../../source/getting_started/tutorials/bm_generation.md:141
+#: ../../source/getting_started/tutorials/bm_generation.md:143
 msgid "Key initialization details:"
 msgstr "关键初始化细节："
 
-#: ../../source/getting_started/tutorials/bm_generation.md:142
+#: ../../source/getting_started/tutorials/bm_generation.md:144
 msgid ""
 "`BoltzmannMachine(num_nodes=num_visible + num_hidden)` — fully connected "
 "graph"
 msgstr "`BoltzmannMachine(num_nodes=num_visible + num_hidden)` — 全连接图"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:143
+#: ../../source/getting_started/tutorials/bm_generation.md:145
 msgid "`share_memory()` — enables multi-process sampling without copying"
 msgstr "`share_memory()` — 支持多进程采样，无需复制数据"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:144
+#: ../../source/getting_started/tutorials/bm_generation.md:146
 #, python-brace-format
 msgid "`cost_param = {\"alpha\": 0.5, \"beta\": 0.5}` — KL/NCL balance"
 msgstr "`cost_param = {\"alpha\": 0.5, \"beta\": 0.5}` — KL/NCL 平衡"
@@ -450,39 +457,39 @@ msgid ""
 "Multi-process: `num_processes` workers run `condition_sample` in parallel"
 msgstr "多进程：`num_processes` 个工作进程并行运行 `condition_sample`"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:163
+#: ../../source/getting_started/tutorials/bm_generation.md:161
 msgid "3. Multi-process Sampling Worker"
 msgstr "3\\. 多进程采样工作进程"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:165
+#: ../../source/getting_started/tutorials/bm_generation.md:163
 msgid ""
 "The worker function runs in separate processes, performing both full and "
 "partial conditional sampling for the KL and NCL terms:"
 msgstr "工作函数在独立进程中运行，为 KL 和 NCL 项执行完整和部分条件采样："
 
-#: ../../source/getting_started/tutorials/bm_generation.md:171
+#: ../../source/getting_started/tutorials/bm_generation.md:169
 msgid "Training and Evaluation"
 msgstr "训练与评估"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:173
+#: ../../source/getting_started/tutorials/bm_generation.md:171
 msgid ""
 "**Loss curve**: `Saver` appends each step's loss to `loss.txt`; plot it to "
 "confirm convergence."
 msgstr "**损失曲线**：`Saver` 将每步损失追加到 `loss.txt`；绘制该文件确认收敛。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:174
+#: ../../source/getting_started/tutorials/bm_generation.md:172
 msgid ""
 "**Checkpoints**: the model is saved periodically as `checkpoint_step_<n>.pt`"
 " for later sampling or resumption."
 msgstr "**检查点**：模型定期保存为 `checkpoint_step_<n>.pt`，用于后续采样或续训。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:175
+#: ../../source/getting_started/tutorials/bm_generation.md:173
 msgid ""
 "**Weight visualization**: during training, the trainer can render weight "
 "matrices and their gradients for debugging."
 msgstr "**权重可视化**：训练过程中，训练器可渲染权重矩阵及其梯度，便于调试。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:176
+#: ../../source/getting_started/tutorials/bm_generation.md:174
 msgid ""
 "**Generated samples**: compare the distribution of generated samples against"
 " the original data (histograms / scatter plots in `sample_bm.ipynb`)."
