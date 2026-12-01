@@ -15,7 +15,7 @@ The interfaces most used in training are:
 
 - `get_hidden(s_visible, ...)`: builds the positive-phase state containing both visible and hidden states for an RBM.
 - `sample(sampler)`: constructs the Ising matrix from the current model parameters, calls `sampler.solve()`, and returns the negative-phase state tensor.
-- `objective(s_positive, s_negative)`: computes a surrogate objective whose gradient is equivalent to the negative log-likelihood gradient.
+- `objective(s_positive, s_negative)`: computes a surrogate objective whose gradient estimates the negative log-likelihood gradient when `s_positive` follows the data-conditioned distribution (observed units clamped, hidden units conditional) and `s_negative` follows the model distribution, with both states held fixed during differentiation.
 
 Note that `sample()` does **not** take a data state as input, nor does it return separate visible and hidden tensors; `objective()` takes exactly the two phase tensors.
 

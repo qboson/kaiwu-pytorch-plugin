@@ -1,6 +1,6 @@
 # Q-VAE for Energy-Supervised Anomaly Detection
 
-> This case study extends the [Q-VAE MNIST tutorial](qvae_mnist.md) to tabular anomaly detection. It introduces CleanEnergyQVAE: a Q-VAE with a free-energy scoring head, where normal samples get lower free energy and anomalies get higher free energy. Built on the Q-ELBO framework, this study adds threshold search and PR/ROC evaluation.
+> This case study extends the [Q-VAE MNIST tutorial](qvae_mnist.md) to tabular anomaly detection. It introduces CleanEnergyQVAE: a Q-VAE with a free-energy scoring head, where normal samples get lower free energy and anomalies get higher free energy. Built on the Q-VAE surrogate-objective framework, this study adds threshold search and PR/ROC evaluation.
 
 ## Overview
 
@@ -61,7 +61,7 @@ The key innovations:
 3. **Threshold search**: best-F1 over a candidate grid determines the decision boundary.
 4. **Evaluation**: PR-AUC, ROC-AUC, precision, recall, F1 measure anomaly detection quality.
 
-The Q-ELBO still provides the reconstruction loss and KL divergence; the free-energy head adds an anomaly-specific scoring objective.
+The Q-VAE objective still provides the reconstruction loss and KL gradient surrogate (not a normalized KL); the free-energy head adds an anomaly-specific scoring objective.
 
 ---
 
@@ -69,7 +69,7 @@ The Q-ELBO still provides the reconstruction loss and KL divergence; the free-en
 
 The steps below are the two command-line entry points of `example/qvae_anomaly`; `qvae_anomaly_demo.ipynb` provides the interactive equivalent, and `run_public_ad.sh` runs both steps in one command.
 
-**1. Train.** `train_public_ad.py` trains `CleanEnergyQVAE` with the energy-supervised loss on a public anomaly benchmark. `--dataset` selects the tabular benchmark (e.g., `thyroid`, `creditcard`); `--lambda-anom` sets the weight of the anomaly energy term relative to the Q-ELBO objective.
+**1. Train.** `train_public_ad.py` trains `CleanEnergyQVAE` with the energy-supervised loss on a public anomaly benchmark. `--dataset` selects the tabular benchmark (e.g., `thyroid`, `creditcard`); `--lambda-anom` sets the weight of the anomaly energy term relative to the Q-VAE surrogate objective.
 
 ```bash
 python train_public_ad.py --dataset thyroid --epochs 20 --lambda-anom 1.0
@@ -126,4 +126,4 @@ over a candidate grid.
 - CleanEnergyQVAE extends Q-VAE with a free-energy scoring head for anomaly detection.
 - Energy-supervised loss separates normal from anomalous samples in latent space.
 - Threshold search with best-F1 determines the decision boundary.
-- The Q-ELBO framework remains the same; only the scoring head and loss objective are added.
+- The Q-VAE surrogate-objective framework remains the same; only the scoring head and loss objective are added.
