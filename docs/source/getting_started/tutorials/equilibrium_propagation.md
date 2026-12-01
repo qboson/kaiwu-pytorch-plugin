@@ -14,6 +14,53 @@ Beta is 2, initialization scale 2, batch size 20, learning rate 0.05 and SA
 iterations per temperature 50. `--validation-only` excludes the test set.
 `--evaluate` restores a checkpoint for evaluation, not training resume.
 
+## One free phase and one nudged phase
+
+Try one update on a one-spin classifier before running MNIST. This example
+uses a local solver that returns both spin assignments with the reference spin
+fixed at −1. `equilibrate()` decodes the reference spin and selects the
+lowest-energy assignment for each input. No SDK activation, data download or
+hardware access is needed for this example.
+
+```python
+import numpy as np
+import torch
+
+from kaiwu.torch_plugin import EquilibriumPropagation
+
+
+class OneSpinSampler:
+    def solve(self, matrix):
+        if matrix.shape != (2, 2):
+            raise ValueError("Expected one model spin and one reference spin")
+        return np.array([[-1, -1], [1, -1]])
+
+
+inputs = torch.tensor([[-1.0], [1.0]])
+targets = inputs.clone()
+model = EquilibriumPropagation(layer_sizes=(1, 1))
+with torch.no_grad():
+    model.layers[0].weight.fill_(-0.4)
+
+sampler = OneSpinSampler()
+optimizer = torch.optim.SGD(model.parameters(), lr=0.5)
+beta = 2.0
+
+free = model.equilibrate(inputs, sampler)
+nudged = model.equilibrate(inputs, sampler, target=targets, beta=beta)
+optimizer.zero_grad(set_to_none=True)
+model.objective(inputs, free, nudged, beta).backward()
+optimizer.step()
+
+assert torch.equal(free[0], -targets)
+assert torch.equal(model.equilibrate(inputs, sampler)[0], targets)
+```
+
+The negative initial weight predicts the opposite of each target in the free
+phase. The nudged phase uses the targets during relaxation. Using the same
+positive `beta` for nudging and `objective()` scales the energy difference,
+and one SGD update makes the free-phase predictions agree with the targets.
+
 ## Reference observations
 
 | Execution | Test accuracy | Total (min) | SA (min) | Non-SA (min) |
