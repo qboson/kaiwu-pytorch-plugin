@@ -79,6 +79,31 @@ def test_training_and_checkpoint_evaluation(entry, monkeypatch, tmp_path, conv):
     assert not (output / "checkpoint.tmp").exists()
 
 
+def test_evaluation_respects_explicit_subset_limits(entry, monkeypatch, tmp_path):
+    """A checkpoint can be reevaluated on smaller subsets of the saved splits."""
+    def synthetic_split(path, train, download):
+        del train
+        return SyntheticMNIST(path, train=True, download=download)
+
+    monkeypatch.setattr(entry, "MNIST", synthetic_split)
+    training = tmp_path / "training"
+    monkeypatch.setattr(sys, "argv", [
+        "train_mnist", "--output-dir", str(training), "--n-val", "2", "--hidden", "2",
+        "--limit-train", "4", "--limit-eval", "2",
+    ])
+    entry.main()
+
+    evaluation = tmp_path / "evaluation"
+    monkeypatch.setattr(sys, "argv", [
+        "train_mnist", "--evaluate", str(training / "checkpoint.pt"),
+        "--output-dir", str(evaluation), "--limit-train", "2", "--limit-eval", "1",
+    ])
+    entry.main()
+    metrics = json.loads((evaluation / "evaluation.json").read_text())
+    assert (metrics["eval_sa_calls"], metrics["test_sa_calls"]) == (3, 1)
+    assert (metrics["n_train"], metrics["n_val"], metrics["n_test"]) == (2, 1, 1)
+
+
 @pytest.mark.parametrize("flag,value", [
     ("--epochs", "0"), ("--batch-size", "-1"), ("--beta", "nan"),
     ("--lr", "inf"), ("--input-scale", "0"), ("--split-seed", "-1"),
