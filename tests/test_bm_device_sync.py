@@ -2,7 +2,13 @@
 
 ``AbstractBoltzmannMachine`` stores its device as a plain attribute. PyTorch's
 ``nn.Module.to()`` moves child modules through ``_apply()`` *without* calling a
-child's ``.to()`` override, so transfers must synchronize in ``_apply``.
+child's ``.to()`` override, so device bookkeeping must live in ``_apply``:
+otherwise a BM nested inside another module (for example
+``EnergyModel.energy_bm``) keeps a stale ``self.device`` after its parameters
+were moved, and ``_to_ising_matrix()`` crashes mixing two devices. Updating
+``self.device`` after parameter conversion keeps work buffers created with
+that attribute on the same device as the model parameters.
+
 Loading a parent checkpoint with ``assign=True`` also replaces the child's
 parameters and needs synchronization before the next sampler call.
 
