@@ -123,6 +123,24 @@ Key training details:
 - Weight decay: 0.02 for weights, 0.05 for biases
 - Verbose mode prints objective loss and weight statistics every 20 iterations
 
+#### Optional differentiable reconstruction
+
+For a custom reconstruction loss, enable gradients in both probability passes
+of a `RestrictedBoltzmannMachine`. Here `inputs` is a batch of visible values
+on the same device as `rbm`.
+
+```python
+n_visible = rbm.num_visible
+hidden = rbm.get_hidden(inputs, requires_grad=True)[:, n_visible:]
+reconstructed = rbm.get_visible(hidden, requires_grad=True)[:, :n_visible]
+loss = (reconstructed - inputs.detach()).square().mean()
+loss.backward()
+```
+
+`get_visible` runs without gradients by default. With `bernoulli=True`, its
+visible outputs are discrete samples and have no gradient through their
+sampling probabilities.
+
 ### 3. Feature Extraction and Classification
 
 After training, `RBMRunner.transform()` extracts hidden-layer features, which are then fed to a downstream classifier:
