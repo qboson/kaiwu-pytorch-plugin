@@ -155,6 +155,28 @@ class EPConv2d(nn.Module):
         return self.bias.repeat_interleave(positions)
 
 
+_EP_LINEAR_DRIVE = EPLinear.drive
+_EP_CONV_DRIVE = EPConv2d.drive
+
+
+def _ising_first_drive(layer: nn.Module, previous: torch.Tensor) -> torch.Tensor:
+    """Compute native first-layer fields without low-precision accumulation."""
+    drive = layer.drive
+    implementation = getattr(drive, "__func__", None)
+    if implementation not in (_EP_LINEAR_DRIVE, _EP_CONV_DRIVE):
+        return drive(previous.to(layer.weight.dtype))
+    dtype = (torch.float32 if layer.weight.dtype in (torch.float16, torch.bfloat16)
+             else layer.weight.dtype)
+    with torch.autocast(device_type=previous.device.type, enabled=False):
+        previous = previous.to(dtype)
+        weight = layer.weight.to(dtype)
+        if implementation is _EP_LINEAR_DRIVE:
+            return previous @ weight
+        images = previous.reshape(-1, *layer.in_shape)
+        output = F.conv2d(images, weight, stride=layer.stride, padding=layer.padding)
+        return output.reshape(images.shape[0], layer.out_features)
+
+
 class EquilibriumPropagation(nn.Module):
     """Equilibrium-propagation network built from a stack of layers.
 
@@ -263,7 +285,7 @@ class EquilibriumPropagation(nn.Module):
                 cols = slice(starts[index], starts[index + 1])
                 field = layer.bias_vector().detach().to(torch.float64)
                 if index == 0:
-                    drive = layer.drive(inputs.reshape(1, -1).to(layer.weight.dtype))
+                    drive = _ising_first_drive(layer, inputs.reshape(1, -1))
                     field = field + drive.reshape(-1).to(torch.float64)
                 else:
                     # Symmetry counts each coupling twice in the quadratic form.

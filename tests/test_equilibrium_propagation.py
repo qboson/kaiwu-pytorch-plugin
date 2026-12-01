@@ -94,6 +94,92 @@ def predictions(model, sampler, inputs):
         return (output.drive(states[-2]) + output.bias_vector()).argmax(dim=1), states
 
 
+@pytest.mark.parametrize("kind", ["linear", "conv"])
+@pytest.mark.parametrize(
+    "dtype,autocast",
+    [(torch.float16, False), (torch.bfloat16, False), (torch.float32, True),
+     (torch.float32, False), (torch.float64, False)],
+)
+def test_first_layer_ising_matrix_avoids_low_precision_overflow(kind, dtype, autocast):
+    """Finite first-layer fields must reach the solver without low-precision overflow."""
+    if kind == "linear":
+        layer = EPLinear(2, 1, dtype=dtype)
+        weight = 40000.0
+    else:
+        layer = EPConv2d((1, 2, 2), 1, 2, dtype=dtype)
+        weight = 20000.0
+    with torch.no_grad():
+        layer.weight.fill_(weight)
+        layer.bias.fill_(-40000.0)
+    model = EquilibriumPropagation([layer])
+    inputs = torch.ones((1, layer.in_features), dtype=dtype)
+    target = -torch.ones((1, 1), dtype=dtype)
+    previous_weight = layer.weight.detach().clone()
+    previous_bias = layer.bias.detach().clone()
+    # The exact field uses the represented weights, including BF16 rounding.
+    field = layer.weight.detach().double().sum().item() + layer.bias.item()
+    expected = np.array([[0.0, (field - 60000.0) / 2],
+                         [(field - 60000.0) / 2, 0.0]])
+    with torch.autocast("cpu", dtype=torch.float16, enabled=autocast):
+        matrix = model.ising_matrix(inputs[0], target[0], beta=60000.0)
+        free = model.equilibrate(inputs, EnumerateSampler())
+        nudged = model.equilibrate(inputs, EnumerateSampler(), target, beta=60000.0)
+    np.testing.assert_array_equal(matrix, expected)
+    torch.testing.assert_close(free[0], torch.ones_like(free[0]))
+    torch.testing.assert_close(nudged[0], -torch.ones_like(nudged[0]))
+    torch.testing.assert_close(layer.weight, previous_weight, rtol=0, atol=0)
+    torch.testing.assert_close(layer.bias, previous_bias, rtol=0, atol=0)
+    assert layer.weight.dtype == dtype
+
+
+@pytest.mark.parametrize("kind", ["linear", "conv"])
+def test_first_layer_ising_matrix_respects_overridden_drive(kind):
+    """Custom layer behavior must not be replaced with the native calculation."""
+    class DoubledLinear(EPLinear):
+        def drive(self, previous):
+            return 2 * super().drive(previous)
+
+    class DoubledConv(EPConv2d):
+        def drive(self, previous):
+            return 2 * super().drive(previous)
+
+    layer = DoubledLinear(2, 1) if kind == "linear" else DoubledConv((1, 1, 2), 1, 1)
+    with torch.no_grad():
+        layer.weight.fill_(0.25)
+        layer.bias.zero_()
+    matrix = EquilibriumPropagation([layer]).ising_matrix(torch.ones(2))
+    if kind == "linear":
+        np.testing.assert_array_equal(matrix, [[0.0, 0.5], [0.5, 0.0]])
+    else:
+        np.testing.assert_array_equal(matrix, [[0.0, 0.0, 0.25],
+                                                [0.0, 0.0, 0.25],
+                                                [0.25, 0.25, 0.0]])
+
+
+def test_first_convolution_does_not_expand_dense_coupling(monkeypatch):
+    """First-layer convolution must not allocate a dense input coupling matrix."""
+    layer = EPConv2d((1, 2, 2), 1, 2)
+    def fail_if_called():
+        raise AssertionError("first-layer convolution expanded the dense coupling")
+    monkeypatch.setattr(layer, "coupling", fail_if_called)
+    matrix = EquilibriumPropagation([layer]).ising_matrix(torch.ones(4))
+    assert np.isfinite(matrix).all()
+
+
+def test_first_layer_ising_matrix_respects_class_drive_override(monkeypatch):
+    """Replacing a layer's class method must change the Ising field too."""
+    original_drive = EPLinear.drive
+    def doubled_drive(self, previous):
+        return 2 * original_drive(self, previous)
+    monkeypatch.setattr(EPLinear, "drive", doubled_drive)
+    layer = EPLinear(2, 1)
+    with torch.no_grad():
+        layer.weight.fill_(0.25)
+        layer.bias.zero_()
+    matrix = EquilibriumPropagation([layer]).ising_matrix(torch.ones(2))
+    np.testing.assert_array_equal(matrix, [[0.0, 0.5], [0.5, 0.0]])
+
+
 class TestEquilibriumPropagation(unittest.TestCase):
     """Energy, Ising mapping and the EP objective."""
 
