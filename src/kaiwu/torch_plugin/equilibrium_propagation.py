@@ -257,7 +257,7 @@ class EquilibriumPropagation(nn.Module):
         starts = np.cumsum((0,) + widths).tolist()
         size = starts[-1]
         with torch.no_grad():
-            matrix = torch.zeros((size + 1, size + 1), dtype=torch.float64)
+            matrix = torch.zeros((size + 1, size + 1), dtype=torch.float64, device="cpu")
             last = len(self.layers) - 1
             for index, layer in enumerate(self.layers):
                 cols = slice(starts[index], starts[index + 1])
