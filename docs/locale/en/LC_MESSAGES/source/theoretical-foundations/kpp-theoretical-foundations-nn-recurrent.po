@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Kaiwu-PyTorch-Plugin 0.2.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-08 15:02+0800\n"
+"POT-Creation-Date: 2026-11-30 18:26+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: en <LL@li.org>\n"
@@ -137,6 +137,19 @@ msgstr "w_{ij} = w_{ji},\\quad \\forall i, j"
 msgid "and there are no self-connections: $w_{ii} = 0$."
 msgstr "and there are no self-connections: $w_{ii} = 0$."
 
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:31
+#, python-brace-format
+msgid ""
+"The network operates in discrete time. At each time step, a single unit is "
+"selected at random (or according to a fixed schedule) and its state is "
+"updated according to the deterministic sign update (Eq. {eq}`eq-sign-"
+"update`, Section 1.1):"
+msgstr ""
+"The network operates in discrete time. At each time step, a single unit is "
+"selected at random (or according to a fixed schedule) and its state is "
+"updated according to the deterministic sign update (Eq. {eq}`eq-sign-"
+"update`, Section 1.1):"
+
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:33
 #, python-brace-format
 msgid "x_i \\leftarrow \\text{sign}\\left( \\sum_{j \\neq i} w_{ij} x_j + b_i \\right)"
@@ -194,12 +207,17 @@ msgstr ""
 "\\mathbf{b}^\\top \\mathbf{x}"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:46
+#, python-brace-format
 msgid ""
-"To verify that energy never increases, consider a flip of unit $i$from $x_i$"
-" to $x_i' = -x_i$. The change in energy is:"
+"For $x_i \\in \\{-1,+1\\}$, flipping a unit means $x_i' = -x_i$; the $0/1$ "
+"encoding uses $x_i' = 1 - x_i$ with the coefficient transformation in "
+"Section 1.2. To verify that energy never increases, consider a flip of unit "
+"$i$ from $x_i$ to $x_i' = -x_i$. The change in energy is:"
 msgstr ""
-"To verify that energy never increases, consider a flip of unit $i$from $x_i$"
-" to $x_i' = -x_i$. The change in energy is:"
+"For $x_i \\in \\{-1,+1\\}$, flipping a unit means $x_i' = -x_i$; the $0/1$ "
+"encoding uses $x_i' = 1 - x_i$ with the coefficient transformation in "
+"Section 1.2. To verify that energy never increases, consider a flip of unit "
+"$i$ from $x_i$ to $x_i' = -x_i$. The change in energy is:"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:48
 #, python-brace-format
@@ -230,14 +248,14 @@ msgid ""
 "Because the energy is bounded below (for finite weights and binary units), "
 "the network must eventually reach a **local minimum** of the energy "
 "function, where no single-unit flip can further lower the energy. These "
-"local minima are the **attractors** of the dynamic, which states toward "
-"which nearby initial configurations evolve."
+"local minima are the **attractors** of the dynamics: states toward which "
+"nearby initial configurations evolve."
 msgstr ""
 "Because the energy is bounded below (for finite weights and binary units), "
 "the network must eventually reach a **local minimum** of the energy "
 "function, where no single-unit flip can further lower the energy. These "
-"local minima are the **attractors** of the dynamic, which states toward "
-"which nearby initial configurations evolve."
+"local minima are the **attractors** of the dynamics: states toward which "
+"nearby initial configurations evolve."
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:54
 msgid "Storing Memories as Attractors"
@@ -260,6 +278,19 @@ msgstr ""
 "with a corrupted or partial version of a stored pattern as the initial "
 "state, the network's deterministic descent down the energy landscape will "
 "restore the complete, original memory."
+
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:57
+#, python-brace-format
+msgid ""
+"The **Hebbian learning rule** provides a biologically inspired prescription "
+"for setting weights. For binary $ \\{-1, +1\\}$patterns, the weight between "
+"units $i$ and $j$ is set by the Hebbian rule (Eq. {eq}`eq-hebbian`, Section "
+"1.1):"
+msgstr ""
+"The **Hebbian learning rule** provides a biologically inspired prescription "
+"for setting weights. For binary $ \\{-1, +1\\}$patterns, the weight between "
+"units $i$ and $j$ is set by the Hebbian rule (Eq. {eq}`eq-hebbian`, Section "
+"1.1):"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:59
 #, python-brace-format
@@ -410,11 +441,13 @@ msgstr ""
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:85
 msgid ""
-"**Parallel processing**: All units update concurrently, allowing fast "
-"retrieval times that are independent of the number of stored memories."
+"**Local updates**: The asynchronous dynamics above updates one unit at a "
+"time using its local input. Updating all units synchronously can produce "
+"cycles and is not covered by the same convergence argument."
 msgstr ""
-"**Parallel processing**: All units update concurrently, allowing fast "
-"retrieval times that are independent of the number of stored memories."
+"**Local updates**: The asynchronous dynamics above updates one unit at a "
+"time using its local input. Updating all units synchronously can produce "
+"cycles and is not covered by the same convergence argument."
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:87
 msgid "Capacity Limitations and Spurious Attractors"
@@ -452,11 +485,13 @@ msgstr ""
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:93
 msgid ""
-"**Spin-reversed states**: The global negation of any stored pattern is also "
-"an attractor."
+"**Spin-reversed states**: With zero external bias ($b_i = 0$), the global "
+"negation of any stored pattern is also an attractor. A non-zero bias breaks "
+"this symmetry."
 msgstr ""
-"**Spin-reversed states**: The global negation of any stored pattern is also "
-"an attractor."
+"**Spin-reversed states**: With zero external bias ($b_i = 0$), the global "
+"negation of any stored pattern is also an attractor. A non-zero bias breaks "
+"this symmetry."
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:94
 msgid ""
@@ -514,6 +549,17 @@ msgstr ""
 msgid "P(x_i = 1) = \\sigma\\left( \\frac{\\sum_j w_{ij} x_j + b_i}{T} \\right)"
 msgstr "P(x_i = 1) = \\sigma\\left( \\frac{\\sum_j w_{ij} x_j + b_i}{T} \\right)"
 
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:105
+#, python-brace-format
+msgid ""
+"This single stochastic update (Eq. {eq}`eq-stoch-update`, Section 1.1) "
+"transforms the Hopfield network from a deterministic content-addressable "
+"memory into a **probabilistic generative model** capable of:"
+msgstr ""
+"This single stochastic update (Eq. {eq}`eq-stoch-update`, Section 1.1) "
+"transforms the Hopfield network from a deterministic content-addressable "
+"memory into a **probabilistic generative model** capable of:"
+
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:107
 msgid ""
 "**Sampling from a distribution**: The network no longer converges to a "
@@ -557,6 +603,19 @@ msgstr ""
 "canonical ensemble (see Section [1.2 The Boltzmann Distribution and "
 "Equilibrium](kpp-theoretical-foundations-stat-boltzmann.md)) rather than "
 "simply descending into the nearest deterministic fixed point."
+
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:113
+#, python-brace-format
+msgid ""
+"The connection is profound: the Hopfield network defines the **energy "
+"landscape**, while the Boltzmann machine defines the **probability "
+"distribution** over that landscape. The two are intimately related by the "
+"Boltzmann distribution (Eq. {eq}`eq-boltzmann-dist`, Section 1.2):"
+msgstr ""
+"The connection is profound: the Hopfield network defines the **energy "
+"landscape**, while the Boltzmann machine defines the **probability "
+"distribution** over that landscape. The two are intimately related by the "
+"Boltzmann distribution (Eq. {eq}`eq-boltzmann-dist`, Section 1.2):"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recurrent.md:115
 #, python-brace-format
@@ -639,48 +698,6 @@ msgstr ""
 "distribution**, linking deterministic attractor dynamics to probabilistic "
 "inference."
 
-msgid ""
-"The network operates in discrete time. At each time step, a single unit is "
-"selected at random (or according to a fixed schedule) and its state is "
-"updated according to the deterministic sign update (Eq. {eq}`eq-sign-"
-"update`, Section 1.1):"
-msgstr ""
-"The network operates in discrete time. At each time step, a single unit is "
-"selected at random (or according to a fixed schedule) and its state is "
-"updated according to the deterministic sign update (Eq. {eq}`eq-sign-"
-"update`, Section 1.1):"
-
-msgid ""
-"The **Hebbian learning rule** provides a biologically inspired prescription "
-"for setting weights. For binary $ \\{-1, +1\\}$patterns, the weight between "
-"units $i$ and $j$ is set by the Hebbian rule (Eq. {eq}`eq-hebbian`, Section "
-"1.1):"
-msgstr ""
-"The **Hebbian learning rule** provides a biologically inspired prescription "
-"for setting weights. For binary $ \\{-1, +1\\}$patterns, the weight between "
-"units $i$ and $j$ is set by the Hebbian rule (Eq. {eq}`eq-hebbian`, Section "
-"1.1):"
-
-msgid ""
-"This single stochastic update (Eq. {eq}`eq-stoch-update`, Section 1.1) "
-"transforms the Hopfield network from a deterministic content-addressable "
-"memory into a **probabilistic generative model** capable of:"
-msgstr ""
-"This single stochastic update (Eq. {eq}`eq-stoch-update`, Section 1.1) "
-"transforms the Hopfield network from a deterministic content-addressable "
-"memory into a **probabilistic generative model** capable of:"
-
-msgid ""
-"The connection is profound: the Hopfield network defines the **energy "
-"landscape**, while the Boltzmann machine defines the **probability "
-"distribution** over that landscape. The two are intimately related by the "
-"Boltzmann distribution (Eq. {eq}`eq-boltzmann-dist`, Section 1.2):"
-msgstr ""
-"The connection is profound: the Hopfield network defines the **energy "
-"landscape**, while the Boltzmann machine defines the **probability "
-"distribution** over that landscape. The two are intimately related by the "
-"Boltzmann distribution (Eq. {eq}`eq-boltzmann-dist`, Section 1.2):"
-
 #~ msgid ""
 #~ "The network operates in discrete time. At each time step, a single unit is "
 #~ "selected at random (or according to a fixed schedule) and its state is "
@@ -690,7 +707,6 @@ msgstr ""
 #~ "selected at random (or according to a fixed schedule) and its state is "
 #~ "updated according to a deterministic rule:"
 
-#, python-brace-format
 #~ msgid ""
 #~ "The **Hebbian learning rule** provides a biologically inspired prescription "
 #~ "for setting weights. For binary $ \\{-1, +1\\}$patterns, the weight between "
@@ -1107,3 +1123,10 @@ msgstr ""
 
 #~ msgid "$$P(\\mathbf{x}) = \\frac{1}{Z} \\exp\\left(-E(\\mathbf{x}) / T\\right)$$"
 #~ msgstr ""
+
+#~ msgid ""
+#~ "**Parallel processing**: All units update concurrently, allowing fast "
+#~ "retrieval times that are independent of the number of stored memories."
+#~ msgstr ""
+#~ "**Parallel processing**: All units update concurrently, allowing fast "
+#~ "retrieval times that are independent of the number of stored memories."

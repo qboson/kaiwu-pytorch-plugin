@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Kaiwu-PyTorch-Plugin 0.2.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-10 10:00+0800\n"
+"POT-Creation-Date: 2026-12-01 17:53+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: zh_CN <LL@li.org>\n"
@@ -12,13 +12,13 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"Generated-By: Babel 2.17.0\n"
+"Generated-By: Babel 2.19.0\n"
 
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:1
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:1
 msgid "Why Quantum? Revisiting the Sampling Bottleneck"
 msgstr "为什么需要量子采样：重温采样瓶颈"
 
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:3
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:3
 msgid ""
 "By this point you have finished the [Getting Started](../index.md) guide and"
 " reviewed the [Prerequisites](../background.md). The [Theoretical "
@@ -34,177 +34,12 @@ msgstr ""
 "foundations/index.md)已经阐明：玻尔兹曼机概念上优雅，但在计算上受困于**采样瓶颈**。本章回顾这一结论，解释量子硬件带来了什么改变，并说明"
 " KPP 如何让你通过同一训练流程使用经典与相干伊辛机（CIM）采样器。本章起承上启下作用：完整推导在理论基础中，代码在接下来的两章中。"
 
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:5
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:5
 msgid "The Sampling Problem in Exact Maximum Likelihood Learning"
 msgstr "精确最大似然学习中的采样问题"
 
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:9
-msgid ""
-"\\frac{\\partial \\mathcal{L}}{\\partial \\theta} =\n"
-"\\mathbb{E}_{\\mathrm{data}}\\!\\left[ \\frac{\\partial E_\\theta}{\\partial \\theta} \\right] -\n"
-"\\mathbb{E}_{\\mathrm{model}}\\!\\left[ \\frac{\\partial E_\\theta}{\\partial \\theta} \\right]."
-msgstr ""
-"\\frac{\\partial \\mathcal{L}}{\\partial \\theta} =\n"
-"\\mathbb{E}_{\\mathrm{data}}\\!\\left[ \\frac{\\partial E_\\theta}{\\partial \\theta} \\right] -\n"
-"\\mathbb{E}_{\\mathrm{model}}\\!\\left[ \\frac{\\partial E_\\theta}{\\partial \\theta} \\right]."
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:18
-msgid ""
-"Classical approaches have known drawbacks (detailed in [Section "
-"4.1](../../theoretical-foundations/kpp-theoretical-foundations-bm-"
-"overall.md), [Section 4.2](../../theoretical-foundations/kpp-theoretical-"
-"foundations-bm-restricted.md), and [Section 3.3](../../theoretical-"
-"foundations/kpp-theoretical-foundations-ebms-cd.md)):"
-msgstr ""
-"经典方法存在已知缺陷（详见[第 4.1 节](../../theoretical-foundations/kpp-theoretical-"
-"foundations-bm-overall.md)、[第 4.2 节](../../theoretical-foundations/kpp-"
-"theoretical-foundations-bm-restricted.md)与[第 3.3 节](../../theoretical-"
-"foundations/kpp-theoretical-foundations-ebms-cd.md)）："
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:20
-msgid ""
-"**MCMC / Gibbs sampling** converges to the target distribution, but mixing "
-"can be exponentially slow in rugged energy landscapes — *critical slowing "
-"down*."
-msgstr "**MCMC/Gibbs 采样**会收敛到目标分布，但在崎岖的能量景观中混合速度可能呈指数级缓慢——即*临界减速*。"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:21
-msgid ""
-"**CD / PCD** trade bias for speed: a few MCMC steps initialized at data "
-"points, risking **mode collapse**; PCD keeps persistent chains but still "
-"pays a sampling cost per update."
-msgstr ""
-"**CD/PCD** 用偏差换取速度：从数据点初始化少量 MCMC 步，存在**模式坍缩**风险；PCD 保留持久链，但每次更新仍需付出采样成本。"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:23
-msgid ""
-"These methods are practical, but they should not be confused with exact "
-"sampling from the equilibrium distribution."
-msgstr "这些方法实用，但不应与平衡分布的精确采样混为一谈。"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:25
-msgid "The Quantum Alternative: Sampling by Physical Evolution"
-msgstr "量子替代方案：通过物理演化采样"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:27
-msgid ""
-"Instead of simulating a Markov chain, the energy function is encoded into a "
-"physical quantum system that evolves toward its low-energy states. Devices "
-"such as quantum annealers and Coherent Ising Machines (CIMs) realize this: "
-"model variables are mapped to qubits or optical pulses, and measurements "
-"yield samples from a distribution approximating the Boltzmann distribution "
-"at the hardware's effective temperature:"
-msgstr ""
-"与模拟马尔可夫链不同，能量函数被编码进一个向低能态演化的物理量子系统。量子退火机与相干伊辛机（CIM）等设备即此思路的实现：模型变量映射到量子比特或光脉冲上，测量结果给出近似硬件有效温度下玻尔兹曼分布的样本："
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:29
-msgid "P(\\mathbf{s}) \\propto \\exp\\left(-\\beta_{\\mathrm{eff}} H(\\mathbf{s})\\right),"
-msgstr "P(\\mathbf{s}) \\propto \\exp\\left(-\\beta_{\\mathrm{eff}} H(\\mathbf{s})\\right),"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:36
-msgid "The main promises are:"
-msgstr "其主要承诺在于："
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:38
-msgid ""
-"**Direct physical sampling**: quantum tunneling may escape local minima more"
-" efficiently than thermal hopping."
-msgstr "**直接物理采样**：量子隧穿可能比热跃迁更高效地逃离局部极小。"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:39
-msgid ""
-"**Inherent parallelism**: thousands of optical pulses interact "
-"simultaneously, versus sequential Gibbs updates."
-msgstr "**天然并行性**：数千个光脉冲同时相互作用，而 Gibbs 更新是串行的。"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:40
-msgid ""
-"**Hardware-scale sampling**: problem sizes that would be prohibitively slow "
-"to simulate classically."
-msgstr "**硬件级采样规模**：支持经典模拟难以企及的问题规模。"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:41
-msgid ""
-"**Avoiding CD bias**: near-equilibrium samples without data-dependent "
-"initialization, giving less biased gradient estimates."
-msgstr "**避免 CD 偏差**：无需依赖数据初始化即可获得接近平衡的样本，梯度估计偏差更小。"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:43
-msgid "From Boltzmann Machines to Ising Hamiltonians"
-msgstr "从玻尔兹曼机到 Ising 哈密顿量"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:47
-msgid ""
-"H(\\mathbf{s}) = -\\sum_i h_i s_i - \\sum_{i<j} J_{ij} s_i s_j + "
-"\\mathrm{const},"
-msgstr ""
-"H(\\mathbf{s}) = -\\sum_i h_i s_i - \\sum_{i<j} J_{ij} s_i s_j + "
-"\\mathrm{const},"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:52
-msgid ""
-"the form that quantum annealing hardware and CIMs are designed to handle. "
-"KPP constructs this Ising matrix from the model parameters and hands it to "
-"the **Kaiwu SDK solver**; you never need to perform the conversion by hand."
-msgstr ""
-"这正是量子退火硬件与 CIM 所擅长处理的形式。KPP 会从模型参数构造该 Ising 矩阵并交给 **Kaiwu SDK "
-"求解器**；你无需手工完成转换。"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:54
-msgid "Classical and Quantum Samplers in KPP"
-msgstr "KPP 中的经典与量子采样器"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:56
-msgid ""
-"KPP uses different sampling backends through the same `sample(sampler)` "
-"call, used in the [Quick Start](../quickstart.md) example. "
-"`SimulatedAnnealingOptimizer` suits local debugging and baseline "
-"experiments; `CIMOptimizer` requires valid Kaiwu SDK credentials and real-"
-"machine access. The two should be compared on the same model, sampling "
-"budget, and evaluation metrics, never inferred from the sampler type alone."
-msgstr ""
-"KPP 通过同一个 `sample(sampler)` "
-"调用使用不同采样后端，[快速开始](../quickstart.md)示例即如此。`SimulatedAnnealingOptimizer` "
-"适合本地调试与基线实验；`CIMOptimizer` 需要有效的 Kaiwu SDK "
-"凭据与真机访问权限。两者应在相同模型、采样预算与评价指标下比较，不能仅凭采样器类型推断优劣。"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:66
-msgid "Summary"
-msgstr "小结"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:68
-msgid ""
-"Sampling from the model distribution is the central computational bottleneck"
-" of Boltzmann machine training (Eq. {eq}`eq-nll-gradient`)."
-msgstr "从模型分布采样是玻尔兹曼机训练的核心计算瓶颈（式 {eq}`eq-nll-gradient`）。"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:69
-msgid ""
-"Classical MCMC suffers from slow mixing times, and practical approximations "
-"such as CD introduce bias and can cause mode collapse."
-msgstr "经典 MCMC 混合缓慢，CD 等实用近似会引入偏差并可能导致模式坍缩。"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:70
-msgid ""
-"Quantum sampling encodes the energy as an Ising Hamiltonian and samples by "
-"physical evolution, promising better mixing, parallelism, and less bias."
-msgstr "量子采样将能量编码为 Ising 哈密顿量并通过物理演化采样，有望带来更好的混合、并行性与更小偏差。"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:71
-msgid ""
-"KPP converts model parameters into an Ising problem and connects classical "
-"and quantum backends through a unified sampling interface."
-msgstr "KPP 将模型参数转换为 Ising 问题，并通过统一的采样接口连接经典与量子后端。"
-
-#: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/tutorials/quantum_sampling_bottleneck.md:72
-msgid ""
-"The next chapter establishes the classical baseline, [Simulated Annealing "
-"for Ising Models](simulated_annealing.md), before the quantum integration in"
-" [Integrating Quantum Samplers into PyTorch](quantum_sampling_pytorch.md)."
-msgstr ""
-"下一章先建立经典基线[用于 Ising 模型的模拟退火](simulated_annealing.md)，随后在[将量子采样器集成到 "
-"PyTorch](quantum_sampling_pytorch.md)中介绍量子集成。"
-
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:7
+#, python-brace-format
 msgid ""
 "Recall from [Section 3.1, Defining the Objective: Low Energy for Real "
 "Data](../../theoretical-foundations/kpp-theoretical-foundations-ebms-def.md)"
@@ -216,6 +51,18 @@ msgstr ""
 "foundations-ebms-def.md)，基于能量模型的负对数似然梯度可分解为两个期望项 (Eq. {eq}`eq-nll-gradient-"
 "tf`，见 Theoretical Foundations)："
 
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:9
+msgid ""
+"\\frac{\\partial \\mathcal{L}}{\\partial \\theta} =\n"
+"\\mathbb{E}_{\\mathrm{data}}\\!\\left[ \\frac{\\partial E_\\theta}{\\partial \\theta} \\right] -\n"
+"\\mathbb{E}_{\\mathrm{model}}\\!\\left[ \\frac{\\partial E_\\theta}{\\partial \\theta} \\right]."
+msgstr ""
+"\\frac{\\partial \\mathcal{L}}{\\partial \\theta} =\n"
+"\\mathbb{E}_{\\mathrm{data}}\\!\\left[ \\frac{\\partial E_\\theta}{\\partial \\theta} \\right] -\n"
+"\\mathbb{E}_{\\mathrm{model}}\\!\\left[ \\frac{\\partial E_\\theta}{\\partial \\theta} \\right]."
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:16
+#, python-brace-format
 msgid ""
 "The data term is approximated by averaging over mini-batches. The model term"
 " requires sampling from the current Boltzmann distribution, and computing it"
@@ -230,6 +77,61 @@ msgstr ""
 "theoretical-foundations-ebms-"
 "partition.md))。因此我们必须进行采样，训练质量取决于样本与目标分布的接近程度以及采样的成本。"
 
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:18
+msgid ""
+"Classical approaches have known drawbacks (detailed in [Section "
+"4.1](../../theoretical-foundations/kpp-theoretical-foundations-bm-"
+"overall.md), [Section 4.2](../../theoretical-foundations/kpp-theoretical-"
+"foundations-bm-restricted.md), and [Section 3.3](../../theoretical-"
+"foundations/kpp-theoretical-foundations-ebms-cd.md)):"
+msgstr ""
+"经典方法存在已知缺陷（详见[第 4.1 节](../../theoretical-foundations/kpp-theoretical-"
+"foundations-bm-overall.md)、[第 4.2 节](../../theoretical-foundations/kpp-"
+"theoretical-foundations-bm-restricted.md)与[第 3.3 节](../../theoretical-"
+"foundations/kpp-theoretical-foundations-ebms-cd.md)）："
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:20
+msgid ""
+"**MCMC / Gibbs sampling** converges to the target distribution, but mixing "
+"can be exponentially slow in rugged energy landscapes — *critical slowing "
+"down*."
+msgstr "**MCMC/Gibbs 采样**会收敛到目标分布，但在崎岖的能量景观中混合速度可能呈指数级缓慢——即*临界减速*。"
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:21
+msgid ""
+"**CD / PCD** trade bias for speed: a few MCMC steps initialized at data "
+"points, risking **mode collapse**; PCD keeps persistent chains but still "
+"pays a sampling cost per update."
+msgstr ""
+"**CD/PCD** 用偏差换取速度：从数据点初始化少量 MCMC 步，存在**模式坍缩**风险；PCD 保留持久链，但每次更新仍需付出采样成本。"
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:23
+msgid ""
+"These methods are practical, but they should not be confused with exact "
+"sampling from the equilibrium distribution."
+msgstr "这些方法实用，但不应与平衡分布的精确采样混为一谈。"
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:25
+msgid "The Quantum Alternative: Sampling by Physical Evolution"
+msgstr "量子替代方案：通过物理演化采样"
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:27
+msgid ""
+"Physical Ising devices encode the energy function in hardware and return "
+"measured spin configurations. KPP decodes the spin solutions supplied by its"
+" configured optimizer into model states. Whether those solutions follow an "
+"effective-temperature Boltzmann distribution depends on the hardware and "
+"operating protocol. When this model is appropriate, the distribution has the"
+" following form:"
+msgstr ""
+"物理伊辛设备将能量函数编码在硬件中，并返回测量得到的自旋组态。KPP "
+"将其配置的优化器提供的自旋解解码为模型状态。这些解是否服从有效温度下的玻尔兹曼分布，取决于硬件和运行协议。当该模型适用时，分布具有如下形式："
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:29
+msgid "P(\\mathbf{s}) \\propto \\exp\\left(-\\beta_{\\mathrm{eff}} H(\\mathbf{s})\\right),"
+msgstr "P(\\mathbf{s}) \\propto \\exp\\left(-\\beta_{\\mathrm{eff}} H(\\mathbf{s})\\right),"
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:34
 msgid ""
 "where $\\beta_{\\mathrm{eff}}$ is the effective inverse temperature "
 "([Section 1.2, The Boltzmann Distribution and "
@@ -240,6 +142,40 @@ msgstr ""
 "foundations/kpp-theoretical-foundations-stat-boltzmann.md)，Eq. {eq}`eq-"
 "boltzmann-dist`）。"
 
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:36
+msgid "The main promises are:"
+msgstr "其主要承诺在于："
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:38
+msgid ""
+"**Direct physical sampling**: quantum tunneling may escape local minima more"
+" efficiently than thermal hopping."
+msgstr "**直接物理采样**：量子隧穿可能比热跃迁更高效地逃离局部极小。"
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:39
+msgid ""
+"**Inherent parallelism**: thousands of optical pulses interact "
+"simultaneously, versus sequential Gibbs updates."
+msgstr "**天然并行性**：数千个光脉冲同时相互作用，而 Gibbs 更新是串行的。"
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:40
+msgid ""
+"**Hardware-scale sampling**: problem sizes that would be prohibitively slow "
+"to simulate classically."
+msgstr "**硬件级采样规模**：支持经典模拟难以企及的问题规模。"
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:41
+msgid ""
+"**Reducing CD bias**: Samples validated against the target distribution can "
+"reduce the bias associated with short chains initialized at the data."
+msgstr "**降低 CD 偏差**：经目标分布验证的样本可以降低从数据初始化的短链所带来的偏差。"
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:43
+msgid "From Boltzmann Machines to Ising Hamiltonians"
+msgstr "从玻尔兹曼机到 Ising 哈密顿量"
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:45
+#, python-brace-format
 msgid ""
 "The mapping follows directly from the spin-glass analogy ([Section 1.1, The "
 "Relationship Between Statistical Physics and Neural "
@@ -252,6 +188,81 @@ msgstr ""
 "theoretical-foundations-stat-spinglass.md)；Eq. {eq}`eq-ising-"
 "hamiltonian`）：二值变量 $x_i \\in \\{0, 1\\}$ 变为 Ising 自旋 $s_i = 2x_i - "
 "1$，将二次能量转化为 Ising Hamiltonian："
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:47
+#, python-brace-format
+msgid ""
+"H(\\mathbf{s}) = -\\sum_i h_i s_i - \\sum_{i<j} J_{ij} s_i s_j + "
+"\\mathrm{const},"
+msgstr ""
+"H(\\mathbf{s}) = -\\sum_i h_i s_i - \\sum_{i<j} J_{ij} s_i s_j + "
+"\\mathrm{const},"
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:52
+msgid ""
+"the form that quantum annealing hardware and CIMs are designed to handle. "
+"KPP constructs this Ising matrix from the model parameters and hands it to "
+"the **Kaiwu SDK solver**; you never need to perform the conversion by hand."
+msgstr ""
+"这正是量子退火硬件与 CIM 所擅长处理的形式。KPP 会从模型参数构造该 Ising 矩阵并交给 **Kaiwu SDK "
+"求解器**；你无需手工完成转换。"
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:54
+msgid "Classical and Quantum Samplers in KPP"
+msgstr "KPP 中的经典与量子采样器"
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:56
+msgid ""
+"KPP uses different sampling backends through the same `sample(sampler)` "
+"call, used in the [Quick Start](../quickstart.md) example. "
+"`SimulatedAnnealingOptimizer` suits local debugging and baseline "
+"experiments; `CIMOptimizer` requires valid Kaiwu SDK credentials and real-"
+"machine access. The two should be compared on the same model, sampling "
+"budget, and evaluation metrics, never inferred from the sampler type alone."
+msgstr ""
+"KPP 通过同一个 `sample(sampler)` "
+"调用使用不同采样后端，[快速开始](../quickstart.md)示例即如此。`SimulatedAnnealingOptimizer` "
+"适合本地调试与基线实验；`CIMOptimizer` 需要有效的 Kaiwu SDK "
+"凭据与真机访问权限。两者应在相同模型、采样预算与评价指标下比较，不能仅凭采样器类型推断优劣。"
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:66
+msgid "Summary"
+msgstr "小结"
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:68
+#, python-brace-format
+msgid ""
+"Sampling from the model distribution is the central computational bottleneck"
+" of Boltzmann machine training (Eq. {eq}`eq-nll-gradient`)."
+msgstr "从模型分布采样是玻尔兹曼机训练的核心计算瓶颈（式 {eq}`eq-nll-gradient`）。"
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:69
+msgid ""
+"Classical MCMC suffers from slow mixing times, and practical approximations "
+"such as CD introduce bias and can cause mode collapse."
+msgstr "经典 MCMC 混合缓慢，CD 等实用近似会引入偏差并可能导致模式坍缩。"
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:70
+msgid ""
+"Physical Ising sampling returns spin configurations. An effective-"
+"temperature Boltzmann model requires separate validation for the chosen "
+"hardware and operating protocol."
+msgstr "物理伊辛采样返回自旋组态。有效温度玻尔兹曼模型需要针对所选硬件和运行协议单独进行验证。"
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:71
+msgid ""
+"KPP converts model parameters into an Ising problem and connects classical "
+"and quantum backends through a unified sampling interface."
+msgstr "KPP 将模型参数转换为 Ising 问题，并通过统一的采样接口连接经典与量子后端。"
+
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:72
+msgid ""
+"The next chapter establishes the classical baseline, [Simulated Annealing "
+"for Ising Models](simulated_annealing.md), before the quantum integration in"
+" [Integrating Quantum Samplers into PyTorch](quantum_sampling_pytorch.md)."
+msgstr ""
+"下一章先建立经典基线[用于 Ising 模型的模拟退火](simulated_annealing.md)，随后在[将量子采样器集成到 "
+"PyTorch](quantum_sampling_pytorch.md)中介绍量子集成。"
 
 #~ msgid ""
 #~ "Recall from [Section 3.1, Defining the Objective: Low Energy for Real "
@@ -294,3 +305,23 @@ msgstr ""
 #~ "该映射直接源自自旋玻璃类比（[第 1.1 节：统计物理与神经网络的关系](../../theoretical-foundations/kpp-"
 #~ "theoretical-foundations-stat-spinglass.md)）：二值变量 $x_i \\in \\{0, 1\\}$ 变为 "
 #~ "Ising 自旋 $s_i = 2x_i - 1$，二次能量随之化为 Ising 哈密顿量："
+
+#~ msgid ""
+#~ "Instead of simulating a Markov chain, the energy function is encoded into a "
+#~ "physical quantum system that evolves toward its low-energy states. Devices "
+#~ "such as quantum annealers and Coherent Ising Machines (CIMs) realize this: "
+#~ "model variables are mapped to qubits or optical pulses, and measurements "
+#~ "yield samples from a distribution approximating the Boltzmann distribution "
+#~ "at the hardware's effective temperature:"
+#~ msgstr ""
+#~ "与模拟马尔可夫链不同，能量函数被编码进一个向低能态演化的物理量子系统。量子退火机与相干伊辛机（CIM）等设备即此思路的实现：模型变量映射到量子比特或光脉冲上，测量结果给出近似硬件有效温度下玻尔兹曼分布的样本："
+
+#~ msgid ""
+#~ "**Avoiding CD bias**: near-equilibrium samples without data-dependent "
+#~ "initialization, giving less biased gradient estimates."
+#~ msgstr "**避免 CD 偏差**：无需依赖数据初始化即可获得接近平衡的样本，梯度估计偏差更小。"
+
+#~ msgid ""
+#~ "Quantum sampling encodes the energy as an Ising Hamiltonian and samples by "
+#~ "physical evolution, promising better mixing, parallelism, and less bias."
+#~ msgstr "量子采样将能量编码为 Ising 哈密顿量并通过物理演化采样，有望带来更好的混合、并行性与更小偏差。"

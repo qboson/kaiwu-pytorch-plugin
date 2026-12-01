@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Kaiwu-PyTorch-Plugin 0.2.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-08 15:02+0800\n"
+"POT-Creation-Date: 2026-12-01 17:53+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: zh <LL@li.org>\n"
@@ -17,7 +17,7 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"Generated-By: Babel 2.17.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recap.md:10
 msgid "2.1 Linear Neuron Recap and Its Limitations"
@@ -230,11 +230,11 @@ msgid ""
 msgstr "考虑两个二值输入 $x_1, x_2 \\in \\{0,1\\}$ 及其期望输出："
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recap.md
-msgid "$$x_1$$"
+msgid "$x_1$"
 msgstr "$x_1$"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recap.md
-msgid "$$x_2$$"
+msgid "$x_2$"
 msgstr "$x_2$"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-nn-recap.md

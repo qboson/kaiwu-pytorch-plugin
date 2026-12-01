@@ -536,4 +536,3 @@ msgstr "相关研究论文："
 #~ "**参数更新（PyTorch，CPU/GPU）**    - `objective = "
 #~ "rbm.objective(h, s)`    - `objective.backward()`"
 #~ "    - `optimizer.step()`"
-

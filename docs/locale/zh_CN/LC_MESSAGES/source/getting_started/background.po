@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Kaiwu-PyTorch-Plugin 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-08 15:02+0800\n"
+"POT-Creation-Date: 2026-12-01 17:53+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: zh <LL@li.org>\n"
@@ -18,7 +18,7 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"Generated-By: Babel 2.17.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/getting_started/background.md:1
 msgid "Prerequisites"
@@ -304,8 +304,10 @@ msgstr ""
 "\\nabla_\\theta \\log p(x; \\theta) = \\nabla_\\theta \\log \\tilde{p}(x; \\theta) - \\nabla_\\theta \\log Z\n"
 
 #: ../../source/getting_started/background.md:116
-msgid "The gradient of the partition function is not directly computable:"
-msgstr "配分函数的梯度无法直接计算："
+msgid ""
+"The gradient of the partition function cannot be evaluated by enumerating "
+"every state:"
+msgstr "配分函数的梯度无法通过枚举每一个状态来计算："
 
 #: ../../source/getting_started/background.md:118
 msgid ""
@@ -362,24 +364,26 @@ msgstr "因此，"
 #, python-brace-format
 msgid ""
 "\n"
-"\\nabla_\\theta \\log p(x; \\theta) = \\nabla_\\theta \\log \\hat{p}(x; \\theta) - \\mathbb{E}_{x \\sim p(x; \\theta)} \\nabla_\\theta \\log \\hat{p}(x; \\theta)\n"
+"\\nabla_\\theta \\log p(x; \\theta) = \\nabla_\\theta \\log \\tilde{p}(x; \\theta) - \\mathbb{E}_{x \\sim p(x; \\theta)} \\nabla_\\theta \\log \\tilde{p}(x; \\theta)\n"
 msgstr ""
 "\n"
-"\\nabla_\\theta \\log p(x; \\theta) = \\nabla_\\theta \\log \\hat{p}(x; \\theta) - \\mathbb{E}_{x \\sim p(x; \\theta)} \\nabla_\\theta \\log \\hat{p}(x; \\theta)\n"
+"\\nabla_\\theta \\log p(x; \\theta) = \\nabla_\\theta \\log \\tilde{p}(x; \\theta) - \\mathbb{E}_{x \\sim p(x; \\theta)} \\nabla_\\theta \\log \\tilde{p}(x; \\theta)\n"
 
 #: ../../source/getting_started/background.md:145
 msgid ""
-"The second term involves the model distribution $p(x; \\theta)$, while the "
-"first term is from the empirical data distribution. Thus,"
-msgstr "第二项涉及模型分布 $p(x; \\theta)$，第一项来自经验数据分布。因此，"
+"The second term is an expectation under the model distribution, while the "
+"first term still refers to the single observed example $x$. Averaging over "
+"the dataset replaces that first term with an expectation under the empirical"
+" data distribution:"
+msgstr "第二项是模型分布下的期望，而第一项仍针对单个观测样本 $x$。对数据集取平均后，第一项被经验数据分布下的期望所取代："
 
 #: ../../source/getting_started/background.md:147
 msgid ""
 "\n"
-"\\nabla_\\theta \\log p(x; \\theta) = \\mathbb{E}_{x \\sim p_{\\text{data}}} \\nabla_\\theta \\log \\hat{p}(x; \\theta) - \\mathbb{E}_{x \\sim p_{\\text{model}}} \\nabla_\\theta \\log \\hat{p}(x; \\theta)\n"
+"\\nabla_\\theta \\mathbb{E}_{x \\sim p_{\\text{data}}} \\log p(x; \\theta) = \\mathbb{E}_{x \\sim p_{\\text{data}}} \\nabla_\\theta \\log \\tilde{p}(x; \\theta) - \\mathbb{E}_{x \\sim p_{\\text{model}}(x; \\theta)} \\nabla_\\theta \\log \\tilde{p}(x; \\theta)\n"
 msgstr ""
 "\n"
-"\\nabla_\\theta \\log p(x; \\theta) = \\mathbb{E}_{x \\sim p_{\\text{data}}} \\nabla_\\theta \\log \\hat{p}(x; \\theta) - \\mathbb{E}_{x \\sim p_{\\text{model}}} \\nabla_\\theta \\log \\hat{p}(x; \\theta)\n"
+"\\nabla_\\theta \\mathbb{E}_{x \\sim p_{\\text{data}}} \\log p(x; \\theta) = \\mathbb{E}_{x \\sim p_{\\text{data}}} \\nabla_\\theta \\log \\tilde{p}(x; \\theta) - \\mathbb{E}_{x \\sim p_{\\text{model}}(x; \\theta)} \\nabla_\\theta \\log \\tilde{p}(x; \\theta)\n"
 
 #: ../../source/getting_started/background.md:151
 msgid "For the Boltzmann machine energy function, we easily obtain:"
@@ -389,10 +393,10 @@ msgstr "对于玻尔兹曼机能量函数，我们容易得到："
 #, python-brace-format
 msgid ""
 "\n"
-"\\nabla_W \\log \\hat{p}(x; W) = v h^\\mathrm{T}\n"
+"\\nabla_W \\log \\tilde{p}(x; W) = v h^\\mathrm{T}\n"
 msgstr ""
 "\n"
-"\\nabla_W \\log \\hat{p}(x; W) = v h^\\mathrm{T}\n"
+"\\nabla_W \\log \\tilde{p}(x; W) = v h^\\mathrm{T}\n"
 
 #: ../../source/getting_started/background.md:157
 msgid ""
@@ -989,3 +993,8 @@ msgstr ""
 #~ "\\Delta W_{ij} = \\epsilon \\left( \\langle v_i h_j \\rangle_{\\text{data}} "
 #~ "- \\langle v_i h_j \\rangle_{\\text{recon}} \\right) $$"
 #~ msgstr ""
+
+#~ msgid ""
+#~ "The second term involves the model distribution $p(x; \\theta)$, while the "
+#~ "first term is from the empirical data distribution. Thus,"
+#~ msgstr "第二项涉及模型分布 $p(x; \\theta)$，第一项来自经验数据分布。因此，"
