@@ -11,6 +11,10 @@ from .abstract_boltzmann_machine import AbstractBoltzmannMachine
 class BoltzmannMachine(AbstractBoltzmannMachine):
     """Boltzmann Machine.
 
+    Solver matrix construction bypasses autocast and promotes FP16/BF16
+    operands to FP32 before reductions and products. Low-precision models
+    therefore submit FP32 matrices without changing their parameters.
+
     Args:
         num_nodes (int): Total number of nodes in the model.
 
@@ -91,9 +95,8 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
 
     def _to_ising_matrix(self):
         """Convert Boltzmann Machine to Ising matrix."""
-        with torch.no_grad():
-            linear_bias = self.linear_bias
-            quadratic_coef = self.symmetrized_quadratic_coef()  # quadratic_coef
+        with torch.no_grad(), torch.autocast(self.linear_bias.device.type, enabled=False):
+            linear_bias, quadratic_coef = self._ising_parameters()
             column_sums = torch.sum(quadratic_coef, dim=0)
             num_nodes = self.num_nodes
 
@@ -111,6 +114,16 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
             ising_mat[-1, :num_nodes] = ising_bias
             return ising_mat.cpu().numpy()
 
+    def _ising_parameters(self):
+        """Promote low-precision coefficients before any Ising accumulation."""
+        linear_bias = self.linear_bias
+        quadratic_coef = self.symmetrized_quadratic_coef()
+        if linear_bias.dtype in (torch.float16, torch.bfloat16):
+            linear_bias = linear_bias.float()
+        if quadratic_coef.dtype in (torch.float16, torch.bfloat16):
+            quadratic_coef = quadratic_coef.float()
+        return linear_bias, quadratic_coef
+
     def _hidden_to_ising_matrix(self, s_visible: torch.Tensor) -> np.ndarray:
         """Given visible nodes, convert the model to a submatrix in Ising format.
 
@@ -120,9 +133,10 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
         Returns:
             np.ndarray: Submatrix in Ising format.
         """
-        with torch.no_grad():
-            linear_bias = self.linear_bias
-            quadratic_coef = self.symmetrized_quadratic_coef()
+        with torch.no_grad(), torch.autocast(self.linear_bias.device.type, enabled=False):
+            linear_bias, quadratic_coef = self._ising_parameters()
+            if s_visible.dtype in (torch.float16, torch.bfloat16):
+                s_visible = s_visible.float()
             n_vis = s_visible.shape[-1]
             num_nodes = self.num_nodes
             n_hid = num_nodes - n_vis
