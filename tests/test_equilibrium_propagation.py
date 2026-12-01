@@ -180,6 +180,22 @@ class TestEquilibriumPropagation(unittest.TestCase):
         for beta in (0.0, 0.7):
             self.assert_ising_matches_energy(model, inputs, target, beta)
 
+    def test_ising_matrix_and_equilibration_ignore_default_device(self):
+        """Explicit CPU tensors still work inside a non-CPU device context."""
+        model = conv_model().cpu()
+        inputs = torch.tensor([[0.4, -0.2]], dtype=torch.float64, device="cpu")
+        target = torch.tensor([[-1.0, 1.0]], dtype=torch.float64, device="cpu")
+        beta = 1.3
+        expected_matrix = model.ising_matrix(inputs[0], target[0], beta)
+        expected_states = model.equilibrate(inputs, EnumerateSampler(), target, beta)
+        with torch.device("meta"):
+            matrix = model.ising_matrix(inputs[0], target[0], beta)
+            states = model.equilibrate(inputs, EnumerateSampler(), target, beta)
+        self.assertEqual(matrix.dtype, np.float64)
+        np.testing.assert_array_equal(matrix, expected_matrix)
+        for actual, expected in zip(states, expected_states):
+            torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
     def test_conv_ising_matrix_matches_energy(self):
         """A convolution between two spin layers maps to the same identity."""
         model = conv_model()
