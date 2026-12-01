@@ -1,5 +1,8 @@
+"""Run neural-network feature selection on the configured Kaiwu CIM project."""
+
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -26,10 +29,11 @@ from feature_selection_models import SimpleLSTM, SimpleRNN, TinyCNN
 from kaiwu.torch_plugin import FeatureSelectionWrapper
 from kaiwu_license import _init_kaiwu_license_from_env
 
-KAIWU_PROJECT_NO = "Your PROJECT NO"
-
 
 def main() -> None:
+    project_no = os.environ.get("KAIWU_PROJECT_NO", "").strip()
+    if not project_no:
+        raise SystemExit("Set KAIWU_PROJECT_NO to run this Kaiwu CIM example.")
     _init_kaiwu_license_from_env()
     cnn_dataset = build_cnn_dataset()
     sequence_dataset = build_sequence_dataset()
@@ -43,7 +47,7 @@ def main() -> None:
         "sample_number": 1,
         "task_mode": "quota",
         "interval": 1,
-        "project_no": KAIWU_PROJECT_NO,
+        "project_no": project_no,
     }
 
     cnn_selector = FeatureSelectionWrapper(
