@@ -1,6 +1,13 @@
 # -*- coding: utf-8 -*-
 """Kaiwu-PyTorch-Plugin public API."""
 
+from .ais import (
+    AISResult,
+    estimate_log_likelihood,
+    estimate_log_z_ais,
+    exact_log_z,
+    free_energy,
+)
 from .dbn import UnsupervisedDBN
 from .equilibrium_propagation import EPConv2d, EPLinear, EquilibriumPropagation
 from .full_boltzmann_machine import BoltzmannMachine
@@ -19,6 +26,11 @@ from .usage_stats import (
 __version__ = "0.4.0"
 
 __all__ = [
+    "AISResult",
+    "estimate_log_likelihood",
+    "estimate_log_z_ais",
+    "exact_log_z",
+    "free_energy",
     "RestrictedBoltzmannMachine",
     "BoltzmannMachine",
     "EnergyModel",
