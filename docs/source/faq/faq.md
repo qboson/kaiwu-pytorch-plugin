@@ -135,7 +135,7 @@ A: 请使用以下 BibTeX 格式：
      title = {Kaiwu-PyTorch-Plugin},
      author = {{QBoson Inc.}},
      year = {2024},
-     url = {https://github.com/QBoson/Kaiwu-pytorch-plugin}
+     url = {https://github.com/qboson/kaiwu-pytorch-plugin}
  }
 
 ```
@@ -143,6 +143,6 @@ A: 请使用以下 BibTeX 格式：
 
 A: 您可以通过以下渠道获取帮助：
 
-1. **GitHub Issues**：[提交问题](https://github.com/QBoson/Kaiwu-pytorch-plugin/issues)
+1. **GitHub Issues**：[提交问题](https://github.com/qboson/kaiwu-pytorch-plugin/issues)
 2. **开发者社区**：玻色量子开发者社区
 3. **联系邮箱**：developer@boseq.com
