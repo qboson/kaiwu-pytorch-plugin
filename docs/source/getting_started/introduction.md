@@ -326,7 +326,7 @@ for epoch in range(num_epochs):
     s = rbm.sample(sampler)                  # Negative phase: model sampling
 
     optimizer.zero_grad()
-    objective = rbm.objective(h, s)          # Yields gradient of negative log-likelihood
+    objective = rbm.objective(h, s)          # Estimates the NLL gradient for the two fixed-phase states
     objective.backward()                     # Backpropagation
     optimizer.step()                         # Update parameters
 ```
