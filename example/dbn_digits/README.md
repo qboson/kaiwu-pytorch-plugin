@@ -42,6 +42,8 @@ The DBN pretraining uses `UnsupervisedDBN` from `kaiwu.torch_plugin.dbn` with a 
 
 Each mode reports test accuracy / `score()` on the held-out set; the notebook also supports per-layer activation inspection (`get_layer_activations`), feature importance (`get_feature_importance`, classifier mode), and reconstruction-error analysis (`RBMVisualizer.plot_reconstructed_images`).
 
+The reconstruction plot accepts either a DBN or a standalone RBM. Specify `layer_index` when selecting a layer from a DBN.
+
 ## Key Parameters
 
 `SupervisedDBNClassification` (defaults):
