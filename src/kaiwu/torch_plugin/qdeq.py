@@ -25,6 +25,7 @@ import contextlib
 import math
 import time
 from dataclasses import dataclass
+from numbers import Integral
 from typing import Any, Callable
 
 import numpy as np
@@ -487,6 +488,8 @@ class QDEQ(nn.Module):
         Returns:
             torch.Tensor: Differentiable scalar to add to the training loss.
         """
+        if isinstance(vecs, bool) or not isinstance(vecs, Integral) or vecs < 1:
+            raise ValueError("vecs must be a positive integer")
         # E_p ||J^T p||^2 = ||J||_F^2 for standard normal probes p.
         total = 0
         for _ in range(vecs):
