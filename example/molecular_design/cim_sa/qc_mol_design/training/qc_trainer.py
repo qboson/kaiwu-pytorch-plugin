@@ -42,8 +42,8 @@ from qc_mol_design.models.crbm import CRBM
 from qc_mol_design.models.graph_conv import NeuralFingerprint
 from qc_mol_design.models.predictors import MultiPropertyPredictor
 from qc_mol_design.training.cd_trainer import (
-    _reconstruction_free_energy_difference,
     _train_property_predictor,
+    _validation_free_energy_difference,
 )
 
 warnings.filterwarnings("ignore")
@@ -272,17 +272,7 @@ class QCTrainer:
             }
 
             # ── Validation: original-minus-reconstructed free energy ──
-            with torch.no_grad():
-                val_differences = []
-                for fp_batch, y_batch, _ in valid_batches:
-                    f = fp_batch.to(CFG.device)
-                    y = y_batch.to(CFG.device)
-                    val_differences.append(
-                        _reconstruction_free_energy_difference(self.crbm, y, f)
-                    )
-                val_difference = float(
-                    sum(val_differences) / max(len(val_differences), 1)
-                )
+            val_difference = _validation_free_energy_difference(self.crbm, valid_batches)
             epoch_info["val_free_energy_difference"] = val_difference
 
             # Early stopping check
