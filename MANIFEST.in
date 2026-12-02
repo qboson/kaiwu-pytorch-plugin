@@ -9,6 +9,7 @@ include example/qdiffusion/requirements.txt
 include pyproject.toml
 include pytest.ini
 include pylintrc
+include .github/scripts/check_ci_results.py
 
 recursive-include kaiwu *.py
 recursive-include tests *.py
