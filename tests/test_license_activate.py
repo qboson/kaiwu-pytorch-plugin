@@ -29,6 +29,10 @@ def no_env(monkeypatch):
     for aliases in license_activate.ENV_ALIASES.values():
         for alias in aliases:
             monkeypatch.delenv(alias, raising=False)
+    # CI runners (GitHub Actions, etc.) export CI=... globally; the helper's
+    # fail-fast guard honors it, so the interactive-path tests must clear it
+    # together with the credential variables to reach the prompt branch.
+    monkeypatch.delenv("CI", raising=False)
 
 
 @pytest.fixture
