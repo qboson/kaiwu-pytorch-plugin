@@ -163,17 +163,3 @@ msgstr ""
 "In the pull request, describe the purpose of the change, how it was tested, "
 "and updates to README files, examples, or documentation. Maintainers review "
 "changes for code quality, test coverage, and compatibility."
-
-#~ msgid ""
-#~ "已有的基础脚本位于 `example/run_bm.py` 和 `example/run_rbm.py`。Digits、DBN、BM 生成和 Q-VAE"
-#~ " 示例通过各自目录中的 Notebook 运行，具体入口见 "
-#~ "[example/README_ZH.md](../../../example/README_ZH.md)。"
-#~ msgstr ""
-
-#~ msgid "请按项目安装文档使用 Python 3.10 和 conda 环境："
-#~ msgstr ""
-#~ "Use Python 3.10 and a conda environment as described in the project's "
-#~ "installation documentation:"
-
-#~ msgid "Kaiwu SDK 为必需依赖。可直接安装 1.3.1 版本："
-#~ msgstr "Kaiwu SDK is required. Version 1.3.1 can be installed directly:"
