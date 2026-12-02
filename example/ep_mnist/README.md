@@ -45,11 +45,13 @@ configuration and sampler settings, takes the device from the command line,
 and writes `evaluation.json`. Checkpoints support evaluation, not training resume.
 No new complete convolutional training result is claimed here.
 
-After selecting a checkpoint from runs made with `--validation-only`, evaluate
-it on the official test split with `--test-only`:
+`best_checkpoint.pt` holds the weights from the earliest epoch with the highest
+validation accuracy. The summary records `best_epoch` and `best_val_accuracy`.
+`checkpoint.pt` and the test metrics reported at the end of training refer to
+the last epoch. To evaluate the validation-selected model from a tuning run:
 
 ```sh
-python example/ep_mnist/train_mnist.py --data-dir data --evaluate runs/ep-tuning/checkpoint.pt --test-only --output-dir runs/ep-final-test
+python example/ep_mnist/train_mnist.py --data-dir data --evaluate runs/ep-tuning/best_checkpoint.pt --test-only --output-dir runs/ep-final-test
 ```
 
 This skips train and validation evaluation and records `test_accuracy` and

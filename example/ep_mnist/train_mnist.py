@@ -14,6 +14,7 @@ import importlib.util
 import json
 import math
 import os
+import shutil
 import time
 from pathlib import Path
 
@@ -322,7 +323,14 @@ def _train(args, output_dir):
              "train_sampler": settings, "eval_sampler": eval_settings},
             output_dir / "checkpoint.tmp",
         )
-        (output_dir / "checkpoint.tmp").replace(output_dir / "checkpoint.pt")
+        latest = output_dir / "checkpoint.pt"
+        (output_dir / "checkpoint.tmp").replace(latest)
+        if epoch == 1 or row["val_accuracy"] > summary["best_val_accuracy"]:
+            pending = output_dir / "best_checkpoint.tmp"
+            shutil.copyfile(latest, pending)
+            pending.replace(output_dir / "best_checkpoint.pt")
+            summary["best_epoch"] = epoch
+            summary["best_val_accuracy"] = row["val_accuracy"]
         _write_json(summary_path, summary)
         print(json.dumps(row), flush=True)
 
