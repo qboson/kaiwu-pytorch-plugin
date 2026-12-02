@@ -73,7 +73,7 @@ python train_qvae_cell.py \
   --output-dir ./outputs_immune_sa
 ```
 
-**2. Run the evaluation benchmark.** `evaluate_benchmark.py` computes representation-quality metrics on the saved `X_qvae` embedding, grouped by `--metrics` (valid groups: `clustering`, `classification`, `scib`, `scgraph`, `dpt`, `all`). It prints a per-metric table and saves UMAP and energy-distribution plots.
+**2. Run the evaluation benchmark.** `evaluate_benchmark.py` computes representation-quality metrics on the saved `X_qvae` embedding, grouped by `--metrics` (valid groups: `clustering`, `classification`, `scib`, `scgraph`, `dpt`, `all`). The benchmark saves metrics and a summary as CSV files next to the input file by default. Use the training step to generate the UMAP and energy-distribution plots.
 
 ```bash
 python evaluate_benchmark.py \
