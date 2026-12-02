@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """Boltzmann Machine"""
 
+from numbers import Integral
+
 import numpy as np
 import torch
 
@@ -157,6 +159,10 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
                 If ``None``, uses batch size of s_visible.
         """
         with torch.no_grad():
+            if isinstance(num_steps, bool) or not isinstance(num_steps, Integral):
+                raise TypeError("num_steps must be an integer")
+            if num_steps < 0:
+                raise ValueError("num_steps must be non-negative")
             # Initialization: If neither visible unit state nor sample number is provided,
             # raise error
             if s_visible is None and num_sample is None:
