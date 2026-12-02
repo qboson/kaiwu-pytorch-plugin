@@ -166,23 +166,22 @@ msgid ""
 " shifting every image in all four directions."
 msgstr "**1. 加载数据。** `load_data` 返回 8×8 手写数字训练/测试划分，并对每张图像做四个方向平移增强。"
 
-#: ../../source/getting_started/tutorials/rbm_classification.md:60
+#: ../../source/getting_started/tutorials/rbm_classification.md:62
 msgid ""
-"**2. Train the feature extractor.** `fit` runs the same positive/negative-"
-"phase loop as the Quick Start example; after training, `transform` maps raw "
-"pixels to the hidden features used downstream."
+"**2. Build the pipeline.** `RBMRunner` is a scikit-learn `TransformerMixin`,"
+" so it slots into a `Pipeline` directly."
 msgstr ""
-"**2. 训练特征提取器。** `fit` 执行与 Quick Start 示例相同的正相/负相循环；训练后 `transform` "
-"将原始像素映射为下游使用的隐层特征。"
+"**2. 构建流水线。** `RBMRunner` 是 scikit-learn 的 `TransformerMixin`，可直接放入 "
+"`Pipeline`。"
 
-#: ../../source/getting_started/tutorials/rbm_classification.md:66
+#: ../../source/getting_started/tutorials/rbm_classification.md:71
 msgid ""
-"**3. Fit and compare a classifier.** `RBMRunner` is a scikit-learn "
-"`TransformerMixin`, so it slots into a `Pipeline` directly. Compare the RBM "
-"features against a raw-pixel logistic-regression baseline."
+"**3. Train and compare classifiers.** Call `pipeline.fit` once to train the "
+"RBM and then fit logistic regression on its hidden features. Compare the "
+"result against a raw-pixel logistic-regression baseline."
 msgstr ""
-"**3. 拟合并对比分类器。** `RBMRunner` 是 scikit-learn 的 `TransformerMixin`，可直接放入 "
-"`Pipeline`。将 RBM 特征与基于原始像素的逻辑回归基线进行对比。"
+"**3. 训练并对比分类器。** 调用一次 `pipeline.fit`，先训练 "
+"RBM，再基于其隐层特征拟合逻辑回归。将结果与基于原始像素的逻辑回归基线进行对比。"
 
 #: ../../source/getting_started/tutorials/rbm_classification.md:81
 msgid ""

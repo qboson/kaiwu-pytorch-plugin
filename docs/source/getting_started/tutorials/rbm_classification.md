@@ -59,19 +59,18 @@ runner = RBMRunner(n_components=64, n_iter=20, verbose=True)
 X_train, X_test, y_train, y_test = runner.load_data(plot_img=False)
 ```
 
-**2. Train the feature extractor.** `fit` runs the same positive/negative-phase loop as the Quick Start example; after training, `transform` maps raw pixels to the hidden features used downstream.
-
-```python
-runner.fit(X_train)
-```
-
-**3. Fit and compare a classifier.** `RBMRunner` is a scikit-learn `TransformerMixin`, so it slots into a `Pipeline` directly. Compare the RBM features against a raw-pixel logistic-regression baseline.
+**2. Build the pipeline.** `RBMRunner` is a scikit-learn `TransformerMixin`, so it slots into a `Pipeline` directly.
 
 ```python
 pipeline = Pipeline(steps=[
     ("rbm", runner),
     ("logistic", LogisticRegression(C=500.0, max_iter=1000, random_state=42)),
 ])
+```
+
+**3. Train and compare classifiers.** Call `pipeline.fit` once to train the RBM and then fit logistic regression on its hidden features. Compare the result against a raw-pixel logistic-regression baseline.
+
+```python
 pipeline.fit(X_train, y_train)
 accuracy_rbm = pipeline.score(X_test, y_test)
 

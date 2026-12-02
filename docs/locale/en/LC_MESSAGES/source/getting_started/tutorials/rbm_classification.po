@@ -131,6 +131,24 @@ msgid ""
 " improves classification accuracy."
 msgstr ""
 
+#: ../../source/getting_started/tutorials/rbm_classification.md:62
+msgid ""
+"**2. Build the pipeline.** `RBMRunner` is a scikit-learn `TransformerMixin`,"
+" so it slots into a `Pipeline` directly."
+msgstr ""
+"**2. Build the pipeline.** `RBMRunner` is a scikit-learn `TransformerMixin`,"
+" so it slots into a `Pipeline` directly."
+
+#: ../../source/getting_started/tutorials/rbm_classification.md:71
+msgid ""
+"**3. Train and compare classifiers.** Call `pipeline.fit` once to train the "
+"RBM and then fit logistic regression on its hidden features. Compare the "
+"result against a raw-pixel logistic-regression baseline."
+msgstr ""
+"**3. Train and compare classifiers.** Call `pipeline.fit` once to train the "
+"RBM and then fit logistic regression on its hidden features. Compare the "
+"result against a raw-pixel logistic-regression baseline."
+
 #: ../../source/getting_started/tutorials/rbm_classification.md:49
 msgid "Key Code"
 msgstr ""
