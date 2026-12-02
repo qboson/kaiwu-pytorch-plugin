@@ -295,38 +295,74 @@ def _sample_coefficients(g_mat, residual, residual_norm, sampler, config):
         RuntimeError: If ``sampler.solve`` does not return spin rows of the
             Ising matrix size.
     """
-    # ||r + G^T a||^2 / 2 = a^T H a / 2 + g^T a + const with H = G G^T, g = G r.
-    hess = (g_mat @ g_mat.T).cpu().numpy()
-    grad = (g_mat @ residual).cpu().numpy()
+    scale = config.coeff_range * residual_norm / math.sqrt(config.num_basis)
+    if not (
+        math.isfinite(scale)
+        and bool(torch.isfinite(g_mat).all())
+        and bool(torch.isfinite(residual).all())
+    ):
+        return None
+
+    # Rescale a = scale * u with u in [-1, 1]^num_basis and normalise
+    # (scale * G, r) by their joint infinity norm so H, g, the QUBO, and the
+    # candidate objective stay O(1) across float64 scales without overflow or
+    # underflow.
+    g_max = float(g_mat.abs().max().item()) if g_mat.numel() else 0.0
+    r_max = float(residual.abs().max().item()) if residual.numel() else 0.0
+    if g_max > 0.0 and scale > 0.0:
+        log_g_weight = math.log(scale) + math.log(g_max)
+        log_r_weight = math.log(r_max) if r_max > 0.0 else -math.inf
+        if log_g_weight >= log_r_weight:
+            g_scaled = g_mat / g_max
+            r_scaled = (
+                (residual / r_max) * math.exp(log_r_weight - log_g_weight)
+                if r_max > 0.0
+                else torch.zeros_like(residual)
+            )
+        else:
+            g_scaled = (g_mat / g_max) * math.exp(log_g_weight - log_r_weight)
+            r_scaled = residual / r_max
+    else:
+        g_scaled = torch.zeros_like(g_mat)
+        r_scaled = torch.zeros_like(residual)
+
+    # ||r_scaled + G_scaled^T u||^2 / 2 = u^T H u / 2 + g^T u + const.
+    hess = (g_scaled @ g_scaled.T).cpu().numpy()
+    grad = (g_scaled @ r_scaled).cpu().numpy()
     if not (np.all(np.isfinite(hess)) and np.all(np.isfinite(grad))):
         return None
 
-    # a = offset + enc @ x with x binary, spanning [-R, R] * scale in 2**bits levels.
-    scale = config.coeff_range * residual_norm / math.sqrt(config.num_basis)
-    offset = np.full(config.num_basis, -scale)
-    weights = 2.0 * scale / (2**config.coeff_bits - 1) * 2.0 ** np.arange(config.coeff_bits)
-    enc = np.kron(np.eye(config.num_basis), weights)
+    # u = unit_offset + unit_enc @ x with x binary, spanning [-1, 1] in 2**bits levels.
+    unit_offset = np.full(config.num_basis, -1.0)
+    unit_weights = 2.0 / (2**config.coeff_bits - 1) * 2.0 ** np.arange(config.coeff_bits)
+    unit_enc = np.kron(np.eye(config.num_basis), unit_weights)
 
-    # min_a a^T H a / 2 + g^T a  ==  min_x x^T Q x  with
-    # Q = E^T H E / 2 + diag(E^T (H offset + g)), since x_i^2 = x_i for binary x.
-    qubo_mat = enc.T @ hess @ enc / 2 + np.diag(enc.T @ (hess @ offset + grad))
+    # min_u u^T H u / 2 + g^T u  ==  min_x x^T Q x  with
+    # Q = E^T H E / 2 + diag(E^T (H unit_offset + g)), since x_i^2 = x_i for binary x.
+    qubo_mat = unit_enc.T @ hess @ unit_enc / 2 + np.diag(
+        unit_enc.T @ (hess @ unit_offset + grad)
+    )
     # Minimising x^T Q x is maximising s^T J s, which is what Kaiwu optimizers do.
     ising_mat, _ = qubo_matrix_to_ising_matrix(qubo_mat)
-    ising_mat = ising_mat / max(float(np.abs(ising_mat).max()), 1e-12)
+    if not np.all(np.isfinite(ising_mat)):
+        return None
+    ising_scale = float(np.abs(ising_mat).max()) if ising_mat.size else 0.0
+    if ising_scale > 0.0:
+        ising_mat = ising_mat / ising_scale
 
     with kpp_caller_context():
         solution = sampler.solve(ising_mat)
     spins = np.atleast_2d(np.asarray(solution, dtype=np.float64))
-    if spins.shape[0] == 0 or spins.shape[1] != enc.shape[1] + 1:
+    if spins.shape[0] == 0 or spins.shape[1] != unit_enc.shape[1] + 1:
         raise RuntimeError(
-            f"sampler must return spin rows of length {enc.shape[1] + 1}, "
+            f"sampler must return spin rows of length {unit_enc.shape[1] + 1}, "
             f"got shape {spins.shape}"
         )
     # The last spin is the auxiliary spin; x_i = (s_i s_aux + 1) / 2 is invariant
     # to flipping every spin. Every returned row is decoded and the best kept.
-    coeffs = offset + ((spins[:, :-1] * spins[:, -1:] + 1) / 2) @ enc.T
-    objective = 0.5 * np.einsum("bi,ij,bj->b", coeffs, hess, coeffs) + coeffs @ grad
-    return coeffs[int(np.argmin(objective))]
+    unit_coeffs = unit_offset + ((spins[:, :-1] * spins[:, -1:] + 1) / 2) @ unit_enc.T
+    objective = 0.5 * np.einsum("bi,ij,bj->b", unit_coeffs, hess, unit_coeffs) + unit_coeffs @ grad
+    return scale * unit_coeffs[int(np.argmin(objective))]
 
 
 class QDEQ(nn.Module):
