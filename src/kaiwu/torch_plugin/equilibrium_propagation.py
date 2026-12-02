@@ -37,7 +37,7 @@ class EPLinear(nn.Module):
     Args:
         in_features: Width of the previous layer.
         out_features: Number of spins in this layer.
-        device: Parameter device. Defaults to CPU.
+        device: Parameter device. ``None`` uses PyTorch's default device.
         dtype: Parameter dtype.
     """
 
@@ -88,7 +88,7 @@ class EPConv2d(nn.Module):
         kernel_size: Side of the square kernel.
         stride: Convolution stride.
         padding: Zero padding on each side.
-        device: Parameter device. Defaults to CPU.
+        device: Parameter device. ``None`` uses PyTorch's default device.
         dtype: Parameter dtype.
 
     Raises:
