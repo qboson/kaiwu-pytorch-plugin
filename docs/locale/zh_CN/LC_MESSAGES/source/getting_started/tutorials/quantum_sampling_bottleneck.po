@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Kaiwu-PyTorch-Plugin 0.2.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-01 17:53+0800\n"
+"POT-Creation-Date: 2026-12-02 18:25+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: zh_CN <LL@li.org>\n"
@@ -12,7 +12,7 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.17.0\n"
 
 #: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:1
 msgid "Why Quantum? Revisiting the Sampling Bottleneck"
@@ -217,45 +217,49 @@ msgid ""
 "call, used in the [Quick Start](../quickstart.md) example. "
 "`SimulatedAnnealingOptimizer` suits local debugging and baseline "
 "experiments; `CIMOptimizer` requires valid Kaiwu SDK credentials and real-"
-"machine access. The two should be compared on the same model, sampling "
-"budget, and evaluation metrics, never inferred from the sampler type alone."
+"machine access. A CIM task writes intermediate records, so the SDK also "
+"requires a save directory, `kaiwu.common.CheckpointManager.save_dir`, to be "
+"set before the sampler is constructed. The two should be compared on the "
+"same model, sampling budget, and evaluation metrics, never inferred from the"
+" sampler type alone."
 msgstr ""
 "KPP 通过同一个 `sample(sampler)` "
 "调用使用不同采样后端，[快速开始](../quickstart.md)示例即如此。`SimulatedAnnealingOptimizer` "
-"适合本地调试与基线实验；`CIMOptimizer` 需要有效的 Kaiwu SDK "
-"凭据与真机访问权限。两者应在相同模型、采样预算与评价指标下比较，不能仅凭采样器类型推断优劣。"
+"适合本地调试与基线实验；`CIMOptimizer` 需要有效的 Kaiwu SDK 凭据与真机访问权限。CIM 任务会写入中间记录，因此 SDK "
+"还要求在构造采样器之前设置保存目录 "
+"`kaiwu.common.CheckpointManager.save_dir`。两者应在相同模型、采样预算与评价指标下比较，不能仅凭采样器类型推断优劣。"
 
-#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:66
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:68
 msgid "Summary"
 msgstr "小结"
 
-#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:68
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:70
 #, python-brace-format
 msgid ""
 "Sampling from the model distribution is the central computational bottleneck"
 " of Boltzmann machine training (Eq. {eq}`eq-nll-gradient`)."
 msgstr "从模型分布采样是玻尔兹曼机训练的核心计算瓶颈（式 {eq}`eq-nll-gradient`）。"
 
-#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:69
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:71
 msgid ""
 "Classical MCMC suffers from slow mixing times, and practical approximations "
 "such as CD introduce bias and can cause mode collapse."
 msgstr "经典 MCMC 混合缓慢，CD 等实用近似会引入偏差并可能导致模式坍缩。"
 
-#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:70
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:72
 msgid ""
 "Physical Ising sampling returns spin configurations. An effective-"
 "temperature Boltzmann model requires separate validation for the chosen "
 "hardware and operating protocol."
 msgstr "物理伊辛采样返回自旋组态。有效温度玻尔兹曼模型需要针对所选硬件和运行协议单独进行验证。"
 
-#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:71
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:73
 msgid ""
 "KPP converts model parameters into an Ising problem and connects classical "
 "and quantum backends through a unified sampling interface."
 msgstr "KPP 将模型参数转换为 Ising 问题，并通过统一的采样接口连接经典与量子后端。"
 
-#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:72
+#: ../../source/getting_started/tutorials/quantum_sampling_bottleneck.md:74
 msgid ""
 "The next chapter establishes the classical baseline, [Simulated Annealing "
 "for Ising Models](simulated_annealing.md), before the quantum integration in"
