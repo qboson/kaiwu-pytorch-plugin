@@ -39,7 +39,12 @@ def loadMNIST(
         "kmnist": KMNIST,
     }
 
-    # Select dataset class
+    # Select dataset class with an actionable error for a misspelled CLI value.
+    if name not in dataset_map:
+        available_datasets = ", ".join(sorted(dataset_map))
+        raise ValueError(
+            f"Unsupported dataset {name!r}. Choose from: {available_datasets}"
+        )
     dataset_class = dataset_map[name]
 
     # Define transform to normalize data
