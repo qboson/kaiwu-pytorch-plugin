@@ -64,6 +64,15 @@ def build_loaders(
 
     Strides above 1 subsample the windows to keep the example small.
     """
+    if seq_len + pred_len > TRAIN_ROWS:
+        raise ValueError(
+            f"seq_len + pred_len ({seq_len + pred_len}) exceeds the training split "
+            f"({TRAIN_ROWS} rows)"
+        )
+    if pred_len > VAL_ROWS:
+        raise ValueError(
+            f"pred_len ({pred_len}) exceeds the evaluation split ({VAL_ROWS} rows)"
+        )
     if not data_path.exists():
         raise FileNotFoundError(
             f"{data_path} not found. Download ETTh1.csv as described in example/qdeq/README.md."
