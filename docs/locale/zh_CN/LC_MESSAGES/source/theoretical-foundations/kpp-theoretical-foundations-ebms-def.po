@@ -94,7 +94,7 @@ msgstr ""
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-ebms-def.md:25
 msgid "The Learning Objective: Maximum Likelihood and KL Divergence"
-msgstr "学习目标：最大似然"
+msgstr "学习目标：最大似然与 KL 散度"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-ebms-def.md:26
 msgid ""

@@ -38,7 +38,7 @@ msgid ""
 " deep physical analogy for the hierarchical feature learning performed by "
 "deep neural networks."
 msgstr ""
-"到目前为止，我们已经看到 Ising 模型如何描述相互作用的自旋系统，以及玻尔兹曼分布如何支配其平衡行为。但当我们 "
+"到目前为止，我们已经看到伊辛模型如何描述相互作用的自旋系统，以及玻尔兹曼分布如何支配其平衡行为。但当我们 "
 "**放大观察尺度**，也就是不再关注每一个单独自旋，而是关注更大的粗粒化块时，会发生什么？这个问题由 **重整化群（Renormalization "
 "Group, RG）** "
 "回答。重整化群是统计物理中的强大框架，它解释了为什么自然规律在不同尺度上看起来很简单，以及为什么表面上不同的系统在临界点附近会表现出相同的行为。值得注意的是，重整化群也为深度神经网络中的层级特征学习提供了深刻的物理类比。"
@@ -57,8 +57,8 @@ msgid ""
 "insight is that the rules of the universe – the Hamiltonian – change when "
 "you change your observational scale."
 msgstr ""
-"设想一个定义在二维方格上的 Ising 模型。我们不再观察每个自旋，而是把晶格划分为大小为 $2 \\times 2$ "
-"的块，并用一个有效自旋替代每个块。这称为 **粗粒化**。新的有效自旋之间按照新的、经过重整化的耦合 $J'$ 和场 $h'$ "
+"设想一个定义在二维方格上的伊辛模型。我们不再观察每个自旋，而是把晶格划分为大小为 $2 \\times 2$ 的块，并用一个有效自旋替代每个块。这称为 "
+"**粗粒化**。新的有效自旋之间按照新的、经过重整化的耦合 $J'$ 和场 $h'$ "
 "相互作用。核心观点：宇宙的运行规则（由哈密顿量描述）并非绝对不变，而是依赖于我们观察的尺度。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-renormalization.md:17
@@ -130,7 +130,7 @@ msgid ""
 " Beyond Single Layers: Stacking for Deep Learning](kpp-theoretical-"
 "foundations-bm-deep.md))."
 msgstr ""
-"RG 为堆叠 RBM（深度信念网络，见 [4.3 超越单层：面向深度学习的堆叠](kpp-theoretical-foundations-bm-"
+"RG 为堆叠 RBM（深度置信网络，见 [4.3 超越单层：面向深度学习的堆叠](kpp-theoretical-foundations-bm-"
 "deep.md)）所执行的 **层级特征学习** 提供了非常鲜明的物理类比。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-renormalization.md
@@ -139,7 +139,7 @@ msgstr "重整化群"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-renormalization.md
 msgid "Deep Belief Network (Stacked RBM)"
-msgstr "深度信念网络（堆叠 RBM）"
+msgstr "深度置信网络（堆叠 RBM）"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-renormalization.md
 msgid "Coarse-grain spin blocks"

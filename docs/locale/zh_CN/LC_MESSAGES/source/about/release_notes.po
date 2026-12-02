@@ -188,7 +188,7 @@ msgstr "新增文档框架，支持 Sphinx 构建"
 
 #: ../../source/about/release_notes.md:98
 msgid "新增 DBN（深度信念网络）模块，支持多层 RBM 堆叠"
-msgstr "新增 DBN（深度信念网络）模块，支持多层 RBM 堆叠"
+msgstr "新增 DBN（深度置信网络）模块，支持多层 RBM 堆叠"
 
 #: ../../source/about/release_notes.md:99
 msgid "新增 Q-VAE 示例，支持量子变分自编码器训练"

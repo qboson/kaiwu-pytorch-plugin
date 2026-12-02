@@ -1153,7 +1153,6 @@ msgid "Activation function for hidden layers."
 msgstr "隐藏层的激活函数。"
 
 #: kaiwu.torch_plugin.qvae.QVAE:7 of
-#, 
 msgid ""
 "Configuration with ``num_latent_units`` (int), ``loss_type`` "
 "(``'bernoulli'`` or ``'mse'``), ``dist_beta`` (float), ``kl_beta`` (float), "
@@ -1440,7 +1439,7 @@ msgstr "返回可见层偏置。"
 
 #: kaiwu.torch_plugin.dbn.UnsupervisedDBN:1 of
 msgid "A general unsupervised Deep Belief Network (DBN) architecture."
-msgstr "通用的无监督深度信念网络（DBN）架构。"
+msgstr "通用的无监督深度置信网络（DBN）架构。"
 
 #: kaiwu.torch_plugin.dbn.UnsupervisedDBN:3 of
 msgid "This model is a stack of Restricted Boltzmann Machines (RBMs)."

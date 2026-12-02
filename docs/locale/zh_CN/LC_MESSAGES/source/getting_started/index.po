@@ -161,7 +161,7 @@ msgid ""
 "the [Tutorials index](tutorials/index.md)."
 msgstr ""
 "[教程](tutorials/index.md)板块面向已安装 KPP 并阅读过[快速入门](quickstart.md)的用户，提供 KPP "
-"实际应用的端到端动手示例。下面的路径建议学习顺序，**每条路径都是[教程索引](tutorials/index.md)完整大纲的一个子集**。"
+"实际应用的端到端实操示例。下面的路径建议学习顺序，**每条路径都是[教程索引](tutorials/index.md)完整大纲的一个子集**。"
 
 #: ../../source/getting_started/index.md:74
 msgid ""
@@ -194,7 +194,7 @@ msgstr "学习[为何需要量子？重审采样瓶颈](tutorials/quantum_sampli
 msgid ""
 "Explore [Simulated Annealing for Ising "
 "Models](tutorials/simulated_annealing.md) to establish the sampling baseline"
-msgstr "实践[Ising 模型的模拟退火](tutorials/simulated_annealing.md)，建立采样基线"
+msgstr "实践[伊辛模型的模拟退火](tutorials/simulated_annealing.md)，建立采样基线"
 
 #: ../../source/getting_started/index.md:81
 msgid ""
@@ -235,7 +235,7 @@ msgstr "[Q-VAE（MNIST）](tutorials/qvae_mnist.md)：用于图像生成与表�
 msgid ""
 "**Research-grade Case Studies**, extending the hands-on tutorials into full "
 "end-to-end pipelines:"
-msgstr "**案例研究**，将实践教程扩展为完整的端到端流水线："
+msgstr "**案例研究**，将实操教程扩展为完整的端到端流水线："
 
 #: ../../source/getting_started/index.md:92
 msgid ""
@@ -266,7 +266,7 @@ msgid ""
 "on to the case studies for research-grade pipelines. See the [Tutorials "
 "index](tutorials/index.md) for the full syllabus."
 msgstr ""
-"**完整路径**：按顺序完成实践教程，然后继续学习案例研究以掌握研究级流水线。完整大纲请参阅[教程索引](tutorials/index.md)。"
+"**完整路径**：按顺序完成实操教程，然后继续学习案例研究以掌握研究级流水线。完整大纲请参阅[教程索引](tutorials/index.md)。"
 
 #~ msgid ""
 #~ "The [Tutorials](tutorials/index.md) section is designed for users who have "

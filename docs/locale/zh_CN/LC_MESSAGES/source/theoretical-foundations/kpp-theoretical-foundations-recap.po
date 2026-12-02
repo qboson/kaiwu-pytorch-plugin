@@ -102,7 +102,7 @@ msgid ""
 "distribution."
 msgstr ""
 "这不仅是软件优化问题；它是深植于统计力学的 **物理现象**。在临界点附近，关联长度发散，导致 Markov "
-"链混合极其缓慢（临界慢化）。同样的物理机制既让临界 Ising 模型难以模拟，也让已经学习到丰富多模态数据分布的玻尔兹曼机难以采样。"
+"链混合极其缓慢（临界慢化）。同样的物理机制既让临界伊辛模型难以模拟，也让已经学习到丰富多模态数据分布的玻尔兹曼机难以采样。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-recap.md:27
 msgid ""

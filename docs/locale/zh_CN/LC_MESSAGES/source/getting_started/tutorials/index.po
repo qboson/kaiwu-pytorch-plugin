@@ -28,7 +28,7 @@ msgid ""
 "This chapter provides detailed hands-on tutorials to help you gain an in-"
 "depth understanding of various application scenarios of Kaiwu-PyTorch-"
 "Plugin."
-msgstr "本章提供详细的实践教程，帮助您深入了解 Kaiwu-PyTorch-Plugin 的各种应用场景。"
+msgstr "本章提供详细的实操教程，帮助您深入了解 Kaiwu-PyTorch-Plugin 的各种应用场景。"
 
 #: ../../source/getting_started/tutorials/index.md:16
 msgid ""
@@ -49,7 +49,7 @@ msgid ""
 "New to KPP? Read this page before the hands-on tutorials. It complements the"
 " [Introduction](../introduction.md) system architecture from the model-"
 "family perspective."
-msgstr "KPP 新手？请在动手教程之前先阅读本页。它以模型家族的视角补充[简介](../introduction.md)中的系统架构。"
+msgstr "KPP 新手？请在实操教程之前先阅读本页。它以模型家族的视角补充[简介](../introduction.md)中的系统架构。"
 
 #: ../../source/getting_started/tutorials/index.md:30
 msgid ""
@@ -62,7 +62,7 @@ msgstr ""
 
 #: ../../source/getting_started/tutorials/index.md:32
 msgid "Hands-on Tutorials"
-msgstr "实践教程"
+msgstr "实操教程"
 
 #: ../../source/getting_started/tutorials/index.md:34
 msgid ""
@@ -88,8 +88,7 @@ msgid ""
 "[Simulated Annealing for Ising Models](simulated_annealing.md): Mapping "
 "energy functions to Ising Hamiltonians and building a local sampling "
 "baseline."
-msgstr ""
-"[用于 Ising 模型的模拟退火](simulated_annealing.md)：将能量函数映射为 Ising 哈密顿量，并建立本地采样基线。"
+msgstr "[用于伊辛模型的模拟退火](simulated_annealing.md)：将能量函数映射为伊辛哈密顿量，并建立本地采样基线。"
 
 #: ../../source/getting_started/tutorials/index.md:49
 msgid ""
@@ -130,8 +129,8 @@ msgid ""
 "RBMs into a Deep Belief Network for hierarchical features. Example: "
 "`example/dbn_digits/supervised_dbn_digits.ipynb`."
 msgstr ""
-"[DBN 分类：深度信念网络](dbn_classification.md)：将 RBM "
-"堆叠为深度信念网络以学习层次化特征。示例：`example/dbn_digits/supervised_dbn_digits.ipynb`。"
+"[DBN 分类：深度置信网络](dbn_classification.md)：将 RBM "
+"堆叠为深度置信网络以学习层次化特征。示例：`example/dbn_digits/supervised_dbn_digits.ipynb`。"
 
 #: ../../source/getting_started/tutorials/index.md:75
 msgid "Tutorial 3: Quantum Variational Autoencoder (Q-VAE)"
@@ -157,7 +156,7 @@ msgid ""
 "pipeline: data loading, model definition, training, and evaluation, and "
 "lives alongside a runnable example under `example/`."
 msgstr ""
-"案例研究直接基于实践教程，展示 KPP "
+"案例研究直接基于实操教程，展示 KPP "
 "如何应用于更大规模的公开数据集。每个研究都封装了完整的流程——数据加载、模型定义、训练和评估——并附带一个可运行的示例，位于 `example/` 下。"
 
 #: ../../source/getting_started/tutorials/index.md:99
@@ -212,6 +211,14 @@ msgid ""
 msgstr ""
 "**高斯-伯努利 RBM**：将 RBM "
 "扩展到连续值输入。*API：`GaussianBernoulliRestrictedBoltzmannMachine`。*"
+
+msgid "Equilibrium Propagation"
+msgstr "均衡传播"
+
+msgid ""
+"[MNIST equilibrium propagation](equilibrium_propagation.md): Completed "
+"training, reproducible configuration and learning curves."
+msgstr "[MNIST 均衡传播](equilibrium_propagation.md)：已完成的训练、复现配置与训练曲线。"
 
 #~ msgid ""
 #~ "**Q-VAE for Single-Cell Transcriptomics** — single-cell representation "
@@ -451,12 +458,6 @@ msgstr ""
 
 #~ msgid "按顺序完成所有教程，全面掌握 Kaiwu-PyTorch-Plugin 的功能。"
 #~ msgstr "按顺序完成所有教程，全面掌握 Kaiwu-PyTorch-Plugin 的功能。"
-
-msgid "Equilibrium Propagation"
-msgstr "均衡传播"
-
-msgid "[MNIST equilibrium propagation](equilibrium_propagation.md): Completed training, reproducible configuration and learning curves."
-msgstr "[MNIST 均衡传播](equilibrium_propagation.md)：已完成的训练、复现配置与训练曲线。"
 
 #~ msgid "Coming Soon"
 #~ msgstr "即将推出"
