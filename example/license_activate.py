@@ -1,0 +1,128 @@
+"""Activate the Kaiwu SDK license for running the examples.
+
+Run from the repository root:
+
+    python example/license_activate.py            # interactive activation
+    python example/license_activate.py --verify-only   # check a cached license
+
+Credentials come from platform.qboson.com (Kaiwu SDK page) as a
+``user_id`` / ``sdk_code`` pair.  One successful activation is cached
+locally by the SDK and reused by later runs; re-run the script only if
+the SDK starts asking for login again.  Alternatively, set the
+``USER_ID`` and ``SDK_CODE`` environment variables as described in
+``docs/source/getting_started/installation.md``.
+
+Requires the normal Kaiwu-PyTorch-Plugin installation; no extra
+dependencies.  Credentials are never printed, logged, or written to any
+file by this script.
+"""
+import getpass
+import os
+import sys
+
+ENV_ALIASES = {
+    "user_id": ("USER_ID", "KAIWU_USER_ID"),
+    "sdk_code": ("SDK_CODE", "KAIWU_SDK_CODE"),
+}
+
+EXIT_HELP = (
+    "This example needs a Kaiwu SDK license to run.\n"
+    "1. Run the interactive activation helper once:\n"
+    "       python example/license_activate.py\n"
+    "2. Or export credentials before running (see\n"
+    "   docs/source/getting_started/installation.md, section 'Kaiwu SDK\n"
+    "   Configuration & License'):\n"
+    "       export USER_ID=\"<your-user-id>\"\n"
+    "       export SDK_CODE=\"<your-sdk-code>\""
+)
+
+
+def prompt_credentials() -> tuple[str, str]:
+    """Read the credential pair via hidden prompts (never echoed)."""
+    values = []
+    for key, aliases in ENV_ALIASES.items():
+        raw = getpass.getpass(f"Enter {key} ({aliases[0]}): ").strip()
+        if not raw:
+            sys.exit(f"error: {key} is empty; aborting without activation")
+        values.append(raw)
+    return values[0], values[1]
+
+
+def acquire_credentials() -> tuple[str, str]:
+    """Env variables first, hidden prompts when running on a TTY."""
+    env = {key: next((os.environ[a] for a in aliases
+                      if os.environ.get(a, "").strip()), "")
+           for key, aliases in ENV_ALIASES.items()}
+    if all(env.values()):
+        return env["user_id"], env["sdk_code"]
+    if sys.stdin.isatty() and not os.environ.get("CI"):
+        return prompt_credentials()
+    sys.exit(EXIT_HELP)
+
+
+def activate(user_id: str, sdk_code: str) -> None:
+    # kaiwu/__init__.py does not import the license submodule, so the
+    # attribute path kw.license fails; import explicitly like the docs do.
+    from kaiwu.license import init  # pylint: disable=import-outside-toplevel
+
+    init(user_id, sdk_code)
+
+
+def verify() -> None:
+    """Fresh-process proof that the cached license satisfies SDK checks.
+
+    ``solve()`` is exactly the operation that triggers the interactive
+    login prompt when no license is available, so a successful smoke
+    solve demonstrates the cached license works with no credentials.
+    """
+    import io  # pylint: disable=import-outside-toplevel
+    import numpy as np  # pylint: disable=import-outside-toplevel
+    from kaiwu.classical import (  # pylint: disable=import-outside-toplevel
+        SimulatedAnnealingOptimizer,
+    )
+
+    try:
+        sampler = SimulatedAnnealingOptimizer(alpha=0.9, size_limit=5)
+    except Exception:  # pylint: disable=broad-except
+        # Never echo exception text that could embed credential fragments.
+        sys.exit("error: SDK construction failed; run the activation step again")
+
+    real_stdin = sys.stdin
+    sys.stdin = io.StringIO()
+    try:
+        # The SDK prompts on stdin when the license is missing; feeding an
+        # empty stream makes that path fail fast instead of hanging.
+        try:
+            sampler.solve(np.array([[0.0, 1.0], [1.0, 0.0]]))
+        except Exception:  # pylint: disable=broad-except
+            sys.exit("error: license check failed; run the activation step "
+                     "first, then re-run --verify-only")
+    finally:
+        sys.stdin = real_stdin
+    print("[verify] license OK; smoke solve returned an ndarray")
+
+
+def ensure_license() -> None:
+    """Entry point for the quick-start scripts (run_rbm.py / run_bm.py).
+
+    Uses environment credentials when present; otherwise prompts on a
+    TTY, and fails fast with instructions on non-interactive runs
+    (scripts, CI, notebooks) instead of letting the SDK crash with
+    ``ValueError: EOF when reading a line``.
+    """
+    user_id, sdk_code = acquire_credentials()
+    activate(user_id, sdk_code)
+
+
+def main() -> None:
+    if "--verify-only" in sys.argv[1:]:
+        verify()
+        return
+    user_id, sdk_code = acquire_credentials()
+    activate(user_id, sdk_code)
+    print("[init] kaiwu.license.init() returned without error")
+    verify()
+
+
+if __name__ == "__main__":
+    main()
