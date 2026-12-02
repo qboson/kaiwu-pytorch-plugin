@@ -496,7 +496,7 @@ msgid ""
 "allows, for example, comparing the relative likelihood of different visible "
 "vectors, even though the absolute likelihood remains intractable."
 msgstr ""
-"虽然分母仍需对所有 $2^{N_v}$ 个可见构型求和，但对给定 $\\mathbf{v}$ "
+"虽然分母（可见状态上的配分函数）仍不可处理，即仍需对所有 $2^{N_v}$ 个可见构型求和，但对给定 $\\mathbf{v}$ "
 "计算自由能很便宜。因此，即使绝对似然仍不可处理，也可以比较不同可见向量的相对似然。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-bm-restricted.md:161

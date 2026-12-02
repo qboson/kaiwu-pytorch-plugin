@@ -261,7 +261,7 @@ msgid ""
 "for Ising Models](simulated_annealing.md), before the quantum integration in"
 " [Integrating Quantum Samplers into PyTorch](quantum_sampling_pytorch.md)."
 msgstr ""
-"下一章先建立经典基线[用于 Ising 模型的模拟退火](simulated_annealing.md)，随后在[将量子采样器集成到 "
+"下一章先建立经典基线[用于伊辛模型的模拟退火](simulated_annealing.md)，随后在[将量子采样器集成到 "
 "PyTorch](quantum_sampling_pytorch.md)中介绍量子集成。"
 
 #~ msgid ""

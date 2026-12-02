@@ -38,7 +38,7 @@ msgid ""
 msgstr ""
 "本教程基于 [RBM 分类教程](rbm_classification.md) 和 [第 4.2 "
 "节：受限玻尔兹曼机](../../theoretical-foundations/kpp-theoretical-foundations-bm-"
-"restricted.md)。深度信念网络（DBN）堆叠多个 RBM 层：每个 RBM "
+"restricted.md)。深度置信网络（DBN）堆叠多个 RBM 层：每个 RBM "
 "贪婪无监督预训练，然后整个网络用带标签数据微调。关键新概念是逐层预训练——相同的 RBM "
 "目标按顺序应用。本教程还涵盖三种训练模式：无监督特征提取、下游分类器和端到端微调。"
 

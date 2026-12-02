@@ -36,7 +36,7 @@ msgstr ""
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:14
 msgid "The Ising Model of Magnetism"
-msgstr "磁性 Ising 模型"
+msgstr "磁性伊辛模型"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:15
 #, python-brace-format
@@ -47,9 +47,8 @@ msgid ""
 "of a particular spin configuration $\\mathbf{s} = (s_1, s_2, \\ldots, "
 "s_N)$is given by the Hamiltonian:"
 msgstr ""
-"在凝聚态物理中，Ising 模型描述的是一组相互作用的磁自旋。每个自旋 $s_i$ 位于晶格的一个格点上，可以指向“上”$(s_i = +1 )$ "
-"或“下”$( s_i = -1)$。某个自旋构型 $\\mathbf{s} = (s_1, s_2, \\ldots, s_N)$ "
-"的能量由哈密顿量给出："
+"在凝聚态物理中，伊辛模型描述的是一组相互作用的磁自旋。每个自旋 $s_i$ 位于晶格的一个格点上，可以指向“上”$(s_i = +1 )$ 或“下”$("
+" s_i = -1)$。某个自旋构型 $\\mathbf{s} = (s_1, s_2, \\ldots, s_N)$ 的能量由哈密顿量给出："
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:17
 #, python-brace-format
@@ -105,7 +104,7 @@ msgstr "对于编码为 $\\{-1,+1\\}$ 自旋的神经元，从磁性自旋到神
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md
 msgid "Physics (Ising Model)"
-msgstr "物理系统（Ising 模型）"
+msgstr "物理系统（伊辛模型）"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md
 msgid "Neural Network (Hopfield/Boltzmann)"

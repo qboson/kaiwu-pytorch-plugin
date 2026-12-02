@@ -16,7 +16,7 @@ msgstr ""
 
 #: ../../source/getting_started/tutorials/simulated_annealing.md:1
 msgid "Simulated Annealing for Ising Models"
-msgstr "用于 Ising 模型的模拟退火"
+msgstr "用于伊辛模型的模拟退火"
 
 #: ../../source/getting_started/tutorials/simulated_annealing.md:3
 msgid ""
@@ -33,7 +33,7 @@ msgstr ""
 
 #: ../../source/getting_started/tutorials/simulated_annealing.md:5
 msgid "The Ising Model at a Glance"
-msgstr "Ising 模型一览"
+msgstr "伊辛模型一览"
 
 #: ../../source/getting_started/tutorials/simulated_annealing.md:7
 #, python-brace-format
@@ -45,8 +45,8 @@ msgid ""
 "Theoretical Foundations):"
 msgstr ""
 "回顾 [第 1.1 节：统计物理与神经网络的关系](../../theoretical-foundations/kpp-theoretical-"
-"foundations-stat-spinglass.md)，Ising 模型描述了相互作用的自旋 $s_i \\in \\{-1, "
-"+1\\}$，其能量为 (Eq. {eq}`eq-ising-hamiltonian`，见 Theoretical Foundations)："
+"foundations-stat-spinglass.md)，伊辛模型描述了相互作用的自旋 $s_i \\in \\{-1, +1\\}$，其能量为 "
+"(Eq. {eq}`eq-ising-hamiltonian`，见 Theoretical Foundations)："
 
 #: ../../source/getting_started/tutorials/simulated_annealing.md:9
 #, python-brace-format

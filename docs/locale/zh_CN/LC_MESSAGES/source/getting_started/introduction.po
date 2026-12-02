@@ -11,12 +11,12 @@ msgstr ""
 "POT-Creation-Date: 2026-09-09 14:45+0800\n"
 "PO-Revision-Date: 2026-09-07 19:10+0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language: zh\n"
 "Language-Team: zh <LL@li.org>\n"
-"Plural-Forms: nplurals=1; plural=0;\n"
+"Language: zh\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
 "Generated-By: Babel 2.17.0\n"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:9
@@ -25,9 +25,9 @@ msgstr "概览导引"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:11
 msgid ""
-"**Kaiwu-PyTorch-Plugin (KPP)** is a PyTorch plugin designed for training "
-"and evaluating quantum-native energy models and enhanced AI models on "
-"**Special Purpose Quantum Computers (SPQC)**."
+"**Kaiwu-PyTorch-Plugin (KPP)** is a PyTorch plugin designed for training and"
+" evaluating quantum-native energy models and enhanced AI models on **Special"
+" Purpose Quantum Computers (SPQC)**."
 msgstr ""
 "**Kaiwu-PyTorch-Plugin（KPP）** 是一个 PyTorch "
 "插件，旨在**专用量子计算机（SPQC）**上训练和评估量子原生能量模型及增强型 AI 模型。"
@@ -35,9 +35,8 @@ msgstr ""
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:13
 msgid ""
 "It offloads Boltzmann sampling to the **Coherent Ising Machine (CIM)** "
-"through the **Kaiwu SDK**, while keeping all other computations, "
-"parameter updates, autograd, data loading, in the standard **PyTorch** "
-"workflow."
+"through the **Kaiwu SDK**, while keeping all other computations, parameter "
+"updates, autograd, data loading, in the standard **PyTorch** workflow."
 msgstr ""
 "它通过 **Kaiwu SDK** 将玻尔兹曼采样卸载到**相干伊辛机（CIM）**，同时将所有其他计算、参数更新、自动微分、数据加载保留在标准 "
 "**PyTorch** 工作流中。"
@@ -57,7 +56,8 @@ msgid ""
 msgstr "**集成量子采样能力**，同时保留原生 PyTorch 编程体验。"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:19
-msgid "**Support definition, training, and inference** of standard BM/RBM models"
+msgid ""
+"**Support definition, training, and inference** of standard BM/RBM models"
 msgstr "**支持标准 BM/RBM 模型的定义、训练与推理**"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:20
@@ -66,8 +66,8 @@ msgstr "**可扩展接口**，便于替换采样器或能量函数"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:21
 msgid ""
-"**Decoupled architecture**: energy model definition is **separated** from"
-" sampling execution"
+"**Decoupled architecture**: energy model definition is **separated** from "
+"sampling execution"
 msgstr "**解耦架构**：能量模型定义与采样执行**分离**"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:23
@@ -149,13 +149,12 @@ msgstr "系统架构与组件交互"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:49
 msgid ""
-"KPP follows a **decoupled architecture** where energy model definition is"
-" separated from sampling execution (hardware or simulation). Researchers "
-"can treat quantum samplers as **pluggable backends** within standard "
-"PyTorch workflows."
+"KPP follows a **decoupled architecture** where energy model definition is "
+"separated from sampling execution (hardware or simulation). Researchers can "
+"treat quantum samplers as **pluggable backends** within standard PyTorch "
+"workflows."
 msgstr ""
-"KPP 采用**解耦架构**，能量模型定义与采样执行（硬件或模拟）分离。研究人员可以在标准 PyTorch "
-"工作流中将量子采样器视为**可插拔后端**。"
+"KPP 采用**解耦架构**，能量模型定义与采样执行（硬件或模拟）分离。研究人员可以在标准 PyTorch 工作流中将量子采样器视为**可插拔后端**。"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:97
 msgid "**Layer Breakdown:**"
@@ -209,8 +208,8 @@ msgstr "核心概念 1：量子-经典混合工作流"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:113
 msgid ""
-"KPP follows the standard energy-based model training loop, with a "
-"quantum-accelerated negative phase."
+"KPP follows the standard energy-based model training loop, with a quantum-"
+"accelerated negative phase."
 msgstr "KPP 遵循标准的基于能量的模型训练循环，其中负相由量子加速。"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:115
@@ -243,8 +242,8 @@ msgstr "`s = rbm.sample(sampler)`。"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:124
 msgid ""
-"Internally, `_to_ising_matrix()` prepares the J/h matrix and dispatches "
-"it to a **CIM** (quantum) or **SA** (classical) solver."
+"Internally, `_to_ising_matrix()` prepares the J/h matrix and dispatches it "
+"to a **CIM** (quantum) or **SA** (classical) solver."
 msgstr "内部由 `_to_ising_matrix()` 准备 J/h 矩阵，并将其分发给 **CIM**（量子）或 **SA**（经典）求解器。"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:126
@@ -265,8 +264,8 @@ msgstr "`optimizer.step()`。"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:185
 msgid ""
-"**Key Insight:** The only quantum part is `rbm.sample(sampler)`. "
-"Everything else is standard PyTorch."
+"**Key Insight:** The only quantum part is `rbm.sample(sampler)`. Everything "
+"else is standard PyTorch."
 msgstr "**关键洞察：** 唯一的量子部分是 `rbm.sample(sampler)`。其余都是标准 PyTorch。"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:187
@@ -325,8 +324,8 @@ msgstr "核心概念 3：硬件抽象与扩展"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:242
 msgid ""
-"**Hardware abstraction:** KPP communicates with quantum hardware via "
-"Kaiwu SDK; swap samplers (SA/CIM) without code changes."
+"**Hardware abstraction:** KPP communicates with quantum hardware via Kaiwu "
+"SDK; swap samplers (SA/CIM) without code changes."
 msgstr "**硬件抽象：** KPP 通过 Kaiwu SDK 与量子硬件通信；无需修改代码即可切换采样器（SA/CIM）。"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:243
@@ -355,19 +354,20 @@ msgstr "**RNA 序列数据增强（BM）：** 使用全连接玻尔兹曼机进�
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:266
 msgid ""
-"**Handwritten digit classification (RBM / DBN):** Train Restricted "
-"Boltzmann Machines and Deep Belief Networks on the MNIST dataset for "
-"feature learning and classification."
-msgstr "**手写数字分类（RBM / DBN）：** 在 MNIST 数据集上训练受限玻尔兹曼机和深度信念网络，用于特征学习与分类。"
+"**Handwritten digit classification (RBM / DBN):** Train Restricted Boltzmann"
+" Machines and Deep Belief Networks on the MNIST dataset for feature learning"
+" and classification."
+msgstr "**手写数字分类（RBM / DBN）：** 在 MNIST 数据集上训练受限玻尔兹曼机和深度置信网络，用于特征学习与分类。"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:267
 msgid ""
-"**Q-VAE training pipeline:** Use a Boltzmann Machine as a learnable prior"
-" within a variational autoencoder."
+"**Q-VAE training pipeline:** Use a Boltzmann Machine as a learnable prior "
+"within a variational autoencoder."
 msgstr "**Q-VAE 训练流程：** 在变分自编码器中使用玻尔兹曼机作为可学习先验。"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:268
-msgid "**Q-Diffusion:** Energy-guided sampling for discrete sequence generation."
+msgid ""
+"**Q-Diffusion:** Energy-guided sampling for discrete sequence generation."
 msgstr "**Q-Diffusion：** 用于离散序列生成的能量引导采样。"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:270
@@ -418,8 +418,8 @@ msgstr "使用 Kaiwu-PyTorch-Plugin 训练基于能量的模型的典型流程�
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:289
 msgid ""
-"<b>Data Preparation</b>: Load and preprocess the training data, "
-"converting it into the model input format"
+"<b>Data Preparation</b>: Load and preprocess the training data, converting "
+"it into the model input format"
 msgstr "<b>数据准备</b>：加载并预处理训练数据，转换为模型输入格式"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:290
@@ -430,8 +430,8 @@ msgstr "<b>模型定义</b>：实例化 RBM 或 BM 模型，设置可见层和�
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:291
 msgid ""
-"<b>Optimizer Configuration</b>: Use PyTorch optimizers (such as SGD, "
-"Adam) to manage model parameters"
+"<b>Optimizer Configuration</b>: Use PyTorch optimizers (such as SGD, Adam) "
+"to manage model parameters"
 msgstr "<b>优化器配置</b>：使用 PyTorch 优化器（如 SGD、Adam）管理模型参数"
 
 #: ../../../../Users/chang137/Documents/kaiwu_torch_plugin_docs/docs/source/getting_started/introduction.md:292
@@ -479,60 +479,47 @@ msgid "Related research papers:"
 msgstr "相关研究论文："
 
 #~ msgid ""
-#~ "`rbm_digits`, `dbn_digits`, `bm_generation`, "
-#~ "`qvae_mnist`, `qvae_cell`, `qdiffusion`"
+#~ "`rbm_digits`, `dbn_digits`, `bm_generation`, `qvae_mnist`, `qvae_cell`, "
+#~ "`qdiffusion`"
 #~ msgstr ""
 
 #~ msgid ""
 #~ "`AbstractBoltzmannMachine`, `RestrictedBoltzmannMachine`, "
-#~ "`BoltzmannMachine`, `DBN`, `GBRBM`, `QVAE`, "
-#~ "`QDiffusion`; `_to_ising_matrix()`, `sample()`, "
-#~ "`objective()`"
+#~ "`BoltzmannMachine`, `DBN`, `GBRBM`, `QVAE`, `QDiffusion`; "
+#~ "`_to_ising_matrix()`, `sample()`, `objective()`"
 #~ msgstr ""
 
 #~ msgid "KPP Overview"
 #~ msgstr "KPP 概述"
 
 #~ msgid ""
-#~ "`rbm_digits`, `dbn_digits`, `bm_generation`, "
-#~ "`qvae_mnist`, `qvae_cell`, `qdiffusion`"
+#~ "`rbm_digits`, `dbn_digits`, `bm_generation`, `qvae_mnist`, `qvae_cell`, `qdiffusion`"
 #~ msgstr ""
 
 #~ msgid ""
-#~ "`AbstractBoltzmannMachine`, `RestrictedBoltzmannMachine`, "
-#~ "`BoltzmannMachine`, `DBN`, `GBRBM`, `QVAE`, "
-#~ "`QDiffusion`; `_to_ising_matrix()`, `sample()`, "
-#~ "`objective()`"
+#~ "`AbstractBoltzmannMachine`, `RestrictedBoltzmannMachine`, `BoltzmannMachine`, `DBN`, `GBRBM`, `QVAE`, `QDiffusion`; `_to_ising_matrix()`, `sample()`, `objective()`"
 #~ msgstr ""
 
 #~ msgid ""
-#~ "**Positive Phase (PyTorch, CPU/GPU)**    - "
-#~ "Compute hidden layer representations from "
-#~ "training data    - `h = "
-#~ "rbm.get_hidden(x)`, data statistics, no "
-#~ "sampling needed"
+#~ "**Positive Phase (PyTorch, CPU/GPU)**    - Compute hidden layer "
+#~ "representations from training data    - `h = rbm.get_hidden(x)`, data "
+#~ "statistics, no sampling needed"
 #~ msgstr ""
-#~ "**正相（PyTorch，CPU/GPU）**    - 从训练数据计算隐藏层表示    - "
-#~ "`h = rbm.get_hidden(x)`，数据统计，无需采样"
+#~ "**正相（PyTorch，CPU/GPU）**    - 从训练数据计算隐藏层表示    - `h = "
+#~ "rbm.get_hidden(x)`，数据统计，无需采样"
 
 #~ msgid ""
-#~ "**Negative Phase (Offloaded to SDK)**    "
-#~ "- Generate samples from the model "
-#~ "distribution    - `s = rbm.sample(sampler)`"
-#~ "    - Internally: `_to_ising_matrix()` prepares"
-#~ " J/h matrix → dispatched to **CIM**"
-#~ " (quantum) or **SA** (classical) solver"
+#~ "**Negative Phase (Offloaded to SDK)**    - Generate samples from the model "
+#~ "distribution    - `s = rbm.sample(sampler)`    - Internally: "
+#~ "`_to_ising_matrix()` prepares J/h matrix → dispatched to **CIM** (quantum) "
+#~ "or **SA** (classical) solver"
 #~ msgstr ""
-#~ "**负相（卸载到 SDK）**    - 从模型分布生成样本    - `s"
-#~ " = rbm.sample(sampler)`    - "
-#~ "内部：`_to_ising_matrix()` 准备 J/h 矩阵 → 分派给"
-#~ " **CIM**（量子）或 **SA**（经典）求解器"
+#~ "**负相（卸载到 SDK）**    - 从模型分布生成样本    - `s = rbm.sample(sampler)`    - "
+#~ "内部：`_to_ising_matrix()` 准备 J/h 矩阵 → 分派给 **CIM**（量子）或 **SA**（经典）求解器"
 
 #~ msgid ""
-#~ "**Parameter Update (PyTorch, CPU/GPU)**    -"
-#~ " `objective = rbm.objective(h, s)`    - "
+#~ "**Parameter Update (PyTorch, CPU/GPU)**    - `objective = rbm.objective(h, "
+#~ "s)`    - `objective.backward()`    - `optimizer.step()`"
+#~ msgstr ""
+#~ "**参数更新（PyTorch，CPU/GPU）**    - `objective = rbm.objective(h, s)`    - "
 #~ "`objective.backward()`    - `optimizer.step()`"
-#~ msgstr ""
-#~ "**参数更新（PyTorch，CPU/GPU）**    - `objective = "
-#~ "rbm.objective(h, s)`    - `objective.backward()`"
-#~ "    - `optimizer.step()`"
