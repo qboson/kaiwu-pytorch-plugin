@@ -29,6 +29,14 @@ jobs:
         --user
     - name: Build a binary wheel and a source tarball
       run: python3 -m build
+    - name: Smoke test the source distribution
+      run: |
+        python3 -m pip install --user pytest==9.1.1
+        source_dir="$(mktemp -d)"
+        tar -xzf dist/*.tar.gz -C "$source_dir" --strip-components=1
+        cd "$source_dir"
+        python3 -m pytest -q tests/test_ci_contracts.py
+
     - name: Store the distribution packages
       uses: actions/upload-artifact@v5
       with:
