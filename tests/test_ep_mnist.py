@@ -49,6 +49,38 @@ def entry(monkeypatch):
     return module
 
 
+def test_small_run_converts_only_requested_images(entry, monkeypatch):
+    """Take train, validation and test subsets before converting byte images."""
+    def synthetic_split(path, train, download):
+        del train
+        return SyntheticMNIST(path, train=True, download=download)
+
+    monkeypatch.setattr(entry, "MNIST", synthetic_split)
+    source = SyntheticMNIST("unused", train=True, download=True)
+    seed = 3
+    order = np.random.default_rng(seed).permutation(len(source))
+    expected_indices = (order[3:5], order[:1], np.array([0]))
+    expected = [source.data[idx].reshape(len(idx), -1).float() / 255 for idx in expected_indices]
+    original_numpy = torch.Tensor.numpy
+    converted = []
+
+    def record_image_count(tensor):
+        if tensor.dtype == torch.uint8:
+            converted.append(len(tensor))
+        return original_numpy(tensor)
+
+    monkeypatch.setattr(torch.Tensor, "numpy", record_image_count)
+    config = entry.argparse.Namespace(
+        n_val=3, split_seed=seed, limit_train=2, limit_eval=1, batch_size=2,
+    )
+    train, val, test = entry._loaders(config, "unused", include_test=True)
+    for loader, features, idx in zip((train, val, test), expected, expected_indices):
+        actual_features, actual_labels = loader.dataset.tensors
+        torch.testing.assert_close(actual_features, features, atol=0, rtol=0)
+        torch.testing.assert_close(actual_labels, source.targets[idx])
+    assert converted == [2, 1, 1]
+
+
 @pytest.mark.parametrize("conv", [False, True])
 def test_training_and_checkpoint_evaluation(entry, monkeypatch, tmp_path, conv):
     """Restore saved configuration and metrics, even with conflicting CLI options."""
