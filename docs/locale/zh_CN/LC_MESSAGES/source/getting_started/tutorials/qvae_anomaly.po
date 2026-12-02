@@ -332,35 +332,3 @@ msgid ""
 "The Q-VAE surrogate-objective framework remains the same; only the scoring "
 "head and loss objective are added."
 msgstr "Q-VAE 代理目标框架保持不变；仅新增了评分头与损失目标。"
-
-#~ msgid ""
-#~ "**Status**: Coming soon — placeholder page; will be expanded into a full "
-#~ "tutorial."
-#~ msgstr "**状态**：即将推出——占位页面；将在后续扩展为完整教程。"
-
-#~ msgid ""
-#~ "**Example**: `example/qvae_anomaly/train_public_ad.py` · "
-#~ "`example/qvae_anomaly/evaluate_public_ad.py` · "
-#~ "`example/qvae_anomaly/qvae_anomaly_demo.ipynb`"
-#~ msgstr ""
-#~ "**示例**：`example/qvae_anomaly/train_public_ad.py` · "
-#~ "`example/qvae_anomaly/evaluate_public_ad.py` · "
-#~ "`example/qvae_anomaly/qvae_anomaly_demo.ipynb`"
-
-#~ msgid "**Data**: ADBench `38_thyroid.npz` · Kaggle `creditcard.csv`"
-#~ msgstr "**数据**：ADBench `38_thyroid.npz` · Kaggle `creditcard.csv`"
-
-#~ msgid "`lambda_anom`: weight for anomaly energy loss (default 50.0)"
-#~ msgstr ""
-
-#~ msgid "The following shows how to run the training and evaluation pipeline:"
-#~ msgstr "以下展示如何运行训练与评估流程："
-
-#~ msgid "Train on thyroid dataset:"
-#~ msgstr "在甲状腺数据集上训练："
-
-#~ msgid "Evaluate on the best checkpoint:"
-#~ msgstr "在最佳检查点上进行评估："
-
-#~ msgid "Or run both in one command:"
-#~ msgstr "或在一个命令中同时运行两者："

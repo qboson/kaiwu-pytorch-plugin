@@ -313,21 +313,3 @@ msgstr "PyTorch 2.7.0"
 #: ../../source/about/release_notes.md:147
 msgid "Kaiwu SDK v1.2.0+"
 msgstr "Kaiwu SDK v1.2.0+"
-
-#~ msgid "``RestrictedBoltzmannMachine``：受限玻尔兹曼机实现"
-#~ msgstr ""
-
-#~ msgid "``BoltzmannMachine``：全连接玻尔兹曼机实现"
-#~ msgstr ""
-
-#~ msgid "``AbstractBoltzmannMachine``：抽象基类，支持自定义扩展"
-#~ msgstr ""
-
-#~ msgid "``rbm_digits``：手写数字识别示例"
-#~ msgstr ""
-
-#~ msgid "``qvae_mnist``：Q-VAE MNIST 生成示例"
-#~ msgstr ""
-
-#~ msgid "``bm_generation``：玻尔兹曼机数据生成示例"
-#~ msgstr ""
