@@ -216,6 +216,13 @@ class DEQForecaster(nn.Module):
 
     def forward(self, history: torch.Tensor) -> torch.Tensor:
         """Maps a (batch, seq_len, variables) history to a (batch, pred_len, variables) forecast."""
+        expected_seq_len = self.embed.in_features
+        actual_seq_len = history.size(1)
+        if actual_seq_len != expected_seq_len:
+            raise ValueError(
+                f"Expected history with seq_len={expected_seq_len}, "
+                f"got {actual_seq_len}"
+            )
         # Normalise each window per variable, embed each variable's series as
         # one token, solve the equilibrium over tokens and project to the horizon.
         mean = history.mean(dim=1, keepdim=True)
