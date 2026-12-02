@@ -84,6 +84,42 @@ class TestDocsPythonBlocksCompile(unittest.TestCase):
         self.assertNotIn(NBSP, snippet)
         compile(snippet, "introduction.md", "exec")
 
+    def test_every_cimoptimizer_block_sets_save_dir_first(self):
+        """SDK precondition guard for upstream issue #451.
+
+        The Kaiwu SDK raises ``ValueError: The save directory is required``
+        from ``CIMOptimizer.__init__`` while
+        ``kaiwu.common.CheckpointManager.save_dir`` is unset, before any
+        credential handling (verified on kaiwu 1.3.1 and 1.4.3). Every
+        python block under ``docs/source`` that constructs a
+        ``CIMOptimizer`` must assign ``CheckpointManager.save_dir`` first;
+        the discovery assertion keeps the scan from passing vacuously.
+        """
+        construct_re = re.compile(r"CIMOptimizer\s*\(")
+        save_dir_re = re.compile(r"CheckpointManager\.save_dir\s*=")
+        found = 0
+        offenders = []
+        for md, lineno, src in iter_python_blocks():
+            if not construct_re.search(src):
+                continue
+            found += 1
+            lines = src.splitlines()
+            for idx, line in enumerate(lines):
+                if construct_re.search(line):
+                    if not save_dir_re.search("\n".join(lines[:idx])):
+                        offenders.append(f"{md.name} (first code line {lineno})")
+                    break
+        self.assertGreaterEqual(
+            found, 3,
+            "discovery: expected the quickstart and the three fixed CIM "
+            "blocks under docs/source; the scan found none of them",
+        )
+        self.assertEqual(
+            offenders, [],
+            "blocks constructing CIMOptimizer without setting "
+            "CheckpointManager.save_dir first: " + ", ".join(offenders),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
