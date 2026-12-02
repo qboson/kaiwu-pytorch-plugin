@@ -8,10 +8,15 @@
 
 import os
 import sys
+from pathlib import Path
 
 from sphinx import addnodes
 
-sys.path.insert(0, os.path.abspath("../src"))
+# Resolve the source tree from conf.py's own location, not the process
+# working directory: Read the Docs and most CI invocations launch Sphinx
+# from the repository root, where a relative "../src" would point outside
+# the checkout and break the kaiwu.torch_plugin import below.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from kaiwu.torch_plugin import __version__
 
 project = "Kaiwu-PyTorch-Plugin"
