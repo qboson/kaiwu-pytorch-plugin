@@ -123,9 +123,13 @@ msgstr "冻结 RBM₁，将 $x$ 变换得到 $h_1$，在 $h_1$ 上训练 RBM₂�
 
 #: ../../source/getting_started/tutorials/dbn_classification.md:47
 msgid ""
-"Each layer uses the same `objective()` and `sample()` as the [Quick "
-"Start](../quickstart.md)."
-msgstr "每层使用与[快速入门](../quickstart.md)相同的 `objective()` 和 `sample()`。"
+"Each layer follows the [Quick Start](../quickstart.md) training loop. "
+"`rbm.sample(self.sampler)` draws joint visible and hidden states without "
+"conditioning on the batch. The batch loss is mean positive-phase energy "
+"minus mean negative-phase energy, plus L2 penalties on weights and biases."
+msgstr ""
+"每层采用[快速入门](../quickstart.md)中的训练循环。`rbm.sample(self.sampler)` "
+"对可见层和隐层的联合状态进行采样，采样不以当前批次为条件。批次损失等于正相平均能量减去负相平均能量，再加上权重和偏置的 L2 惩罚项。"
 
 #: ../../source/getting_started/tutorials/dbn_classification.md:49
 msgid "The codebase provides a layered class structure:"

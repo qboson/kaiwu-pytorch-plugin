@@ -114,9 +114,15 @@ msgstr ""
 
 #: ../../source/getting_started/tutorials/dbn_classification.md:47
 msgid ""
-"Each layer uses the same `objective()` and `sample()` as the [Quick "
-"Start](../quickstart.md)."
+"Each layer follows the [Quick Start](../quickstart.md) training loop. "
+"`rbm.sample(self.sampler)` draws joint visible and hidden states without "
+"conditioning on the batch. The batch loss is mean positive-phase energy "
+"minus mean negative-phase energy, plus L2 penalties on weights and biases."
 msgstr ""
+"Each layer follows the [Quick Start](../quickstart.md) training loop. "
+"`rbm.sample(self.sampler)` draws joint visible and hidden states without "
+"conditioning on the batch. The batch loss is mean positive-phase energy "
+"minus mean negative-phase energy, plus L2 penalties on weights and biases."
 
 #: ../../source/getting_started/tutorials/dbn_classification.md:49
 msgid "The codebase provides a layered class structure:"

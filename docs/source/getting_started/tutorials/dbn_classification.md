@@ -44,7 +44,7 @@ x (64-d)  →  RBM₁  →  h₁ (100-d)  →  RBM₂  →  h₂ (100-d)  →  c
 
 1. Train RBM₁ on the input data $x$ (standard RBM objective).
 2. Freeze RBM₁, transform $x$ to get $h_1$, and train RBM₂ on $h_1$.
-3. Each layer uses the same `objective()` and `sample()` as the [Quick Start](../quickstart.md).
+3. Each layer follows the [Quick Start](../quickstart.md) training loop. `rbm.sample(self.sampler)` draws joint visible and hidden states without conditioning on the batch. The batch loss is mean positive-phase energy minus mean negative-phase energy, plus L2 penalties on weights and biases.
 
 The codebase provides a layered class structure:
 
