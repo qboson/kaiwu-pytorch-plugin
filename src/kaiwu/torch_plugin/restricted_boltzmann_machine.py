@@ -80,10 +80,8 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         """
         context = torch.enable_grad if requires_grad else torch.no_grad
         with context():
-            s_all = torch.zeros(
-                s_visible.size(0),
-                self.num_hidden + self.num_visible,
-                device=self.device,
+            s_all = s_visible.new_zeros(
+                (s_visible.size(0), self.num_hidden + self.num_visible),
             )
             s_all[:, : self.num_visible] = s_visible
             prob = torch.sigmoid(

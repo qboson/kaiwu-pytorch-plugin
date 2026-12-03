@@ -88,16 +88,15 @@ class UnsupervisedDBN(nn.Module):
                 "Model not trained yet. Call mark_as_trained() after training."
             )
 
-        data_in = data_in.astype(np.float32)
-        for rbm in self.rbm_layers:
-            with torch.no_grad():
-                hidden_output = rbm.get_hidden(
-                    torch.FloatTensor(data_in).to(self.device)
-                )
-                data_in = (
-                    hidden_output[:, rbm.num_visible :].cpu().numpy()
-                )  # Extract only the hidden part
-        return data_in
+        if not self.rbm_layers:
+            return data_in.astype(np.float32)
+
+        activations = torch.as_tensor(np.ascontiguousarray(data_in))
+        with torch.no_grad():
+            for rbm in self.rbm_layers:
+                activations = activations.to(rbm.quadratic_coef)
+                activations = rbm.get_hidden(activations)[:, rbm.num_visible :]
+        return self._as_numpy(activations)
 
     def transform(self, data_in):
         """An sklearn-compatible transform method.
@@ -132,7 +131,7 @@ class UnsupervisedDBN(nn.Module):
             raise ValueError(f"Layer index {layer_index} out of range.")
 
         rbm = self.rbm_layers[layer_index]
-        return self.reconstruct_with_rbm(rbm, data_in, self.device)
+        return self.reconstruct_with_rbm(rbm, data_in)
 
     def mark_as_trained(self):
         """Marks the model as trained.
@@ -157,6 +156,13 @@ class UnsupervisedDBN(nn.Module):
         return None
 
     @staticmethod
+    def _as_numpy(tensor):
+        """Return a CPU array, promoting bfloat16 for NumPy compatibility."""
+        if tensor.dtype == torch.bfloat16:
+            tensor = tensor.float()
+        return tensor.cpu().numpy()
+
+    @staticmethod
     def reconstruct_with_rbm(rbm, data_in, device=None):
         """Reconstructs data using a single RBM.
 
@@ -173,11 +179,12 @@ class UnsupervisedDBN(nn.Module):
                 - The reconstructed visible layer data.
                 - The reconstruction error for each sample.
         """
-        if device is None:
-            device = rbm.device
-
-        # Convert to PyTorch tensor
-        data_in = torch.FloatTensor(data_in).to(device)
+        weight = rbm.quadratic_coef
+        data_in = torch.as_tensor(
+            np.ascontiguousarray(data_in),
+            dtype=weight.dtype,
+            device=weight.device if device is None else device,
+        )
 
         with torch.no_grad():
             # Get hidden representation using RBM's get_hidden
@@ -193,11 +200,9 @@ class UnsupervisedDBN(nn.Module):
             )
 
             # Calculate reconstruction error
-            recon_errors = (
-                torch.mean((data_in - visible_recon) ** 2, dim=1).cpu().numpy()
-            )
+            recon_errors = torch.mean((data_in - visible_recon) ** 2, dim=1)
 
-        return visible_recon.cpu().numpy(), recon_errors
+        return UnsupervisedDBN._as_numpy(visible_recon), UnsupervisedDBN._as_numpy(recon_errors)
 
     @property
     def num_layers(self):
