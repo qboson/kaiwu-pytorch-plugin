@@ -13,8 +13,28 @@ By the end of this case study you will be able to:
 
 ## Running the Example
 
+### Evaluate saved scores
+
+The runnable `score_report.py` example evaluates anomaly scores exported from a
+trained model. Prepare separate calibration and test CSVs with columns
+`score,label`, finite scores, and both labels (0 for normal and 1 for anomalous).
+Use higher scores for more anomalous examples.
+
+```sh
+python -m pip install scikit-learn
+python example/qvae_anomaly/score_report.py --calibration calibration.csv --test test.csv
+```
+
+The script chooses the threshold by calibration F1, taking the higher threshold
+when F1 ties. It applies that cutoff to the test set and prints JSON containing
+precision, recall, F1, average precision, ROC AUC, and the test confusion matrix.
+
+### Reference training workflow
+
 ```{note}
-The `example/qvae_anomaly/` implementation is not included in this repository revision. The commands, filenames and model descriptions below describe the reference workflow and cannot be run from this checkout. For a runnable Q-VAE example, use the [Q-VAE MNIST tutorial](qvae_mnist.md).
+The original model training code is not included in this checkout. The commands
+and filenames below describe the reference workflow. For runnable Q-VAE training,
+see the [Q-VAE MNIST tutorial](qvae_mnist.md).
 ```
 
 **Dependencies**:
