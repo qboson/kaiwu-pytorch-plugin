@@ -188,9 +188,9 @@ msgstr "**微调模式**：将堆叠展开为深度神经网络，用预训练�
 
 #: ../../source/getting_started/tutorials/dbn_classification.md:64
 msgid ""
-"The sampler configuration follows the [Quick Start](../quickstart.md) "
-"pattern, per RBM layer."
-msgstr "采样器配置按 RBM 层遵循[快速入门](../quickstart.md)的模式。"
+"The pretrainer selects one sampler for all RBM layers. See the [Quick "
+"Start](../quickstart.md) for the sampler configuration pattern."
+msgstr "预训练器为所有 RBM 层选择同一个采样器。配置方式见[快速入门](../quickstart.md)。"
 
 #: ../../source/getting_started/tutorials/dbn_classification.md:66
 msgid "Quick Start"
@@ -235,19 +235,19 @@ msgstr "**3. 训练与评估。** `fit` 执行预训练及所选模式；`score`
 msgid "Key Code"
 msgstr "核心代码"
 
-#: ../../source/getting_started/tutorials/dbn_classification.md:105
-msgid "1. DBNPretrainer Initialization (SA vs CIM per layer)"
-msgstr "1\\. DBNPretrainer 初始化（每层 SA vs CIM）"
-
 #: ../../source/getting_started/tutorials/dbn_classification.md:107
+msgid "1. DBNPretrainer Initialization and Sampler Selection"
+msgstr "1\\. DBNPretrainer 初始化与采样器选择"
+
+#: ../../source/getting_started/tutorials/dbn_classification.md:109
 msgid ""
-"The `DBNPretrainer` class is the pretraining entry point that "
-"`SupervisedDBNClassification` instantiates internally; it supports switching"
-" between classical Simulated Annealing (SA) and quantum Coherent Ising "
-"Machine (CIM) samplers per RBM layer:"
+"`SupervisedDBNClassification` creates a `DBNPretrainer` for pretraining. Set"
+" `use_cim=True` to select the Coherent Ising Machine (CIM) sampler, or keep "
+"the default `use_cim=False` for simulated annealing (SA). The selected "
+"sampler is reused across all RBM layers:"
 msgstr ""
-"`DBNPretrainer` 类是 `SupervisedDBNClassification` 内部实例化的预训练入口，支持在每一层 RBM "
-"中切换经典模拟退火（SA）与量子相干伊辛机（CIM）采样器："
+"`SupervisedDBNClassification` 创建 `DBNPretrainer` 执行预训练。设置 `use_cim=True` "
+"选择相干伊辛机（CIM）采样器，或使用默认的 `use_cim=False` 选择模拟退火（SA）。所有 RBM 层共用所选采样器："
 
 #: ../../source/getting_started/tutorials/dbn_classification.md:113
 msgid ""
@@ -381,10 +381,8 @@ msgid ""
 msgstr "微调模式将 RBM 堆叠展开为深度网络，用预训练权重初始化，实现端到端监督训练。"
 
 #: ../../source/getting_started/tutorials/dbn_classification.md:162
-msgid ""
-"The sampler (SA vs CIM) is configured per RBM layer and follows the Quick "
-"Start pattern."
-msgstr "采样器（SA 与 CIM）按 RBM 层配置，遵循快速入门模式。"
+msgid "All RBM layers in a pretrainer share the same SA or CIM sampler."
+msgstr "同一个预训练器中的所有 RBM 层共用一个 SA 或 CIM 采样器。"
 
 #~ msgid "**可见层（``v``）**：输入数据的显式表示（如像素值）。"
 #~ msgstr ""

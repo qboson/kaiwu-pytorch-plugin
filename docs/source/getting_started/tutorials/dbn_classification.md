@@ -61,7 +61,7 @@ After pretraining, three training modes are available:
 - **Classifier mode**: attach a downstream classifier (logistic regression, SVM, or random forest) on top of the last layer, no backprop through the RBMs.
 - **Fine-tuning mode**: unroll the stack into a deep neural network initialized with pretrained RBM weights, then backpropagate with labels using `CrossEntropyLoss` and SGD with L2 regularization. Dropout can be enabled to prevent overfitting.
 
-The sampler configuration follows the [Quick Start](../quickstart.md) pattern, per RBM layer.
+The pretrainer selects one sampler for all RBM layers. See the [Quick Start](../quickstart.md) for the sampler configuration pattern.
 
 ---
 
@@ -104,9 +104,9 @@ features = dbn.transform(X_test)
 
 ## Key Code
 
-### 1. DBNPretrainer Initialization (SA vs CIM per layer)
+### 1. DBNPretrainer Initialization and Sampler Selection
 
-The `DBNPretrainer` class is the pretraining entry point that `SupervisedDBNClassification` instantiates internally; it supports switching between classical Simulated Annealing (SA) and quantum Coherent Ising Machine (CIM) samplers per RBM layer:
+`SupervisedDBNClassification` creates a `DBNPretrainer` for pretraining. Set `use_cim=True` to select the Coherent Ising Machine (CIM) sampler, or keep the default `use_cim=False` for simulated annealing (SA). The selected sampler is reused across all RBM layers:
 
 ```{literalinclude} ../../../../example/dbn_digits/dbn_trainer.py
 :pyobject: DBNPretrainer.__init__
@@ -159,4 +159,4 @@ The `SupervisedDBNClassification` class provides three training modes: unsupervi
 - A DBN stacks RBMs, pretrained greedily one layer at a time using the same RBM objective.
 - Three training modes: unsupervised feature extraction, downstream classifier, or end-to-end fine-tuning.
 - The fine-tuning mode unrolls the RBM stack into a deep network initialized with pretrained weights, trained with `CrossEntropyLoss`.
-- The sampler (SA vs CIM) is configured per RBM layer and follows the Quick Start pattern.
+- All RBM layers in a pretrainer share the same SA or CIM sampler.
