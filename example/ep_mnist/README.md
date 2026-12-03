@@ -32,6 +32,11 @@ nudged phases; PyTorch differentiates their energy difference. Prediction uses
 the last layer's fields from the free-phase state. The sampler's reference spin
 is decoded and the lowest-energy returned candidate is selected.
 
+Use `--nudging centered` to train with equal positive and negative output
+nudges. The update uses the energy difference between those equilibria divided
+by twice beta. The default remains `--nudging one-sided`. Accuracy in either
+mode is evaluated with the free phase.
+
 `--conv` replaces the first layer with EPConv2d (4 channels, kernel 7, stride 3).
 
 ```sh

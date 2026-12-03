@@ -140,6 +140,8 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--batch-size", type=_positive_int, default=20)
     parser.add_argument("--lr", type=float, default=0.05)
     parser.add_argument("--beta", type=float, default=2.0)
+    parser.add_argument("--nudging", choices=("one-sided", "centered"), default="one-sided",
+                        help="estimate the EP update with one or two target directions")
     parser.add_argument("--hidden", type=_positive_int, default=128)
     parser.add_argument("--conv", action="store_true", help="strided EPConv2d first layer")
     parser.add_argument("--channels", type=_positive_int, default=4)
@@ -174,17 +176,26 @@ def _write_json(path, payload):
     pending.replace(path)
 
 
-def _train_epoch(model, sampler, optimizer, loader, beta):
+def _train_epoch(model, sampler, optimizer, loader, beta, nudging="one-sided"):
     """Apply EP updates and return the sample-weighted mean objective."""
     total = 0.0
+    centered = nudging == "centered"
     processed, reported = 0, time.perf_counter()
     for inputs, labels in loader:
         device = next(model.parameters()).device
         inputs, labels = inputs.to(device), labels.to(device)
-        free = model.equilibrate(inputs, sampler)
-        nudged = model.equilibrate(inputs, sampler, _spin_targets(labels), beta)
+        targets = _spin_targets(labels)
+        if centered:
+            # For bipolar states the opposite target implements negative nudging
+            # up to a constant in the phase energy.
+            reference = model.equilibrate(inputs, sampler, -targets, beta)
+        else:
+            reference = model.equilibrate(inputs, sampler)
+        nudged = model.equilibrate(inputs, sampler, targets, beta)
         optimizer.zero_grad()
-        loss = model.objective(inputs, free, nudged, beta)
+        loss = model.objective(inputs, reference, nudged, beta)
+        if centered:
+            loss = 0.5 * loss
         if not torch.isfinite(loss):
             raise RuntimeError("non-finite EP objective")
         loss.backward()
@@ -299,7 +310,7 @@ def _train(args, output_dir):
         synchronize(model)
         sa_before, calls_before = sampler.seconds, sampler.calls
         started = time.perf_counter()
-        objective = _train_epoch(model, sampler, optimizer, batches, args.beta)
+        objective = _train_epoch(model, sampler, optimizer, batches, args.beta, args.nudging)
         synchronize(model)
         elapsed = time.perf_counter() - started
         sa_elapsed = sampler.seconds - sa_before

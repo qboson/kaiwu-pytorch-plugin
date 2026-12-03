@@ -35,6 +35,9 @@ python example/ep_mnist/train_mnist.py --device cpu --data-dir data --evaluate r
 评估恢复模型配置和采样设置，设备由当前命令指定，输出 `evaluation.json`。
 checkpoint 支持跨设备评估，不支持断点续训；此处不报告新的完整卷积训练结果。
 
+可使用 `--nudging centered` 启用对称扰动训练。更新使用正负扰动平衡态的能量差除以
+两倍 beta。默认使用 `--nudging one-sided`；两种模式都使用自由相位评估准确率。
+
 ## 参考结果与耗时
 
 | 执行方式 | 测试准确率 | 总耗时（分钟） | SA（分钟） | Non-SA（分钟） |
