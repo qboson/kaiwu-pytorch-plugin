@@ -1,24 +1,17 @@
 """Exercise CIM checkpoint ownership offline through public MAIFS calls."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
-import sys
 
+import kaiwu
 import numpy as np
 import pytest
 import torch
 from torch import nn
 
-SOURCE = Path(__file__).resolve().parents[1] / "src"
-sys.path.insert(0, str(SOURCE))
-import kaiwu
+from kaiwu.torch_plugin.maifs import FeatureSelectionWrapper, qubo
 
-kaiwu.__path__.insert(0, str(SOURCE / "kaiwu"))
-from kaiwu.torch_plugin.maifs import FeatureSelectionWrapper
-from kaiwu.torch_plugin.maifs import qubo
-
-assert Path(qubo.__file__).resolve() == (
-    SOURCE / "kaiwu" / "torch_plugin" / "maifs" / "qubo.py"
-).resolve()
 REAL_PRECISION_EXPLORER = qubo.PrecisionSplitExplorer
 
 
@@ -35,9 +28,12 @@ def offline_cim(monkeypatch, tmp_path):
         assert target.is_relative_to(disposable_root)
         return real_rmtree(path, *args, **kwargs)
 
-    monkeypatch.setattr(qubo.shutil, "rmtree", guarded_rmtree)
+    monkeypatch.setattr(qubo, "shutil", SimpleNamespace(rmtree=guarded_rmtree))
     fallback = tmp_path / "fallback"
-    monkeypatch.setattr(qubo.tempfile, "gettempdir", lambda: str(fallback))
+    monkeypatch.setattr(qubo, "tempfile", SimpleNamespace(
+        gettempdir=lambda: str(fallback),
+        mkdtemp=qubo.tempfile.mkdtemp,
+    ))
     # Job-directory uniqueness must not depend on this task-name timestamp.
     monkeypatch.setattr(qubo, "time_ns", lambda: 123)
 
@@ -248,3 +244,55 @@ def test_consecutive_jobs_do_not_remove_each_others_records(
     assert user_file.read_bytes() == b"Unrelated user notes"
     assert prior_record.read_bytes() == b"Unrelated earlier job"
     assert kaiwu.common.CheckpointManager.save_dir == previous
+
+
+def test_concurrent_solves_restore_and_use_the_configured_checkpoint_base(
+    tmp_path, monkeypatch, offline_cim
+):
+    """The SDK checkpoint setting must remain stable throughout each solve."""
+    base, previous, user_file, prior_record, options = prepare_directories(
+        tmp_path, monkeypatch, "existing"
+    )
+    options["cleanup_records"] = False
+    first_in_sdk = Event()
+    second_prepared = Event()
+    second_in_sdk = Event()
+    job_dirs = []
+    manager = kaiwu.common.CheckpointManager
+    original_search = qubo.PrecisionSplitExplorer.search
+
+    def search(self, matrix):
+        plan = original_search(self, matrix)
+        if first_in_sdk.is_set():
+            second_prepared.set()
+        return plan
+
+    class ConcurrentCIM:
+        def __init__(self, **kwargs):
+            self.job_dir = manager.save_dir
+
+        def solve(self, matrix):
+            if not first_in_sdk.is_set():
+                first_in_sdk.set()
+                assert second_prepared.wait(timeout=5)
+                assert not second_in_sdk.wait(timeout=1)
+            else:
+                second_in_sdk.set()
+            assert manager.save_dir == self.job_dir
+            job_dirs.append(Path(self.job_dir))
+            return np.array([[1, -1, 1]])
+
+    monkeypatch.setattr(qubo.PrecisionSplitExplorer, "search", search)
+    monkeypatch.setattr(kaiwu.cim, "CIMOptimizer", ConcurrentCIM)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(public_solve, options)
+        assert first_in_sdk.wait(timeout=5)
+        second = pool.submit(public_solve, options)
+        assert first.result(timeout=10).tolist() == [1, 0]
+        assert second.result(timeout=10).tolist() == [1, 0]
+
+    assert len(set(job_dirs)) == 2
+    assert all(directory.parent == base.resolve() for directory in job_dirs)
+    assert manager.save_dir == previous
+    assert user_file.read_bytes() == b"Unrelated user notes"
+    assert prior_record.read_bytes() == b"Unrelated earlier job"

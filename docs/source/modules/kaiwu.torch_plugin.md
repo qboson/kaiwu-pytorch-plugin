@@ -57,4 +57,5 @@ spin validation remove only the current job directory. Set
 solving, restoration or validation fails, including a restored solution with
 invalid spins, the job's records remain available for inspection under either
 setting. The prior SDK `CheckpointManager.save_dir` setting is restored after
-success or failure.
+success or failure. MAIFS CIM calls in the same process serialize SDK optimizer
+execution to keep this process-wide directory setting scoped to the current job.
