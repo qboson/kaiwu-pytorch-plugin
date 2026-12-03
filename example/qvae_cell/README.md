@@ -78,6 +78,11 @@ python train_qvae_cell.py \
 
 ## Outputs
 
+Checkpoints record the ordered `AnnData.var_names` and decoder batch
+categories. When loading new checkpoints with `--load-weights`, use the
+same feature order and batch categories as in training. Older state
+dictionaries without this metadata can still be loaded.
+
 The training script will generate the following files under `--output-dir`:
 
 ```text
