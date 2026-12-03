@@ -23,6 +23,11 @@ are evaluated after the final epoch. `--split-seed` controls the split separatel
 from `--seed`. For a quick check, add `--limit-train 20 --limit-eval 20`.
 Use `--validation-only` for tuning without loading or evaluating the test set.
 
+`--limit-train-eval N` measures train accuracy on the first N examples of the
+seeded training split. Fitting and validation/test budgets stay at their own
+configured sizes. Each metrics row includes `train_eval_examples`. Checkpoint
+evaluation reuses the saved cap unless `--limit-train-eval` is supplied again.
+
 ## Model and outputs
 
 The default EPLinear network is 784-128-10 with discrete ±1 spins. Beta is 2,

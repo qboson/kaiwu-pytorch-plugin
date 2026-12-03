@@ -19,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from torch.utils.data import DataLoader, TensorDataset
+from torch.utils.data import DataLoader, Subset, TensorDataset
 from torchvision.datasets import MNIST
 
 # Load the sibling helper without changing the process-wide import search path.
@@ -135,6 +135,8 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--data-dir", default=os.path.join(os.path.dirname(__file__), "data"))
     parser.add_argument("--limit-train", type=_positive_int, help="first N training images")
     parser.add_argument("--limit-eval", type=_positive_int, help="first N val/test images")
+    parser.add_argument("--limit-train-eval", type=_positive_int,
+                        help="first N training images for accuracy evaluation only")
     parser.add_argument("--n-val", type=_positive_int, default=5000)
     parser.add_argument("--epochs", type=_positive_int, default=1)
     parser.add_argument("--batch-size", type=_positive_int, default=20)
@@ -215,8 +217,10 @@ def _loaders(config, data_dir, include_test):
     )
 
 
-def _metrics(model, settings, train, val):
+def _metrics(model, settings, train, val, train_limit=None):
     """Measure train and validation classification accuracy and error."""
+    if train_limit is not None and train_limit < len(train.dataset):
+        train = DataLoader(Subset(train.dataset, range(train_limit)), batch_size=train.batch_size)
     synchronize(model)
     model._sa_seconds, model._sa_calls = 0.0, 0
     started = time.perf_counter()
@@ -228,6 +232,7 @@ def _metrics(model, settings, train, val):
         "eval_sa_seconds": model._sa_seconds,
         "eval_non_sa_seconds": elapsed - model._sa_seconds,
         "eval_sa_calls": model._sa_calls,
+        "train_eval_examples": len(train.dataset),
         "train_accuracy": train_accuracy,
         "train_error": 1.0 - train_accuracy,
         "val_accuracy": val_accuracy,
@@ -246,10 +251,13 @@ def _evaluate(args, checkpoint, output_dir):
     train, val, test = _loaders(
         config, args.data_dir, not (args.validation_only or checkpoint["config"]["validation_only"])
     )
+    train_limit = args.limit_train_eval
+    if train_limit is None:
+        train_limit = getattr(config, "limit_train_eval", None)
     result = {
         "checkpoint": str(args.evaluate),
         "epoch": checkpoint["epoch"],
-        **_metrics(model, settings, train, val),
+        **_metrics(model, settings, train, val, train_limit),
     }
     if test is not None:
         synchronize(model)
@@ -306,7 +314,7 @@ def _train(args, output_dir):
         row = {"train_sa_seconds": sa_elapsed, "train_non_sa_seconds": elapsed - sa_elapsed,
                "train_sa_calls": sampler.calls - calls_before, "epoch": epoch, "ep_objective": objective,
                "train_seconds": elapsed}
-        row.update(_metrics(model, eval_settings, train, val))
+        row.update(_metrics(model, eval_settings, train, val, args.limit_train_eval))
         summary["history"].append(row)
         torch.save(
             {"config": config, "epoch": epoch, "state_dict": model.state_dict(),
