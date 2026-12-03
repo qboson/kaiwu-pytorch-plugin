@@ -268,18 +268,10 @@ class QDiffusion(nn.Module):
             self.to(device=self.device, dtype=self.dtype)
 
     def _apply(self, fn, recurse=True) -> QDiffusion:
-        """Refreshes metadata after every PyTorch parameter conversion.
+        """Refreshes metadata after PyTorch parameter conversion.
 
-        Parent modules and convenience methods such as ``double()`` call
-        ``_apply`` directly rather than the child's ``to`` method. Updating
-        metadata here keeps those conversion paths consistent with ``to``.
-
-        Args:
-            fn: Function applied to each parameter and buffer.
-            recurse: Whether to recurse into child modules.
-
-        Returns:
-            QDiffusion: The converted module instance.
+        Parent recursion and methods such as ``double()`` bypass ``to``,
+        so metadata must be synchronized at the ``_apply`` hook.
         """
         module = super()._apply(fn, recurse)
         try:
