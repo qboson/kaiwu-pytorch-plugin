@@ -11,10 +11,10 @@ a QVAE with a Boltzmann machine prior.
 
 import abc
 import logging
+import math
 
 import torch
 from torch import nn
-import torch.nn.functional as F
 
 from .qvae_dist_util import MixtureGeneric, FactorialBernoulliUtil
 
@@ -302,7 +302,8 @@ class QVAE(AutoEncoderBase):
 
         Store the current batch's unweighted reconstruction and KL terms in
         ``last_recon_loss`` and ``last_kl_loss`` as detached scalar tensors for
-        logging. The returned total loss remains differentiable.
+        logging. MSE reconstruction accumulates in at least float32. The
+        returned total loss remains differentiable.
 
         Args:
             x (torch.Tensor): Input tensor (batch_size, input_dim).
@@ -318,15 +319,18 @@ class QVAE(AutoEncoderBase):
             ValueError: If loss_type is not supported.
         """
         if self.config.loss_type == "mse":
-            recon_loss = F.mse_loss(
-                recon_x, x.view(-1, self._input_dimension), reduction="sum"
-            ) / x.size(0)
-        elif self.config.loss_type == "bernoulli":  # bernoulli
-            # recon_loss = F.binary_cross_entropy_with_logits(
-            #     recon_x,
-            #     x.view(-1, self._input_dimension),
-            #     reduction='sum'
-            # ) / x.size(0)
+            input_dtype = torch.promote_types(recon_x.dtype, x.dtype)
+            dtype = torch.promote_types(torch.float32, input_dtype)
+            target = x.view(-1, self._input_dimension).to(dtype=dtype)
+            residual = recon_x.to(dtype=dtype) - target
+            batch_size = x.size(0)
+            if batch_size:
+                # Apply the averaging weight before squaring or reducing. Either
+                # intermediate could overflow even when the final loss is finite.
+                recon_loss = (residual / math.sqrt(batch_size)).square().sum()
+            else:
+                recon_loss = residual.square().sum() / batch_size
+        elif self.config.loss_type == "bernoulli":
             output_dist = FactorialBernoulliUtil(recon_x)
             recon_loss = -output_dist.log_prob_per_var(x).sum(dim=1).mean()
         else:
