@@ -30,6 +30,16 @@ environment, with model tensors on CPU. No full training rerun is claimed.
 训练/验证集评估及最终测试的阶段合计；非 SA 并非纯 GPU 运算时间。结果为单种子，
 执行入口和时段不同，不能据此宣称严格加速比。源码及原始文件通过固定提交链接追溯。
 
+From the repository root, verify the five SHA-256 hashes in the manifest
+and compare the published CPU error CSV against the source summaries:
+
+```sh
+python example/ep_mnist/verify_reference_results.py
+```
+
+The check runs with the Python standard library and exits nonzero on a mismatch.
+Pass `--curves` to check a regenerated CSV.
+
 To regenerate the CPU EP/BP training and validation error curves from this data:
 
 ```sh
