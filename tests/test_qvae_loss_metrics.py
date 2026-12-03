@@ -172,3 +172,15 @@ def test_mse_averages_per_sample_inside_accumulation_range(
     torch.testing.assert_close(
         prediction.grad, torch.full_like(prediction, 2.0 * value / batch_size),
     )
+
+
+def test_mse_preserves_tiny_residuals(model):
+    """Avoid rounding every squared error to zero before its batch reduction."""
+    target = torch.zeros(1024, 2)
+    prediction = torch.full_like(target, 1e-22, requires_grad=True)
+    posterior = MixtureGeneric(torch.zeros(1024, 2), 2.0)
+    model.loss(target, prediction, posterior)
+
+    expected = (prediction.detach().square()).sum() / len(target)
+    assert expected.item() > 0
+    torch.testing.assert_close(model.last_recon_loss, expected, rtol=0, atol=0)

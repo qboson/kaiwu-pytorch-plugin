@@ -324,10 +324,16 @@ class QVAE(AutoEncoderBase):
             target = x.view(-1, self._input_dimension).to(dtype=dtype)
             residual = recon_x.to(dtype=dtype) - target
             batch_size = x.size(0)
-            if batch_size:
-                # Apply the averaging weight before squaring or reducing. Either
-                # intermediate could overflow even when the final loss is finite.
-                recon_loss = (residual / math.sqrt(batch_size)).square().sum()
+            if batch_size and residual.numel():
+                # Only normalize before squaring when the unweighted sum could
+                # overflow. Keeping small residuals unscaled preserves their sum.
+                safe_residual = math.sqrt(torch.finfo(dtype).max / (2 * residual.numel()))
+                peak = residual.detach().abs().amax()
+                scale = torch.where(
+                    peak > safe_residual, peak.new_tensor(math.sqrt(batch_size)),
+                    peak.new_tensor(1.0),
+                )
+                recon_loss = (residual / scale).square().sum() / (batch_size / scale.square())
             else:
                 recon_loss = residual.square().sum() / batch_size
         elif self.config.loss_type == "bernoulli":
