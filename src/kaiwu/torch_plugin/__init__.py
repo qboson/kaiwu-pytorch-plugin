@@ -13,6 +13,7 @@ from .bm import (
 from .bm.dbn import UnsupervisedDBN
 from .bm.full_boltzmann_machine import BoltzmannMachine
 from .bm.restricted_boltzmann_machine import RestrictedBoltzmannMachine
+from .equilibrium_propagation import EPConv2d, EPLinear, EquilibriumPropagation
 from .optimization import maifs
 from .optimization.maifs import FeatureSelectionWrapper, QuadraticLinearSolver
 from .optimization.maifs import plugin, qubo
@@ -48,7 +49,7 @@ for _name, _module in {
         if getattr(_value, "__module__", None) == _module.__name__:
             _value.__module__ = _LEGACY_NAME
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 __all__ = [
     "RestrictedBoltzmannMachine",
@@ -58,6 +59,9 @@ __all__ = [
     "UnsupervisedDBN",
     "QDEQ",
     "QDEQConfig",
+    "EquilibriumPropagation",
+    "EPLinear",
+    "EPConv2d",
     "QDiffusion",
     "QDiffusionConfig",
     "FeatureSelectionWrapper",
