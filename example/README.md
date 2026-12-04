@@ -49,6 +49,13 @@ time.
 torchvision
 ```
 
+### QPrune
+
+Compare greedy activation pruning with redundancy-aware Ising selection on the bundled
+scikit-learn digits. Both methods physically shrink the same MLP. The CPU benchmark reports
+accuracy immediately after pruning and after fine-tuning, parameter counts, FLOPs and
+retained-unit correlations. [Commands and measured results](qprune/README.md)
+
 ---
 
 ### Classification Task: Handwritten Digit Recognition
