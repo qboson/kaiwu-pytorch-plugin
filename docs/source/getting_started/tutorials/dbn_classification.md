@@ -152,6 +152,10 @@ The `SupervisedDBNClassification` class provides three training modes: unsupervi
 - **Confusion matrix**: after classification, `RBMVisualizer` produces a confusion matrix heatmap.
 - **Comparison**: the notebook compares DBN (2-layer) against single-RBM features and raw pixels.
 
+Call `reconstruct_stack(X)` on a trained `UnsupervisedDBN` to decode the deepest
+representation through each RBM. It returns the reconstructed inputs and one
+mean squared error per sample.
+
 ---
 
 ## Summary
