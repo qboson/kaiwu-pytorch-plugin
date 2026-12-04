@@ -39,9 +39,14 @@ docs/
     │   ├── installation.md
     │   ├── quickstart.md
     │   └── tutorials/           # 教程
+    │       └── index.md
     ├── theoretical-foundations/ # 理论基础
     │   ├── index.md
-    │   └── kpp-theoretical-foundations-*.md
+    │   ├── kpp-theoretical-foundations-recap.md
+    │   ├── kpp-theoretical-foundations-stat-*.md
+    │   ├── kpp-theoretical-foundations-nn-*.md
+    │   ├── kpp-theoretical-foundations-bm-*.md
+    │   └── kpp-theoretical-foundations-ebms-*.md
     ├── modules/                 # 模块手册
     │   └── kaiwu.torch_plugin.md
     ├── faq/                     # 常见问题
