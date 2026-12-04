@@ -302,7 +302,8 @@ class QVAE(AutoEncoderBase):
 
         Store the current batch's unweighted reconstruction and KL terms in
         ``last_recon_loss`` and ``last_kl_loss`` as detached scalar tensors for
-        logging. The returned total loss remains differentiable.
+        logging. The returned total loss remains differentiable. The MSE
+        reduction uses at least float32 precision for floating-point inputs.
 
         Args:
             x (torch.Tensor): Input tensor (batch_size, input_dim).
@@ -318,8 +319,13 @@ class QVAE(AutoEncoderBase):
             ValueError: If loss_type is not supported.
         """
         if self.config.loss_type == "mse":
+            # Sum features and average samples. The unnormalised sum can
+            # overflow FP16 even when the per-sample loss is small.
+            dtype = torch.promote_types(recon_x.dtype, x.dtype)
+            if dtype in (torch.float16, torch.bfloat16):
+                dtype = torch.float32
             recon_loss = F.mse_loss(
-                recon_x, x.view(-1, self._input_dimension), reduction="sum"
+                recon_x.to(dtype), x.view(-1, self._input_dimension).to(dtype), reduction="sum"
             ) / x.size(0)
         elif self.config.loss_type == "bernoulli":  # bernoulli
             # recon_loss = F.binary_cross_entropy_with_logits(
