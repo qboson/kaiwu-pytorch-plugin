@@ -100,3 +100,34 @@ def test_training_refuses_existing_output(entry, monkeypatch, tmp_path):
     with pytest.raises(FileExistsError):
         entry.main()
     assert marker.read_text() == "original"
+
+
+def test_train_metric_cap_preserves_training_and_validation(entry, monkeypatch, tmp_path):
+    train_dir = tmp_path / "train"
+    monkeypatch.setattr(
+        sys, "argv",
+        ["train_mnist", "--output-dir", str(train_dir), "--validation-only",
+         "--n-val", "2", "--limit-train", "4", "--limit-train-eval", "2",
+         "--hidden", "2", "--batch-size", "2"],
+    )
+    entry.main()
+    summary = json.loads((train_dir / "summary.json").read_text())
+    metrics = summary["history"][-1]
+    assert summary["n_train"] == 4
+    assert metrics["train_sa_calls"] == 8
+    assert metrics["train_eval_examples"] == 2
+    assert metrics["eval_sa_calls"] == 4
+
+    # Check both saved settings and an explicit override using the public CLI.
+    for suffix, flags, size in (("saved", [], 2), ("override", ["--limit-train-eval", "3"], 3)):
+        output = tmp_path / suffix
+        monkeypatch.setattr(
+            sys, "argv",
+            ["train_mnist", "--evaluate", str(train_dir / "checkpoint.pt"),
+             "--output-dir", str(output), *flags],
+        )
+        entry.main()
+        evaluation = json.loads((output / "evaluation.json").read_text())
+        assert evaluation["train_eval_examples"] == size
+        assert evaluation["eval_sa_calls"] == size + summary["n_val"]
+        assert evaluation["val_accuracy"] == metrics["val_accuracy"]
