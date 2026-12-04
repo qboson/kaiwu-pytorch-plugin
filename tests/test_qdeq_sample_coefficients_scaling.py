@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from fractions import Fraction
 import itertools
+import math
 
 import numpy as np
 import pytest
@@ -10,13 +12,15 @@ import torch
 from torch import nn
 
 import kaiwu as kw
-from kaiwu.torch_plugin.qdeq import QDEQ, QDEQConfig, _sample_coefficients
+from kaiwu.torch_plugin._kaiwu_compat import qubo_matrix_to_ising_matrix
+from kaiwu.torch_plugin.qdeq import QDEQ, QDEQConfig, _safe_scale, _sample_coefficients
 
 
 class RecordingExhaustiveSampler:
     """Records every submitted Ising matrix and returns all 2^n spin states."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, reverse: bool = False) -> None:
+        self.reverse = reverse
         self.matrices: list[np.ndarray] = []
 
     def solve(self, ising_mat: np.ndarray) -> np.ndarray:
@@ -27,7 +31,9 @@ class RecordingExhaustiveSampler:
             list(bits) + [1.0]
             for bits in itertools.product((-1.0, 1.0), repeat=n_bits)
         ]
-        # Place the worst/arbitrary state first so argmin selection is exercised.
+        if self.reverse:
+            rows.reverse()
+        # Place an endpoint state first so candidate selection is always exercised.
         return np.asarray(rows, dtype=np.float64)
 
 
@@ -271,3 +277,274 @@ def test_zero_jacobian_and_zero_residual_stay_finite() -> None:
     assert coeff_zero_r is not None
     np.testing.assert_array_equal(coeff_zero_r, np.zeros(cfg.num_basis))
     assert np.all(sampler_zero_r.matrices[0] == 0.0)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_single_bit_large_diagonal_preserves_linear_field_and_sign(reverse: bool) -> None:
+    """For 1-bit encoding, huge constant H[0, 0] must not swallow the linear field."""
+    g_mat = torch.tensor([[float(2**60)]], dtype=torch.float64)
+    residual = torch.tensor([1.0], dtype=torch.float64)
+    cfg = QDEQConfig(num_basis=1, coeff_bits=1, coeff_range=1.0)
+    sampler = RecordingExhaustiveSampler(reverse=reverse)
+
+    coeff = _sample_coefficients(g_mat, residual, math.hypot(1.0), sampler, cfg)
+
+    assert coeff is not None
+    ising = sampler.matrices[0]
+    assert np.all(np.isfinite(ising))
+    assert np.isclose(np.abs(ising).max(), 1.0, rtol=0.0, atol=1e-12)
+    assert np.isclose(ising[0, 1], -1.0, rtol=0.0, atol=1e-12)
+    np.testing.assert_allclose(coeff, np.array([-1.0]), rtol=0.0, atol=1e-12)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_orthogonal_tiny_jacobian_keeps_quadratic_coupling_without_underflow(
+    reverse: bool,
+) -> None:
+    """When G @ r == 0 and ||G|| == 1e-200, quadratic spin coupling must not underflow."""
+    g_mat = torch.tensor([[0.0, 1e-200]], dtype=torch.float64)
+    residual = torch.tensor([1.0, 0.0], dtype=torch.float64)
+    cfg = QDEQConfig(num_basis=1, coeff_bits=2, coeff_range=1.0)
+    sampler = RecordingExhaustiveSampler(reverse=reverse)
+
+    coeff = _sample_coefficients(g_mat, residual, math.hypot(1.0, 0.0), sampler, cfg)
+
+    assert coeff is not None
+    ising = sampler.matrices[0]
+    assert np.all(np.isfinite(ising))
+    assert np.isclose(np.abs(ising).max(), 1.0, rtol=0.0, atol=1e-12)
+    assert np.isclose(ising[0, 1], -1.0, rtol=0.0, atol=1e-12)
+    assert np.all(ising[:2, 2] == 0.0)
+    assert np.isclose(abs(float(coeff[0])), 1.0 / 3.0, rtol=1e-12, atol=0.0)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_near_max_residual_scale_avoids_spurious_intermediate_overflow(
+    reverse: bool,
+) -> None:
+    """coeff_range * residual_norm / sqrt(num_basis) must not overflow when its ratio is finite."""
+    g_mat = torch.tensor([[1.0], [0.0], [0.0], [0.0]], dtype=torch.float64)
+    residual = torch.tensor([1e308], dtype=torch.float64)
+    cfg = QDEQConfig(num_basis=4, coeff_bits=1, coeff_range=2.0)
+    sampler = RecordingExhaustiveSampler(reverse=reverse)
+
+    coeff = _sample_coefficients(g_mat, residual, math.hypot(1e308), sampler, cfg)
+
+    assert coeff is not None
+    assert np.all(np.isfinite(coeff))
+    assert len(sampler.matrices) == 1
+    ising = sampler.matrices[0]
+    assert np.all(np.isfinite(ising))
+    assert np.isclose(np.abs(ising).max(), 1.0, rtol=0.0, atol=1e-12)
+    assert np.isclose(coeff[0], -1e308, rtol=1e-12, atol=0.0)
+
+    # Genuine half-width overflow (2 * 1e308 / sqrt(1) > DBL_MAX) still returns None cleanly.
+    overflow_cfg = QDEQConfig(num_basis=1, coeff_bits=1, coeff_range=2.0)
+    overflow_sampler = RecordingExhaustiveSampler(reverse=reverse)
+    overflow_coeff = _sample_coefficients(
+        torch.tensor([[1.0]], dtype=torch.float64),
+        residual,
+        math.hypot(1e308),
+        overflow_sampler,
+        overflow_cfg,
+    )
+    assert overflow_coeff is None
+    assert len(overflow_sampler.matrices) == 0
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_single_bit_huge_diagonal_does_not_mask_off_diagonal_coupling(
+    reverse: bool,
+) -> None:
+    """Constant H[0, 0] in 1-bit mode must not drown out a smaller varying H[1, 2] coupling."""
+    g_mat = torch.tensor(
+        [[1e200, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 1.0, 1.0]],
+        dtype=torch.float64,
+    )
+    residual = torch.zeros(3, dtype=torch.float64)
+    cfg = QDEQConfig(num_basis=3, coeff_bits=1, coeff_range=1.0)
+    sampler = RecordingExhaustiveSampler(reverse=reverse)
+
+    coeff = _sample_coefficients(g_mat, residual, 1.0, sampler, cfg)
+
+    assert coeff is not None
+    ising = sampler.matrices[0]
+    assert np.isclose(np.abs(ising).max(), 1.0, rtol=0.0, atol=1e-12)
+    assert np.isclose(ising[1, 2], -1.0, rtol=0.0, atol=1e-12)
+    # scale = 1 / sqrt(3), so opposite-sign optimal spins give coeff[1] * coeff[2] == -1/3.
+    assert np.isclose(coeff[1] * coeff[2], -1.0 / 3.0, rtol=1e-12, atol=0.0)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_cancelling_dot_product_recovers_exact_residual_direction(reverse: bool) -> None:
+    """Exact cancellation inside G @ r must preserve a surviving tiny component."""
+    g_mat = torch.tensor([[1e200, -1e200, 1e-200]], dtype=torch.float64)
+    residual = torch.tensor([1e200, 1e200, 1e-200], dtype=torch.float64)
+    cfg = QDEQConfig(num_basis=1, coeff_bits=1, coeff_range=1.0)
+    sampler = RecordingExhaustiveSampler(reverse=reverse)
+
+    coeff = _sample_coefficients(g_mat, residual, 1.0, sampler, cfg)
+
+    assert coeff is not None
+    ising = sampler.matrices[0]
+    assert np.isclose(np.abs(ising).max(), 1.0, rtol=0.0, atol=1e-12)
+    assert np.isclose(ising[0, 1], -1.0, rtol=0.0, atol=1e-12)
+    np.testing.assert_allclose(coeff, np.array([-1.0]), rtol=0.0, atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    "num_basis, coeff_bits",
+    [(1, 1), (1, 3), (2, 1), (2, 3), (3, 2)],
+)
+def test_direct_spin_ising_matches_sdk_qubo_conversion_on_well_conditioned_problems(
+    num_basis: int, coeff_bits: int
+) -> None:
+    """Direct spin assembly must agree with qubo_matrix_to_ising_matrix on O(1) problems."""
+    rng = np.random.default_rng(100 + num_basis * 10 + coeff_bits)
+    g_np = rng.normal(size=(num_basis, 5))
+    r_np = rng.normal(size=(5,))
+    cfg = QDEQConfig(num_basis=num_basis, coeff_bits=coeff_bits, coeff_range=2.0)
+    r_norm = float(np.linalg.norm(r_np))
+    scale = cfg.coeff_range * r_norm / math.sqrt(num_basis)
+
+    hess = g_np @ g_np.T
+    grad = g_np @ r_np
+    offset = np.full(num_basis, -scale)
+    enc = np.kron(
+        np.eye(num_basis),
+        2.0 * scale / (2**coeff_bits - 1) * 2.0 ** np.arange(coeff_bits),
+    )
+    qubo_mat = enc.T @ hess @ enc / 2.0 + np.diag(enc.T @ (hess @ offset + grad))
+    ref_ising, _ = qubo_matrix_to_ising_matrix(qubo_mat)
+    ref_ising = ref_ising / float(np.abs(ref_ising).max())
+
+    sampler = RecordingExhaustiveSampler()
+    _sample_coefficients(
+        torch.tensor(g_np, dtype=torch.float64),
+        torch.tensor(r_np, dtype=torch.float64),
+        r_norm,
+        sampler,
+        cfg,
+    )
+    np.testing.assert_allclose(sampler.matrices[0], ref_ising, rtol=1e-12, atol=1e-12)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_binary64_dynamic_range_negative_control_and_exact_candidate_refinement(
+    reverse: bool,
+) -> None:
+    """When a field underflows below 1.0 in binary64, matrix stays finite and refiner still wins."""
+    g_mat = torch.tensor([[1e200, 0.0]], dtype=torch.float64)
+    residual = torch.tensor([1e-200, 1.0], dtype=torch.float64)
+    cfg = QDEQConfig(num_basis=1, coeff_bits=2, coeff_range=1.0)
+    sampler = RecordingExhaustiveSampler(reverse=reverse)
+
+    coeff = _sample_coefficients(g_mat, residual, math.hypot(1e-200, 1.0), sampler, cfg)
+
+    assert coeff is not None
+    ising = sampler.matrices[0]
+    assert np.all(np.isfinite(ising))
+    assert np.isclose(np.abs(ising).max(), 1.0, rtol=0.0, atol=1e-12)
+    assert np.isclose(ising[0, 1], -1.0, rtol=0.0, atol=1e-12)
+    # The 3e-400 distinguishing field cannot be represented alongside 1.0 in binary64.
+    assert np.all(ising[:2, 2] == 0.0)
+    # Candidate refinement over the tied optimal pool still picks the exact physical minimizer.
+    assert np.isclose(float(coeff[0]), -1.0 / 3.0, rtol=1e-12, atol=0.0)
+
+
+def _exact_residual_sq(g_np: np.ndarray, r_np: np.ndarray, coeffs: np.ndarray) -> Fraction:
+    """Computes exact rational ``||r + G^T a||_2^2`` for verification."""
+    a_frac = [Fraction(float(val)) for val in coeffs]
+    total = Fraction(0)
+    for col_idx in range(r_np.shape[0]):
+        val = Fraction(float(r_np[col_idx]))
+        for row_idx, coeff_val in enumerate(a_frac):
+            val += Fraction(float(g_np[row_idx, col_idx])) * coeff_val
+        total += val * val
+    return total
+
+
+def test_seeded_exhaustive_grids_match_exact_fraction_optimum_in_both_orders() -> None:
+    """Across 160 seeded mixed-scale grids, chosen coefficients match exact physical optima."""
+    rng = np.random.default_rng(20261204)
+    for seed in range(160):
+        num_basis = int(rng.choice([1, 2, 3]))
+        bits = int(rng.choice([1, 2, 3] if num_basis <= 2 else [1, 2]))
+        dim = int(rng.choice([1, 2, 3, 5]))
+        radius = float(rng.choice([0.5, 1.0, 2.0, 4.0]))
+
+        regime = seed % 8
+        if regime == 0:
+            g_np = rng.normal(size=(num_basis, dim))
+            r_np = rng.normal(size=(dim,))
+        elif regime == 1:
+            exps = rng.integers(-220, 220, size=(num_basis, 1))
+            g_np = rng.normal(size=(num_basis, dim)) * (2.0 ** exps)
+            r_np = rng.normal(size=(dim,)) * (2.0 ** int(rng.integers(-220, 220)))
+        elif regime == 2:
+            g_np = rng.normal(size=(num_basis, dim)) * (2.0 ** int(rng.integers(60, 200)))
+            r_np = rng.normal(size=(dim,)) * (2.0 ** int(rng.integers(-60, 10)))
+        elif regime == 3:
+            width = max(dim, 2)
+            g_np = np.zeros((num_basis, width), dtype=np.float64)
+            r_np = np.zeros(width, dtype=np.float64)
+            r_np[0] = float(rng.choice([-1.0, 1.0])) * (2.0 ** int(rng.integers(-100, 100)))
+            g_np[:, 1:] = rng.normal(size=(num_basis, width - 1)) * (
+                2.0 ** int(rng.integers(-700, -300))
+            )
+        elif regime == 4:
+            g_np = rng.normal(size=(num_basis, dim))
+            r_np = rng.normal(size=(dim,)) * (2.0 ** int(rng.integers(900, 1020)))
+        elif regime == 5:
+            base = rng.normal(size=(dim,)) * (2.0 ** int(rng.integers(50, 150)))
+            g_np = np.tile(base, (num_basis, 1))
+            if num_basis >= 2:
+                g_np[1] = -g_np[0] + rng.normal(size=(dim,)) * (2.0 ** int(rng.integers(-20, 20)))
+            r_np = rng.normal(size=(dim,)) * (2.0 ** int(rng.integers(-20, 20)))
+        elif regime == 6:
+            width = max(dim, 3)
+            g_np = rng.normal(size=(num_basis, width))
+            r_np = rng.normal(size=(width,))
+            big = 2.0 ** int(rng.integers(100, 300))
+            g_np[:, 0] = big
+            g_np[:, 1] = -big
+            r_np[0] = big
+            r_np[1] = big
+        else:
+            g_np = rng.normal(size=(num_basis, dim)) * (2.0 ** int(rng.integers(-600, -200)))
+            r_np = rng.normal(size=(dim,)) * (2.0 ** int(rng.integers(-600, -200)))
+
+        r_max = float(np.abs(r_np).max())
+        r_norm = r_max * float(np.linalg.norm(r_np / r_max)) if r_max > 0.0 else 0.0
+        if not math.isfinite(r_norm):
+            r_norm = r_max
+        scale = _safe_scale(radius, r_norm, num_basis)
+        if scale is None:
+            radius = 0.5
+            scale = _safe_scale(radius, r_norm, num_basis)
+        assert scale is not None and math.isfinite(scale)
+
+        cfg = QDEQConfig(num_basis=num_basis, coeff_bits=bits, coeff_range=radius)
+        denom = float((1 << bits) - 1)
+        weights = np.ldexp(1.0, np.arange(bits, dtype=np.intc))
+        best_exact: Fraction | None = None
+        for spin_bits in itertools.product((-1.0, 1.0), repeat=num_basis * bits):
+            sig = np.asarray(spin_bits, dtype=np.float64).reshape(num_basis, bits)
+            cand = scale * ((sig @ weights) / denom)
+            obj = _exact_residual_sq(g_np, r_np, cand)
+            if best_exact is None or obj < best_exact:
+                best_exact = obj
+
+        g_t = torch.tensor(g_np, dtype=torch.float64)
+        r_t = torch.tensor(r_np, dtype=torch.float64)
+        for reverse in (False, True):
+            sampler = RecordingExhaustiveSampler(reverse=reverse)
+            coeff = _sample_coefficients(g_t, r_t, r_norm, sampler, cfg)
+            assert coeff is not None and np.all(np.isfinite(coeff))
+            ising = sampler.matrices[0]
+            assert np.all(np.isfinite(ising))
+            np.testing.assert_array_equal(ising, ising.T)
+            np.testing.assert_array_equal(np.diag(ising), np.zeros(ising.shape[0]))
+            if np.any(ising):
+                assert np.isclose(np.abs(ising).max(), 1.0, rtol=0.0, atol=1e-12)
+            assert _exact_residual_sq(g_np, r_np, coeff) == best_exact
