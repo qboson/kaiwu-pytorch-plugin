@@ -4,6 +4,7 @@
 from .dbn import UnsupervisedDBN
 from .equilibrium_propagation import EPConv2d, EPLinear, EquilibriumPropagation
 from .full_boltzmann_machine import BoltzmannMachine
+from .ising_components import ComponentwiseIsingSolver
 from .maifs import FeatureSelectionWrapper, QuadraticLinearSolver
 from .qdeq import QDEQ, QDEQConfig
 from .qdiffusion import EnergyModel, QDiffusion, QDiffusionConfig
@@ -29,6 +30,7 @@ __all__ = [
     "EquilibriumPropagation",
     "EPLinear",
     "EPConv2d",
+    "ComponentwiseIsingSolver",
     "QDiffusion",
     "QDiffusionConfig",
     "FeatureSelectionWrapper",
