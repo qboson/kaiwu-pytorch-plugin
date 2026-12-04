@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -92,6 +93,63 @@ def predictions(model, sampler, inputs):
         states = model.equilibrate(inputs, sampler)
         output = model.layers[-1]
         return (output.drive(states[-2]) + output.bias_vector()).argmax(dim=1), states
+
+
+@pytest.mark.parametrize("fields", [[2.**60, 1.], [1e308, 1e308, 1.]])
+@pytest.mark.parametrize("gauge,reverse", [(1, False), (1, True), (-1, False), (-1, True)])
+def test_equilibrate_preserves_strict_energy_gap(fields, gauge, reverse):
+    """The physical energies differ by two, independent of common fields and row order."""
+    model = EquilibriumPropagation(layer_sizes=(1, len(fields)), dtype=torch.float64)
+    with torch.no_grad():
+        model.layers[0].weight.zero_()
+        model.layers[0].bias.copy_(torch.tensor(fields, dtype=torch.float64))
+    inputs = torch.zeros(1, 1, dtype=torch.float64)
+    pool = np.ones((2, len(fields) + 1))
+    pool[0, -2] = -1
+    sampler = Mock()
+    sampler.solve.return_value = gauge * (pool[::-1] if reverse else pool)
+    states = model.equilibrate(inputs, sampler)
+    expected = torch.ones(1, len(fields), dtype=torch.float64)
+    torch.testing.assert_close(states[0], expected, rtol=0, atol=0)
+
+
+def test_equilibrate_keeps_first_actual_tie():
+    """Two different states with identical energy keep the original selection order."""
+    model = EquilibriumPropagation(layer_sizes=(1, 2), dtype=torch.float64)
+    with torch.no_grad():
+        model.layers[0].weight.zero_()
+        model.layers[0].bias.fill_(1.)
+    sampler = Mock()
+    inputs = torch.zeros(1, 1, dtype=torch.float64)
+    pool = np.array([[1, -1, 1], [-1, 1, 1]])
+    for rows in (pool, pool[::-1]):
+        sampler.solve.return_value = rows
+        actual = model.equilibrate(inputs, sampler)[0][0].tolist()
+        assert actual == rows[0, :-1].tolist()
+
+
+def test_equilibrate_when_even_the_pool_energy_difference_overflows():
+    model = EquilibriumPropagation(layer_sizes=(1, 5), dtype=torch.float64)
+    with torch.no_grad():
+        model.layers[0].weight.zero_()
+        model.layers[0].bias.fill_(1e308)
+    sampler = Mock()
+    sampler.solve.return_value = np.array([[-1] * 5 + [1], [1] * 6])
+    state = model.equilibrate(torch.zeros(1, 1, dtype=torch.float64), sampler)[0]
+    assert state.tolist() == [[1.] * 5]
+
+
+def test_equilibrate_preserves_a_small_interlayer_interaction():
+    """The hidden field is common; its coupling to the output decides the ordering."""
+    model = EquilibriumPropagation(layer_sizes=(1, 1, 1), dtype=torch.float64)
+    with torch.no_grad():
+        model.layers[0].weight.zero_()
+        model.layers[0].bias.fill_(2.**60)
+        model.layers[1].weight.fill_(1.)
+    sampler = Mock()
+    sampler.solve.return_value = np.array([[1, -1, 1], [1, 1, 1]])
+    hidden, output = model.equilibrate(torch.zeros(1, 1, dtype=torch.float64), sampler)
+    assert hidden.item() == output.item() == 1.
 
 
 class TestEquilibriumPropagation(unittest.TestCase):
