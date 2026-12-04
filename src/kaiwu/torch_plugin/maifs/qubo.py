@@ -255,6 +255,15 @@ class PrecisionSplitExplorer:
             penalty=self.penalty,
             round_to_increment=self.round_to_increment,
         )
+        if np.isfinite(min_increment) and min_increment > 0 and min_increment != 1:
+            split_matrix = np.asarray(split_matrix, dtype=float) / float(min_increment)
+            rounded_split = np.rint(split_matrix)
+            if np.allclose(split_matrix, rounded_split, rtol=0.0, atol=1e-9):
+                split_matrix = rounded_split
+            precision_info = dict(precision_info)
+            multiplier = precision_info.get("multiplier")
+            if multiplier is not None and np.isfinite(multiplier):
+                precision_info["multiplier"] = float(multiplier) / float(min_increment)
         return PrecisionSplitPlan(
             source_precision=int(source_precision),
             target_precision=self.target_precision,
