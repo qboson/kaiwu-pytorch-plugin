@@ -89,6 +89,10 @@ deq.get_last_stats()       # forward/backward steps, residuals, sampler time
 `simple_train_example.py` with default arguments (2 epochs) finishes in a few
 minutes on a CPU and reaches a test MSE of about 0.43 in the standardised space.
 
+For new training runs, pass `--checkpoint-selection best-val` to test and
+save the epoch with the lowest validation MSE. The checkpoint records the
+chosen epoch. The default `last` keeps the final-epoch selection.
+
 ## Results: Kaiwu CIM vs Anderson
 
 To check the Ising solver on physical hardware, the same trained QDEQ
