@@ -28,32 +28,29 @@ docs/
 ├── _static/                     # 静态资源
 │   ├── custom.css               # 自定义样式
 │   └── sdk-logo.png             # 项目 Logo
+├── locale/                      # gettext 翻译目录
+│   ├── en/
+│   └── zh_CN/
 └── source/                      # 文档源文件
     ├── getting_started/         # 入门指南
     │   ├── index.md
+    │   ├── background.md
     │   ├── introduction.md
     │   ├── installation.md
     │   ├── quickstart.md
     │   └── tutorials/           # 教程
     ├── theoretical-foundations/ # 理论基础
     │   ├── index.md
-    │   ├── kpp-theoretical-foundations-stat-*.md 
-    │   ├── kpp-theoretical-foundations-nn-*.md 
-    │   ├── kpp-theoretical-foundations-bm-*.md 
-    │   └── kpp-theoretical-foundations-ebms-*.md   
-    ├── advanced/                # 进阶教程
-    │   ├── index.md
-    │   └── advanced_features.md
+    │   └── kpp-theoretical-foundations-*.md
     ├── modules/                 # 模块手册
-    │   ├── index.md
     │   └── kaiwu.torch_plugin.md
     ├── faq/                     # 常见问题
     │   ├── index.md
     │   └── faq.md
     └── about/                   # 关于
         ├── index.md
-        ├── release_notes.md
-        └── license.md
+        ├── contributing.md
+        └── release_notes.md
 ```
 
 ## 如何构建文档
