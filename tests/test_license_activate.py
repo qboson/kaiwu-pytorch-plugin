@@ -34,6 +34,15 @@ def no_env(monkeypatch):
     # together with the credential variables to reach the prompt branch.
     monkeypatch.delenv("CI", raising=False)
 
+    class MissingCacheSampler:
+        def __init__(self, **kwargs):
+            pass
+
+        def solve(self, matrix):
+            raise RuntimeError("no cached license")
+
+    monkeypatch.setattr("kaiwu.classical.SimulatedAnnealingOptimizer", MissingCacheSampler)
+
 
 @pytest.fixture
 def mock_init(monkeypatch):
@@ -58,6 +67,39 @@ def test_env_alias_kaiwu_prefix_accepted(monkeypatch, mock_init):
     monkeypatch.setenv("KAIWU_SDK_CODE", "c-2")
     license_activate.ensure_license()
     assert mock_init == [("u-2", "c-2")]
+
+
+@pytest.mark.parametrize("tty", [False, True])
+def test_quick_start_reuses_cached_license_without_credentials(
+    monkeypatch, mock_init, no_env, capsys, tty
+):
+    import numpy as np
+
+    smoke_calls = []
+    original_stdin = _FakeStdin(tty=tty)
+    monkeypatch.setattr(sys, "stdin", original_stdin)
+
+    def reject_prompt(*args, **kwargs):
+        pytest.fail("a cached license should not require another prompt")
+
+    monkeypatch.setattr(license_activate.getpass, "getpass", reject_prompt)
+
+    class CachedLicenseSampler:
+        def __init__(self, **kwargs):
+            assert sys.stdin.read() == ""
+
+        def solve(self, matrix):
+            smoke_calls.append(matrix.shape)
+            print("SDK smoke diagnostic")
+            return np.zeros((1, 2))
+
+    monkeypatch.setattr("kaiwu.classical.SimulatedAnnealingOptimizer", CachedLicenseSampler)
+    license_activate.ensure_license()
+
+    assert smoke_calls == [(2, 2)]
+    assert not mock_init
+    assert sys.stdin is original_stdin
+    assert "SDK smoke diagnostic" not in capsys.readouterr().out
 
 
 def test_interactive_tty_prompts_and_activates(monkeypatch, mock_init, no_env):
