@@ -185,14 +185,23 @@ class PrecisionSplitExplorer:
         """
         if min_increment is not None:
             return min_increment
-        params = np.unique(ising_matrix)
+        matrix = np.asarray(ising_matrix)
+        params = np.unique(matrix)
         if params.shape[0] < 2:
             return 1
+        if np.issubdtype(matrix.dtype, np.integer):
+            nonzero = params[params != 0]
+            if nonzero.shape[0] > 0:
+                int_info = np.iinfo(matrix.dtype)
+                if int_info.min == 0 or not np.any(nonzero == int_info.min):
+                    return float(np.gcd.reduce(np.abs(nonzero)))
+        elif np.all(np.isfinite(params)) and np.all(params == np.trunc(params)):
+            nonzero = np.abs(params[params != 0])
+            if nonzero.shape[0] > 0 and float(nonzero.max()) <= float(1 << 53):
+                return float(np.gcd.reduce(nonzero.astype(np.int64)))
         diff = np.diff(params)
         positive_diff = diff[diff > 0]
-        if positive_diff.shape[0] == 0:
-            return 1
-        return float(positive_diff.min())
+        return 1 if positive_diff.shape[0] == 0 else float(positive_diff.min())
 
     @staticmethod
     def _adjust_to_precision(
