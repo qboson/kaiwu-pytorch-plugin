@@ -81,7 +81,10 @@ class Exponential(SmoothingDist):
         Returns:
             torch.Tensor: Probability density value.
         """
-        return self.beta * torch.exp(-self.beta * zeta) / (1 - torch.exp(-self.beta))
+        neg_expm1 = -torch.expm1(-self.beta)
+        if neg_expm1.item() == 0.0:
+            return torch.ones_like(zeta)
+        return self.beta * torch.exp(-self.beta * zeta) / neg_expm1
 
     def cdf(self, zeta: torch.Tensor) -> torch.Tensor:
         """Cumulative distribution function.
@@ -92,7 +95,10 @@ class Exponential(SmoothingDist):
         Returns:
             torch.Tensor: Cumulative distribution value.
         """
-        return (1.0 - torch.exp(-self.beta * zeta)) / (1 - torch.exp(-self.beta))
+        expm1_beta = torch.expm1(-self.beta)
+        if expm1_beta.item() == 0.0:
+            return zeta.clone()
+        return torch.expm1(-self.beta * zeta) / expm1_beta
 
     def sample(self, shape: tuple) -> torch.Tensor:
         """Sampling.
@@ -104,8 +110,13 @@ class Exponential(SmoothingDist):
             torch.Tensor: Sample result.
         """
         rho = torch.rand(shape)
-        zeta = -torch.log(1.0 - (1.0 - torch.exp(-self.beta)) * rho) / self.beta
-        return zeta
+        expm1_beta = torch.expm1(-self.beta)
+        if expm1_beta.item() == 0.0:
+            return rho
+        scaled = torch.clamp(
+            expm1_beta * rho, min=-1.0 + torch.finfo(rho.dtype).eps
+        )
+        return -torch.log1p(scaled) / self.beta
 
     def log_pdf(self, zeta: torch.Tensor) -> torch.Tensor:
         """Log probability density.
@@ -116,11 +127,10 @@ class Exponential(SmoothingDist):
         Returns:
             torch.Tensor: Log probability density value.
         """
-        return (
-            torch.log(self.beta)
-            - self.beta * zeta
-            - torch.log(1 - torch.exp(-self.beta))
-        )
+        neg_expm1 = -torch.expm1(-self.beta)
+        if neg_expm1.item() == 0.0:
+            return torch.zeros_like(zeta)
+        return torch.log(self.beta) - self.beta * zeta - torch.log(neg_expm1)
 
 
 class DistUtil:
@@ -277,7 +287,13 @@ class MixtureGeneric(FactorialBernoulliUtil):
         cdf_1 = 1.0 - self.smoothing_dist.cdf(1.0 - zeta)
 
         # Compute gradient
-        grad_q = (cdf_0 - cdf_1) / (q * pdf_1 + (1 - q) * pdf_0)
+        denom = q * pdf_1 + (1 - q) * pdf_0
+        raw_grad = (cdf_0 - cdf_1) / denom
+        grad_q = torch.where(
+            (denom > 0) & torch.isfinite(raw_grad),
+            raw_grad,
+            torch.zeros_like(denom),
+        )
         grad_q = grad_q.detach()
         grad_term = grad_q * q
         grad_term = grad_term - grad_term.detach()
