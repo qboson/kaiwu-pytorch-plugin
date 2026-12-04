@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-30 18:26+0800\n"
+"POT-Creation-Date: 2026-12-04 18:47+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1072,22 +1072,6 @@ msgstr "由 ``initialize_state`` 创建的当前解码状态。"
 #: kaiwu.torch_plugin.qdiffusion.QDiffusion.step:6 of
 msgid "The updated decode state after one iteration."
 msgstr "一次迭代后更新得到的解码状态。"
-
-#: kaiwu.torch_plugin.qdiffusion.QDiffusion.to:1 of
-msgid "Moves the module and refreshes cached device/dtype metadata."
-msgstr "移动模块并刷新缓存的设备/dtype 元数据。"
-
-#: kaiwu.torch_plugin.qdiffusion.QDiffusion.to:3 of
-msgid "Positional arguments forwarded to ``nn.Module.to``."
-msgstr "转发给 ``nn.Module.to`` 的位置参数。"
-
-#: kaiwu.torch_plugin.qdiffusion.QDiffusion.to:4 of
-msgid "Keyword arguments forwarded to ``nn.Module.to``."
-msgstr "转发给 ``nn.Module.to`` 的关键字参数。"
-
-#: kaiwu.torch_plugin.qdiffusion.QDiffusion.to:6 of
-msgid "The moved module instance."
-msgstr "移动后的模块实例。"
 
 #: kaiwu.torch_plugin.qdiffusion.QDiffusionConfig:1 of
 msgid "Configuration for energy-guided discrete generation."
