@@ -171,11 +171,13 @@ msgid ""
 "enabled to prevent overfitting."
 msgstr ""
 
-#: ../../source/getting_started/tutorials/dbn_classification.md:62
+#: ../../source/getting_started/tutorials/dbn_classification.md:64
 msgid ""
-"The sampler configuration is inherited per RBM layer from the [Quick "
-"Start](../quickstart.md)."
+"The pretrainer selects one sampler for all RBM layers. See the [Quick "
+"Start](../quickstart.md) for the sampler configuration pattern."
 msgstr ""
+"The pretrainer selects one sampler for all RBM layers. See the [Quick "
+"Start](../quickstart.md) for the sampler configuration pattern."
 
 #: ../../source/getting_started/tutorials/dbn_classification.md:64
 msgid "Key Code"
@@ -256,11 +258,9 @@ msgid ""
 "initialized with pretrained weights, trained with `CrossEntropyLoss`."
 msgstr ""
 
-#: ../../source/getting_started/tutorials/dbn_classification.md:112
-msgid ""
-"The sampler (SA vs CIM) is configured per RBM layer and follows the Quick"
-" Start pattern."
-msgstr ""
+#: ../../source/getting_started/tutorials/dbn_classification.md:162
+msgid "All RBM layers in a pretrainer share the same SA or CIM sampler."
+msgstr "All RBM layers in a pretrainer share the same SA or CIM sampler."
 
 #~ msgid ""
 #~ "**单层 RBM 训练（``_train_rbm_layer`` 方法）** - "
