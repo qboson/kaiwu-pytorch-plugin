@@ -166,7 +166,7 @@ class CRBM(nn.Module):
         return b_eff + h @ self.W.t()
 
     def sample_y_from_logits(
-        self, logits: torch.Tensor
+        self, logits: torch.Tensor, *, generator: torch.Generator | None = None
     ) -> torch.Tensor:
         """
         Sample y from P(y | h, f).
@@ -179,14 +179,26 @@ class CRBM(nn.Module):
         parts   = []
         for start, count in zip(offsets, counts):
             group_logits = logits[:, start : start + count]   # (B, count)
-            idx = torch.distributions.Categorical(logits=group_logits).sample()
+            distribution = torch.distributions.Categorical(logits=group_logits)
+            if generator is None:
+                idx = distribution.sample()
+            else:
+                idx = torch.multinomial(distribution.probs, 1, generator=generator).squeeze(-1)
             parts.append(F.one_hot(idx, count).to(dtype=logits.dtype))
         return torch.cat(parts, dim=-1)
 
     @staticmethod
-    def sample_h(probs: torch.Tensor) -> torch.Tensor:
+    def sample_h(
+        probs: torch.Tensor, *, generator: torch.Generator | None = None
+    ) -> torch.Tensor:
         """Bernoulli sample from P(h | y, f)."""
-        return (torch.rand_like(probs) < probs).to(dtype=probs.dtype)
+        if generator is None:
+            uniform = torch.rand_like(probs)
+        else:
+            uniform = torch.rand(
+                probs.shape, dtype=probs.dtype, device=probs.device, generator=generator
+            )
+        return (uniform < probs).to(dtype=probs.dtype)
 
     # ──────────────────────────────────────────────────────────────────────
     # Encoding  (latent representation for property prediction)

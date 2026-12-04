@@ -198,17 +198,7 @@ class CDTrainer:
             }
 
             # ── Validation: original-minus-reconstructed free energy ──
-            with torch.no_grad():
-                val_differences = []
-                for fp_batch, y_batch, _ in valid_batches:
-                    f = fp_batch.to(CFG.device)
-                    y = y_batch.to(CFG.device)
-                    val_differences.append(
-                        _reconstruction_free_energy_difference(self.crbm, y, f)
-                    )
-                val_difference = float(
-                    sum(val_differences) / max(len(val_differences), 1)
-                )
+            val_difference = _validation_free_energy_difference(self.crbm, valid_batches)
             epoch_info["val_free_energy_difference"] = val_difference
 
             # Early stopping check
@@ -256,17 +246,34 @@ def _reconstruction_free_energy_difference(
     crbm: CRBM,
     y_data: torch.Tensor,
     f: torch.Tensor,
+    *,
+    generator: torch.Generator,
 ) -> float:
     """One-step Gibbs reconstruction metric used for validation monitoring."""
-    h = crbm.sample_h(crbm.p_h_given_yf(y_data, f))
+    h = crbm.sample_h(crbm.p_h_given_yf(y_data, f), generator=generator)
     y_reconstructed = crbm.sample_y_from_logits(
-        crbm.p_y_given_hf_logits(h, f)
+        crbm.p_y_given_hf_logits(h, f), generator=generator
     )
     return float(
         (crbm.free_energy(y_data, f) - crbm.free_energy(y_reconstructed, f))
         .mean()
         .item()
     )
+
+
+@torch.no_grad()
+def _validation_free_energy_difference(crbm: CRBM, batches: List[tuple]) -> float:
+    """Use the same random draws each epoch without advancing training RNG."""
+    device = crbm.W.device
+    generator = torch.Generator(device=device).manual_seed(CFG.seed)
+    differences = []
+    for fingerprints, labels, _ in batches:
+        differences.append(
+            _reconstruction_free_energy_difference(
+                crbm, labels.to(device), fingerprints.to(device), generator=generator
+            )
+        )
+    return sum(differences) / max(len(differences), 1)
 
 
 def _train_property_predictor(
