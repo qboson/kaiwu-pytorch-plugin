@@ -979,8 +979,16 @@ class MolecularDesigner:
                     "sample_rank": rank,
                     "candidate_selection_policy": selection_policy,
                     "solver_repeats": cim_call.get("solver_repeats", int(os.environ.get("QC_SOLVER_REPEATS", "1"))),
-                    "solver_returned_reads": len(samples),
-                    "feasibility_batches": cim_call.get("feasibility_batches", len(samples) // (sa_r * int(os.environ.get("QC_SOLVER_REPEATS", "1")))),
+                    "solver_returned_reads": (
+                        0 if forced_bitstring is not None and prepared is None
+                        and os.environ.get("QC_QUBO_SOLVER") == "kaiwu" else len(samples)
+                    ),
+                    "feasibility_batches": cim_call.get(
+                        "feasibility_batches",
+                        int(forced_bitstring is None) if prepared is None
+                        and os.environ.get("QC_QUBO_SOLVER") == "kaiwu"
+                        else len(samples) // (sa_r * int(os.environ.get("QC_SOLVER_REPEATS", "1"))),
+                    ),
                     "selected_for_trajectory": rank == 0,
                     "A_bitstring": "".join(str(int(v)) for v in bvec),
                     "Qc": structural_energy,
