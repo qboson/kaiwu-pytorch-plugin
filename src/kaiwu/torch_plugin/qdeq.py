@@ -333,9 +333,11 @@ class QDEQ(nn.Module):
     """Deep equilibrium wrapper that turns a weight-tied layer into a fixed-point layer.
 
     ``layer(z, x)`` must return a tensor shaped like ``z``. ``QDEQ(x)`` finds
-    ``z*`` with ``layer(z*, x) = z*`` and returns ``layer(z*, x)``. In training
-    mode gradients reach the layer's parameters and ``x`` through the implicit
-    function theorem; the solver steps are never backpropagated through.
+    ``z*`` with ``layer(z*, x) = z*`` and returns ``layer(z*, x)``. When
+    gradients are enabled, both training and evaluation use the implicit
+    function theorem to differentiate through the fixed point. The optional
+    Jacobian regularizer is only computed in training mode. The solver
+    iterations run without recording gradients.
 
     ``layer`` must behave identically while solving and during the final
     call. Subclasses can override ``solve_context`` and ``reattach_context``
@@ -395,14 +397,15 @@ class QDEQ(nn.Module):
         # 2. One differentiable layer call at z* connects the output to the
         # layer's parameters and to x.
         with self.reattach_context():
-            if not (self.training and torch.is_grad_enabled()):
+            if not torch.is_grad_enabled() or torch.is_inference_mode_enabled():
                 return self.layer(z_star, x)
             z_star = z_star.detach().requires_grad_()
             new_z = self.layer(z_star, x)
-        if cfg.jac_loss_vecs > 0:
+        if self.training and cfg.jac_loss_vecs > 0:
             self.last_jac_loss = self.jacobian_loss(new_z, z_star, cfg.jac_loss_vecs)
         # 3. Replace the one-step gradient with the implicit-function gradient.
-        self._attach_implicit_backward(new_z, z_star)
+        if new_z.requires_grad:
+            self._attach_implicit_backward(new_z, z_star)
         return new_z
 
     def _attach_implicit_backward(self, new_z: torch.Tensor, z_star: torch.Tensor) -> None:
