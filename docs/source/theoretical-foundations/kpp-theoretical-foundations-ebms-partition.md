@@ -48,7 +48,7 @@ $$P_\theta(\mathbf{x}) = \frac{\exp(-E_\theta(\mathbf{x}))}{Z_\theta}$$
 Without $Z_\theta$, we have only an unnormalized score. This means we cannot directly compute likelihoods on test data, making model comparison and hyperparameter tuning difficult.
 
 2. **Learning by Gradient Descent** 
-Recall from Section [3.1 Defining the Objective: Low Energy for Real Data](kpp-theoretical-foundations-ebms-def.md) that the gradient of the negative log-likelihood (Eq. {eq}`eq-nll-gradient-tf`, Section 3.1) decomposes into a data term and a model term:
+Recall from Section [3.1 Defining the Objective: Low Energy for Real Data](kpp-theoretical-foundations-ebms-def.md) that the gradient of the log-likelihood (Eq. {eq}`eq-nll-gradient-tf`, Section 3.1) decomposes into a data term and a model term:
 
 $$\nabla f(\theta) = -\mathbb{E}_{\text{data}} \left[ \frac{\partial E_\theta}{\partial \theta} \right] + \mathbb{E}_{\text{model}} \left[ \frac{\partial E_\theta}{\partial \theta} \right]$$
 
@@ -75,10 +75,10 @@ $$P_\theta(\mathbf{v}) = \frac{\exp(-F_\theta(\mathbf{v}))}{\sum_{\tilde{\mathbf
 
 Even with hidden units marginalized out, the denominator still sums over all $2^{N_{\text{vis}}}$ visible configurations. The intractability remains.
 
-## The Consequence: Exact Maximum Likelihood Is Impossible
-The intractability of $Z_\theta$ has a stark implication: **exact maximum likelihood learning of a Boltzmann machine is computationally impossible for all but the smallest toy problems.** Any practical training algorithm must rely on approximations.
+## The Consequence: Exact Maximum Likelihood Is Intractable
+The intractability of $Z_\theta$ has a stark implication: **exact maximum likelihood learning of a Boltzmann machine is computationally intractable for all but the smallest toy problems.** Any practical training algorithm must rely on approximations.
 
-This is not merely an engineering inconvenience; it is a fundamental computational barrier. The partition function sum is a prototypical #P-complete problem in computational complexity theory, meaning it is at least as hard as counting the number of satisfying assignments to a Boolean formula.
+This is not merely an engineering inconvenience; it is a fundamental computational barrier. The partition function sum is a prototypical #P-hard problem in computational complexity theory, meaning it is at least as hard as counting the number of satisfying assignments to a Boolean formula.
 
 ## Hessian and Non-Convexity
 
@@ -86,7 +86,7 @@ The difficulty extends beyond the gradient. The Hessian of the log-likelihood fu
 
 $$\nabla^2 f(\theta) = -\text{Cov}_\theta(\mathbf{S})$$
 
-where $\mathbf{S}$ is the vector of sufficient statistics (e.g., $X_i$ and $X_i X_j$). This means the Hessian is negative definite, and the optimization is **concave**—there are no non-global local minima when all units are visible.
+where $\mathbf{S}$ is the vector of sufficient statistics (e.g., $X_i$ and $X_i X_j$). This means the Hessian is negative semidefinite (negative definite when the covariance has full rank), and the optimization is **concave**—there are no non-global local minima when all units are visible.
 
 However, when hidden units are introduced, the Hessian becomes:
 
@@ -104,9 +104,9 @@ $$\mathbb{E}_{\text{model}} \left[ \frac{\partial E_\theta}{\partial \theta} \ri
 The challenge is that obtaining unbiased samples requires running the Markov chain to equilibrium for every gradient step, which is prohibitively slow. **Contrastive divergence** (Section [3.3 Contrastive Divergence](kpp-theoretical-foundations-ebms-cd.md)) and **persistent contrastive divergence** address this by using short MCMC runs initialized from the data or from previous model states.
 
 2. **Variational Approximations** 
-Variational methods replace the intractable model distribution $P_\theta$ with a simpler, tractable **variational distribution** $Q_\phi$ from a restricted family. The parameters $ \phi$ are optimized to make $Q_\phi$ as close as possible to $P_\theta$ in the sense of Kullback-Leibler divergence. This transforms the learning problem into an optimization over both $ \theta$ and $\phi$.
+Variational methods approximate the model distribution $P_\theta$ with a tractable **variational distribution** $Q_\phi$ from a restricted family, such as a mean-field family. By Jensen's inequality, $H(Q_\phi) - \mathbb{E}_{Q_\phi}[E_\theta(\mathbf{x})] \le \log Z_\theta$: minimizing $D_{\mathrm{KL}}(Q_\phi \| P_\theta)$ maximizes this evidence lower bound. For a fully observed state $\mathbf{x}$, substituting the lower bound into $\log P_\theta(\mathbf{x}) = -E_\theta(\mathbf{x}) - \log Z_\theta$ gives an upper bound on the log-likelihood, not a lower bound.
 
-While variational methods provide a rigorous lower bound on the log-likelihood, they often require making strong independence assumptions (e.g., mean-field approximations) that can limit the model's expressive power.
+A separate variational distribution $q(\mathbf{h}\mid\mathbf{v})$ over hidden units given a visible state can yield a lower bound on the visible log-likelihood: Jensen's inequality gives $H(q)-\mathbb{E}_q[E_\theta(\mathbf{v},\mathbf{h})]-\log Z_\theta\le\log P_\theta(\mathbf{v})$. That posterior bound still contains the exact $-\log Z_\theta$; substituting a lower bound on $\log Z_\theta$ increases the expression and can put it above the log-likelihood, so it does not become a computable lower bound. Restricted variational families can also make strong independence assumptions that limit approximation accuracy.
 
 3. **Architectural Constraints** 
 By restricting the connectivity pattern of the Boltzmann machine, we can make certain computations tractable. The **Restricted Boltzmann Machine (RBM)** is the most celebrated example. By eliminating visible-visible and hidden-hidden connections, the conditional distributions $P(\mathbf{h} \mid \mathbf{v})$ and $P(\mathbf{v} \mid \mathbf{h})$ factorize into products of independent Bernoulli distributions. This allows efficient Gibbs sampling and enables the contrastive divergence algorithm.

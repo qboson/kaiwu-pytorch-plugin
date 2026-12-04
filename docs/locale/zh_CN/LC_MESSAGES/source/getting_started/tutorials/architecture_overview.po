@@ -135,7 +135,7 @@ msgid ""
 "→ Hands-on: [RBM Classification](rbm_classification.md), [BM "
 "Generation](bm_generation.md), GBRBM (Coming Soon)"
 msgstr ""
-"→ 实战教程：[RBM 分类](rbm_classification.md)、[BM 生成](bm_generation.md)、GBRBM（即将推出）"
+"→ 实操教程：[RBM 分类](rbm_classification.md)、[BM 生成](bm_generation.md)、GBRBM（即将推出）"
 
 #: ../../source/getting_started/tutorials/architecture_overview.md:38
 msgid "2. Deep Belief Network (DBN)"
@@ -161,7 +161,7 @@ msgstr "**典型用途**：层次化特征学习、深度表示。"
 
 #: ../../source/getting_started/tutorials/architecture_overview.md:58
 msgid "→ Hands-on: [DBN Classification](dbn_classification.md)"
-msgstr "→ 实战教程：[DBN 分类](dbn_classification.md)"
+msgstr "→ 实操教程：[DBN 分类](dbn_classification.md)"
 
 #: ../../source/getting_started/tutorials/architecture_overview.md:62
 msgid "3. Quantum Variational Autoencoder (Q-VAE)"
@@ -233,7 +233,7 @@ msgid ""
 "→ Hands-on: [Q-VAE MNIST](qvae_mnist.md), [Q-VAE Cell](qvae_cell.md), [Q-VAE"
 " Anomaly](qvae_anomaly.md)"
 msgstr ""
-"→ 实战教程：[Q-VAE MNIST](qvae_mnist.md)、[Q-VAE Cell](qvae_cell.md)、[Q-VAE "
+"→ 实操教程：[Q-VAE MNIST](qvae_mnist.md)、[Q-VAE Cell](qvae_cell.md)、[Q-VAE "
 "Anomaly](qvae_anomaly.md)"
 
 #: ../../source/getting_started/tutorials/architecture_overview.md:91
@@ -269,7 +269,7 @@ msgstr "`BMConditionedEnergyModel`：DPLM 特征编码器 + BM 可见空间重�
 
 #: ../../source/getting_started/tutorials/architecture_overview.md:112
 msgid "→ Hands-on: [Q-Diffusion](qdiffusion.md)"
-msgstr "→ 实战教程：[Q-Diffusion](qdiffusion.md)"
+msgstr "→ 实操教程：[Q-Diffusion](qdiffusion.md)"
 
 #: ../../source/getting_started/tutorials/architecture_overview.md:116
 msgid "How to Build a Custom Model"
@@ -337,7 +337,7 @@ msgstr "[理论基础](../../theoretical-foundations/index.md)"
 
 #: ../../source/getting_started/tutorials/architecture_overview.md
 msgid "RBM / BM hands-on"
-msgstr "RBM / BM 实战示例"
+msgstr "RBM / BM 实操示例"
 
 #: ../../source/getting_started/tutorials/architecture_overview.md
 msgid ""
@@ -347,7 +347,7 @@ msgstr "[RBM 分类](rbm_classification.md)、[BM 生成](bm_generation.md)"
 
 #: ../../source/getting_started/tutorials/architecture_overview.md
 msgid "DBN hands-on"
-msgstr "DBN 实战示例"
+msgstr "DBN 实操示例"
 
 #: ../../source/getting_started/tutorials/architecture_overview.md
 msgid "[DBN Classification](dbn_classification.md)"
@@ -355,7 +355,7 @@ msgstr "[DBN 分类](dbn_classification.md)"
 
 #: ../../source/getting_started/tutorials/architecture_overview.md
 msgid "Q-VAE hands-on & case studies"
-msgstr "Q-VAE 实战教程与案例研究"
+msgstr "Q-VAE 实操教程与案例研究"
 
 #: ../../source/getting_started/tutorials/architecture_overview.md
 msgid ""
@@ -367,56 +367,8 @@ msgstr ""
 
 #: ../../source/getting_started/tutorials/architecture_overview.md
 msgid "Q-Diffusion hands-on"
-msgstr "Q-Diffusion 实战教程"
+msgstr "Q-Diffusion 实操教程"
 
 #: ../../source/getting_started/tutorials/architecture_overview.md
 msgid "[Q-Diffusion](qdiffusion.md)"
 msgstr "[Q-Diffusion](qdiffusion.md)"
-
-#~ msgid ""
-#~ "This page explains how KPP's model components fit together and how different"
-#~ " model families (RBM, DBN, Q-VAE, Q-Diffusion) build on top of each other. "
-#~ "For the high-level system architecture and component interaction diagram, "
-#~ "see [System Architecture & Component Interaction](../introduction.md#system-"
-#~ "architecture--component-interaction) in the Introduction."
-#~ msgstr ""
-
-#~ msgid ""
-#~ "[Introduction → System Architecture](../introduction.md#system-architecture"
-#~ "--component-interaction)"
-#~ msgstr ""
-
-#~ msgid "[Theoretical Foundations](../theoretical-foundations/index.md)"
-#~ msgstr ""
-
-#~ msgid "4. Q-Diffusion (Coming soon)"
-#~ msgstr ""
-
-#~ msgid "Q-Diffusion (coming soon)"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "**The foundation**: an energy-based model with binary visible and hidden "
-#~ "units."
-#~ msgstr "**基础**：具有二值可见层和隐藏层单元的能量模型。"
-
-#~ msgid "BM prior: replaces the standard Gaussian prior"
-#~ msgstr "BM 先验：替代标准高斯先验"
-
-#~ msgid "[RBM Classification](rbm_classification.md)"
-#~ msgstr "[RBM 分类](rbm_classification.md)"
-
-#~ msgid "BM hands-on example"
-#~ msgstr "BM 实战示例"
-
-#~ msgid "[BM Generation](bm_generation.md)"
-#~ msgstr "[BM 生成](bm_generation.md)"
-
-#~ msgid "Q-VAE hands-on example"
-#~ msgstr "Q-VAE 实战示例"
-
-#~ msgid "[Q-VAE MNIST](qvae_mnist.md)"
-#~ msgstr "[Q-VAE MNIST](qvae_mnist.md)"
-
-#~ msgid "[Q-VAE Cell](qvae_cell.md), [Q-VAE Anomaly](qvae_anomaly.md)"
-#~ msgstr "[Q-VAE 单细胞](qvae_cell.md)、[Q-VAE 异常检测](qvae_anomaly.md)"

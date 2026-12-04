@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Kaiwu-PyTorch-Plugin 0.2.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-14 15:29+0800\n"
+"POT-Creation-Date: 2026-12-01 17:53+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: zh <LL@li.org>\n"
@@ -17,7 +17,7 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"Generated-By: Babel 2.17.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:10
 msgid "1.3 The Need for Noise: Escaping Spurious Minima"
@@ -42,14 +42,14 @@ msgstr "Hopfield 网络：确定性下降"
 #, python-brace-format
 msgid ""
 "A Hopfield network is a recurrent neural network with symmetric weights "
-"$w_{ij} = w_{ji}$ and no self-connections $w_{ii} = 0$. Its state evolves "
-"via the deterministic sign update (Eq. {eq}`eq-sign-update`, Section 1.1): "
-"asynchronous updates: at each time step, a single unit $i$is selected and "
-"its new state is determined by the sign of its total input:"
+"$w_{ij} = w_{ji}$ and no self-connections $w_{ii} = 0$. Its states are $x_i "
+"\\in \\{-1,+1\\}$. In the deterministic sign update (Eq. {eq}`eq-sign-"
+"update`, Section 1.1), one unit $i$ is selected at each time step and its "
+"new state is determined by the sign of its total input:"
 msgstr ""
-"Hopfield 网络是一种具有对称权重 $w_{ij} = w_{ji}$ 且无自连接 $w_{ii} = 0$ "
-"的循环神经网络。其状态通过确定性符号更新规则 (Eq. {eq}`eq-sign-update`，第 1.1 节) "
-"演化：异步更新：在每个时间步，选择一个单元 $i$，其新状态由总输入的符号决定："
+"Hopfield 网络是一种具有对称权重 $w_{ij} = w_{ji}$ 且无自连接 $w_{ii} = 0$ 的循环神经网络。其状态为 $x_i "
+"\\in \\{-1,+1\\}$。在确定性符号更新 (Eq. {eq}`eq-sign-update`，第 1.1 节) 中，每个时间步选取一个单元 "
+"$i$，其新状态由总输入的符号决定："
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:17
 #, python-brace-format
@@ -107,13 +107,18 @@ msgstr "w_{ij} = \\frac{1}{N} \\sum_{\\mu=1}^P \\xi_i^\\mu \\xi_j^\\mu"
 msgid ""
 "each stored pattern becomes a local minimum of the energy function. When "
 "presented with a corrupted or partial version of a memory as the initial "
-"state, the deterministic dynamics naturally flow downhill and restore the "
-"complete pattern. This is **content-addressable memory**: retrieval is "
-"driven by similarity to the stored patterns rather than by an explicit "
-"address."
+"state, the deterministic dynamics can flow downhill and restore the complete"
+" pattern, provided the cue falls within that pattern's **basin of "
+"attraction** and the cross-talk from other stored memories is small. "
+"Retrieval is therefore conditional, not guaranteed: a heavily corrupted cue "
+"or substantial interference may instead settle into a spurious state. This "
+"is **content-addressable memory**: retrieval is driven by similarity to the "
+"stored patterns rather than by an explicit address, with stability holding "
+"only under the stated conditions."
 msgstr ""
-"每个存储模式都会成为能量函数的一个局部极小值。当以某个记忆的损坏版本或部分版本作为初始状态时，确定性动力学会自然向下流动并恢复完整模式。这就是 "
-"**内容寻址记忆**：检索由与存储模式的相似性驱动，而不是由显式地址驱动。"
+"每个存储模式都会成为能量函数的一个局部极小值。当以某个记忆的损坏版本或部分版本作为初始状态时，只要提示线索落在该模式的 **吸引域** "
+"内、且来自其他存储记忆的串扰较小，确定性动力学便能向下流动并恢复完整模式。因此检索是有条件的，并不保证成功：严重损坏的线索或较强的干扰可能使网络落入伪态。这就是"
+" **内容寻址记忆**：检索由与存储模式的相似性驱动，而非由显式地址驱动，且稳定性仅在上述条件下成立。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:32
 msgid "The Curse of Spurious Minima"
@@ -150,9 +155,13 @@ msgstr ""
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:38
 msgid ""
-"**Spin-reversed states**: For every stored pattern, its global negation (all"
-" spins flipped) is also an energy minimum."
-msgstr "**自旋反转状态**：对于每个存储模式，它的全局取反（所有自旋翻转）也可能成为能量极小值。"
+"**Spin-reversed states**: When the network has no external bias ($b_i = 0$),"
+" the global negation of every stored pattern (all spins flipped) is also an "
+"energy minimum. A non-zero bias breaks this symmetry, because the field term"
+" changes sign under the flip."
+msgstr ""
+"**自旋反转状态**：当网络没有外部偏置（$b_i = "
+"0$）时，每个存储模式的全局取反（所有自旋翻转）也是一个能量极小值。非零偏置会打破这种对称性，因为场项在翻转下改变符号。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:39
 msgid ""
@@ -209,12 +218,11 @@ msgstr "引入噪声：随机动力学与热涨落"
 #, python-brace-format
 msgid ""
 "The Boltzmann machine resolves this impasse by introducing **thermal "
-"noise**. Instead of setting a neuron deterministically to the sign of its "
-"input (Eq. {eq}`eq-sign-update`, Section 1.1), the state is sampled "
+"noise**. For binary states $x_i \\in \\{0,1\\}$, the state is sampled "
 "stochastically (Eq. {eq}`eq-stoch-update`):"
 msgstr ""
-"玻尔兹曼机通过引入**热噪声**解决了这一困境。与其按输入的符号确定性地设置神经元状态 (Eq. {eq}`eq-sign-update`，第 1.1 "
-"节)，不如按随机规则采样状态 (Eq. {eq}`eq-stoch-update`)："
+"玻尔兹曼机通过引入 **热噪声** 化解了这一僵局。对于二值状态 $x_i \\in \\{0,1\\}$，状态按随机规则采样 (Eq. "
+"{eq}`eq-stoch-update`)："
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:51
 msgid "P(x_i = 1) = \\sigma\\left( \\frac{\\sum_j w_{ij} x_j + b_i}{T} \\right)"
@@ -227,32 +235,43 @@ msgid ""
 msgstr "其中 $\\sigma(z) = 1/(1+\\exp(-z))$ 是 sigmoid 函数，$T > 0$ 是 **温度** 参数。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:55
+#, python-brace-format
+msgid ""
+"For $\\{-1,+1\\}$ spins, the corresponding update uses $\\sigma(2H_i/T)$ "
+"with the spin local field $H_i$, as explained in Section 1.1. Switching "
+"encodings also requires transforming the energy coefficients; see Section "
+"1.2."
+msgstr ""
+"对于 $\\{-1,+1\\}$ 自旋，相应的更新使用 $\\sigma(2H_i/T)$，其中 $H_i$ 为自旋局部场，如第 1.1 "
+"节所述。切换编码还需要变换能量系数；见第 1.2 节。"
+
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:57
 msgid ""
 "At finite temperature, the probability of transitioning to a state with "
 "*higher* energy is non-zero. Specifically, the ratio of probabilities for "
-"two states differing only in unit $i$satisfies:"
-msgstr "在有限温度下，系统转移到更高能量状态的概率不为零。具体来说，仅在单元 $i$ 上不同的两个状态，其概率比满足："
+"two states differing only in unit $i$ satisfies:"
+msgstr "在有限温度下，转移到 *更高* 能量状态的概率不为零。具体来说，仅在单元 $i$ 上不同的两个状态，其概率比满足："
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:57
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:59
 #, python-brace-format
 msgid "\\frac{P(x_i = 1)}{P(x_i = 0)} = \\exp\\left( \\frac{\\Delta E_i}{T} \\right)"
 msgstr "\\frac{P(x_i = 1)}{P(x_i = 0)} = \\exp\\left( \\frac{\\Delta E_i}{T} \\right)"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:59
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:61
 #, python-brace-format
 msgid ""
 "where $\\Delta E_i = E_{x_i=0} - E_{x_i=1}$ is the energy *decrease* when "
-"unit $i$turns on. If $\\Delta E_i$ is positive (turning on lowers energy), "
+"unit $i$ turns on. If $\\Delta E_i$ is positive (turning on lowers energy), "
 "the probability ratio favors the on state. Crucially, even if $\\Delta E_i$ "
 "is negative (turning on *increases* energy), the probability of turning on "
 "remains greater than zero. Thermal fluctuations occasionally push the system"
 " **uphill**."
 msgstr ""
-"其中 $\\Delta E_i = E_{x_i=0} - E_{x_i=1}$ 是单元 $i$ 打开时的能量下降量。如果 $\\Delta E_i$ "
-"为正（打开会降低能量），概率比偏向打开状态。关键是，即使 $\\Delta E_i$ "
-"为负（打开会增加能量），打开的概率仍然大于零。热涨落会偶尔把系统推向 **上坡** 方向。"
+"其中 $\\Delta E_i = E_{x_i=0} - E_{x_i=1}$ 是单元 $i$ 打开时能量的 *下降* 量。如果 $\\Delta "
+"E_i$ 为正（打开会降低能量），概率比偏向打开状态。关键在于，即使 $\\Delta E_i$ 为负（打开会 *增加* "
+"能量），打开的概率仍然大于零。热涨落会偶尔把系统推向 **上坡** 方向。"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:61
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:63
 msgid ""
 "This ability to climb energy barriers is precisely what enables escape from "
 "spurious minima. A network trapped in a shallow local minimum can, after a "
@@ -263,11 +282,11 @@ msgstr ""
 "这种攀越能垒的能力，正是逃离伪极小值的关键。困在浅层局部极小值中的网络，经过一连串不利的热涨落后，可能越过周围能垒并下降到更深、更有利的吸引域。噪声提供了确定性动力学所缺少的"
 " **探索** 机制。"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:63
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:65
 msgid "Noise as Thermal Equilibrium"
 msgstr "作为热平衡的噪声"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:64
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:66
 #, python-brace-format
 msgid ""
 "The introduction of noise is not merely an algorithmic trick; it is a direct"
@@ -284,7 +303,7 @@ msgstr ""
 "的热源发生热接触时，占据任意微观状态的概率由玻尔兹曼分布给出。单个神经元的随机更新规则，正是从玻尔兹曼分布推导出的条件概率 $P(x_i = 1 "
 "\\mid \\mathbf{x}_{-i})$："
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:66
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:68
 msgid ""
 "\n"
 "\\begin{align*}\n"
@@ -298,7 +317,7 @@ msgstr ""
 "&= \\sigma\\left( \\frac{\\sum_j w_{ij} x_j + b_i}{T} \\right)\n"
 "\\end{align*}\n"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:73
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:75
 msgid ""
 "Thus, the noise is **not** a heuristic; it is the physical manifestation of "
 "the system being in thermal equilibrium with its environment. The "
@@ -309,22 +328,22 @@ msgstr ""
 "因此，噪声 **不是** "
 "启发式补丁，而是系统与环境处于热平衡时的物理表现。向上爬升的概率恰好由玻尔兹曼因子比值决定，从而保证系统满足细致平衡并收敛到正确的平衡分布。"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:75
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:77
 msgid "Simulated Annealing: From Exploration to Exploitation"
 msgstr "模拟退火：从探索到利用"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:76
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:78
 msgid ""
 "Noise alone, however, is not a panacea. If the temperature remains high, the"
-" network never settles. it wanders endlessly across the energy landscape, "
+" network never settles: it wanders endlessly across the energy landscape, "
 "sampling configurations roughly uniformly. To obtain a meaningful low-energy"
 " state, we must gradually reduce the temperature over time, a process known "
 "as **simulated annealing**."
 msgstr ""
-"不过，仅有噪声并不是万能药。如果温度始终很高，网络永远不会稳定下来，而是在能量景观中无休止游走，近似均匀地采样各种构型。为了得到有意义的低能状态，必须随时间逐渐降低温度，这一过程称为"
+"然而，仅有噪声并非万能药。如果温度始终很高，网络永远不会稳定下来：它会在能量景观中无休止地游走，近似均匀地采样各种构型。为了得到有意义的低能状态，必须随时间逐渐降低温度，这一过程称为"
 " **模拟退火**。"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:78
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:80
 msgid ""
 "The annealing schedule typically starts with a high temperature "
 "$T_{\\text{high}}$, where the system easily escapes local minima and "
@@ -334,23 +353,25 @@ msgstr ""
 "退火调度通常从高温 $T_{\\text{high}}$ "
 "开始，此时系统容易逃离局部极小值并探索能量景观的全局结构。随后按照冷却计划缓慢降低温度，常见的是几何降温："
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:80
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:82
 #, python-brace-format
 msgid "T_{k+1} = \\alpha T_k, \\quad 0 < \\alpha < 1"
 msgstr "T_{k+1} = \\alpha T_k, \\quad 0 < \\alpha < 1"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:82
-msgid ""
-"As $T \\to 0$, the stochastic dynamics approach the deterministic Hopfield "
-"limit, and the network freezes into the nearest local minimum. If the "
-"annealing is sufficiently slow, the system converges to the **global "
-"minimum** with high probability, which is a result formally guaranteed by "
-"the theory of Markov chain Monte Carlo (MCMC)."
-msgstr ""
-"当 $T \\to 0$ 时，随机动力学接近确定性 Hopfield 极限，网络冻结到最近的局部极小值。如果退火足够缓慢，系统将以高概率收敛到 "
-"**全局最小值**，这一点由马尔可夫链蒙特卡洛（MCMC）理论形式化保证。"
-
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:84
+msgid ""
+"At low temperatures, uphill moves become rare, and geometric cooling can "
+"leave the network trapped in a nonglobal minimum. Under the conditions in "
+"[Hajek (1988)](https://doi.org/10.1287/moor.13.2.311), a logarithmic "
+"schedule $T_k = c/\\log(1+k)$ gives convergence in probability to the set of"
+" global minima when $c$ is at least the escape depth of the deepest "
+"nonglobal local minimum."
+msgstr ""
+"在低温下，上坡移动变得罕见，几何冷却可能使网络陷入某个非全局极小值。在 [Hajek "
+"(1988)](https://doi.org/10.1287/moor.13.2.311) 给出的条件下，当 $c$ "
+"至少等于最深的非全局局部极小值的逃逸深度时，对数调度 $T_k = c/\\log(1+k)$ 可依概率收敛到全局极小值集合。"
+
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:86
 msgid ""
 "In practice, true global optimization is rarely achievable for large "
 "networks due to the exponential slowdown of mixing times at low temperatures"
@@ -360,18 +381,18 @@ msgid ""
 msgstr ""
 "实践中，由于低温下混合时间会指数级变慢（临界慢化），大型网络几乎无法实现真正的全局优化。即便如此，模拟退火仍然是寻找深层低能状态的强大启发式方法，这些状态对应模型学习分布下的高概率构型。"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:86
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:88
 msgid "The Dual Role of Noise in Learning"
 msgstr "噪声在学习中的双重作用"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:87
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:89
 msgid ""
 "In the context of Boltzmann machine *learning*, noise serves a second, "
 "equally vital purpose. The learning algorithm relies on comparing two "
 "distinct phases of network operation:"
 msgstr "在玻尔兹曼机学习语境中，噪声还有第二个同样重要的作用。学习算法依赖于比较网络运行的两个阶段："
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:89
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:91
 msgid ""
 "**Positive phase (clamped)**: Visible units are held fixed to a training "
 "example, and hidden units are allowed to fluctuate. Noise ensures the hidden"
@@ -380,14 +401,14 @@ msgid ""
 msgstr ""
 "**正相（固定）**：可见单元固定为某个训练样本，隐藏单元允许涨落。噪声保证隐藏单元探索与可见数据一致的所有构型，从而为依赖数据的统计量提供无偏估计。"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:90
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:92
 msgid ""
 "**Negative phase (free-running)**: The entire network runs freely without "
 "external input. Noise drives the system toward its equilibrium distribution,"
 " generating samples that reflect the model's current beliefs about the data."
 msgstr "**负相（自由运行）**：整个网络在没有外部输入的情况下自由运行。噪声驱动系统走向自身的平衡分布，生成反映模型当前“信念”的样本。"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:92
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:94
 msgid ""
 "Without stochasticity, the network would simply collapse to the nearest "
 "deterministic attractor in both phases, failing to capture the full "
@@ -397,11 +418,11 @@ msgid ""
 msgstr ""
 "如果没有随机性，网络在两个阶段都会简单坍缩到最近的确定性吸引子，既无法捕捉隐藏原因的完整分布，也无法生成多样化样本。**噪声不是需要消除的缺陷，而是使玻尔兹曼机能够表示和学习复杂概率分布的必要特性。**"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:94
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:96
 msgid "Summary: From Deterministic Traps to Stochastic Freedom"
 msgstr "小结：从确定性陷阱到随机自由"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:95
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:97
 msgid ""
 "The deterministic Hopfield network demonstrates that symmetric recurrent "
 "networks can store memories as energy minima, but its greedy descent "
@@ -413,108 +434,27 @@ msgstr ""
 "网络表明，对称循环网络可以把记忆存储为能量极小值，但其贪婪下降动力学使它脆弱且容易陷入伪状态。玻尔兹曼机继承了基于能量的架构，但用 "
 "**受温度控制的随机采样** 取代了确定性更新。"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:97
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:99
 msgid "This single modification confers two transformative capabilities:"
 msgstr "这一单一修改带来两种根本能力："
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:99
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:101
 msgid ""
 "**Escape from local minima** during inference, enabling the network to find "
 "globally consistent interpretations of ambiguous inputs."
 msgstr "**推断时逃离局部极小值**，使网络能够为模糊输入找到全局一致的解释。"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:100
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:102
 msgid ""
 "**Exploration of the full state space** during learning, providing the "
 "statistical samples required for gradient estimation in the presence of an "
 "intractable partition function."
 msgstr "**学习时探索完整状态空间**，在配分函数不可处理的情况下提供梯度估计所需的统计样本。"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:102
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-noise.md:104
 msgid ""
 "The following sections will formalize the energy functions used in Boltzmann"
 " machines and introduce the specific architectures—most notably the "
 "Restricted Boltzmann Machine (RBM), that make stochastic sampling "
 "computationally tractable."
 msgstr "后续章节将形式化玻尔兹曼机使用的能量函数，并介绍使随机采样在计算上可行的具体架构，尤其是受限玻尔兹曼机（RBM）。"
-
-#~ msgid ""
-#~ "A Hopfield network is a recurrent neural network with symmetric weights "
-#~ "$w_{ij} = w_{ji}$ and no self-connections $w_{ii} = 0$. Its state evolves "
-#~ "via asynchronous updates: at each time step, a single unit $i$is selected "
-#~ "and its new state is determined by the sign of its total input:"
-#~ msgstr ""
-#~ "Hopfield 网络是一类具有对称权重 $w_{ij} = w_{ji}$ 且无自连接 $w_{ii} = 0$ "
-#~ "的循环神经网络。其状态通过异步更新演化：每个时间步选择一个单元 $i$，并由其总输入的符号决定新状态："
-
-#~ msgid ""
-#~ "The Hopfield network was originally proposed as a model of **associative "
-#~ "memory**. By storing a set of patterns $\\{\\boldsymbol{\\xi}^1, "
-#~ "\\boldsymbol{\\xi}^2, \\ldots, \\boldsymbol{\\xi}^P\\}$ using the Hebbian "
-#~ "learning rule:"
-#~ msgstr ""
-#~ "Hopfield 网络最初被提出作为 **联想记忆** 模型。通过 Hebbian 学习规则存储一组模式 "
-#~ "$\\{\\boldsymbol{\\xi}^1, \\boldsymbol{\\xi}^2, \\ldots, "
-#~ "\\boldsymbol{\\xi}^P\\}$："
-
-#~ msgid ""
-#~ "The Boltzmann machine resolves this impasse by introducing **thermal "
-#~ "noise**. Instead of setting a neuron deterministically to the sign of its "
-#~ "input, the state is sampled probabilistically:"
-#~ msgstr "玻尔兹曼机通过引入 **热噪声** 解决这一困境。它不再把神经元确定性地设为输入符号，而是按概率采样状态："
-
-#~ msgid "x_i \\leftarrow \\text{sign}\\left( \\sum_{j \\neq i} w_{ij} x_j + b_i \\right)"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "\\Delta E = E(\\mathbf{x}') - E(\\mathbf{x}) = -(x_i' - x_i)\\left( \\sum_{j"
-#~ " \\neq i} w_{ij} x_j + b_i \\right)"
-#~ msgstr ""
-
-#~ msgid "w_{ij} = \\frac{1}{N} \\sum_{\\mu=1}^P \\xi_i^\\mu \\xi_j^\\mu"
-#~ msgstr ""
-
-#~ msgid "P(x_i = 1) = \\sigma\\left( \\frac{\\sum_j w_{ij} x_j + b_i}{T} \\right)"
-#~ msgstr ""
-
-#~ msgid "\\frac{P(x_i = 1)}{P(x_i = 0)} = \\exp\\left( \\frac{\\Delta E_i}{T} \\right)"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "P(x_i = 1 \\mid \\mathbf{x}_{-i}) = \\frac{\\exp(-E(x_i=1, "
-#~ "\\mathbf{x}_{-i})/T)}{\\exp(-E(x_i=1, \\mathbf{x}_{-i})/T) + \\exp(-E(x_i=0,"
-#~ " \\mathbf{x}_{-i})/T)} = \\sigma\\left( \\frac{\\sum_j w_{ij} x_j + b_i}{T} "
-#~ "\\right)"
-#~ msgstr ""
-
-#~ msgid "T_{k+1} = \\alpha T_k, \\quad 0 < \\alpha < 1"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "$$x_i \\leftarrow \\text{sign}\\left( \\sum_{j \\neq i} w_{ij} x_j + b_i "
-#~ "\\right)$$"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "$$\\Delta E = E(\\mathbf{x}') - E(\\mathbf{x}) = -(x_i' - x_i)\\left( "
-#~ "\\sum_{j \\neq i} w_{ij} x_j + b_i \\right)$$"
-#~ msgstr ""
-
-#~ msgid "$$w_{ij} = \\frac{1}{N} \\sum_{\\mu=1}^P \\xi_i^\\mu \\xi_j^\\mu$$"
-#~ msgstr ""
-
-#~ msgid "$$P(x_i = 1) = \\sigma\\left( \\frac{\\sum_j w_{ij} x_j + b_i}{T} \\right)$$"
-#~ msgstr ""
-
-#~ msgid "$$\\frac{P(x_i = 1)}{P(x_i = 0)} = \\exp\\left( \\frac{\\Delta E_i}{T} \\right)$$"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "$$P(x_i = 1 \\mid \\mathbf{x}_{-i}) = \\frac{\\exp(-E(x_i=1, "
-#~ "\\mathbf{x}_{-i})/T)}{\\exp(-E(x_i=1, \\mathbf{x}_{-i})/T) + \\exp(-E(x_i=0,"
-#~ " \\mathbf{x}_{-i})/T)} = \\sigma\\left( \\frac{\\sum_j w_{ij} x_j + b_i}{T} "
-#~ "\\right)$$"
-#~ msgstr ""
-
-#~ msgid "$$T_{k+1} = \\alpha T_k, \\quad 0 < \\alpha < 1$$"
-#~ msgstr ""

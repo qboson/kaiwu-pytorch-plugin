@@ -34,7 +34,7 @@ To store a set of $P$ patterns $\{\boldsymbol{\xi}^1, \boldsymbol{\xi}^2, \ldots
 
 $$w_{ij} = \frac{1}{N} \sum_{\mu=1}^P \xi_i^\mu \xi_j^\mu$$
 
-The factor $1/N$ (or sometimes $1/P$ is a normalization constant that prevents weights from growing without bound as more patterns are added. The weight matrix can be written compactly as:
+The factor $1/N$ (or sometimes $1/P$) is a normalization constant that prevents weights from growing without bound as more patterns are added. The weight matrix can be written compactly as:
 
 $$\mathbf{W} = \frac{1}{N} \sum_{\mu=1}^P \boldsymbol{\xi}^\mu (\boldsymbol{\xi}^\mu)^\top - \frac{P}{N} \mathbf{I}$$
 
