@@ -388,24 +388,12 @@ msgstr ""
 "foundations-ebms-cd.md)）和 **持久对比散度** 通过从数据或先前模型状态初始化短MCMC 链来缓解这一问题。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-ebms-partition.md:106
-msgid ""
-"**Variational Approximations**  Variational methods replace the intractable "
-"model distribution $P_\\theta$ with a simpler, tractable **variational "
-"distribution** $Q_\\phi$ from a restricted family. The parameters $ \\phi$ "
-"are optimized to make $Q_\\phi$ as close as possible to $P_\\theta$ in the "
-"sense of Kullback-Leibler divergence. This transforms the learning problem "
-"into an optimization over both $ \\theta$ and $\\phi$."
-msgstr ""
-"**变分近似**：变分方法用一个受限族中更简单、可处理的**变分分布** $Q_\\phi$ 替代难以处理的模型分布 $P_\\theta$。参数 "
-"$\\phi$ 通过优化使 $Q_\\phi$ 在 Kullback-Leibler 散度意义下尽可能接近 $P_\\theta$。这使学习问题转化为对"
-" $\\theta$ 和 $\\phi$ 的联合优化问题。"
+msgid "**Variational Approximations**  Variational methods approximate the model distribution $P_\\theta$ with a tractable **variational distribution** $Q_\\phi$ from a restricted family, such as a mean-field family. Minimizing $D_{\\mathrm{KL}}(Q_\\phi \\| P_\\theta)$ maximizes $H(Q_\\phi) - \\mathbb{E}_{Q_\\phi}[E_\\theta]$, a lower bound on $\\log Z_\\theta$. For a fully observed state $\\mathbf{x}$, substituting this lower bound into $\\log P_\\theta(\\mathbf{x}) = -E_\\theta(\\mathbf{x}) - \\log Z_\\theta$ gives an upper bound on the log-likelihood, not a lower bound."
+msgstr "**变分近似**：变分方法使用受限族（如均值场族）中可处理的**变分分布** $Q_\\phi$ 近似模型分布 $P_\\theta$。最小化 $D_{\\mathrm{KL}}(Q_\\phi \\| P_\\theta)$ 等价于最大化 $H(Q_\\phi) - \\mathbb{E}_{Q_\\phi}[E_\\theta]$，后者是 $\\log Z_\\theta$ 的下界。对于完全观测的状态 $\\mathbf{x}$，将这个下界代入 $\\log P_\\theta(\\mathbf{x}) = -E_\\theta(\\mathbf{x}) - \\log Z_\\theta$ 得到的是对数似然的上界，而非下界。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-ebms-partition.md:109
-msgid ""
-"While variational methods provide a rigorous lower bound on the log-"
-"likelihood, they often require making strong independence assumptions (e.g.,"
-" mean-field approximations) that can limit the model's expressive power."
-msgstr "虽然变分方法为对数似然提供严格下界，但通常需要强独立性假设（例如均值场近似），这可能限制模型表达能力。"
+msgid "A separate variational distribution over hidden units given a visible state can yield a lower bound on the visible log-likelihood. That posterior bound still contains $-\\log Z_\\theta$; a lower bound on $\\log Z_\\theta$ alone does not make it a computable lower bound. Restricted variational families can also make strong independence assumptions that limit approximation accuracy."
+msgstr "针对给定可见状态的隐藏单元，另行构造变分分布可以得到可见状态对数似然的下界。该后验下界仍包含 $-\\log Z_\\theta$；仅有 $\\log Z_\\theta$ 的下界并不能得到可计算的对数似然下界。受限变分族还可能作出强独立性假设，限制近似精度。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-ebms-partition.md:111
 #, python-brace-format
