@@ -140,3 +140,47 @@ def test_each_loss_call_refreshes_the_metrics_in_training_and_validation(model, 
     assert model.last_kl_loss is not first_kl
     assert model.last_recon_loss.item() != first_reconstruction.item()
     assert model.last_kl_loss.item() != first_kl.item()
+
+
+@pytest.mark.parametrize(
+    "input_dtype, prediction_dtype, loss_dtype, batch_size, value",
+    [
+        (torch.float16, torch.float16, torch.float32, 1, 10.0),
+        (torch.float16, torch.float16, torch.float32, 1024, 10.0),
+        (torch.float16, torch.float32, torch.float32, 1024, 10.0),
+        (torch.float32, torch.float32, torch.float32, 512, 2.0**60),
+        (torch.float32, torch.float64, torch.float64, 512, 2.0**510),
+    ],
+)
+def test_mse_averages_per_sample_inside_accumulation_range(
+    model, input_dtype, prediction_dtype, loss_dtype, batch_size, value,
+):
+    """A finite objective stays finite even when unnormalized SSE overflows."""
+    target = torch.zeros(batch_size, 2, dtype=input_dtype)
+    prediction = torch.full(
+        (batch_size, 2), value, dtype=prediction_dtype, requires_grad=True,
+    )
+    posterior = MixtureGeneric(torch.zeros(batch_size, 2), 2.0)
+    loss = model.loss(target, prediction, posterior)
+    loss.backward()
+
+    assert torch.isfinite(loss)
+    assert torch.isfinite(model.last_recon_loss)
+    torch.testing.assert_close(
+        model.last_recon_loss, torch.tensor(2.0 * value**2, dtype=loss_dtype),
+    )
+    torch.testing.assert_close(
+        prediction.grad, torch.full_like(prediction, 2.0 * value / batch_size),
+    )
+
+
+def test_mse_preserves_tiny_residuals(model):
+    """Avoid rounding every squared error to zero before its batch reduction."""
+    target = torch.zeros(1024, 2)
+    prediction = torch.full_like(target, 1e-22, requires_grad=True)
+    posterior = MixtureGeneric(torch.zeros(1024, 2), 2.0)
+    model.loss(target, prediction, posterior)
+
+    expected = (prediction.detach().square()).sum() / len(target)
+    assert expected.item() > 0
+    torch.testing.assert_close(model.last_recon_loss, expected, rtol=0, atol=0)
