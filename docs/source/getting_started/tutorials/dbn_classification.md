@@ -136,6 +136,10 @@ Key pretraining details:
 - After training a layer, the output becomes input for the next layer
 - Verbose mode prints progress for each layer
 
+For a trained `UnsupervisedDBN`, `transform_layers(X)` returns the hidden
+probabilities of each RBM layer in order. The last array matches the output
+of `transform(X)`.
+
 ### 3. Supervised Classification and Fine-tuning
 
 The `SupervisedDBNClassification` class provides three training modes: unsupervised feature extraction, downstream classifier, and end-to-end fine-tuning.
