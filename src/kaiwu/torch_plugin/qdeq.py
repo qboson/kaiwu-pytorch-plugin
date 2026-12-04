@@ -25,13 +25,12 @@ import contextlib
 import math
 import time
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Any, Callable
 
 import numpy as np
 import torch
 from torch import nn
-
-from ._kaiwu_compat import qubo_matrix_to_ising_matrix
 
 from .usage_stats import kpp_caller_context
 
@@ -257,6 +256,242 @@ def _search_directions(residual, history_r, history_dz, history_dr, num_basis) -
     return torch.stack([v / (v.norm() + 1e-9) for v in directions])
 
 
+def _safe_scale(coeff_range: float, residual_norm: float, num_basis: int) -> float | None:
+    """Computes ``coeff_range * residual_norm / sqrt(num_basis)`` without intermediate overflow."""
+    coeff_range = float(coeff_range)
+    residual_norm = float(residual_norm)
+    if not (math.isfinite(coeff_range) and math.isfinite(residual_norm)):
+        return None
+    if coeff_range == 0.0 or residual_norm == 0.0:
+        return 0.0
+    m_range, e_range = math.frexp(coeff_range)
+    m_norm, e_norm = math.frexp(residual_norm)
+    m_root, e_root = math.frexp(math.sqrt(num_basis))
+    m_scale, e_scale = math.frexp((m_range * m_norm) / m_root)
+    try:
+        scale = math.ldexp(m_scale, e_range + e_norm - e_root + e_scale)
+    except OverflowError:
+        return None
+    return scale if math.isfinite(scale) else None
+
+
+def _fraction_to_frexp(value: Fraction) -> tuple[float, int]:
+    """Converts a ``Fraction`` to normalized ``(mantissa, exp2)`` without overflow."""
+    if value == 0:
+        return 0.0, 0
+    num = value.numerator
+    den = value.denominator
+    shift = abs(num).bit_length() - den.bit_length()
+    if shift >= 0:
+        mant = float(Fraction(num, den << shift))
+    else:
+        mant = float(Fraction(num << (-shift), den))
+    m_norm, e_norm = math.frexp(mant)
+    return m_norm, shift + e_norm
+
+
+def _exact_dot_fraction(u_vec: np.ndarray, v_vec: np.ndarray) -> Fraction:
+    """Computes the exact rational inner product ``u_vec @ v_vec`` for finite float64 arrays."""
+    mask = (u_vec != 0.0) & (v_vec != 0.0)
+    if not np.any(mask):
+        return Fraction(0)
+    um, ue = np.frexp(u_vec[mask])
+    vm, ve = np.frexp(v_vec[mask])
+    prod_e = ue.astype(np.int64) + ve.astype(np.int64)
+    min_e = int(prod_e.min())
+    total = 0
+    for m_u, m_v, shift in zip(um.tolist(), vm.tolist(), (prod_e - min_e).tolist()):
+        total += (int(math.ldexp(m_u, 53)) * int(math.ldexp(m_v, 53))) << shift
+    if total == 0:
+        return Fraction(0)
+    exp = min_e - 106
+    if exp >= 0:
+        return Fraction(total << exp, 1)
+    return Fraction(total, 1 << (-exp))
+
+
+def _scaled_dot(u_vec: np.ndarray, v_vec: np.ndarray) -> tuple[float, int]:
+    """Computes ``u_vec @ v_vec`` as ``(mantissa, exp2)`` without overflow or cancellation."""
+    mask = (u_vec != 0.0) & (v_vec != 0.0)
+    if not np.any(mask):
+        return 0.0, 0
+    u_nz = u_vec[mask]
+    v_nz = v_vec[mask]
+    um, ue = np.frexp(u_nz)
+    vm, ve = np.frexp(v_nz)
+    prod_m = um * vm
+    prod_e = ue.astype(np.int64) + ve.astype(np.int64)
+    max_e = int(prod_e.max())
+    shifts = np.clip(prod_e - max_e, -1075, 0).astype(np.intc)
+    shifted = np.ldexp(prod_m, shifts)
+    acc = math.fsum(shifted)
+    abs_sum = math.fsum(np.abs(shifted))
+    if abs(acc) <= 1e-3 * abs_sum:
+        return _fraction_to_frexp(_exact_dot_fraction(u_nz, v_nz))
+    m_norm, e_norm = math.frexp(acc)
+    return m_norm, max_e + e_norm
+
+
+def _collect_spin_terms(
+    g_np: np.ndarray,
+    r_np: np.ndarray,
+    scale: float,
+    bits: int,
+) -> tuple[list[tuple[int, int, float, int]], list[tuple[int, float, int]], int | None]:
+    """Collects non-constant spin-space quadratic couplings and linear fields with exponents."""
+    num_basis = g_np.shape[0]
+    scale_m, scale_e = math.frexp(scale)
+    denom_m, denom_e = _fraction_to_frexp(Fraction((1 << bits) - 1, 1))
+    quad_terms: list[tuple[int, int, float, int]] = []
+    lin_terms: list[tuple[int, float, int]] = []
+    max_exp: int | None = None
+
+    for row_i in range(num_basis):
+        # For bits == 1, diagonal blocks H[i, i] multiply s_i^2 == 1 and are pure constants.
+        col_start = row_i if bits >= 2 else row_i + 1
+        for row_j in range(col_start, num_basis):
+            h_m, h_e = _scaled_dot(g_np[row_i], g_np[row_j])
+            if h_m == 0.0:
+                continue
+            q_m, q_off = math.frexp(-(scale_m * scale_m / denom_m) * h_m)
+            q_e = 2 * scale_e - denom_e + h_e + q_off
+            quad_terms.append((row_i, row_j, q_m, q_e))
+            block_peak = q_e + (2 * bits - 3 if row_i == row_j else 2 * bits - 2)
+            max_exp = block_peak if max_exp is None else max(max_exp, block_peak)
+
+        g_m, g_e = _scaled_dot(g_np[row_i], r_np)
+        if g_m != 0.0:
+            l_m, l_off = math.frexp(-(scale_m * g_m))
+            l_e = scale_e + g_e + l_off
+            lin_terms.append((row_i, l_m, l_e))
+            field_peak = l_e + bits - 1
+            max_exp = field_peak if max_exp is None else max(max_exp, field_peak)
+
+    return quad_terms, lin_terms, max_exp
+
+
+def _build_spin_ising_matrix(
+    g_np: np.ndarray,
+    r_np: np.ndarray,
+    scale: float,
+    bits: int,
+) -> np.ndarray:
+    """Builds a unit-peak spin-space Ising matrix for ``||r + G^T a||^2 / 2``.
+
+    Encoding ``a_k = scale * sum_j 2^j (s_{k,j} s_aux) / (2^bits - 1)``
+    cancels the binary offset analytically and removes constant spin diagonals
+    ``s_i^2 = 1`` before scaling. Quadratic interactions and linear fields keep
+    separate binary exponents until the single final unit-peak normalisation.
+    """
+    num_basis = g_np.shape[0]
+    num_spins = num_basis * bits
+    ising_mat = np.zeros((num_spins + 1, num_spins + 1), dtype=np.float64)
+    if scale == 0.0 or g_np.size == 0:
+        return ising_mat
+
+    quad_terms, lin_terms, max_exp = _collect_spin_terms(g_np, r_np, scale, bits)
+    if max_exp is None:
+        return ising_mat
+
+    for row_i, row_j, q_m, q_e in quad_terms:
+        base_i = row_i * bits
+        base_j = row_j * bits
+        for bit_i in range(bits):
+            bit_start = bit_i + 1 if row_i == row_j else 0
+            for bit_j in range(bit_start, bits):
+                shift = q_e + bit_i + bit_j - max_exp
+                if shift >= -1075:
+                    val = math.ldexp(q_m, shift)
+                    ising_mat[base_i + bit_i, base_j + bit_j] = val
+                    ising_mat[base_j + bit_j, base_i + bit_i] = val
+
+    for row_i, l_m, l_e in lin_terms:
+        base_i = row_i * bits
+        for bit_i in range(bits):
+            shift = l_e + bit_i - max_exp
+            if shift >= -1075:
+                val = math.ldexp(l_m, shift)
+                ising_mat[base_i + bit_i, num_spins] = val
+                ising_mat[num_spins, base_i + bit_i] = val
+
+    peak = float(np.abs(ising_mat).max())
+    if peak > 0.0:
+        ising_mat /= peak
+    return ising_mat
+
+
+def _exact_physical_objective(
+    coeffs: np.ndarray,
+    exact_hess: list[list[Fraction]],
+    exact_grad: list[Fraction],
+) -> Fraction:
+    """Computes ``a^T (G G^T) a + 2 (G r)^T a`` exactly in rational arithmetic."""
+    a_frac = [Fraction(float(val)) for val in coeffs]
+    num_basis = len(a_frac)
+    total = Fraction(0)
+    for row_i in range(num_basis):
+        coeff_i = a_frac[row_i]
+        if coeff_i == 0:
+            continue
+        total += coeff_i * (exact_hess[row_i][row_i] * coeff_i + 2 * exact_grad[row_i])
+        for row_j in range(row_i + 1, num_basis):
+            coeff_j = a_frac[row_j]
+            if coeff_j != 0:
+                total += 2 * exact_hess[row_i][row_j] * coeff_i * coeff_j
+    return total
+
+
+def _select_best_spin_row(
+    spins: np.ndarray,
+    ising_mat: np.ndarray,
+    g_np: np.ndarray,
+    r_np: np.ndarray,
+    scale: float,
+    bits: int,
+) -> np.ndarray:
+    """Decodes spin rows to coefficients and selects the best physical candidate."""
+    num_basis = g_np.shape[0]
+    if scale == 0.0:
+        return np.zeros(num_basis, dtype=np.float64)
+
+    sigma = spins[:, :-1] * spins[:, -1:]
+    denom = float((1 << bits) - 1)
+    bit_weights = np.ldexp(1.0, np.arange(bits, dtype=np.intc))
+    unit_coeffs = (sigma.reshape(-1, num_basis, bits) @ bit_weights) / denom
+
+    if spins.shape[0] == 1 or not np.any(ising_mat):
+        return scale * unit_coeffs[0]
+
+    ising_scores = np.einsum("bi,ij,bj->b", spins, ising_mat, spins)
+    best_score = float(ising_scores.max())
+    tol = 1e-7 * max(1.0, float(np.abs(ising_mat).sum()))
+    contender_rows = np.flatnonzero(ising_scores >= best_score - tol)
+
+    unique_coeffs: dict[tuple[float, ...], np.ndarray] = {}
+    for row_idx in contender_rows:
+        cand = scale * unit_coeffs[int(row_idx)]
+        key = tuple(cand.tolist())
+        if key not in unique_coeffs:
+            unique_coeffs[key] = cand
+
+    if len(unique_coeffs) == 1:
+        return next(iter(unique_coeffs.values()))
+
+    exact_hess = [
+        [
+            _exact_dot_fraction(g_np[row_i], g_np[row_j]) if row_j >= row_i else Fraction(0)
+            for row_j in range(num_basis)
+        ]
+        for row_i in range(num_basis)
+    ]
+    exact_grad = [_exact_dot_fraction(g_np[row_i], r_np) for row_i in range(num_basis)]
+
+    return min(
+        unique_coeffs.items(),
+        key=lambda item: (_exact_physical_objective(item[1], exact_hess, exact_grad), item[0]),
+    )[1]
+
+
 def _sample_coefficients(g_mat, residual, residual_norm, sampler, config):
     """Chooses the step coefficients ``a`` minimising ``||r + G^T a||^2 / 2`` with the sampler.
 
@@ -276,9 +511,9 @@ def _sample_coefficients(g_mat, residual, residual_norm, sampler, config):
 
     Each coefficient is encoded by ``config.coeff_bits`` binary variables on a
     uniform grid over ``[-s, s]``, ``s = coeff_range * residual_norm /
-    sqrt(num_basis)``. The QUBO is converted to an Ising matrix with
-    the installed SDK's QUBO-to-Ising helper and passed to
-    ``sampler.solve``; every returned row is decoded and the best one kept.
+    sqrt(num_basis)``. The problem is assembled directly as a zero-diagonal
+    spin-space Ising matrix with an auxiliary spin and unit peak, then passed
+    to ``sampler.solve``; returned rows are decoded and the best one kept.
 
     Args:
         g_mat: Directional derivatives ``G`` of shape ``(num_basis, n)``.
@@ -289,44 +524,32 @@ def _sample_coefficients(g_mat, residual, residual_norm, sampler, config):
 
     Returns:
         np.ndarray: Coefficients of length ``num_basis``, or ``None`` if
-        ``G`` or ``r`` contains non-finite values.
+        ``G``, ``r``, or the grid half-width is non-finite.
 
     Raises:
         RuntimeError: If ``sampler.solve`` does not return spin rows of the
             Ising matrix size.
     """
-    # ||r + G^T a||^2 / 2 = a^T H a / 2 + g^T a + const with H = G G^T, g = G r.
-    hess = (g_mat @ g_mat.T).cpu().numpy()
-    grad = (g_mat @ residual).cpu().numpy()
-    if not (np.all(np.isfinite(hess)) and np.all(np.isfinite(grad))):
+    scale = _safe_scale(config.coeff_range, residual_norm, config.num_basis)
+    if scale is None:
+        return None
+    g_np = g_mat.detach().to(dtype=torch.float64, device="cpu").numpy()
+    r_np = residual.detach().to(dtype=torch.float64, device="cpu").numpy()
+    if not (np.all(np.isfinite(g_np)) and np.all(np.isfinite(r_np))):
         return None
 
-    # a = offset + enc @ x with x binary, spanning [-R, R] * scale in 2**bits levels.
-    scale = config.coeff_range * residual_norm / math.sqrt(config.num_basis)
-    offset = np.full(config.num_basis, -scale)
-    weights = 2.0 * scale / (2**config.coeff_bits - 1) * 2.0 ** np.arange(config.coeff_bits)
-    enc = np.kron(np.eye(config.num_basis), weights)
-
-    # min_a a^T H a / 2 + g^T a  ==  min_x x^T Q x  with
-    # Q = E^T H E / 2 + diag(E^T (H offset + g)), since x_i^2 = x_i for binary x.
-    qubo_mat = enc.T @ hess @ enc / 2 + np.diag(enc.T @ (hess @ offset + grad))
-    # Minimising x^T Q x is maximising s^T J s, which is what Kaiwu optimizers do.
-    ising_mat, _ = qubo_matrix_to_ising_matrix(qubo_mat)
-    ising_mat = ising_mat / max(float(np.abs(ising_mat).max()), 1e-12)
+    ising_mat = _build_spin_ising_matrix(g_np, r_np, scale, config.coeff_bits)
+    num_spins = config.num_basis * config.coeff_bits
 
     with kpp_caller_context():
         solution = sampler.solve(ising_mat)
     spins = np.atleast_2d(np.asarray(solution, dtype=np.float64))
-    if spins.shape[0] == 0 or spins.shape[1] != enc.shape[1] + 1:
+    if spins.shape[0] == 0 or spins.shape[1] != num_spins + 1:
         raise RuntimeError(
-            f"sampler must return spin rows of length {enc.shape[1] + 1}, "
+            f"sampler must return spin rows of length {num_spins + 1}, "
             f"got shape {spins.shape}"
         )
-    # The last spin is the auxiliary spin; x_i = (s_i s_aux + 1) / 2 is invariant
-    # to flipping every spin. Every returned row is decoded and the best kept.
-    coeffs = offset + ((spins[:, :-1] * spins[:, -1:] + 1) / 2) @ enc.T
-    objective = 0.5 * np.einsum("bi,ij,bj->b", coeffs, hess, coeffs) + coeffs @ grad
-    return coeffs[int(np.argmin(objective))]
+    return _select_best_spin_row(spins, ising_mat, g_np, r_np, scale, config.coeff_bits)
 
 
 class QDEQ(nn.Module):
