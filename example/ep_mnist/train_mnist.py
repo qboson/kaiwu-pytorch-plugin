@@ -36,27 +36,6 @@ from kaiwu.classical import SimulatedAnnealingOptimizer
 from kaiwu.torch_plugin import EPConv2d, EPLinear, EquilibriumPropagation
 
 
-def _load_splits(data_dir, n_val, seed, include_test=True):
-    """Return MNIST train, validation and test arrays.
-
-    The official 10000 test images are the test split. ``n_val`` images drawn
-    at random from the 60000 training images are held out for validation.
-    """
-    train = MNIST(data_dir, train=True, download=True)
-    if not 0 < n_val < len(train):
-        raise ValueError("validation size must be smaller than the training set")
-    features = train.data.reshape(len(train.data), -1).numpy().astype(np.float32) / 255.0
-    labels = train.targets.numpy()
-    order = np.random.default_rng(seed).permutation(len(features))
-    val, fit = order[:n_val], order[n_val:]
-    test_split = None
-    if include_test:
-        test = MNIST(data_dir, train=False, download=True)
-        test_x = test.data.reshape(len(test.data), -1).numpy().astype(np.float32) / 255.0
-        test_split = (test_x, test.targets.numpy())
-    return (features[fit], labels[fit]), (features[val], labels[val]), test_split
-
-
 def _build_model(args):
     """Build the fully connected or convolutional EP network."""
     if args.conv:
@@ -70,10 +49,11 @@ def _build_model(args):
     return model.to(getattr(args, "device", "cpu"))
 
 
-def _dataset(split, limit):
-    """Convert a split to a dataset, optionally retaining its first rows."""
-    features, labels = split
-    return TensorDataset(torch.from_numpy(features[:limit]), torch.from_numpy(labels[:limit]))
+def _dataset(source, rows):
+    """Limit the source byte tensors before allocating normalized images."""
+    images = source.data[rows]
+    features = images.flatten(start_dim=1).numpy().astype(np.float32) / 255.0
+    return TensorDataset(torch.from_numpy(features), source.targets[rows])
 
 
 def _spin_targets(labels):
@@ -200,14 +180,16 @@ def _train_epoch(model, sampler, optimizer, loader, beta):
 
 def _loaders(config, data_dir, include_test):
     """Build evaluation loaders with consistent split and subset limits."""
-    train, val, test = _load_splits(
-        data_dir, config.n_val, config.split_seed, include_test=include_test
-    )
-    train = _dataset(train, config.limit_train)
-    val = _dataset(val, config.limit_eval)
-    test_loader = None if test is None else DataLoader(
-        _dataset(test, config.limit_eval), batch_size=config.batch_size
-    )
+    train_source = MNIST(data_dir, train=True, download=True)
+    if not 0 < config.n_val < len(train_source):
+        raise ValueError("validation size must be smaller than the training set")
+    order = np.random.default_rng(config.split_seed).permutation(len(train_source))
+    train = _dataset(train_source, order[config.n_val:][:config.limit_train])
+    val = _dataset(train_source, order[:config.n_val][:config.limit_eval])
+    test_loader = None
+    if include_test:
+        test = _dataset(MNIST(data_dir, train=False, download=True), slice(config.limit_eval))
+        test_loader = DataLoader(test, batch_size=config.batch_size)
     return (
         DataLoader(train, batch_size=config.batch_size),
         DataLoader(val, batch_size=config.batch_size),
