@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from fractions import Fraction
 from typing import Any
 
 
@@ -29,6 +30,45 @@ from torch import nn
 from torch.nn import functional as F
 
 from .usage_stats import kpp_caller_context
+
+
+def _best_spin_row(spins: np.ndarray, matrix: np.ndarray) -> np.ndarray:
+    """Maximize the symmetric Ising score; preserve input order for true ties."""
+    if len(spins) == 1:
+        return spins[0]
+    with np.errstate(over="ignore", invalid="ignore"):
+        scores = np.einsum("bi,bi->b", spins @ matrix, spins)
+        absolute_sum = np.abs(matrix).sum()
+        if absolute_sum == 0.0:
+            return spins[0]
+        # Each score is computed by two length-n dot products. Compare all
+        # contenders inside their roundoff bound again, rather than declaring a tie.
+        if np.isfinite(absolute_sum) and np.isfinite(scores).all():
+            slack = 8 * np.finfo(float).eps * len(matrix) * absolute_sum
+            candidates = np.flatnonzero(scores.max() - scores <= slack)
+        else:
+            if not np.isfinite(matrix).all() or not np.isfinite(spins).all():
+                return spins[np.argmax(scores)]
+            candidates = np.arange(len(spins))
+
+    best = spins[candidates[0]]
+    for index in candidates[1:]:
+        row = spins[index]
+        changed = row != best
+        if not changed.any():
+            continue
+        # For +/-1 rows only edges crossing this cut change. Symmetry gives
+        # score(row) - score(best) = 4 * sum(new signed edge weights).
+        terms = matrix[np.ix_(changed, ~changed)] * row[changed, None] * row[None, ~changed]
+        terms = terms[terms != 0]  # Layered EP graphs have many absent edges.
+        try:
+            improvement = math.fsum(terms) > 0
+        except OverflowError:
+            # The sign still exists when even the difference overflows float64.
+            improvement = sum(map(Fraction.from_float, terms)) > 0
+        if improvement:
+            best = row
+    return best
 
 
 class EPLinear(nn.Module):
@@ -298,7 +338,8 @@ class EquilibriumPropagation(nn.Module):
 
         Returns:
             One ``(B, n_l)`` tensor of ``+-1`` spins per
-            layer, output last.
+            layer, output last. If multiple rows have equal energy the first
+            one is retained.
 
         Raises:
             ValueError: If ``beta > 0`` and ``target`` is missing.
@@ -319,8 +360,7 @@ class EquilibriumPropagation(nn.Module):
                 )
             # Kaiwu returns an unordered pool. Fix the reference spin before decoding.
             spins = spins * spins[:, -1:]
-            hamiltonian = -np.einsum("bi,ij,bj->b", spins, ising_mat, spins)
-            rows.append(spins[int(np.argmin(hamiltonian)), :-1])
+            rows.append(_best_spin_row(spins, ising_mat)[:-1])
         parameter = self.layers[0].weight
         states = torch.as_tensor(np.stack(rows), dtype=parameter.dtype, device=parameter.device)
         return list(torch.split(states, list(self.layer_sizes[1:]), dim=1))
