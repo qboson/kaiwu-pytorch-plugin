@@ -49,6 +49,10 @@ def main():
     parser.add_argument("--epochs", type=int, default=50)
     parser.add_argument("--lr", type=float, default=8e-4)
     parser.add_argument("--bm-lr", type=float, default=8e-4)
+    parser.add_argument(
+        "--reuse-negative-states", action="store_true",
+        help="Share one BM sample batch across both optimizer steps",
+    )
     parser.add_argument("--use-cuda", action="store_true")
     parser.add_argument("--feature-type", type=str, default="q", choices=["q", "zeta"])
     parser.add_argument("--run-tsne", action="store_true")
@@ -76,6 +80,7 @@ def main():
         num_epochs=args.epochs,
         lr=args.lr,
         bm_lr=args.bm_lr,
+        reuse_negative_states=args.reuse_negative_states,
         use_cuda=args.use_cuda,
         feature_type=args.feature_type,
         run_tsne=args.run_tsne,
