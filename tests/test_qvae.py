@@ -13,6 +13,8 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../s
 
 from kaiwu.torch_plugin import RestrictedBoltzmannMachine
 from kaiwu.torch_plugin.qvae import QVAE
+from kaiwu.torch_plugin.qvae_dist_util import FactorialBernoulliUtil
+from kaiwu.classical import BruteForceOptimizer
 
 
 class DummyEncoder(torch.nn.Module):
@@ -158,6 +160,36 @@ class TestQVAE(unittest.TestCase):
             self.qvae(x)
         with self.assertRaises(ValueError):
             self.qvae.energy(x)
+
+    def test_mse_precision_and_gradients_are_independent_of_batch_repetition(self):
+        """Repeating a sample must leave its feature-summed MSE unchanged."""
+        self.config.loss_type = "mse"
+        self.qvae.kl_beta = 0.0
+        self.qvae.weight_decay = 0.0
+        self.qvae.sampler = BruteForceOptimizer()
+        for batch in (1024, 1):
+            posterior = FactorialBernoulliUtil(torch.zeros(batch, self.latent_dim))
+            for pred_type, target_type, loss_type in (
+                (torch.float16, torch.float16, torch.float32),
+                (torch.bfloat16, torch.bfloat16, torch.float32),
+                (torch.float32, torch.float16, torch.float32),
+                (torch.float16, torch.float64, torch.float64),
+                (torch.float32, torch.float32, torch.float32),
+                (torch.float64, torch.float64, torch.float64),
+            ):
+                with self.subTest(batch=batch, prediction=pred_type, target=target_type):
+                    x = torch.zeros(batch, self.input_dim, dtype=target_type, requires_grad=True)
+                    recon = torch.zeros(batch, self.input_dim, dtype=pred_type)
+                    recon[:, :2] = torch.tensor([10., 2.], dtype=pred_type)
+                    recon.requires_grad_()
+                    loss = self.qvae.loss(x, recon, posterior)
+                    self.assertEqual(self.qvae.last_recon_loss.item(), 104.)
+                    self.assertEqual(self.qvae.last_recon_loss.dtype, loss_type)
+                    self.assertEqual(loss.item(), 104.)
+                    loss.backward()
+                    gradient = 2 * recon.detach() / batch
+                    torch.testing.assert_close(recon.grad, gradient, rtol=0, atol=0)
+                    torch.testing.assert_close(x.grad, -gradient.to(target_type), rtol=0, atol=0)
 
 
 if __name__ == "__main__":
