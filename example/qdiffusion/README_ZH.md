@@ -118,6 +118,10 @@ factory helper 间接接入。
 5. 用条件能量重排模块对正样本与负样本进行打分
 6. 返回 `energy_objective` 及相关中间张量给外层训练循环
 
+每个目标的能量损失为 `softplus(E_positive)`，加上各负候选
+`softplus(-E_negative)` 的平均值。每个负候选独立贡献二分类损失；
+能量诊断指标记录平均能量。
+
 ## 共享资源
 
 - `data/UP000005640_9606.fasta`：示例使用的 FASTA 数据
