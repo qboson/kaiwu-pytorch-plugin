@@ -7,6 +7,7 @@ from .full_boltzmann_machine import BoltzmannMachine
 from .maifs import FeatureSelectionWrapper, QuadraticLinearSolver
 from .qdeq import QDEQ, QDEQConfig
 from .qdiffusion import EnergyModel, QDiffusion, QDiffusionConfig
+from .qmoe import IsingMoERouter, QMoEConfig, QMoELayer
 from .qvae import QVAE
 from .restricted_boltzmann_machine import RestrictedBoltzmannMachine
 
@@ -31,6 +32,9 @@ __all__ = [
     "EPConv2d",
     "QDiffusion",
     "QDiffusionConfig",
+    "QMoEConfig",
+    "IsingMoERouter",
+    "QMoELayer",
     "FeatureSelectionWrapper",
     "QuadraticLinearSolver",
     "enable_usage_stats",
