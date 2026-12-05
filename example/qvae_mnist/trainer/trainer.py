@@ -360,8 +360,11 @@ class Trainer:
             json.dump(results, f, indent=2)
         logger.info(f"Results saved to {self.output_dir}")
 
-    def extract_features(self, dataloader, feature_type='q'):
+    def extract_features(self, dataloader, feature_type='q', *, latent_only=False):
         extractor = FeatureExtractor(self.model, feature_type)
+        # Custom models may implement feature-producing logic in forward().
+        if latent_only and type(self.model) is QVAE:
+            return extractor.extract(dataloader, latent_forward=self.model.encode_latents)
         return extractor.extract(dataloader)
 
     def compute_energy(self, model, dataloader):

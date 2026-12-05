@@ -111,5 +111,7 @@ class PipelineTransformer:
         loader = DataLoader(dataset, batch_size=self.config.batch_size, shuffle=False)
 
         # Extract features
-        features, _ = self.trainer.extract_features(loader, feature_type=self.config.feature_type)
+        features, _ = self.trainer.extract_features(
+            loader, feature_type=self.config.feature_type, latent_only=True
+        )
         return features.numpy()
