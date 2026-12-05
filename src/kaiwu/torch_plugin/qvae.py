@@ -11,6 +11,7 @@ a QVAE with a Boltzmann machine prior.
 
 import abc
 import logging
+import math
 
 import torch
 from torch import nn
@@ -354,7 +355,8 @@ class QVAE(AutoEncoderBase):
             bm_weight_decay (float, optional): L2 regularization coefficient for BM parameters.
 
         Returns:
-            torch.Tensor: BM loss scalar.
+            torch.Tensor: BM loss scalar. FP16/BF16 regularization is computed
+                in FP32 without reducing the precision of the combined loss.
         """
         # Use hard binary samples from q (threshold 0) or sampling from sigmoid(q)
         # positive_state = (q.detach() > 0).float()
@@ -364,10 +366,7 @@ class QVAE(AutoEncoderBase):
             torch.sigmoid(q.detach()), self.bm.sample(self.sampler)
         )
         if bm_weight_decay > 0:
-            if hasattr(self.bm, "quadratic_coef"):
-                loss += bm_weight_decay * torch.sum(self.bm.quadratic_coef**2)
-            if hasattr(self.bm, "linear_bias"):
-                loss += bm_weight_decay * 0.5 * torch.sum(self.bm.linear_bias**2)
+            loss = loss + self._bm_weight_decay_loss(bm_weight_decay)
         return loss
 
     def posterior(self, q_logits, beta):
@@ -417,11 +416,30 @@ class QVAE(AutoEncoderBase):
         """Compute L2 regularization on BM parameters.
 
         Returns:
-            torch.Tensor: Weight decay loss scalar.
+            torch.Tensor or float: Weight decay loss scalar, or zero when
+                disabled. Low-precision parameters use FP32 arithmetic.
         """
+        return self._bm_weight_decay_loss(self.weight_decay)
+
+    def _bm_weight_decay_loss(self, coefficient):
+        """Evaluate the original weighted L2 penalty without unscaled squares.
+
+        Applying the square-root coefficient before squaring avoids overflowing
+        an unweighted norm when its weighted result is representable. A disabled
+        penalty never evaluates parameter powers. Casting low-precision values
+        preserves autograd connections to the original parameters and keeps FP64
+        parameters in FP64. The original half-weight on linear biases is retained.
+        """
+        if coefficient == 0.0:
+            return 0.0
         wd = 0.0
-        if hasattr(self.bm, "quadratic_coef"):
-            wd += self.weight_decay * torch.sum(self.bm.quadratic_coef**2)
-        if hasattr(self.bm, "linear_bias"):
-            wd += self.weight_decay * 0.5 * torch.sum(self.bm.linear_bias**2)
-        return wd
+        for name, factor in (("quadratic_coef", 1.0), ("linear_bias", 0.5)):
+            parameter = getattr(self.bm, name, None)
+            if parameter is None:
+                continue
+            values = parameter
+            if values.dtype in (torch.float16, torch.bfloat16):
+                values = values.float()
+            scaled = values * math.sqrt(abs(coefficient) * factor)
+            wd = wd + scaled.square().sum()
+        return -wd if coefficient < 0 else wd
