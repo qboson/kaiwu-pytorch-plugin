@@ -94,6 +94,53 @@ def predictions(model, sampler, inputs):
         return (output.drive(states[-2]) + output.bias_vector()).argmax(dim=1), states
 
 
+@pytest.mark.parametrize(
+    "dtype,weight,bias,beta,output_dtype",
+    [
+        (torch.float16, 20000.0, 20000.0, 60000.0, torch.float32),
+        (torch.bfloat16, 20000.0, 20000.0, 60000.0, torch.float32),
+        (torch.float16, 2.0, 0.5, 4.0, torch.float32),
+        (torch.float32, 2.0, 0.5, 4.0, torch.float32),
+        (torch.float64, 1.0 + 2.0 ** -30, 0.5, 4.0, torch.float64),
+    ],
+)
+def test_objective_promotes_low_precision_energy_difference(
+    dtype, weight, bias, beta, output_dtype
+):
+    """Finite phase energies should yield a finite, differentiable objective."""
+    model = EquilibriumPropagation(layer_sizes=(1, 1), dtype=dtype)
+    with torch.no_grad():
+        model.layers[0].weight.fill_(weight)
+        model.layers[0].bias.fill_(bias)
+    inputs = torch.ones((1, 1), dtype=dtype, requires_grad=True)
+    target = -torch.ones_like(inputs)
+    sampler = EnumerateSampler()
+    free = model.equilibrate(inputs, sampler)
+    nudged = model.equilibrate(inputs, sampler, target, beta)
+    torch.testing.assert_close(free[0], torch.ones_like(free[0]))
+    torch.testing.assert_close(nudged[0], -torch.ones_like(nudged[0]))
+    assert torch.isfinite(model.energy(inputs, free)).all()
+    assert torch.isfinite(model.energy(inputs, nudged)).all()
+
+    loss = model.objective(inputs, free, nudged, beta)
+    represented_weight = model.layers[0].weight.item()
+    represented_bias = model.layers[0].bias.item()
+    expected = torch.tensor(2 * (represented_weight + represented_bias) / beta,
+                            dtype=output_dtype)
+    assert loss.dtype == output_dtype
+    torch.testing.assert_close(loss, expected)
+    loss.backward()
+    expected_parameter_grad = torch.tensor([[2 / beta]], dtype=dtype)
+    torch.testing.assert_close(model.layers[0].weight.grad, expected_parameter_grad)
+    torch.testing.assert_close(model.layers[0].bias.grad, expected_parameter_grad[0])
+    gradient_tolerance = {torch.float16: 0.003, torch.bfloat16: 0.02,
+                          torch.float32: 1e-6, torch.float64: 1e-12}[dtype]
+    torch.testing.assert_close(
+        inputs.grad, torch.tensor([[2 * represented_weight / beta]], dtype=dtype),
+        rtol=gradient_tolerance, atol=0,
+    )
+
+
 class TestEquilibriumPropagation(unittest.TestCase):
     """Energy, Ising mapping and the EP objective."""
 
