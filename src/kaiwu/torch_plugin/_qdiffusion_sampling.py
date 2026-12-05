@@ -8,6 +8,33 @@ from __future__ import annotations
 import torch
 
 
+def _sample_gumbel_like(reference: torch.Tensor) -> torch.Tensor:
+    """Sample standard Gumbel noise without low-precision endpoint failures.
+
+    Half-precision ``rand_like`` can round many draws to zero. Promoting before
+    generating the uniform variates also keeps the inverse transform and its
+    endpoint guards out of FP16/BF16 arithmetic. FP32 and FP64 retain their
+    existing uniform generation and epsilon-guarded formula.
+
+    Args:
+        reference: Tensor whose shape and device determine the noise tensor.
+
+    Returns:
+        Gumbel noise with FP32 dtype for FP16/BF16 references, and the original
+        dtype for FP32/FP64 references.
+    """
+    noise_dtype = torch.float64 if reference.dtype == torch.float64 else torch.float32
+    uniform = torch.rand_like(reference, dtype=noise_dtype)
+    uniform = uniform.clamp(
+        min=torch.finfo(noise_dtype).tiny,
+        max=1.0 - torch.finfo(noise_dtype).eps,
+    )
+
+    if reference.dtype in (torch.float16, torch.bfloat16):
+        return -torch.log(-torch.log(uniform))
+    return -torch.log(-torch.log(uniform + 1e-8) + 1e-8)
+
+
 def restore_candidate_context(
     noisy_tokens: torch.Tensor,
     candidate_tokens: torch.Tensor,
@@ -52,7 +79,7 @@ def topk_masking(
         cutoff.
     """
     if stochastic:
-        gumbel_noise = -torch.log(-torch.log(torch.rand_like(scores) + 1e-8) + 1e-8)
+        gumbel_noise = _sample_gumbel_like(scores)
         ranked_scores = scores + temp * gumbel_noise
     else:
         ranked_scores = scores
@@ -105,7 +132,7 @@ def stochastic_sample_from_categorical(
         tuple[torch.Tensor, torch.Tensor]: A tuple ``(tokens, scores)``
         sampled from the perturbed categorical distribution.
     """
-    gumbel_noise = -torch.log(-torch.log(torch.rand_like(logits) + 1e-8) + 1e-8)
+    gumbel_noise = _sample_gumbel_like(logits)
     noisy_logits = logits + noise_scale * gumbel_noise
     return sample_from_categorical(noisy_logits, temperature)
 
@@ -131,9 +158,7 @@ def stochastic_sample_from_categorical_n(
         whose leading dimension indexes the sampled candidate set.
     """
     expanded_logits = logits.unsqueeze(0).expand(n, *logits.shape)
-    gumbel_noise = -torch.log(
-        -torch.log(torch.rand_like(expanded_logits) + 1e-8) + 1e-8
-    )
+    gumbel_noise = _sample_gumbel_like(expanded_logits)
     noisy_logits = expanded_logits + noise_scale * gumbel_noise
     return sample_from_categorical(noisy_logits, temperature)
 
