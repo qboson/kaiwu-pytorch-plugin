@@ -198,6 +198,48 @@ class TestEquilibriumPropagation(unittest.TestCase):
         self.assertEqual(layer.out_shape, (3, 2, 2))
         self.assertEqual(tuple(layer.bias_vector().shape), (layer.out_features,))
 
+    def test_conv_coupling_uses_smaller_cuda_basis_and_preserves_gradients(self):
+        """Both basis choices reconstruct the convolution and its weight gradient."""
+        from unittest.mock import patch  # pylint: disable=import-outside-toplevel
+
+        devices = ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"]
+        cases = (
+            ("shrinking", (2, 7, 9), 2, 2, 3, 1),
+            ("expanding", (1, 3, 5), 3, 1, 1, 0),
+        )
+        for device in devices:
+            for name, in_shape, channels, kernel, stride, padding in cases:
+                with self.subTest(device=device, case=name):
+                    layer = randomize(
+                        EPConv2d(in_shape, channels, kernel, stride, padding, dtype=torch.float64)
+                    ).to(device)
+                    with patch.object(torch, "eye", wraps=torch.eye) as make_basis:
+                        coupling = layer.coupling()
+                    basis_width = layer.in_features
+                    if device == "cuda":
+                        basis_width = min(basis_width, layer.out_features)
+                    self.assertEqual(make_basis.call_args.args, (basis_width,))
+                    spins = torch.arange(2 * layer.in_features, dtype=torch.float64, device=device)
+                    spins = (spins.reshape(2, layer.in_features) % 7 - 3) / 3
+                    actual = spins @ coupling
+                    expected = layer.drive(spins)
+                    torch.testing.assert_close(actual, expected)
+                    actual_grad = torch.autograd.grad(actual.square().sum(), layer.weight)[0]
+                    expected_grad = torch.autograd.grad(expected.square().sum(), layer.weight)[0]
+                    torch.testing.assert_close(actual_grad, expected_grad)
+
+    def test_conv_coupling_preserves_overridden_drive(self):
+        """Custom layer drives still determine their own coupling."""
+        class ScaledConv(EPConv2d):
+            def drive(self, previous):
+                return 2 * super().drive(previous)
+
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        layer = randomize(ScaledConv((1, 4, 4), 1, kernel_size=2, stride=2, dtype=torch.float64))
+        layer.to(device)
+        spins = torch.ones(1, layer.in_features, dtype=torch.float64, device=device)
+        torch.testing.assert_close(spins @ layer.coupling(), layer.drive(spins))
+
     def test_equilibrate_returns_exact_minimiser(self):
         """With every row available the chosen spins minimise each phase."""
         model = conv_model()
