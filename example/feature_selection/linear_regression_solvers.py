@@ -1,5 +1,8 @@
+"""Compare feature selection with local search, SA, and optionally Kaiwu CIM."""
+
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -23,8 +26,6 @@ from feature_selection_datasets import (
 )
 from kaiwu.torch_plugin import FeatureSelectionWrapper
 from kaiwu_license import _init_kaiwu_license_from_env
-
-KAIWU_PROJECT_NO = "Your PROJECT NO"
 
 
 def main() -> None:
@@ -95,6 +96,11 @@ def main() -> None:
         }
     )
 
+    project_no = os.environ.get("KAIWU_PROJECT_NO", "").strip()
+    if not project_no:
+        print("Set KAIWU_PROJECT_NO to include the Kaiwu CIM comparison.")
+        return
+
     kaiwu_cim_solver_kwargs = {
         "target_precision": 8,
         "max_bits": 1000,
@@ -103,7 +109,7 @@ def main() -> None:
         "sample_number": 1,
         "task_mode": "quota",
         "interval": 1,
-        "project_no": KAIWU_PROJECT_NO,
+        "project_no": project_no,
     }
     kaiwu_cim_selector = FeatureSelectionWrapper(
         nn.Linear(dataset.feature_dim, 1, bias=False),
