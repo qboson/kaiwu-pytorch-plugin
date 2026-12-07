@@ -4,6 +4,20 @@
 
 在仓库根目录运行 `python -m pip install .`，即可安装与这份示例配套的 KPP。如果已安装兼容版本，按各示例的说明补装额外依赖即可。
 
+### 离线特征选择
+
+`maifs_sparse_regression/run_sparse_regression.py` 在合成数据上训练线性模型，
+使用 CPU 的 `local_search` 求解器选择三个有效特征。按上述步骤安装项目后，
+运行示例无需许可证或网络连接：
+
+```bash
+python example/maifs_sparse_regression/run_sparse_regression.py
+```
+
+输出会对照已知有效特征和选择结果，并报告独立生成测试集的均方误差。
+可通过 `--seed` 更改数据种子。基数参数通过 QUBO 惩罚项表达，并不保证
+所有问题都严格选出指定数量；默认示例可恢复三个有效特征。
+
 ### BoltzmannMachine 与 RestrictedBoltzmannMachine 的使用示例
 
 * `run_bm.py`：演示如何使用 `BoltzmannMachine` 类进行模型实例化、采样、目标函数计算和参数优化。适用于理解玻尔兹曼机（Boltzmann Machine）的基本训练流程，包括采样和梯度反向传播。
