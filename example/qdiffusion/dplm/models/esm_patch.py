@@ -372,7 +372,6 @@ class _EsmForDPLM(EsmPreTrainedModel):
             position_ids,
             head_mask,
             labels,
-            output_attentions,
             output_hidden_states,
             return_dict,
             kwargs,
@@ -386,6 +385,7 @@ class _EsmForDPLM(EsmPreTrainedModel):
             input_ids,
             inputs_embeds=inputs_embeds,
             attention_mask=attention_mask,
+            output_attentions=output_attentions,
             encoder_hidden_states=encoder_hidden_states,
             encoder_attention_mask=encoder_attention_mask,
         )
