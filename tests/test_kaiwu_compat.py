@@ -189,3 +189,12 @@ def test_legacy_checkpoint_allowlist(module_name, class_name, monkeypatch, tmp_p
         torch.save(model_class, checkpoint)
     with torch.serialization.safe_globals([model_class]):
         assert torch.load(checkpoint, weights_only=True) is model_class
+
+
+@pytest.mark.parametrize("suffix", ["", ".plugin", ".qubo"])
+def test_feature_selection_module_aliases(suffix):
+    """Old feature-selection imports resolve to the same optimization modules."""
+    package = "kaiwu.torch_plugin"
+    current = importlib.import_module(f"{package}.optimization{suffix}")
+    assert importlib.import_module(f"{package}.maifs{suffix}") is current
+    assert importlib.import_module(f"{package}.optimization.maifs{suffix}") is current

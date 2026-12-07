@@ -305,14 +305,16 @@ class TestEquilibriumPropagation(unittest.TestCase):
             model.equilibrate(inputs, BatchedSampler())
 
     def test_public_exports(self):
-        """The top level and both module paths expose the same classes."""
+        """The top level and the module aliases expose the same classes."""
         plugin = importlib.import_module("kaiwu.torch_plugin")
         legacy_name = "kaiwu.torch_plugin.equilibrium_propagation"
         legacy = importlib.import_module(legacy_name)
-        grouped = importlib.import_module(
+        grouped = importlib.import_module("kaiwu.torch_plugin.bm.equilibrium_propagation")
+        intermediate = importlib.import_module(
             "kaiwu.torch_plugin.quantum_ai.equilibrium_propagation"
         )
         self.assertIs(legacy, grouped)
+        self.assertIs(intermediate, grouped)
         for name in ("EquilibriumPropagation", "EPLinear", "EPConv2d"):
             self.assertIn(name, plugin.__all__)
             exported = getattr(grouped, name)
