@@ -6,6 +6,8 @@ import unittest
 import numpy as np
 import torch
 
+from kaiwu.torch_plugin.qvae_dist_util import MixtureGeneric
+
 import sys
 import os
 
@@ -158,6 +160,23 @@ class TestQVAE(unittest.TestCase):
             self.qvae(x)
         with self.assertRaises(ValueError):
             self.qvae.energy(x)
+
+
+
+def test_smoothed_posterior_density_and_log_ratio():
+    """Compare the QVAE posterior's mixture with the analytic exponential density."""
+    logits = torch.tensor([[0., 1., -2.]])
+    samples = torch.tensor([[.1, .5, .8]])
+    beta = 2.
+    distribution = MixtureGeneric(logits, beta)
+    weight = logits.sigmoid()
+    normalization = beta / (1. - np.exp(-beta))
+    expected_density = normalization * (
+        (1. - weight) * torch.exp(-beta * samples)
+        + weight * torch.exp(-beta * (1. - samples))
+    )
+    torch.testing.assert_close(distribution.log_prob_per_var(samples), expected_density.log())
+    torch.testing.assert_close(distribution.log_ratio(samples), beta * (2. * samples - 1.))
 
 
 if __name__ == "__main__":

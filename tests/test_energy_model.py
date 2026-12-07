@@ -89,5 +89,18 @@ class TestEnergyModel(unittest.TestCase):
         self.assertTrue(torch.all(visible_logits.grad > 0))
 
 
+    def test_base_scorer_reports_missing_implementation_or_bm(self):
+        """Base scorer requires a subclass or a configured BM sampling path."""
+        model = EnergyModel()
+        tokens = torch.tensor([[1, 2]])
+        with self.assertRaisesRegex(NotImplementedError, "score_conditioned"):
+            model(tokens, tokens, torch.ones_like(tokens, dtype=torch.bool))
+        logits = torch.zeros(1, 2)
+        with self.assertRaisesRegex(RuntimeError, "bm_num_visible"):
+            model.score_visible_logits(logits)
+        with self.assertRaisesRegex(RuntimeError, "sampler"):
+            model.sample_hidden_state(logits)
+
+
 if __name__ == "__main__":
     unittest.main()
