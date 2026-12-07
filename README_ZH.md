@@ -10,6 +10,23 @@
 
 如果 KPP 对你的开发有帮助，欢迎在 [GitHub 上点个 Star](https://github.com/qboson/kaiwu-pytorch-plugin)。
 
+## Kaiwu SDK License（运行下方快速上手示例前必需）
+
+下方快速上手示例（`run_rbm.py`、`run_bm.py`）经由 Kaiwu SDK 求解，需要 license。请先在[开物平台](https://platform.qboson.com)获取 `user_id` / `sdk_code`，然后**激活一次**即可——SDK 会在本地缓存 license，后续运行直接复用：
+
+```bash
+python example/license_activate.py        # 交互式输入 user_id / sdk_code（隐藏回显）
+```
+
+也可以在运行前导出环境变量（详见[安装文档](docs/source/getting_started/installation.md)）：
+
+```bash
+export USER_ID="<your-user-id>"
+export SDK_CODE="<your-sdk-code>"    # 注意：变量名是 SDK_CODE，不是 SDK_TOKEN
+```
+
+如果脚本停在 `Please enter user ID:` 并报 `ValueError: EOF when reading a line`，说明 license 尚未激活——请先运行上面的激活脚本。若 SDK 再次提示登录（如凭据轮换或 SDK 升级后），重新激活一次即可。
+
 ## 项目概览
 
 `Kaiwu-PyTorch-Plugin` 是一个基于 PyTorch 和 Kaiwu SDK 的量子计算编程套件。它支持在相干光量子计算平台上训练和评估 Restricted Boltzmann Machine（RBM）与 Boltzmann Machine（BM）。插件提供了易于使用的接口，便于研究人员和开发者快速实现能量模型的训练、验证与应用。
@@ -256,7 +273,7 @@ if __name__ == "__main__":
         sampler = SimulatedAnnealingOptimizer()
     num_nodes = 50
     num_visible = 20
-    x = 1 - 2.0 * torch.randint(0, 2, (SAMPLE_SIZE, num_visible))
+    x = 1.0 * torch.randint(0, 2, (SAMPLE_SIZE, num_visible))
 
     # Instantiate the model
     rbm = RestrictedBoltzmannMachine(
@@ -268,7 +285,7 @@ if __name__ == "__main__":
 
     # Example of one iteration in a training loop
     # Generate a sample set from the model
-    x = rbm.get_hidden(x)
+    x = rbm.get_hidden(x, bernoulli=True)
     s = rbm.sample(sampler)
 
     opt_rbm.zero_grad()

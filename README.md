@@ -10,6 +10,30 @@ For using Kaiwu-PyTorch-Plugin, please refer to the [**documentation**](https://
 
 If KPP helps with your development work, consider giving it a [Star on GitHub](https://github.com/qboson/kaiwu-pytorch-plugin).
 
+## Kaiwu SDK License (required for the quick-start examples)
+
+The quick-start examples below (`run_rbm.py`, `run_bm.py`) solve through the
+Kaiwu SDK, which requires a license. Get your `user_id` / `sdk_code` pair from
+the [Kaiwu platform](https://platform.qboson.com), then activate **once** — the
+SDK caches the license locally and reuses it in later runs:
+
+```bash
+python example/license_activate.py        # interactive: enter user_id / sdk_code (hidden input)
+```
+
+Alternatively, export credentials before running
+(see [installation docs](docs/source/getting_started/installation.md)):
+
+```bash
+export USER_ID="<your-user-id>"
+export SDK_CODE="<your-sdk-code>"    # note: SDK_CODE, not SDK_TOKEN
+```
+
+If a script stops at `Please enter user ID:` and crashes with
+`ValueError: EOF when reading a line`, the license has not been activated yet —
+run the helper above first. Re-run the helper whenever the SDK asks for login
+again (e.g. after credential rotation or an SDK upgrade).
+
 ## Project Overview
 
 `Kaiwu-PyTorch-Plugin` is a quantum computing programming suite based on PyTorch and the Kaiwu SDK. It enables the training and evaluation of Restricted Boltzmann Machines (RBMs) and Boltzmann Machines (BMs) on coherent photonic quantum computers. The plugin provides easy-to-use interfaces, allowing researchers and developers to quickly implement the training and validation of energy-based neural network models and apply them to various machine learning development tasks.
@@ -254,7 +278,7 @@ if __name__ == "__main__":
         sampler = SimulatedAnnealingOptimizer()
     num_nodes = 50
     num_visible = 20
-    x = 1 - 2.0 * torch.randint(0, 2, (SAMPLE_SIZE, num_visible))
+    x = 1.0 * torch.randint(0, 2, (SAMPLE_SIZE, num_visible))
 
     # Instantiate the model
     rbm = RestrictedBoltzmannMachine(
@@ -266,7 +290,7 @@ if __name__ == "__main__":
 
     # Example of one iteration in a training loop
     # Generate a sample set from the model
-    x = rbm.get_hidden(x)
+    x = rbm.get_hidden(x, bernoulli=True)
     s = rbm.sample(sampler)
 
     opt_rbm.zero_grad()
