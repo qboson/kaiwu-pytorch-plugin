@@ -13,11 +13,18 @@ from .bm import (
 from .bm.dbn import UnsupervisedDBN
 from .bm.full_boltzmann_machine import BoltzmannMachine
 from .bm.restricted_boltzmann_machine import RestrictedBoltzmannMachine
-from .equilibrium_propagation import EPConv2d, EPLinear, EquilibriumPropagation
 from .optimization import maifs
 from .optimization.maifs import FeatureSelectionWrapper, QuadraticLinearSolver
 from .optimization.maifs import plugin, qubo
-from .quantum_ai import _qdiffusion_sampling, qdeq, qdiffusion, qvae, qvae_dist_util
+from .quantum_ai import (
+    _qdiffusion_sampling,
+    equilibrium_propagation,
+    qdeq,
+    qdiffusion,
+    qvae,
+    qvae_dist_util,
+)
+from .quantum_ai.equilibrium_propagation import EPConv2d, EPLinear, EquilibriumPropagation
 from .quantum_ai.qdeq import QDEQ, QDEQConfig
 from .quantum_ai.qdiffusion import EnergyModel, QDiffusion, QDiffusionConfig
 from .quantum_ai.qvae import QVAE
@@ -34,6 +41,7 @@ for _name, _module in {
     "full_boltzmann_machine": full_boltzmann_machine,
     "gbrbm": gbrbm,
     "dbn": dbn,
+    "equilibrium_propagation": equilibrium_propagation,
     "qdeq": qdeq,
     "qdiffusion": qdiffusion,
     "_qdiffusion_sampling": _qdiffusion_sampling,

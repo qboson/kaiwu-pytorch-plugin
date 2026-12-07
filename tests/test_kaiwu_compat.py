@@ -175,6 +175,7 @@ def test_cell_cim_sampler(monkeypatch, tmp_path, task_mode, modern_mode, legacy_
     "module_name, class_name",
     [
         ("full_boltzmann_machine", "BoltzmannMachine"),
+        ("equilibrium_propagation", "EquilibriumPropagation"),
         ("maifs.plugin", "FeatureSelectionWrapper"),
     ],
 )
