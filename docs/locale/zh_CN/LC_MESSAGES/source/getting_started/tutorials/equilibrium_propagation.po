@@ -5,3 +5,12 @@ msgstr ""
 
 msgid "Equilibrium propagation on MNIST"
 msgstr "MNIST 均衡传播"
+
+msgid "One free phase and one nudged phase"
+msgstr "一次自由相与一次扰动相"
+
+msgid "Try one update on a one-spin classifier before running MNIST. This example uses a local solver that returns both spin assignments with the reference spin fixed at −1. `equilibrate()` decodes the reference spin and selects the lowest-energy assignment for each input. No SDK activation, data download or hardware access is needed for this example."
+msgstr "运行 MNIST 之前，先在单自旋分类器上试一次参数更新。示例中的本地求解器将参考自旋固定为 −1，并返回两种自旋取值。`equilibrate()` 按参考自旋解码，并为每个输入选择能量最低的自旋取值。此示例无需激活 SDK、下载数据或访问硬件。"
+
+msgid "The negative initial weight predicts the opposite of each target in the free phase. The nudged phase uses the targets during relaxation. Using the same positive `beta` for nudging and `objective()` scales the energy difference, and one SGD update makes the free-phase predictions agree with the targets."
+msgstr "初始权重为负，自由相给出与目标相反的预测。扰动相在弛豫时使用目标值。扰动和 `objective()` 使用同一个正 `beta`，以此缩放能量差。一次 SGD 更新后，自由相的预测与目标一致。"
