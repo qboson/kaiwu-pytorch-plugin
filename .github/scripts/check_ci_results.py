@@ -26,13 +26,15 @@ MNIST_CASES = {
 
 
 def validate_results(path, *, licensed=False, mnist=False):
-    """Reject missing, skipped, duplicated or unsuccessful acceptance cases."""
+    """Require a passing test run and every selected acceptance case."""
     cases = ET.parse(path).findall(".//testcase")
     if not cases:
         raise ValueError("JUnit contains no test cases")
     if any(case.find("failure") is not None or case.find("error") is not None
            for case in cases):
         raise ValueError("JUnit contains failed tests or setup errors")
+    if all(case.find("skipped") is not None for case in cases):
+        raise ValueError("JUnit contains no passing tests")
     required = (LICENSED_CASES if licensed else set()) | (MNIST_CASES if mnist else set())
     for classname, name in sorted(required):
         matches = [case for case in cases

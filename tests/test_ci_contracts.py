@@ -106,3 +106,15 @@ def test_ci_rejects_unrelated_failure(tmp_path):
     report = write_report(tmp_path, acceptance_cases() + [("tests.other", "test_other", "failure")])
     with pytest.raises(ValueError, match="failed tests"):
         CHECKER["validate_results"](report, licensed=True, mnist=True)
+
+
+def test_ci_rejects_a_report_with_only_skipped_cases(tmp_path):
+    report = write_report(tmp_path, [("tests.other", "test_other", "skipped")])
+    with pytest.raises(ValueError, match="no passing tests"):
+        CHECKER["validate_results"](report)
+
+
+def test_ci_accepts_passes_mixed_with_optional_skips(tmp_path):
+    report = write_report(tmp_path, [("tests.other", "test_optional", "skipped"),
+                                   ("tests.other", "test_required", None)])
+    assert CHECKER["validate_results"](report) == 0
