@@ -35,6 +35,8 @@ synchronize = _timing.synchronize
 from kaiwu.classical import SimulatedAnnealingOptimizer
 from kaiwu.torch_plugin import EPConv2d, EPLinear, EquilibriumPropagation
 
+MAX_TORCH_SEED = (1 << 64) - 1
+
 
 def _load_splits(data_dir, n_val, seed, include_test=True):
     """Return MNIST train, validation and test arrays.
@@ -162,8 +164,10 @@ def _parse_args() -> argparse.Namespace:
         value = getattr(args, name)
         if not math.isfinite(value) or value <= 0:
             parser.error(f"--{name.replace('_', '-')} must be finite and positive")
-    if args.seed < 0 or args.split_seed < 0:
-        parser.error("seeds must be nonnegative")
+    if not 0 <= args.seed <= MAX_TORCH_SEED:
+        parser.error(f"--seed must be between 0 and {MAX_TORCH_SEED}")
+    if args.split_seed < 0:
+        parser.error("--split-seed must be nonnegative")
     return args
 
 
