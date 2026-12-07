@@ -4,7 +4,15 @@ import numpy as np
 import pytest
 
 import kaiwu as kw
-from kaiwu.torch_plugin.maifs import qubo as maifs_qubo
+from kaiwu.torch_plugin.optimization import qubo as maifs_qubo
+
+
+@pytest.fixture(autouse=True)
+def preserve_numpy_seed():
+    """Restore the NumPy RNG after invoking the solver adapter."""
+    state = np.random.get_state()
+    yield
+    np.random.set_state(state)
 
 
 class _RecordingSA:

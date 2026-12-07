@@ -7,6 +7,7 @@ import importlib
 import shutil
 import tempfile
 from dataclasses import dataclass
+from inspect import signature
 from numbers import Integral
 from pathlib import Path
 from time import time_ns
@@ -599,8 +600,8 @@ def _solve_ising_sa(
     Args:
         ising_matrix: Square Ising matrix with an auxiliary spin.
         initial_binary: Optional initial binary state for the original QUBO
-            variables. It is encoded as an Ising spin vector (with the
-            auxiliary spin fixed to ``+1``) and used as the SA warm start.
+            variables. Pass it as Ising spins with auxiliary spin ``+1`` when
+            the SDK supports a warm start for the configured worker count.
         max_iter: Backward-compatible positive iteration hint from the previous
             local SA solver. Kaiwu-specific schedule options should be passed
             through ``optimizer_kwargs``.
@@ -637,7 +638,19 @@ def _solve_ising_sa(
     optimizer = kw.classical.SimulatedAnnealingOptimizer(**resolved_kwargs)
 
     np.random.seed(int(random_state))
-    result = optimizer.solve(_to_kaiwu_ising_matrix(matrix), init_solution=init_solution)
+    sdk_matrix = _to_kaiwu_ising_matrix(matrix)
+    if init_solution is None:
+        result = optimizer.solve(sdk_matrix)
+    elif "init_solution" in signature(optimizer.solve).parameters:
+        result = optimizer.solve(sdk_matrix, init_solution=init_solution)
+    elif resolved_kwargs.get("process_num", 1) == 1:
+        # Newer SDKs accept a warm start on the documented single-worker API.
+        result = optimizer.single_process_solve(
+            sdk_matrix, init_solution=init_solution,
+            rand_seed=resolved_kwargs.get("rand_seed"),
+        )
+    else:
+        result = optimizer.solve(sdk_matrix)
 
     if result is None:
         raise RuntimeError("SimulatedAnnealingOptimizer did not return a solution.")
@@ -771,7 +784,8 @@ def solve_qubo(
     Args:
         quadratic_matrix: QUBO quadratic term.
         linear_vector: QUBO linear term.
-        initial_state: Initial binary state used by local solvers.
+        initial_state: Initial binary state used by local search and as a warm
+            start for SDK annealers that support it for the configured workers.
         solver: Built-in solver name. Supported values are listed in
             ``AVAILABLE_SOLVERS``.
         **solver_kwargs: Solver-specific keyword arguments.
