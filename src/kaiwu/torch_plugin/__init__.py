@@ -43,11 +43,11 @@ for _name, _module in {
     "maifs.plugin": plugin,
     "maifs.qubo": qubo,
 }.items():
-    _LEGACY_NAME = f"{__name__}.{_name}"
-    sys.modules[_LEGACY_NAME] = _module
+    _legacy_name = f"{__name__}.{_name}"
+    sys.modules[_legacy_name] = _module
     for _value in vars(_module).values():
         if getattr(_value, "__module__", None) == _module.__name__:
-            _value.__module__ = _LEGACY_NAME
+            _value.__module__ = _legacy_name
 
 __version__ = "0.4.0"
 
