@@ -413,7 +413,10 @@ Kaiwu 1.4.3 does not expose the caller-context hook used for KPP attribution, so
 
 When the hook is available, kpp attributes `SimulatedAnnealingOptimizer` and `CIMOptimizer` calls to KPP in the background. **This attribution is enabled by default and requires no changes to user code.**
 
-Statistics are only collected within the kpp call path (i.e., triggered via `AbstractBoltzmannMachine.sample()`); calling kaiwu SDK optimizers directly is never tracked.
+KPP tags solver calls from `AbstractBoltzmannMachine.sample()`,
+`BoltzmannMachine.condition_sample()`, `EquilibriumPropagation.equilibrate()`,
+and the Ising search in `QDEQ`. Direct SDK calls outside these paths carry no
+KPP attribution. The SDK's own statistics settings still apply.
 
 ### Control via Environment Variable
 

@@ -394,7 +394,9 @@ Kaiwu 1.4.3 未提供 KPP 调用来源统计所需的接口，因此在此版本
 
 当 SDK 提供上述接口时，kpp 会在后台为 `SimulatedAnnealingOptimizer` 和 `CIMOptimizer` 的调用标记 KPP 来源。**该功能默认开启，无需修改用户代码。**
 
-统计仅在 kpp 调用链路（即通过 `AbstractBoltzmannMachine.sample()` 触发）中生效；直接调用 kaiwu SDK 的优化器不会被统计。
+KPP 会为 `AbstractBoltzmannMachine.sample()`、`BoltzmannMachine.condition_sample()`、
+`EquilibriumPropagation.equilibrate()` 以及 `QDEQ` 的 Ising 搜索中的求解器调用标记来源。
+在这些路径之外直接调用 SDK 时，没有 KPP 来源标记，SDK 自身的统计设置仍然生效。
 
 ### 通过环境变量控制
 

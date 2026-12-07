@@ -7,9 +7,10 @@
 """
 Implicit usage statistics for kpp.
 
-Statistics are only triggered within the kpp call path
-(``AbstractBoltzmannMachine.sample()``); direct calls to kaiwu SDK
-optimizers are never tracked, preventing false attribution.
+KPP attributes optimizer calls in ``AbstractBoltzmannMachine.sample()``,
+``BoltzmannMachine.condition_sample()``, ``EquilibriumPropagation.equilibrate()``
+and the Ising search in ``QDEQ``. Direct SDK calls outside these paths carry no
+KPP attribution. The SDK's own statistics settings still apply.
 
 How it works
 ------------
@@ -94,22 +95,22 @@ def is_usage_stats_enabled() -> bool:
 # ---------------------------------------------------------------------------
 # Caller context management
 # ---------------------------------------------------------------------------
-# kpp sets ``_caller_context.source = "kpp"`` inside sample();
+# kpp sets ``_caller_context.source = "kpp"`` around optimizer calls;
 # kaiwu SDK's @track_data decorator and CIMOptimizer._create_task() read this
 # value to automatically prefix alg_name (``sa`` -> ``kpp_sa``) and include
 # ``task_source_detail`` in CIM task payloads.
-# A save/restore pattern supports nested sample() calls within the same thread.
+# A save/restore pattern supports nested calls within the same thread.
 # ---------------------------------------------------------------------------
 
 @contextmanager
 def kpp_caller_context(source: str = "kpp"):
     """Context manager that sets the caller identity and restores on exit.
 
-    kpp wraps ``sampler.solve()`` with ``with kpp_caller_context():`` inside
-    ``sample()``.  kaiwu SDK's ``@track_data`` decorator and
+    KPP wraps supported ``sampler.solve()`` calls in this context.
+    The Kaiwu SDK's ``@track_data`` decorator and
     ``CIMOptimizer._create_task()`` read this value to prefix ``alg_name``
     (``sa`` -> ``kpp_sa``) and carry ``task_source_detail`` in CIM tasks.
-    Supports nested ``sample()`` calls within the same thread.
+    Supports nested calls within the same thread.
     """
     if not _is_stats_enabled() or _kpp_caller_context is None:
         yield
