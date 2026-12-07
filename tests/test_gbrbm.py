@@ -1,3 +1,4 @@
+# CI rerun trigger: PR #2229 reopened 2026-12-07
 import os
 import sys
 import unittest
