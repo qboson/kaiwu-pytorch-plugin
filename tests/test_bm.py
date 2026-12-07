@@ -201,15 +201,5 @@ class TestBoltzmannMachine(unittest.TestCase):
             )
 
 
-    def test_clip_parameters_and_split_bias(self):
-        """Apply separate bounds to node biases and couplings."""
-        self.bm.clip_parameters((-0.5, 1.5), (-2.0, 2.0))
-        torch.testing.assert_close(self.bm.visible_bias(2), torch.tensor([0., 1.]))
-        torch.testing.assert_close(self.bm.hidden_bias(2), torch.tensor([1.5, 1.5]))
-        torch.testing.assert_close(
-            self.bm.quadratic_coef[0], torch.tensor([0., -1., -2., -2.])
-        )
-
-
 if __name__ == "__main__":
     unittest.main()

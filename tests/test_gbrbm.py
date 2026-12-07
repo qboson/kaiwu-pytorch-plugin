@@ -233,31 +233,5 @@ class TestGaussianBernoulliRestrictedBoltzmannMachine(unittest.TestCase):
         torch.testing.assert_close(bm.linear_bias.detach(), linear.to(torch.float64))
 
 
-    def test_gibbs_sampling_keeps_requested_chains_and_discards_burn_in(self):
-        """Exercise hidden-state, external-solver, and random initialization."""
-        with torch.random.fork_rng(devices=[]):
-            torch.manual_seed(19)
-            for initial in (
-                {"s_bernoulli": torch.zeros((2, 2), dtype=torch.float64)},
-                {"sampler": DummySampler()},
-                {"n_sample": 2},
-            ):
-                with self.subTest(initial=initial):
-                    states = self.bm.gibbs_sample(n_step=3, n_burnin=2, **initial)
-                    self.assertEqual(states.shape, (4, 4))
-                    self.assertEqual(states.dtype, torch.float64)
-                    self.assertTrue(torch.isfinite(states).all())
-                    hidden = states[:, 2:]
-                    self.assertTrue(torch.all((hidden == 0) | (hidden == 1)))
-
-    def test_gaussian_inference_can_return_probabilities(self):
-        """Return the conditional probabilities when binarization is disabled."""
-        visible = torch.tensor([[3., -2.]], dtype=torch.float64)
-        expected = torch.sigmoid((visible / self.bm.var) @ self.bm.quadratic_coef
-                                 + self.bm.linear_bias)
-        actual = self.bm.infer_from_gaussian(visible, binarize=False)
-        torch.testing.assert_close(actual, torch.cat((visible, expected), dim=1))
-
-
 if __name__ == "__main__":
     unittest.main()

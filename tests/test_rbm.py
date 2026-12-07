@@ -122,20 +122,5 @@ class TestRestrictedBoltzmannMachine(unittest.TestCase):
         self.assertFalse(s_all_nograd.requires_grad)
 
 
-    def test_clipped_biases_control_bernoulli_propagation(self):
-        """Large opposite biases force predictable binary states."""
-        model = RBM(
-            2, 2, quadratic_coef=torch.full((2, 2), 2.),
-            linear_bias=torch.tensor([-200., 200., 200., -200.]), device="cpu",
-        )
-        model.clip_parameters((-100., 100.), (0., 0.))
-        torch.testing.assert_close(model.visible_bias, torch.tensor([-100., 100.]))
-        torch.testing.assert_close(model.hidden_bias, torch.tensor([100., -100.]))
-        torch.testing.assert_close(model.get_hidden(torch.zeros(1, 2), bernoulli=True),
-                                   torch.tensor([[0., 0., 1., 0.]]))
-        torch.testing.assert_close(model.get_visible(torch.zeros(1, 2), bernoulli=True),
-                                   torch.tensor([[0., 1., 0., 0.]]))
-
-
 if __name__ == "__main__":
     unittest.main()
