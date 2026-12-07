@@ -36,6 +36,17 @@ def no_env(monkeypatch):
 
 
 @pytest.fixture
+def no_cached_license(monkeypatch):
+    # Simulate a machine without a valid cached license so the activation
+    # flow under test is reached deterministically, regardless of the local
+    # SDK cache state of the machine running the tests.
+    def _raise(*args, **kwargs):
+        raise FileNotFoundError("no cached license (simulated)")
+
+    monkeypatch.setattr(license_activate, "read_cached_license", _raise)
+
+
+@pytest.fixture
 def mock_init(monkeypatch):
     calls = []
 
@@ -46,21 +57,24 @@ def mock_init(monkeypatch):
     return calls
 
 
-def test_env_credentials_activate_without_prompt(monkeypatch, mock_init):
+def test_env_credentials_activate_without_prompt(
+        monkeypatch, mock_init, no_cached_license):
     monkeypatch.setenv("USER_ID", "u-1")
     monkeypatch.setenv("SDK_CODE", "c-1")
     license_activate.ensure_license()
     assert mock_init == [("u-1", "c-1")]
 
 
-def test_env_alias_kaiwu_prefix_accepted(monkeypatch, mock_init):
+def test_env_alias_kaiwu_prefix_accepted(
+        monkeypatch, mock_init, no_cached_license):
     monkeypatch.setenv("KAIWU_USER_ID", "u-2")
     monkeypatch.setenv("KAIWU_SDK_CODE", "c-2")
     license_activate.ensure_license()
     assert mock_init == [("u-2", "c-2")]
 
 
-def test_interactive_tty_prompts_and_activates(monkeypatch, mock_init, no_env):
+def test_interactive_tty_prompts_and_activates(
+        monkeypatch, mock_init, no_env, no_cached_license):
     monkeypatch.setattr(sys, "stdin", _FakeStdin(tty=True))
     monkeypatch.setattr(license_activate.getpass, "getpass",
                         lambda prompt="": "secret-value")
@@ -68,7 +82,8 @@ def test_interactive_tty_prompts_and_activates(monkeypatch, mock_init, no_env):
     assert mock_init == [("secret-value", "secret-value")]
 
 
-def test_non_interactive_fails_fast_with_guidance(monkeypatch, no_env):
+def test_non_interactive_fails_fast_with_guidance(
+        monkeypatch, no_env, no_cached_license):
     monkeypatch.setattr(sys, "stdin", _FakeStdin(tty=False))
     with pytest.raises(SystemExit) as exc:
         license_activate.ensure_license()
@@ -77,18 +92,50 @@ def test_non_interactive_fails_fast_with_guidance(monkeypatch, no_env):
     assert "USER_ID" in message and "SDK_CODE" in message
 
 
-def test_ci_environment_fails_even_on_tty(monkeypatch, no_env):
+def test_ci_environment_fails_even_on_tty(
+        monkeypatch, no_env, no_cached_license):
     monkeypatch.setenv("CI", "1")
     monkeypatch.setattr(sys, "stdin", _FakeStdin(tty=True))
     with pytest.raises(SystemExit):
         license_activate.ensure_license()
 
 
-def test_partial_env_still_fails_fast(monkeypatch, no_env):
+def test_partial_env_still_fails_fast(
+        monkeypatch, no_env, no_cached_license):
     monkeypatch.setenv("USER_ID", "u-only")
     monkeypatch.setattr(sys, "stdin", _FakeStdin(tty=False))
     with pytest.raises(SystemExit):
         license_activate.ensure_license()
+
+
+def test_valid_cache_short_circuits_activation(monkeypatch, mock_init):
+    monkeypatch.setattr(
+        license_activate, "read_cached_license",
+        lambda *args, **kwargs: ({"user_id": "cached"}, "cached-code"))
+    license_activate.ensure_license()
+    assert mock_init == []  # no re-activation while the cache is valid
+
+
+def test_unreadable_cache_falls_back_to_activation(monkeypatch, mock_init):
+    def _broken(*args, **kwargs):
+        raise RuntimeError("cache corrupted (simulated)")
+
+    monkeypatch.setattr(license_activate, "read_cached_license", _broken)
+    monkeypatch.setenv("USER_ID", "u-4")
+    monkeypatch.setenv("SDK_CODE", "c-4")
+    license_activate.ensure_license()
+    assert mock_init == [("u-4", "c-4")]
+
+
+def test_missing_cache_helper_falls_back_to_activation(
+        monkeypatch, mock_init):
+    # Older/newer SDK versions may not ship the private cache reader; the
+    # helper must then degrade to the plain activation flow.
+    monkeypatch.setattr(license_activate, "read_cached_license", None)
+    monkeypatch.setenv("USER_ID", "u-5")
+    monkeypatch.setenv("SDK_CODE", "c-5")
+    license_activate.ensure_license()
+    assert mock_init == [("u-5", "c-5")]
 
 
 def test_verify_reports_cached_license(monkeypatch, capsys):

@@ -20,6 +20,16 @@ import getpass
 import os
 import sys
 
+try:
+    # Private SDK helper that reads the locally cached license.  It is not
+    # part of the public API surface, so its availability may vary across
+    # SDK versions; degrade gracefully when absent.
+    from kaiwu.license._license_utils import (  # pylint: disable=import-error
+        _read_license as read_cached_license,
+    )
+except ImportError:  # pragma: no cover - depends on the installed SDK
+    read_cached_license = None
+
 ENV_ALIASES = {
     "user_id": ("USER_ID", "KAIWU_USER_ID"),
     "sdk_code": ("SDK_CODE", "KAIWU_SDK_CODE"),
@@ -105,13 +115,22 @@ def verify() -> None:
 def ensure_license() -> None:
     """Entry point for the quick-start scripts (run_rbm.py / run_bm.py).
 
-    Uses environment credentials when present; otherwise prompts on a
-    TTY, and fails fast with instructions on non-interactive runs
-    (scripts, CI, notebooks) instead of letting the SDK crash with
-    ``ValueError: EOF when reading a line``.
+    Reuses a valid locally cached license when one can be read, so the
+    examples run without re-activation.  Otherwise falls back to the
+    explicit activation flow: environment credentials when present,
+    hidden prompts on a TTY, and fail-fast with instructions on
+    non-interactive runs (scripts, CI, notebooks) instead of letting the
+    SDK crash with ``ValueError: EOF when reading a line``.
     """
-    user_id, sdk_code = acquire_credentials()
-    activate(user_id, sdk_code)
+    if read_cached_license is not None:
+        try:
+            read_cached_license()
+            return
+        except Exception:  # pylint: disable=broad-except
+            # Any cache-read anomaly (missing, expired, unreadable) simply
+            # degrades to the explicit activation flow below.
+            pass
+    activate(*acquire_credentials())
 
 
 def main() -> None:
