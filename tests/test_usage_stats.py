@@ -11,6 +11,8 @@ Test focus:
 import os
 import sys
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
@@ -149,6 +151,25 @@ class TestStatsSwitch(unittest.TestCase):
             us = _get_us()
             us._ENV_STATS_CACHE = None
             self.assertFalse(us.is_usage_stats_enabled(), f"Failed for value: {val}")
+
+
+
+def test_context_restores_previous_source_after_nested_failure():
+    """Exercise the SDK context contract even if the installed hook is absent."""
+    usage_stats = _get_us()
+    context = SimpleNamespace(source="existing")
+    with (
+        patch.object(usage_stats, "_kpp_caller_context", context),
+        patch.object(usage_stats, "_is_stats_enabled", return_value=True),
+    ):
+        with usage_stats.kpp_caller_context("outer"):
+            try:
+                with usage_stats.kpp_caller_context("inner"):
+                    assert context.source == "inner"
+                    raise RuntimeError("solver failed")
+            except RuntimeError:
+                assert context.source == "outer"
+        assert context.source == "existing"
 
 
 if __name__ == "__main__":

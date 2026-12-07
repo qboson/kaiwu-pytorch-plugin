@@ -4,6 +4,7 @@ import os
 import sys
 
 import numpy as np
+import pytest
 import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
@@ -119,3 +120,75 @@ def test_fit_weights_updates_mask_with_solver_kwargs(monkeypatch) -> None:
     assert np.array_equal(selector.get_support().astype(int), np.array([1, 0, 1, 0]))
     assert selector.selected_indices().tolist() == [0, 2]
     assert selector.num_selected() == 2
+
+
+@pytest.mark.parametrize(
+    "bounds, expected",
+    [
+        ({"max_selected_features": 1}, [0, 0, 1]),
+        ({"min_selected_features": 2}, [0, 1, 1]),
+    ],
+)
+def test_mask_projection_prefers_the_lowest_loss(monkeypatch, bounds, expected):
+    """Project masks outside either bound using the actual loss derivatives."""
+    weights = [1., 2., 3.]
+    model = nn.Linear(3, 1, bias=False)
+    with torch.no_grad():
+        model.weight.copy_(torch.tensor([weights]))
+    full = "max_selected_features" in bounds
+    candidate = np.full(3, int(full))
+    monkeypatch.setattr(plugin, "solve_qubo", lambda *args, **kwargs: candidate)
+    selector = FeatureSelectionWrapper(model, 3, lambda_reg=0., **bounds)
+    inputs = torch.eye(3)
+    targets = torch.tensor(weights).unsqueeze(1)
+    np.testing.assert_array_equal(selector.update_mask([(inputs, targets)], nn.MSELoss()), expected)
+    np.testing.assert_array_equal(candidate, np.full(3, int(full)))
+
+
+def test_diagonal_derivatives_truncate_samples_and_keep_cardinality_penalty():
+    """Check a known squared loss and the requested feature-count penalty."""
+    selector = FeatureSelectionWrapper(nn.Identity(), 2, cardinality_k=1, lambda_reg=0.)
+    batches = [(torch.tensor([[1., 2.], [9., 9.]]), torch.zeros(2, 2))]
+    gradient, hessian = selector.compute_mask_derivatives(
+        batches, nn.MSELoss(), hessian_mode="diagonal", max_samples=1,
+    )
+    np.testing.assert_allclose(gradient, [1., 4.])
+    np.testing.assert_allclose(hessian, np.diag([1., 4.]))
+    result = selector.update_mask(batches, nn.MSELoss(), hessian_mode="diagonal", max_samples=1)
+    np.testing.assert_array_equal(result, [1, 0])
+
+
+def test_linear_loss_has_zero_mask_hessian():
+    """A linear mask objective has a constant gradient."""
+    selector = FeatureSelectionWrapper(nn.Identity(), 2)
+    inputs = torch.tensor([[1., 2.]])
+    gradient, hessian = selector.compute_mask_derivatives(
+        [(inputs, torch.zeros_like(inputs))], lambda output, target: (output - target).sum(),
+        max_samples=None,
+    )
+    np.testing.assert_allclose(gradient, [1., 2.])
+    np.testing.assert_allclose(hessian, np.zeros((2, 2)))
+
+
+def test_derivatives_restore_model_state_after_invalid_loss():
+    """An invalid loss leaves training mode and parameter flags intact."""
+    model = nn.Linear(2, 1)
+    model.bias.requires_grad_(False)
+    selector = FeatureSelectionWrapper(model, 2)
+    data = [(torch.ones(1, 2), torch.zeros(1, 1))]
+    with pytest.raises(ValueError, match="scalar tensor"):
+        selector.compute_mask_derivatives(data, nn.MSELoss(reduction="none"))
+    assert selector.training and model.training
+    assert model.weight.requires_grad and not model.bias.requires_grad
+    with pytest.raises(ValueError, match="no batches"):
+        selector.compute_mask_derivatives([], nn.MSELoss())
+    with pytest.raises(ValueError, match="hessian_mode"):
+        selector.compute_mask_derivatives(data, nn.MSELoss(), hessian_mode="unknown")
+
+
+@pytest.mark.parametrize("inputs", [torch.tensor(1.), torch.ones(2, 3)])
+def test_mask_rejects_missing_or_mismatched_feature_axis(inputs):
+    """Reject input without the configured feature dimension."""
+    selector = FeatureSelectionWrapper(nn.Identity(), 2)
+    with pytest.raises(ValueError, match="dimension|feature axis"):
+        selector(inputs)

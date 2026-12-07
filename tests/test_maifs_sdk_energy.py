@@ -222,3 +222,135 @@ def test_local_search_keeps_correct_existing_results_from_every_initial_state(
     for initial in states:
         result = qubo.solve_qubo(2 * coefficients, linear, initial, solver="local_search")
         assert polynomial([result], coefficients, linear)[0] == pytest.approx(expected.min())
+
+
+@pytest.mark.parametrize(
+    "options, error, message",
+    [
+        ({"max_bits": None}, ValueError, "max_bits"),
+        ({"target_precision": 1}, ValueError, "target_precision"),
+        ({"start_precision": 1}, ValueError, "start_precision"),
+        ({"start_precision": 10, "max_precision": 8}, ValueError, "max_precision"),
+        ({"precision_step": 1.5}, TypeError, "precision_step"),
+        ({"precision_step": 0}, ValueError, "precision_step"),
+    ],
+)
+def test_precision_search_validates_configuration(options, error, message):
+    """Reject invalid precision settings before calling the SDK."""
+    with pytest.raises(error, match=message):
+        qubo.PrecisionSplitExplorer(**({"max_bits": 8} | options))
+
+
+def test_precision_search_refines_at_the_capacity_boundary(monkeypatch):
+    """Use controlled split sizes to verify search independently of SDK versions."""
+    explorer = qubo.PrecisionSplitExplorer(
+        target_precision=2, max_bits=4, max_precision=8, min_precision=3,
+        precision_step=3, min_increment=0.5,
+    )
+    calls = []
+
+    def split(matrix, *, param_bit, min_increment, penalty, round_to_increment):
+        assert matrix.shape == (2, 2)
+        assert (param_bit, min_increment, penalty, round_to_increment) == (2, 0.5, None, True)
+        size = next(sizes)
+        calls.append(size)
+        return np.zeros((size, size)), np.array([0, 1])
+
+    sizes = iter([3, 6, 4, 5])
+    monkeypatch.setattr(kw.preprocess, "perform_precision_adaption_split", split)
+    plan = explorer.search(np.array([[0., 1.], [1., 0.]]))
+    assert plan.source_precision == 4
+    assert plan.split_size == 4
+    assert calls == [3, 6, 4, 5]
+    assert [(item["source_precision"], item["phase"]) for item in plan.history] == [
+        (3, "coarse"), (6, "coarse"), (4, "fine"), (5, "fine"),
+    ]
+
+
+def test_precision_search_reports_infeasible_split(monkeypatch):
+    """Reject invalid inputs and report a split that exceeds capacity."""
+    explorer = qubo.PrecisionSplitExplorer(target_precision=2, max_bits=2)
+    with pytest.raises(ValueError, match="before restoring"):
+        explorer.restore_solution(np.array([1, -1]))
+    with pytest.raises(ValueError, match="square matrix"):
+        explorer.search(np.ones((2, 3)))
+    with pytest.raises(ValueError, match="already exceeds|cannot be larger"):
+        explorer.search(np.eye(3))
+    monkeypatch.setattr(
+        kw.preprocess, "perform_precision_adaption_split",
+        lambda matrix, **kwargs: (np.eye(3), np.array([0, 2])),
+    )
+    with pytest.raises(RuntimeError, match="first attempted precision produced size 3"):
+        explorer.search(np.eye(2))
+
+
+@pytest.mark.parametrize(
+    "quadratic, linear, initial, solver, options, message",
+    [
+        (np.ones((2, 3)), [0, 0], [0, 0], "local_search", {}, "square matrix"),
+        (np.eye(2), [0], [0, 0], "local_search", {}, "length matching"),
+        (np.eye(2), [np.inf, 0], [0, 0], "local_search", {}, "finite values"),
+        (np.eye(2), [0, 0], [0], "local_search", {}, "initial_state must match"),
+        (np.eye(2), [0, 0], [0, 2], "local_search", {}, "binary 0/1"),
+        (np.eye(2), [0, 0], [0, 0], "unknown", {}, "Unsupported solver"),
+        (np.eye(2), [0, 0], [0, 0], "local_search", {"max_iter": 0}, "positive integer"),
+        (np.eye(2), [0, 0], [0, 0], "sa", {"max_iter": 0}, "positive integer"),
+    ],
+)
+def test_solve_qubo_rejects_invalid_problems(quadratic, linear, initial, solver, options, message):
+    """Fail before solver execution on invalid problem data or solver options."""
+    with pytest.raises(ValueError, match=message):
+        qubo.solve_qubo(quadratic, linear, initial, solver=solver, **options)
+
+
+@pytest.mark.parametrize(
+    "spins, message",
+    [
+        (np.empty((0, 3)), "at least one"),
+        (np.ones((1, 1, 3)), "one- or two-dimensional"),
+        (np.ones(2), "auxiliary spin"),
+        (np.array([1, 0, -1]), "only -1/1"),
+    ],
+)
+def test_solve_qubo_rejects_invalid_solver_output(monkeypatch, spins, message):
+    """Check solver responses before returning a binary mask."""
+    monkeypatch.setattr(qubo, "_solve_ising_local_search", lambda *args, **kwargs: spins)
+    with pytest.raises(RuntimeError, match=message):
+        qubo.solve_qubo(np.eye(2), [0, 0], [0, 0])
+
+
+def test_cim_cleanup_handles_vector_solution_and_both_record_types(monkeypatch, tmp_path):
+    """Exercise decoding and checkpoint cleanup with an offline optimizer."""
+    records = tmp_path / "records"
+    records.mkdir()
+    (records / "cache").mkdir()
+    (records / "run.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(kw.common.CheckpointManager, "save_dir", None)
+    options = {}
+
+    class OfflineCIM:  # pylint: disable=too-few-public-methods
+        """Return one spin vector with a flipped auxiliary spin."""
+
+        def __init__(self, **kwargs):
+            options.update(kwargs)
+
+        def solve(self, matrix):
+            """Verify the problem size, then return one candidate."""
+            assert matrix.shape == (3, 3)
+            return np.array([-1, 1, -1])
+
+    monkeypatch.setattr(kw.cim, "CIMOptimizer", OfflineCIM)
+    result = qubo.solve_qubo(
+        np.zeros((2, 2)), [-1, 1], [0, 0], solver="kaiwu_cim",
+        **(cim_options(records) | {"interval": 2, "cleanup_records": True}),
+    )
+    np.testing.assert_array_equal(result, [1, 0])
+    assert options["interval"] == 2
+    assert not list(records.iterdir())
+
+
+def test_solver_failure_preserves_backend_context(monkeypatch):
+    """Expose missing SA results with the failed backend in the error."""
+    monkeypatch.setattr(kw.classical.SimulatedAnnealingOptimizer, "solve", lambda *args: None)
+    with pytest.raises(RuntimeError, match="MAIFS solver 'sa' failed.*did not return a solution"):
+        qubo.solve_qubo(np.eye(2), [0, 0], [0, 0], solver="sa")
