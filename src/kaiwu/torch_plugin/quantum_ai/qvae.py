@@ -230,13 +230,16 @@ class QVAE(AutoEncoderBase):
             raise ValueError("loss_type must match model.config.loss_type")
 
         x = x.view(-1, self._input_dimension)
-        if configured_loss_type == "bernoulli" and self._dataset_mean is not None:
-            x = x - torch.as_tensor(self._dataset_mean, dtype=x.dtype, device=x.device)
+        if configured_loss_type == "bernoulli":
+            if self._dataset_mean is not None:
+                x = x - torch.as_tensor(
+                    self._dataset_mean, dtype=x.dtype, device=x.device
+                )
         elif configured_loss_type != "mse":
             raise ValueError(f"Unsupported loss type: {configured_loss_type}")
 
         q = self.encoder(x)
-        return self.bm((q > 0).float())
+        return self.bm((q > 0).to(dtype=q.dtype))
 
     @abc.abstractmethod
     def _create_sampler(self, sampler_type):
@@ -317,10 +320,11 @@ class QVAE(AutoEncoderBase):
         Raises:
             ValueError: If loss_type is not supported.
         """
+        x_flat = x.reshape(-1, self._input_dimension)
         if self.config.loss_type == "mse":
             recon_loss = F.mse_loss(
-                recon_x, x.view(-1, self._input_dimension), reduction="sum"
-            ) / x.size(0)
+                recon_x, x_flat, reduction="sum"
+            ) / x_flat.size(0)
         elif self.config.loss_type == "bernoulli":  # bernoulli
             # recon_loss = F.binary_cross_entropy_with_logits(
             #     recon_x,
@@ -328,7 +332,7 @@ class QVAE(AutoEncoderBase):
             #     reduction='sum'
             # ) / x.size(0)
             output_dist = FactorialBernoulliUtil(recon_x)
-            recon_loss = -output_dist.log_prob_per_var(x).sum(dim=1).mean()
+            recon_loss = -output_dist.log_prob_per_var(x_flat).sum(dim=1).mean()
         else:
             raise ValueError(f"Unsupported loss type: {self.config.loss_type}")
 
