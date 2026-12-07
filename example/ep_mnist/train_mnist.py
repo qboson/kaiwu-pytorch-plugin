@@ -133,8 +133,8 @@ def _parse_args() -> argparse.Namespace:
     """Parse training or checkpoint evaluation arguments."""
     parser = argparse.ArgumentParser(description="Equilibrium propagation on MNIST")
     parser.add_argument("--data-dir", default=os.path.join(os.path.dirname(__file__), "data"))
-    parser.add_argument("--limit-train", type=_positive_int, help="first N training images")
-    parser.add_argument("--limit-eval", type=_positive_int, help="first N val/test images")
+    parser.add_argument("--limit-train", type=_positive_int, help="first N training images, also when evaluating")
+    parser.add_argument("--limit-eval", type=_positive_int, help="first N validation and test images")
     parser.add_argument("--n-val", type=_positive_int, default=5000)
     parser.add_argument("--epochs", type=_positive_int, default=1)
     parser.add_argument("--batch-size", type=_positive_int, default=20)
@@ -237,9 +237,13 @@ def _metrics(model, settings, train, val):
 
 
 def _evaluate(args, checkpoint, output_dir):
-    """Restore the saved model and evaluate the saved data configuration."""
+    """Restore the saved model and optionally change the evaluation subset sizes."""
     config = argparse.Namespace(**checkpoint["config"])
     config.device = args.device
+    if args.limit_train is not None:
+        config.limit_train = args.limit_train
+    if args.limit_eval is not None:
+        config.limit_eval = args.limit_eval
     model = _build_model(config)
     model.load_state_dict(checkpoint["state_dict"])
     settings = checkpoint["eval_sampler"]
@@ -249,6 +253,9 @@ def _evaluate(args, checkpoint, output_dir):
     result = {
         "checkpoint": str(args.evaluate),
         "epoch": checkpoint["epoch"],
+        "n_train": len(train.dataset),
+        "n_val": len(val.dataset),
+        "n_test": 0 if test is None else len(test.dataset),
         **_metrics(model, settings, train, val),
     }
     if test is not None:
