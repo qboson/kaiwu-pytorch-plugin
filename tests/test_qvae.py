@@ -6,8 +6,6 @@ import unittest
 import numpy as np
 import torch
 
-from kaiwu.torch_plugin.qvae_dist_util import MixtureGeneric
-
 import sys
 import os
 
@@ -15,6 +13,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../s
 
 from kaiwu.torch_plugin import RestrictedBoltzmannMachine
 from kaiwu.torch_plugin.qvae import QVAE
+from kaiwu.torch_plugin.qvae_dist_util import MixtureGeneric
 
 
 class DummyEncoder(torch.nn.Module):
@@ -162,7 +161,6 @@ class TestQVAE(unittest.TestCase):
             self.qvae.energy(x)
 
 
-
 def test_smoothed_posterior_density_and_log_ratio():
     """Compare the QVAE posterior's mixture with the analytic exponential density."""
     logits = torch.tensor([[0., 1., -2.]])
@@ -170,6 +168,7 @@ def test_smoothed_posterior_density_and_log_ratio():
     beta = 2.
     distribution = MixtureGeneric(logits, beta)
     weight = logits.sigmoid()
+    # 两项分别对应原始和翻转后的截断指数分布，按伯努利概率加权。
     normalization = beta / (1. - np.exp(-beta))
     expected_density = normalization * (
         (1. - weight) * torch.exp(-beta * samples)

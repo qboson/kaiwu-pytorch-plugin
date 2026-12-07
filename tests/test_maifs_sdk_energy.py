@@ -256,6 +256,7 @@ def test_precision_search_refines_at_the_capacity_boundary(monkeypatch):
         calls.append(size)
         return np.zeros((size, size)), np.array([0, 1])
 
+    # 容量上限为 4。粗搜先可行后超限，细搜在边界上选出最高的可行精度。
     sizes = iter([3, 6, 4, 5])
     monkeypatch.setattr(kw.preprocess, "perform_precision_adaption_split", split)
     plan = explorer.search(np.array([[0., 1.], [1., 0.]]))
@@ -325,6 +326,7 @@ def test_cim_cleanup_handles_vector_solution_and_both_record_types(monkeypatch, 
     records.mkdir()
     (records / "cache").mkdir()
     (records / "run.json").write_text("{}", encoding="utf-8")
+    # 记录只写入 pytest 的临时目录，替换真机提交并自动恢复 SDK 的目录设置。
     monkeypatch.setattr(kw.common.CheckpointManager, "save_dir", None)
     options = {}
 

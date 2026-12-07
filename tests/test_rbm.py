@@ -131,10 +131,17 @@ class TestRestrictedBoltzmannMachine(unittest.TestCase):
         model.clip_parameters((-100., 100.), (0., 0.))
         torch.testing.assert_close(model.visible_bias, torch.tensor([-100., 100.]))
         torch.testing.assert_close(model.hidden_bias, torch.tensor([100., -100.]))
-        torch.testing.assert_close(model.get_hidden(torch.zeros(1, 2), bernoulli=True),
-                                   torch.tensor([[0., 0., 1., 0.]]))
-        torch.testing.assert_close(model.get_visible(torch.zeros(1, 2), bernoulli=True),
-                                   torch.tensor([[0., 1., 0., 0.]]))
+        # 裁剪后只剩正负偏置决定激活；采样也不应改变后续测试的随机状态。
+        with torch.random.fork_rng(devices=[]):
+            torch.random.default_generator.manual_seed(19)
+            torch.testing.assert_close(
+                model.get_hidden(torch.zeros(1, 2), bernoulli=True),
+                torch.tensor([[0., 0., 1., 0.]]),
+            )
+            torch.testing.assert_close(
+                model.get_visible(torch.zeros(1, 2), bernoulli=True),
+                torch.tensor([[0., 1., 0., 0.]]),
+            )
 
 
 if __name__ == "__main__":

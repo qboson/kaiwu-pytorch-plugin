@@ -137,6 +137,7 @@ def test_mask_projection_prefers_the_lowest_loss(monkeypatch, bounds, expected):
         model.weight.copy_(torch.tensor([weights]))
     full = "max_selected_features" in bounds
     candidate = np.full(3, int(full))
+    # 让求解器返回越界掩码，只隔离求解步骤，保留真实的损失和特征筛选逻辑。
     monkeypatch.setattr(plugin, "solve_qubo", lambda *args, **kwargs: candidate)
     selector = FeatureSelectionWrapper(model, 3, lambda_reg=0., **bounds)
     inputs = torch.eye(3)
@@ -148,6 +149,7 @@ def test_mask_projection_prefers_the_lowest_loss(monkeypatch, bounds, expected):
 def test_diagonal_derivatives_truncate_samples_and_keep_cardinality_penalty():
     """Check a known squared loss and the requested feature-count penalty."""
     selector = FeatureSelectionWrapper(nn.Identity(), 2, cardinality_k=1, lambda_reg=0.)
+    # 第二条样本刻意放大，若采样上限失效，梯度和二阶导都会明显变化。
     batches = [(torch.tensor([[1., 2.], [9., 9.]]), torch.zeros(2, 2))]
     gradient, hessian = selector.compute_mask_derivatives(
         batches, nn.MSELoss(), hessian_mode="diagonal", max_samples=1,

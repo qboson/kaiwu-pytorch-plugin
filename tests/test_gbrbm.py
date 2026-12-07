@@ -235,8 +235,9 @@ class TestGaussianBernoulliRestrictedBoltzmannMachine(unittest.TestCase):
 
     def test_gibbs_sampling_keeps_requested_chains_and_discards_burn_in(self):
         """Exercise hidden-state, external-solver, and random initialization."""
+        # 固定并恢复 CPU 随机状态；检查样本结构，不依赖某条特定的采样轨迹。
         with torch.random.fork_rng(devices=[]):
-            torch.manual_seed(19)
+            torch.random.default_generator.manual_seed(19)
             for initial in (
                 {"s_bernoulli": torch.zeros((2, 2), dtype=torch.float64)},
                 {"sampler": DummySampler()},

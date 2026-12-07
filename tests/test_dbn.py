@@ -11,7 +11,9 @@ def test_transform_and_reconstruction_match_the_rbm_equations():
     """Run two real RBM layers with fixed parameters and check the result."""
     model = UnsupervisedDBN([2, 1])
     model.device = torch.device("cpu")
-    assert model.create_rbm_layer(3) is model
+    # 随机初始化仅用于建层，测试使用下面的固定权重，并恢复调用方的随机状态。
+    with torch.random.fork_rng(devices=[]):
+        assert model.create_rbm_layer(3) is model
     first, second = model.rbm_layers
     first_weights = torch.tensor([[1., -1.], [0., 2.], [-1., 0.]])
     second_weights = torch.tensor([[2.], [-1.]])
@@ -29,6 +31,7 @@ def test_transform_and_reconstruction_match_the_rbm_equations():
     assert model.mark_as_trained() is model
 
     inputs = torch.tensor([[1., 0., 1.], [0., 1., 0.]])
+    # 手算两层隐藏状态和第一层重建，避免用待测接口本身来生成期望值。
     hidden = torch.sigmoid(inputs @ first_weights + first_bias[3:])
     output = torch.sigmoid(hidden @ second_weights + second_bias[2:])
     np.testing.assert_allclose(model.transform(inputs.numpy().astype(np.float64)), output.numpy())
