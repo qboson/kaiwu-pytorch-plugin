@@ -138,6 +138,50 @@ def test_missing_cache_helper_falls_back_to_activation(
     assert mock_init == [("u-5", "c-5")]
 
 
+def test_cache_hit_reports_cached_status(monkeypatch, mock_init, capsys):
+    monkeypatch.setattr(
+        license_activate, "read_cached_license",
+        lambda *args, **kwargs: ({"user_id": "cached"}, "cached-code"))
+    status = license_activate.ensure_license()
+    assert status == "cached"
+    assert mock_init == []
+    assert "[license] OK (cached)" in capsys.readouterr().out
+
+
+def test_activation_reports_activated_status(
+        monkeypatch, mock_init, no_cached_license, capsys):
+    monkeypatch.setenv("USER_ID", "u-6")
+    monkeypatch.setenv("SDK_CODE", "c-6")
+    status = license_activate.ensure_license()
+    assert status == "activated"
+    assert "[license] OK (activated)" in capsys.readouterr().out
+
+
+def test_notebook_prompts_in_cell_and_activates(
+        monkeypatch, mock_init, no_env, no_cached_license, capsys):
+    # Simulate a Jupyter kernel process: ipykernel present in sys.modules,
+    # stdin NOT a tty (kernel-delivered stdin).  The gate must prompt
+    # in-cell instead of exiting, and report the activated status.
+    monkeypatch.setitem(sys.modules, "ipykernel", type(sys)("ipykernel"))
+    monkeypatch.setattr(sys, "stdin", _FakeStdin(tty=False))
+    answers = iter(["nb-user", "nb-code"])
+    monkeypatch.setattr(license_activate, "_hidden_input",
+                        lambda prompt: next(answers))
+    status = license_activate.ensure_license()
+    assert mock_init == [("nb-user", "nb-code")]
+    assert status == "activated"
+
+
+def test_notebook_ci_environment_still_fails_fast(
+        monkeypatch, no_env, no_cached_license):
+    # A notebook-style process under CI must keep the fail-fast guard.
+    monkeypatch.setitem(sys.modules, "ipykernel", type(sys)("ipykernel"))
+    monkeypatch.setenv("CI", "1")
+    monkeypatch.setattr(sys, "stdin", _FakeStdin(tty=False))
+    with pytest.raises(SystemExit):
+        license_activate.ensure_license()
+
+
 def test_verify_reports_cached_license(monkeypatch, capsys):
     class FakeSampler:
         def __init__(self, **kwargs):
