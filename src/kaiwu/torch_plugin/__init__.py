@@ -17,9 +17,10 @@ from .bm.equilibrium_propagation import EPConv2d, EPLinear, EquilibriumPropagati
 from .bm.full_boltzmann_machine import BoltzmannMachine
 from .bm.restricted_boltzmann_machine import RestrictedBoltzmannMachine
 from .optimization import FeatureSelectionWrapper, QuadraticLinearSolver, plugin, qubo
-from .quantum_ai import _qdiffusion_sampling, qdeq, qdiffusion, qvae, qvae_dist_util
+from .quantum_ai import _qdiffusion_sampling, qdeq, qdiffusion, qmoe, qvae, qvae_dist_util
 from .quantum_ai.qdeq import QDEQ, QDEQConfig
 from .quantum_ai.qdiffusion import EnergyModel, QDiffusion, QDiffusionConfig
+from .quantum_ai.qmoe import IsingMoERouter, QMoEConfig, QMoELayer
 from .quantum_ai.qvae import QVAE
 from .usage_stats import (
     enable_usage_stats,
@@ -39,6 +40,7 @@ for _name, _module in {
     "qdeq": qdeq,
     "qdiffusion": qdiffusion,
     "_qdiffusion_sampling": _qdiffusion_sampling,
+    "qmoe": qmoe,
     "qvae": qvae,
     "qvae_dist_util": qvae_dist_util,
     "maifs": maifs,
@@ -76,6 +78,9 @@ __all__ = [
     "EPConv2d",
     "QDiffusion",
     "QDiffusionConfig",
+    "QMoEConfig",
+    "IsingMoERouter",
+    "QMoELayer",
     "FeatureSelectionWrapper",
     "QuadraticLinearSolver",
     "enable_usage_stats",

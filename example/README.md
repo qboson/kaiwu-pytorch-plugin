@@ -33,6 +33,13 @@ simulated annealing, CIM or the Anderson baseline. See
 pandas
 ```
 
+### QMoE
+
+`example/qmoe/` compares greedy Top-k routing with joint Ising routing on a
+three-class sensor task generated in PyTorch. The default CPU comparison uses
+deterministic local search and reports accuracy and validation expert loads.
+[Commands and measured results](qmoe/README.md)
+
 ### Equilibrium Propagation
 
 `example/ep_mnist/` trains a 784-128-10 equilibrium-propagation network on the
