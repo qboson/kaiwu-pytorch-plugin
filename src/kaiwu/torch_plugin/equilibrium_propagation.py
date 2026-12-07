@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from functools import partial
 from typing import Any
 
 
@@ -155,6 +156,24 @@ class EPConv2d(nn.Module):
         return self.bias.repeat_interleave(positions)
 
 
+def _coupling_block(
+    layer: nn.Module, index: int, blocks: dict[int, torch.Tensor] | None
+) -> torch.Tensor:
+    """Reuse a built-in coupling while allowing custom drives and layers to vary per solve."""
+    if blocks is not None and index in blocks:
+        return blocks[index]
+    # Symmetry counts each coupling twice in the quadratic form.
+    block = 0.5 * layer.coupling().detach().to(torch.float64).cpu()
+    if (
+        blocks is not None
+        and type(layer) in (EPLinear, EPConv2d)
+        and "coupling" not in vars(layer)
+        and "drive" not in vars(layer)
+    ):
+        blocks[index] = block
+    return block
+
+
 class EquilibriumPropagation(nn.Module):
     """Equilibrium-propagation network built from a stack of layers.
 
@@ -250,6 +269,16 @@ class EquilibriumPropagation(nn.Module):
         Raises:
             ValueError: If ``beta > 0`` and ``target`` is missing.
         """
+        return self._ising_matrix(inputs, target, beta, coupling_blocks=None)
+
+    def _ising_matrix(
+        self,
+        inputs: torch.Tensor,
+        target: torch.Tensor | None,
+        beta: float,
+        coupling_blocks: dict[int, torch.Tensor] | None,
+    ) -> np.ndarray:
+        """Assemble one sample matrix, reusing built-in coupling blocks within a batch."""
         beta = float(beta)
         if beta > 0.0 and target is None:
             raise ValueError("the nudged phase requires a target")
@@ -266,8 +295,7 @@ class EquilibriumPropagation(nn.Module):
                     drive = layer.drive(inputs.reshape(1, -1).to(layer.weight.dtype))
                     field = field + drive.reshape(-1).to(torch.float64)
                 else:
-                    # Symmetry counts each coupling twice in the quadratic form.
-                    block = 0.5 * layer.coupling().detach().to(torch.float64).cpu()
+                    block = _coupling_block(layer, index, coupling_blocks)
                     rows = slice(starts[index - 1], starts[index])
                     matrix[rows, cols] = block
                     matrix[cols, rows] = block.T
@@ -288,6 +316,9 @@ class EquilibriumPropagation(nn.Module):
     ) -> list[torch.Tensor]:
         """Relax each row with ``sampler`` and return the lowest-energy spins.
 
+        Built-in layers share their inter-layer couplings within this call.
+        Each sample has its own Ising matrix and local fields.
+
         Args:
             inputs: Clamped inputs of shape ``(B, n_in)``.
             sampler: Kaiwu optimizer whose ``solve(ising_mat)`` returns ``+-1``
@@ -306,9 +337,15 @@ class EquilibriumPropagation(nn.Module):
                 Ising matrix size.
         """
         rows: list[np.ndarray] = []
+        matrix_for_row = self.ising_matrix
+        if (
+            inputs.shape[0] > 1
+            and getattr(matrix_for_row, "__func__", None) is EquilibriumPropagation.ising_matrix
+        ):
+            matrix_for_row = partial(self._ising_matrix, coupling_blocks={})
         for index in range(inputs.shape[0]):
             row_target = None if target is None else target[index]
-            ising_mat = self.ising_matrix(inputs[index], row_target, beta)
+            ising_mat = matrix_for_row(inputs[index], row_target, beta)
             with kpp_caller_context():
                 solution = sampler.solve(ising_mat)
             spins = np.atleast_2d(np.asarray(solution, dtype=np.float64))
