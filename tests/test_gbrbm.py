@@ -233,5 +233,43 @@ class TestGaussianBernoulliRestrictedBoltzmannMachine(unittest.TestCase):
         torch.testing.assert_close(bm.linear_bias.detach(), linear.to(torch.float64))
 
 
+class TestIsingConversionGrad(unittest.TestCase):
+    """The Ising conversion targets a NumPy solver and must not build autograd."""
+
+    def setUp(self) -> None:
+        self.bm = GaussianBernoulliRestrictedBoltzmannMachine(
+            num_visible=5, num_hidden=3, device=torch.device("cpu")
+        )
+
+    def test_conversion_saves_no_backward_tensors(self):
+        saved = []
+        with torch.autograd.graph.saved_tensors_hooks(
+            lambda t: (saved.append(t), t)[1], lambda t: t
+        ):
+            self.bm._to_ising_matrix()
+        self.assertEqual(saved, [], "Ising conversion must not retain autograd tensors")
+
+    def test_conversion_restores_caller_grad_mode(self):
+        torch.set_grad_enabled(True)
+        self.bm._to_ising_matrix()
+        self.assertTrue(torch.is_grad_enabled(), "caller grad mode must be restored")
+
+        torch.set_grad_enabled(False)
+        try:
+            self.bm._to_ising_matrix()
+            self.assertFalse(torch.is_grad_enabled(), "caller no_grad must be preserved")
+        finally:
+            torch.set_grad_enabled(True)
+
+    def test_forward_still_backprops_after_conversion(self):
+        self.bm._to_ising_matrix()
+        x = torch.rand(2, self.bm.num_gaussian + self.bm.num_bernoulli)
+        self.bm(x).sum().backward()
+        self.assertTrue(
+            any(p.grad is not None for p in self.bm.parameters()),
+            "energy training must still backprop after an Ising conversion",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
