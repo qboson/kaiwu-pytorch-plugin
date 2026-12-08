@@ -165,3 +165,24 @@ leidenalg
 scib_metrics
 scgraph
 ```
+
+---
+
+### Feature Selection: MAIFS on Clinical Diabetes Regression
+
+`example/maifs_diabetes/` applies `FeatureSelectionWrapper` (MAIFS) to
+scikit-learn's bundled clinical Diabetes regression dataset (`load_diabetes`,
+442 patients, 10 physiological features) with a leakage-free `train` / `val` /
+`test` split and training-only `StandardScaler` normalization. It runs
+completely offline on CPU using the built-in `local_search` QUBO solver (no
+Kaiwu license required), compares a 10-feature baseline against top-$k$
+selected clinical features (such as `bmi`, `bp`, `s5`), and reports validation
+and test MSE / $R^2$. Run via `python example/maifs_diabetes/train_diabetes.py`.
+See [example/maifs_diabetes/README.md](maifs_diabetes/README.md) for details
+and CLI options.
+
+**Dependencies**
+
+```
+scikit-learn
+```
