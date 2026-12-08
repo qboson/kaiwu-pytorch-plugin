@@ -43,17 +43,19 @@ class CosineScheduleWithWarmup(LambdaLR):
         )
 
 
-def process_solve_graph_worker(params):
+def process_solve_graph_worker(params, set_worker_log_level=True):
     """子进程执行的具体采样逻辑。
 
     Args:
         params (tuple): 包含共享模型、采样器、可见层数据分片、输出维度、起始索引的元组。
+        set_worker_log_level (bool): 是否在工作进程中降低 SDK 日志级别。
 
     Returns:
         tuple: (state_v_chunk, state_vi_chunk) 采样后的张量结果。
     """
     bm_shared, sampler, s_visible_chunk, num_output = params
-    kw.common.set_log_level("ERROR")
+    if set_worker_log_level:
+        kw.common.set_log_level("ERROR")
     # 在不计算梯度的情况下进行采样
     with torch.no_grad():
         # 正相位采样 (Condition Sample)
@@ -110,15 +112,7 @@ class Trainer:
             "momentum_rate": 0.0,
         }
         self.bm_net = BoltzmannMachine(num_nodes=self.num_visible + self.num_hidden)
-
-        # 核心：将模型参数移动到共享内存中，供多进程直接访问
-        if self.bm_net.device.type != "cpu":
-            self.bm_net_cpu = BoltzmannMachine(
-                num_nodes=self.num_visible + self.num_hidden
-            ).to(torch.device("cpu"))
-        else:
-            self.bm_net_cpu = self.bm_net
-        self.bm_net_cpu.share_memory()
+        self.bm_net_cpu = None
 
         self.cost_param = {"alpha": 0.5, "beta": 0.5}
 
@@ -183,8 +177,18 @@ class Trainer:
         step = 0
         self.saver.save_info(self.bm_net, save_path, 0, 0.0)
 
-        # 预先分配 Pool 以减少重复创建开销
-        pool = mp.Pool(processes=num_processes)
+        if num_processes == 1:
+            pool = None
+        else:
+            # Create shared CPU parameters only for the parallel sampling path.
+            if self.bm_net.device.type != "cpu":
+                self.bm_net_cpu = BoltzmannMachine(
+                    num_nodes=self.num_visible + self.num_hidden
+                ).to(torch.device("cpu"))
+            else:
+                self.bm_net_cpu = self.bm_net
+            self.bm_net_cpu.share_memory()
+            pool = mp.Pool(processes=num_processes)
 
         while step < max_steps:
             for batch_data in self.data:
@@ -198,23 +202,23 @@ class Trainer:
                 # 这个步骤通常对整个模型进行，直接由主进程执行
                 state_all = self.bm_net.sample(self.worker).detach()
 
-                # 2. 多进程并行正相位采样 (共享存储模式)
-                # 将本批次数据设为共享内存
-                self._sync_gpu_to_cpu()
-                cpu_data = batch_data.cpu().share_memory_()
-
-                # 按进程数切分数据
-                chunks = torch.chunk(cpu_data, num_processes)
-
-                # 准备子进程参数 (传递共享的模型对象)
-                sd_args = [
-                    (self.bm_net_cpu, self.worker, chunk, self.num_output)
-                    for chunk in chunks
-                    if chunk.size(0) > 0
-                ]
-
-                # 并行执行采样
-                all_results = pool.map(process_solve_graph_worker, sd_args)
+                # 2. Positive-phase sampling: run inline for one process, or
+                # share the model/data only when parallel workers are requested.
+                if pool is None:
+                    params = (self.bm_net, self.worker, batch_data, self.num_output)
+                    all_results = [
+                        process_solve_graph_worker(params, set_worker_log_level=False)
+                    ]
+                else:
+                    self._sync_gpu_to_cpu()
+                    cpu_data = batch_data.cpu().share_memory_()
+                    chunks = torch.chunk(cpu_data, num_processes)
+                    sd_args = [
+                        (self.bm_net_cpu, self.worker, chunk, self.num_output)
+                        for chunk in chunks
+                        if chunk.size(0) > 0
+                    ]
+                    all_results = pool.map(process_solve_graph_worker, sd_args)
 
                 # 3. 汇总结果并计算 Loss
                 kl_divergence = torch.tensor(0.0, device=state_all.device)
@@ -271,5 +275,6 @@ class Trainer:
                     t_now = time.time()
                     self.saver.save_info(self.bm_net, save_path, step, t_now - t_start)
 
-        pool.close()
-        pool.join()
+        if pool is not None:
+            pool.close()
+            pool.join()
