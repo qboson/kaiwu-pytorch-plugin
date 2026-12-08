@@ -42,6 +42,7 @@ def parse_args():
     parser.add_argument("--early-stopping-patience", type=int, default=10)
     parser.add_argument("--checkpoint-every", type=int, default=10)
     parser.add_argument("--val-percentage", type=float, default=0.1)
+    parser.add_argument("--validation-group-key", help="AnnData.obs column for group holdout")
     parser.add_argument("--hidden-dim", type=int, default=512)
     parser.add_argument("--latent-dim", type=int, default=256)
     parser.add_argument("--num-visible", type=int, default=128)
@@ -107,7 +108,13 @@ def main():
 
     x = trainer.adata_to_array(adata)
     batch_indices = trainer.batch_indices(adata, params["batch_key"])
-    train_loader, val_loader, eval_loader = trainer.make_loaders(x, batch_indices)
+    validation_key = getattr(args, "validation_group_key", None)
+    split_options = {}
+    if validation_key is not None:
+        if validation_key not in adata.obs:
+            raise ValueError(f"Validation group column {validation_key!r} not found in AnnData.obs")
+        split_options["validation_groups"] = adata.obs[validation_key].to_numpy()
+    train_loader, val_loader, eval_loader = trainer.make_loaders(x, batch_indices, **split_options)
     # 模型维度依赖输入基因数和 batch 类别数，因此在数据加载后创建。
     model, vae_optimizer, bm_optimizer = trainer.create_model(
         adata.n_vars, train_loader

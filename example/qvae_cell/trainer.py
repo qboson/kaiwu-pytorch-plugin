@@ -4,9 +4,10 @@ from types import SimpleNamespace
 
 import kaiwu as kw
 import numpy as np
+import pandas as pd
 import torch
 from tqdm import tqdm
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import GroupShuffleSplit, train_test_split
 from torch.utils.data import DataLoader, TensorDataset
 
 from kaiwu.classical import SimulatedAnnealingOptimizer
@@ -56,14 +57,23 @@ class Trainer:
         self.n_batches = len(batch_categories.cat.categories)
         return batch_categories.cat.codes.to_numpy()
 
-    def make_loaders(self, x, batch_indices):
+    def make_loaders(self, x, batch_indices, *, validation_groups=None):
         """构造训练、验证和全量评估 DataLoader。"""
         # 训练/验证只划分细胞索引，保证表达矩阵和 batch 索引保持同步。
-        train_idx, val_idx = train_test_split(
-            np.arange(x.shape[0]),
-            test_size=self.args.val_percentage,
-            random_state=self.args.seed,
-        )
+        if validation_groups is None:
+            train_idx, val_idx = train_test_split(
+                np.arange(x.shape[0]),
+                test_size=self.args.val_percentage,
+                random_state=self.args.seed,
+            )
+        else:
+            groups = np.asarray(validation_groups)
+            if groups.shape != (x.shape[0],) or pd.isna(groups).any():
+                raise ValueError("Validation groups require one nonmissing value per cell")
+            splitter = GroupShuffleSplit(
+                n_splits=1, test_size=self.args.val_percentage, random_state=self.args.seed,
+            )
+            train_idx, val_idx = next(splitter.split(x, groups=groups))
         x_tensor = torch.tensor(x, dtype=torch.float32)
         batch_tensor = torch.tensor(batch_indices, dtype=torch.long)
         return (
