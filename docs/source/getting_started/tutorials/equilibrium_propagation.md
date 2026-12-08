@@ -14,6 +14,11 @@ Beta is 2, initialization scale 2, batch size 20, learning rate 0.05 and SA
 iterations per temperature 50. `--validation-only` excludes the test set.
 `--evaluate` restores a checkpoint for evaluation, not training resume.
 
+Custom EP convolutional layers accept rectangular kernels and separate spatial
+stride, padding, or dilation. For example, `EPConv2d((1, 9, 12), 2, (2, 3),
+stride=(2, 1), dilation=(2, 1))` uses PyTorch's convolution layout for both its
+drive and the coupling matrix passed to the sampler.
+
 ## Reference observations
 
 | Execution | Test accuracy | Total (min) | SA (min) | Non-SA (min) |

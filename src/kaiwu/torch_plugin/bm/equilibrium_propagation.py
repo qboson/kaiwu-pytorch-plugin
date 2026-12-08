@@ -19,6 +19,7 @@ a caller-supplied Kaiwu optimizer, as the Boltzmann machines do.
 from __future__ import annotations
 
 import math
+import operator
 from collections.abc import Sequence
 from typing import Any
 
@@ -75,6 +76,20 @@ class EPLinear(nn.Module):
         return self.bias
 
 
+def _spatial_pair(value, name, minimum):
+    """Normalize a scalar or a height/width pair for a convolution argument."""
+    try:
+        if isinstance(value, (int, np.integer)):
+            values = (int(value), int(value))
+        else:
+            values = tuple(operator.index(item) for item in value)
+    except TypeError as error:
+        raise ValueError(f"{name} must be an integer or two integers") from error
+    if len(values) != 2 or any(item < minimum for item in values):
+        raise ValueError(f"{name} needs two values of at least {minimum}")
+    return values
+
+
 class EPConv2d(nn.Module):
     """Convolutional layer over a ``(channels, height, width)`` previous layer.
 
@@ -85,11 +100,12 @@ class EPConv2d(nn.Module):
         in_shape: ``(channels, height, width)`` of the
             previous layer.
         out_channels: Number of output channels.
-        kernel_size: Side of the square kernel.
-        stride: Convolution stride.
-        padding: Zero padding on each side.
+        kernel_size: An integer or a (height, width) pair.
+        stride: Integer stride or one stride per spatial axis.
+        padding: Integer padding or one value per spatial axis.
         device: Parameter device. Defaults to CPU.
         dtype: Parameter dtype.
+        dilation: Integer dilation or one dilation per spatial axis.
 
     Raises:
         ValueError: If the kernel does not fit the padded input.
@@ -99,31 +115,42 @@ class EPConv2d(nn.Module):
         self,
         in_shape: Sequence[int],
         out_channels: int,
-        kernel_size: int,
-        stride: int = 1,
-        padding: int = 0,
+        kernel_size: int | Sequence[int],
+        stride: int | Sequence[int] = 1,
+        padding: int | Sequence[int] = 0,
         device: torch.device | str | None = None,
         dtype: torch.dtype = torch.float32,
+        *,
+        dilation: int | Sequence[int] = 1,
     ) -> None:
         super().__init__()
         self.in_shape = tuple(int(size) for size in in_shape)
-        self.stride = int(stride)
-        self.padding = int(padding)
+        kernel = _spatial_pair(kernel_size, "kernel_size", 1)
+        strides = _spatial_pair(stride, "stride", 1)
+        pads = _spatial_pair(padding, "padding", 0)
+        self.dilation = _spatial_pair(dilation, "dilation", 1)
+        self.stride = strides[0] if isinstance(stride, (int, np.integer)) else strides
+        self.padding = pads[0] if isinstance(padding, (int, np.integer)) else pads
+        if len(self.in_shape) != 3 or min(self.in_shape) <= 0 or int(out_channels) <= 0:
+            raise ValueError("EPConv2d needs positive input and output dimensions")
         channels, height, width = self.in_shape
-        out_height = (height + 2 * self.padding - int(kernel_size)) // self.stride + 1
-        out_width = (width + 2 * self.padding - int(kernel_size)) // self.stride + 1
+        out_height, out_width = (
+            (size + 2 * pad - dil * (extent - 1) - 1) // step + 1
+            for size, pad, dil, extent, step in zip(
+                (height, width), pads, self.dilation, kernel, strides
+            )
+        )
         if out_height <= 0 or out_width <= 0:
             raise ValueError(f"kernel {kernel_size} does not fit input {self.in_shape}")
         self.out_shape = (int(out_channels), out_height, out_width)
         self.in_features = channels * height * width
         self.out_features = int(out_channels) * out_height * out_width
-        limit = 1.0 / math.sqrt(channels * int(kernel_size) ** 2)
+        limit = 1.0 / math.sqrt(channels * math.prod(kernel))
         self.weight = nn.Parameter(
             torch.empty(
                 int(out_channels),
                 channels,
-                int(kernel_size),
-                int(kernel_size),
+                *kernel,
                 dtype=dtype,
                 device=device,
             ).uniform_(-limit, limit)
@@ -133,7 +160,9 @@ class EPConv2d(nn.Module):
     def drive(self, previous: torch.Tensor) -> torch.Tensor:
         """Convolve rows of shape ``(B, in_features)`` and flatten the result."""
         images = previous.reshape(-1, *self.in_shape)
-        output = F.conv2d(images, self.weight, stride=self.stride, padding=self.padding)
+        output = F.conv2d(
+            images, self.weight, stride=self.stride, padding=self.padding, dilation=self.dilation
+        )
         return output.reshape(images.shape[0], self.out_features)
 
     def forward(self, previous: torch.Tensor) -> torch.Tensor:
