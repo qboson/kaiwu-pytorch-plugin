@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> Dear developers participating in the OpenAtom TaiYi Competition:
+>
+> This season's event is drawing to a close. PRs submitted on or before December 10 will be processed by the community before the end of December. PRs submitted after December 10 will be processed uniformly starting in 2027. Please take note of these deadlines.
+
 <img src="https://img.shields.io/badge/Python-3.10%20%7C%203.12%20%7C%203.14-blue" alt="Python Version"> <img src="https://img.shields.io/badge/License-Apache%202.0-green" alt="License"> <img src="https://img.shields.io/badge/x86__64-supported-6C8CD5" alt="x86_64"> <img src="https://img.shields.io/badge/ARM64-supported-6C8CD5" alt="ARM64"> <img src="https://img.shields.io/badge/RISC--V-supported-6C8CD5" alt="RISC-V">
 
 # Kaiwu-PyTorch-Plugin
