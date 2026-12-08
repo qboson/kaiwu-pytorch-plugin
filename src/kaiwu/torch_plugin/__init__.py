@@ -16,7 +16,16 @@ from .bm.dbn import UnsupervisedDBN
 from .bm.equilibrium_propagation import EPConv2d, EPLinear, EquilibriumPropagation
 from .bm.full_boltzmann_machine import BoltzmannMachine
 from .bm.restricted_boltzmann_machine import RestrictedBoltzmannMachine
-from .optimization import FeatureSelectionWrapper, QuadraticLinearSolver, plugin, qubo
+from .optimization import (
+    FeatureSelectionWrapper,
+    IsingStructuredPruner,
+    QPruneConfig,
+    QPruneResult,
+    QuadraticLinearSolver,
+    plugin,
+    qprune,
+    qubo,
+)
 from .quantum_ai import _qdiffusion_sampling, qdeq, qdiffusion, qvae, qvae_dist_util
 from .quantum_ai.qdeq import QDEQ, QDEQConfig
 from .quantum_ai.qdiffusion import EnergyModel, QDiffusion, QDiffusionConfig
@@ -44,6 +53,7 @@ for _name, _module in {
     "maifs": maifs,
     "maifs.plugin": plugin,
     "maifs.qubo": qubo,
+    "qprune": qprune,
 }.items():
     _legacy_name = f"{__name__}.{_name}"
     sys.modules[_legacy_name] = _module
@@ -78,6 +88,9 @@ __all__ = [
     "QDiffusionConfig",
     "FeatureSelectionWrapper",
     "QuadraticLinearSolver",
+    "QPruneConfig",
+    "QPruneResult",
+    "IsingStructuredPruner",
     "enable_usage_stats",
     "disable_usage_stats",
     "is_usage_stats_enabled",
