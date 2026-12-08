@@ -3,6 +3,7 @@
 import importlib
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -16,6 +17,7 @@ pytest.importorskip("seaborn")
 def cli(monkeypatch):
     path = Path(__file__).resolve().parents[1] / "example" / "qvae_cell"
     monkeypatch.syspath_prepend(str(path))
+    monkeypatch.setitem(sys.modules, "license_activate", SimpleNamespace(ensure_license=lambda: None))
     for name in ("train_qvae_cell", "trainer", "models", "visualization"):
         monkeypatch.setitem(sys.modules, name, None)
         sys.modules.pop(name)
