@@ -1,4 +1,4 @@
-"""MAIFS: Model-Agnostic Ising Feature Selection."""
+"""Feature selection and precision optimization."""
 
 from __future__ import annotations
 
