@@ -112,12 +112,8 @@ msgid "Neurons as Spins, Synapses as Couplings"
 msgstr "Neurons as Spins, Synapses as Couplings"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:28
-msgid ""
-"The transition from magnetic spins to neural networks requires only a change"
-" of interpretation:"
-msgstr ""
-"The transition from magnetic spins to neural networks requires only a change"
-" of interpretation:"
+msgid "For neurons encoded as $\\{-1,+1\\}$ spins, the transition from magnetic spins to neural networks uses this dictionary:"
+msgstr "For neurons encoded as $\\{-1,+1\\}$ spins, the transition from magnetic spins to neural networks uses this dictionary:"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md
 msgid "Physics (Ising Model)"
@@ -133,9 +129,8 @@ msgid "Spin $s_i \\in {-1, +1}$"
 msgstr "Spin $s_i \\in {-1, +1}$"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md
-#, python-brace-format
-msgid "Neuron state $x_i \\in {0, 1}$ or ${-1, +1}$"
-msgstr "Neuron state $x_i \\in {0, 1}$ or ${-1, +1}$"
+msgid "Neuron state $x_i \\in {-1, +1}$"
+msgstr "Neuron state $x_i \\in {-1, +1}$"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md
 #, python-brace-format
@@ -164,12 +159,8 @@ msgid "Stochasticity (inverse temperature $\\beta = 1/T$)"
 msgstr "Stochasticity (inverse temperature $\\beta = 1/T$)"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:37
-msgid ""
-"With this dictionary, the energy function of a recurrent neural network "
-"becomes:"
-msgstr ""
-"With this dictionary, the energy function of a recurrent neural network "
-"becomes:"
+msgid "With this dictionary, the energy function of a recurrent neural network becomes (the $0/1$ encoding requires the coefficient transformation in Section 1.2):"
+msgstr "With this dictionary, the energy function of a recurrent neural network becomes (the $0/1$ encoding requires the coefficient transformation in Section 1.2):"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:39
 #, python-brace-format
@@ -339,10 +330,8 @@ msgid "From Deterministic Dynamics to Stochastic Search"
 msgstr "From Deterministic Dynamics to Stochastic Search"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:71
-msgid ""
-"Hopfield's original network employed deterministic, asynchronous updates:"
-msgstr ""
-"Hopfield's original network employed deterministic, asynchronous updates:"
+msgid "Hopfield's original network employed deterministic, asynchronous updates for states $x_i \\in \\{-1,+1\\}$:"
+msgstr "Hopfield's original network employed deterministic, asynchronous updates for states $x_i \\in \\{-1,+1\\}$:"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:73
 #, python-brace-format
@@ -360,14 +349,8 @@ msgstr ""
 "may get stuck in a spurious state rather than the intended memory."
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:77
-msgid ""
-"The **Boltzmann Machine** introduces a crucial modification: updates become "
-"**stochastic**. At a finite temperature $T$, a neuron $i$ is set to state "
-"$1$ with probability:"
-msgstr ""
-"The **Boltzmann Machine** introduces a crucial modification: updates become "
-"**stochastic**. At a finite temperature $T$, a neuron $i$ is set to state "
-"$1$ with probability:"
+msgid "The **Boltzmann Machine** introduces a crucial modification: updates become **stochastic**. For states $x_i \\in \\{0,1\\}$, at a finite temperature $T$ a neuron $i$ is set to state $1$ with probability:"
+msgstr "The **Boltzmann Machine** introduces a crucial modification: updates become **stochastic**. For states $x_i \\in \\{0,1\\}$, at a finite temperature $T$ a neuron $i$ is set to state $1$ with probability:"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-spinglass.md:79
 msgid "P(x_i = 1) = \\sigma\\left( \\frac{\\sum_j w_{ij} x_j + b_i}{T} \\right)"
@@ -547,3 +530,7 @@ msgstr ""
 
 #~ msgid "$$P(x_i = 1) = \\sigma\\left( \\frac{\\sum_j w_{ij} x_j + b_i}{T} \\right)$$"
 #~ msgstr ""
+
+
+msgid "For $s_i \\in \\{-1,+1\\}$ with local field $H_i = \\sum_j J_{ij}s_j + h_i$ and energy contribution $-s_i H_i$, the corresponding update is $P(s_i=+1 \\mid \\mathbf{s}_{-i}) = \\sigma(2H_i/T)$. The factor of two comes from the energy difference between $s_i=-1$ and $s_i=+1$."
+msgstr "For $s_i \\in \\{-1,+1\\}$ with local field $H_i = \\sum_j J_{ij}s_j + h_i$ and energy contribution $-s_i H_i$, the corresponding update is $P(s_i=+1 \\mid \\mathbf{s}_{-i}) = \\sigma(2H_i/T)$. The factor of two comes from the energy difference between $s_i=-1$ and $s_i=+1$."

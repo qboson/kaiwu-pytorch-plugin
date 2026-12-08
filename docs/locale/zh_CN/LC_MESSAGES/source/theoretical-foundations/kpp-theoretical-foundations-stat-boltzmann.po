@@ -303,18 +303,8 @@ msgid "The Boltzmann Distribution in Neural Networks"
 msgstr "神经网络中的玻尔兹曼分布"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:79
-#, python-brace-format
-msgid ""
-"Translating the physical expression into the language of neural networks "
-"requires only a redefinition of variables. For a Boltzmann machine with "
-"binary units $\\mathbf{x} \\in \\{0,1\\}^N$ (or equivalently "
-"$\\{-1,+1\\}^N$), we absorb the Boltzmann constant into the temperature "
-"parameter and define the **energy function** $E_\\theta(\\mathbf{x})$ "
-"parameterized by biases $\\mathbf{b}$ and symmetric weights $\\mathbf{W}$:"
-msgstr ""
-"把物理表达式翻译成神经网络语言，只需要重新定义变量。对于一个包含二值单元 $\\mathbf{x} \\in \\{0,1\\}^N$（或等价地 "
-"$\\{-1,+1\\}^N$）的玻尔兹曼机，我们把玻尔兹曼常数吸收到温度参数中，并定义由偏置 $\\mathbf{b}$ 和对称权重 "
-"$\\mathbf{W}$ 参数化的 **能量函数** $E_\\theta(\\mathbf{x})$："
+msgid "For a Boltzmann machine with binary units $\\mathbf{x} \\in \\{0,1\\}^N$, we absorb the Boltzmann constant into the temperature parameter and define the **energy function** $E_\\theta(\\mathbf{x})$ parameterized by biases $\\mathbf{b}$ and symmetric weights $\\mathbf{W}$:"
+msgstr "对于二值状态 $\\mathbf{x} \\in \\{0,1\\}^N$ 的玻尔兹曼机，将玻尔兹曼常数并入温度，并用偏置 $\\mathbf{b}$ 和对称权重 $\\mathbf{W}$ 定义能量函数 $E_\\theta(\\mathbf{x})$："
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:81
 #, python-brace-format
@@ -601,3 +591,7 @@ msgstr "$Z$ 的不可处理性推动了近似推断和学习算法的发展，�
 
 #~ msgid "$$P(x_i = 1) = \\sigma\\left( \\sum_j w_{ij} x_j + b_i \\right)$$"
 #~ msgstr ""
+
+
+msgid "The spin encoding $s_i=2x_i-1$ is equivalent only after transforming the coefficients: for the energy above, $J_{ij}=w_{ij}/4$ and $h_i=b_i/2+\\sum_{j\\ne i}w_{ij}/4$, up to an additive energy constant. Its conditional update uses $\\sigma(2H_i/T)$, as described in Section 1.1, rather than the $0/1$ update with unchanged coefficients."
+msgstr "自旋编码 $s_i=2x_i-1$ 仅在转换系数后等价：对上述能量，$J_{ij}=w_{ij}/4$，$h_i=b_i/2+\\sum_{j\\ne i}w_{ij}/4$，另有一个能量加法常数。其条件更新使用 $\\sigma(2H_i/T)$，见第 1.1 节；不能在系数不变时直接使用 $0/1$ 更新式。"
