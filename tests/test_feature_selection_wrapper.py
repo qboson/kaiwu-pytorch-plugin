@@ -130,12 +130,20 @@ def test_fit_weights_updates_mask_with_solver_kwargs(monkeypatch) -> None:
     ],
 )
 def test_mask_projection_prefers_the_lowest_loss(monkeypatch, bounds, expected):
-    """验证求解器给出的特征掩码超出数量限制时，包装器按最小损失增删特征。
+    """测试 FeatureSelectionWrapper.update_mask 对特征数量限制的投影。
+
+    测试方式:
+        固定线性模型权重 [1, 2, 3]，使用单位矩阵输入和真实 MSE。
+        让替身求解器分别返回全选 [1, 1, 1] 与全不选 [0, 0, 0]。
+
+    预期结果:
+        最多选 1 个时返回 [0, 0, 1]，至少选 2 个时返回 [0, 1, 1]。
+        两种情况都应保持求解器给出的原始掩码。
 
     Args:
-        monkeypatch: 临时替换求解器，使其返回越界掩码。
-        bounds: 当前用例的特征数量上限或下限。
-        expected: 投影后的预期二值掩码。
+            monkeypatch: 临时替换求解器，使其返回越界掩码。
+            bounds: 当前用例的特征数量上限或下限。
+            expected: 投影后的预期二值掩码。
     """
     weights = [1., 2., 3.]
     model = nn.Linear(3, 1, bias=False)
@@ -153,7 +161,16 @@ def test_mask_projection_prefers_the_lowest_loss(monkeypatch, bounds, expected):
 
 
 def test_diagonal_derivatives_truncate_samples_and_keep_cardinality_penalty():
-    """用可手算的平方损失验证样本截取、对角 Hessian 和特征数惩罚。"""
+    """测试 FeatureSelectionWrapper.compute_mask_derivatives 和 update_mask。
+
+    测试方式:
+        向恒等模型输入 [1, 2] 和刻意放大的 [9, 9]，目标为零。
+        使用 MSE，将样本上限设为 1、二阶导模式设为 diagonal，并约束只选 1 个特征。
+
+    预期结果:
+        梯度应为 [1, 4]，Hessian 应为对角矩阵 diag(1, 4)。
+        更新后的掩码应为 [1, 0]，只保留代价较低的特征。
+    """
     selector = FeatureSelectionWrapper(nn.Identity(), 2, cardinality_k=1, lambda_reg=0.)
     # 第二条样本刻意放大，若采样上限失效，梯度和二阶导都会明显变化。
     batches = [(torch.tensor([[1., 2.], [9., 9.]]), torch.zeros(2, 2))]
@@ -167,7 +184,14 @@ def test_diagonal_derivatives_truncate_samples_and_keep_cardinality_penalty():
 
 
 def test_linear_loss_has_zero_mask_hessian():
-    """验证线性损失对掩码的梯度为常数，二阶导数为零。"""
+    """测试 FeatureSelectionWrapper.compute_mask_derivatives 对线性损失的处理。
+
+    测试方式:
+        用恒等模型和输入 [1, 2]，将掩码后的各项相加得到线性损失。
+
+    预期结果:
+        梯度为 [1, 2]，Hessian 为 2×2 的全零矩阵。
+    """
     selector = FeatureSelectionWrapper(nn.Identity(), 2)
     inputs = torch.tensor([[1., 2.]])
     gradient, hessian = selector.compute_mask_derivatives(
@@ -179,7 +203,15 @@ def test_linear_loss_has_zero_mask_hessian():
 
 
 def test_derivatives_restore_model_state_after_invalid_loss():
-    """验证非法损失触发异常后，模型恢复训练模式和参数的梯度开关。"""
+    """测试 FeatureSelectionWrapper.compute_mask_derivatives 的校验与状态恢复。
+
+    测试方式:
+        构造一个权重可训练、偏置已冻结的线性模型。分别传入返回非标量的损失、空批次和非法模式。
+
+    预期结果:
+        三个场景都抛出 ValueError。非标量损失失败后，包装器和模型仍在训练模式，
+        权重仍可求梯度，偏置仍冻结。
+    """
     model = nn.Linear(2, 1)
     model.bias.requires_grad_(False)
     selector = FeatureSelectionWrapper(model, 2)
@@ -196,10 +228,16 @@ def test_derivatives_restore_model_state_after_invalid_loss():
 
 @pytest.mark.parametrize("inputs", [torch.tensor(1.), torch.ones(2, 3)])
 def test_mask_rejects_missing_or_mismatched_feature_axis(inputs):
-    """验证包装器拒绝标量输入和特征维度不匹配的输入。
+    """测试 FeatureSelectionWrapper.forward 对输入特征维度的校验。
+
+    测试方式:
+        对要求 2 个特征的包装器分别传入标量和最后一维为 3 的张量。
+
+    预期结果:
+        标量因缺少维度抛出 ValueError，宽度为 3 的输入因特征轴不匹配抛出 ValueError。
 
     Args:
-        inputs: 模拟缺少特征维度或特征数不匹配的张量。
+            inputs: 模拟缺少特征维度或特征数不匹配的张量。
     """
     selector = FeatureSelectionWrapper(nn.Identity(), 2)
     with pytest.raises(ValueError, match="dimension|feature axis"):

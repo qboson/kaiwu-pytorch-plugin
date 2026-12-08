@@ -236,22 +236,35 @@ def test_local_search_keeps_correct_existing_results_from_every_initial_state(
     ],
 )
 def test_precision_search_validates_configuration(options, error, message):
-    """验证精度搜索在调用 SDK 前拒绝非法配置。
+    """测试 PrecisionSplitExplorer.__init__ 的参数校验。
+
+    测试方式:
+        逐个传入缺失的容量上限、过低的目标或起始精度、反向的精度范围，以及两种非法步长。
+
+    预期结果:
+        max_bits 缺失、精度低于 2、上限低于起点或步长为 0 时抛出 ValueError。
+        步长为小数时抛出 TypeError。每种异常都应指出对应配置。
 
     Args:
-        options: 覆盖默认配置的非法选项。
-        error: 预期的异常类型。
-        message: 异常信息中应匹配的字段名。
+            options: 覆盖默认配置的非法选项。
+            error: 预期的异常类型。
+            message: 异常信息中应匹配的字段名。
     """
     with pytest.raises(error, match=message):
         qubo.PrecisionSplitExplorer(**({"max_bits": 8} | options))
 
 
 def test_precision_search_refines_at_the_capacity_boundary(monkeypatch):
-    """验证粗搜超出容量后，细搜会选中边界内最高的可行精度。
+    """测试 PrecisionSplitExplorer.search 的粗搜和细搜。
+
+    测试方式:
+        限制拆分后最多 4 个变量。让 SDK 拆分替身依次返回 3、6、4、5 个变量。
+
+    预期结果:
+        依次粗搜精度 3、6，再细搜精度 4、5。最终选择精度 4，拆分规模恰好是 4。
 
     Args:
-        monkeypatch: 替换 SDK 拆分函数，依次返回预设的问题规模。
+            monkeypatch: 替换 SDK 拆分函数，依次返回预设的问题规模。
     """
     explorer = qubo.PrecisionSplitExplorer(
         target_precision=2, max_bits=4, max_precision=8, min_precision=3,
@@ -291,10 +304,18 @@ def test_precision_search_refines_at_the_capacity_boundary(monkeypatch):
 
 
 def test_precision_search_reports_infeasible_split(monkeypatch):
-    """验证拆分搜索会拒绝非法矩阵，并报告容量不足导致的无解。
+    """测试 PrecisionSplitExplorer.search 和 restore_solution 的失败场景。
+
+    测试方式:
+        限制最多 2 个变量，分别尝试直接还原、搜索非方阵和 3×3 方阵，
+        最后让一个合法 2×2 方阵的拆分结果扩大到 3×3。
+
+    预期结果:
+        无搜索结果就还原、输入非方阵、原矩阵已超限都抛出 ValueError。
+        合法矩阵拆分后超限时抛出 RuntimeError，并报告首次拆分的规模为 3。
 
     Args:
-        monkeypatch: 替换 SDK 拆分函数，使合法输入拆分后也超过容量。
+            monkeypatch: 替换 SDK 拆分函数，使合法输入拆分后也超过容量。
     """
     explorer = qubo.PrecisionSplitExplorer(target_precision=2, max_bits=2)
     with pytest.raises(ValueError, match="before restoring"):
@@ -325,15 +346,23 @@ def test_precision_search_reports_infeasible_split(monkeypatch):
     ],
 )
 def test_solve_qubo_rejects_invalid_problems(quadratic, linear, initial, solver, options, message):
-    """验证 QUBO 求解入口在调用后台求解器之前检查输入。
+    """测试 solve_qubo 对模型数据和求解器选项的校验。
+
+    测试方式:
+        依次构造非方阵、长度不匹配的一次项、含无穷值的系数、错误的初始状态、
+        未知求解器，以及本地搜索和 SA 的零次迭代设置。
+
+    预期结果:
+        全部抛出 ValueError。异常分别指出方阵、向量长度、有限值、状态长度、
+        二值状态、求解器名称，或迭代次数必须为正。
 
     Args:
-        quadratic: QUBO 的二次项矩阵。
-        linear: QUBO 的一次项系数。
-        initial: 初始二值状态。
-        solver: 待选择的求解方法。
-        options: 传给求解器的附加选项。
-        message: 预期异常中应匹配的内容。
+            quadratic: QUBO 的二次项矩阵。
+            linear: QUBO 的一次项系数。
+            initial: 初始二值状态。
+            solver: 待选择的求解方法。
+            options: 传给求解器的附加选项。
+            message: 预期异常中应匹配的内容。
     """
     with pytest.raises(ValueError, match=message):
         qubo.solve_qubo(quadratic, linear, initial, solver=solver, **options)
@@ -349,12 +378,20 @@ def test_solve_qubo_rejects_invalid_problems(quadratic, linear, initial, solver,
     ],
 )
 def test_solve_qubo_rejects_invalid_solver_output(monkeypatch, spins, message):
-    """验证 QUBO 求解入口会拒绝形状或取值非法的求解结果。
+    """测试 solve_qubo 对返回自旋的校验。
+
+    测试方式:
+        替换本地求解器，让一个两变量问题依次收到空解、三维数组、
+        缺少辅助自旋的解和含 0 的自旋向量。
+
+    预期结果:
+        四种情况都抛出 RuntimeError，分别指出至少需要一个解、数组维数、
+        缺少辅助自旋，或自旋只允许 -1 和 1。
 
     Args:
-        monkeypatch: 替换本地求解器，使其返回预设结果。
-        spins: 模拟求解器返回的非法自旋数据。
-        message: 预期异常中应匹配的内容。
+            monkeypatch: 替换本地求解器，使其返回预设结果。
+            spins: 模拟求解器返回的非法自旋数据。
+            message: 预期异常中应匹配的内容。
     """
     monkeypatch.setattr(qubo, "_solve_ising_local_search", lambda *args, **kwargs: spins)
     with pytest.raises(RuntimeError, match=message):
@@ -362,11 +399,18 @@ def test_solve_qubo_rejects_invalid_solver_output(monkeypatch, spins, message):
 
 
 def test_cim_cleanup_handles_vector_solution_and_both_record_types(monkeypatch, tmp_path):
-    """验证离线 CIM 的单条向量可以解码，并且求解后会清理记录文件和目录。
+    """测试 solve_qubo 的 CIM 解码、参数透传和记录清理。
+
+    测试方式:
+        提交两变量 QUBO，由离线 CIM 替身接收 3×3 矩阵并返回 [-1, 1, -1]。
+        将轮询间隔设为 2，打开清理选项，并在临时记录目录中放入文件和子目录。
+
+    预期结果:
+        返回二值解 [1, 0]，求解器收到的轮询间隔为 2，记录目录中的文件和子目录都被清空。
 
     Args:
-        monkeypatch: 替换 CIM 求解器并恢复 SDK 的记录目录配置。
-        tmp_path: 用于存放模拟记录的临时目录。
+            monkeypatch: 替换 CIM 求解器并恢复 SDK 的记录目录配置。
+            tmp_path: 用于存放模拟记录的临时目录。
     """
     records = tmp_path / "records"
     records.mkdir()
@@ -410,10 +454,16 @@ def test_cim_cleanup_handles_vector_solution_and_both_record_types(monkeypatch, 
 
 
 def test_solver_failure_preserves_backend_context(monkeypatch):
-    """验证 SA 无返回结果时，异常包含失败的求解器名称和原因。
+    """测试 solve_qubo 在 SA 没有返回解时如何报告失败。
+
+    测试方式:
+        让模拟退火求解器对一个合法的两变量问题返回 None。
+
+    预期结果:
+        抛出 RuntimeError，信息同时包含求解器名称 sa 和没有返回解的原因。
 
     Args:
-        monkeypatch: 替换 SA 的求解方法，模拟求解器没有返回结果。
+            monkeypatch: 替换 SA 的求解方法，模拟求解器没有返回结果。
     """
     monkeypatch.setattr(kw.classical.SimulatedAnnealingOptimizer, "solve", lambda *args: None)
     with pytest.raises(RuntimeError, match="MAIFS solver 'sa' failed.*did not return a solution"):

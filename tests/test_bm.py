@@ -202,7 +202,15 @@ class TestBoltzmannMachine(unittest.TestCase):
 
 
     def test_clip_parameters_and_split_bias(self):
-        """验证 BM 分别裁剪偏置和耦合权重，并按可见节点与隐藏节点返回偏置。"""
+        """测试 BoltzmannMachine.clip_parameters、visible_bias 和 hidden_bias。
+
+        测试方式:
+            给 4 个节点设置偏置 [0, 1, 2, 3] 和固定耦合矩阵，再用两套范围裁剪。
+
+        预期结果:
+            偏置范围为 [-0.5, 1.5]，前两个偏置仍是 [0, 1]，后两个变为 [1.5, 1.5]。
+            耦合范围为 [-2, 2]，矩阵第一行从 [0, -1, -2, -3] 变为 [0, -1, -2, -2]。
+        """
         self.bm.clip_parameters((-0.5, 1.5), (-2.0, 2.0))
         torch.testing.assert_close(self.bm.visible_bias(2), torch.tensor([0., 1.]))
         torch.testing.assert_close(self.bm.hidden_bias(2), torch.tensor([1.5, 1.5]))

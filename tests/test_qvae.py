@@ -162,7 +162,14 @@ class TestQVAE(unittest.TestCase):
 
 
 def test_smoothed_posterior_density_and_log_ratio():
-    """用解析公式核对 QVAE 平滑后验的对数概率密度和对数密度比。"""
+    """测试 MixtureGeneric.log_prob_per_var 和 log_ratio。
+
+    测试方式:
+        将平滑系数设为 2，给定三组 logits 和样本位置，用截断指数分布的解析式独立计算密度。
+
+    预期结果:
+        逐变量对数概率等于混合密度的自然对数，对数密度比等于 2 × (2 × 样本值 - 1)。
+    """
     logits = torch.tensor([[0., 1., -2.]])
     samples = torch.tensor([[.1, .5, .8]])
     beta = 2.

@@ -123,7 +123,16 @@ class TestRestrictedBoltzmannMachine(unittest.TestCase):
 
 
     def test_clipped_biases_control_bernoulli_propagation(self):
-        """验证裁剪后的正负偏置能在 RBM 的前后两个采样方向产生预期二值状态。"""
+        """测试 RestrictedBoltzmannMachine.clip_parameters、get_hidden 和 get_visible。
+
+        测试方式:
+            构造 2 个可见节点和 2 个隐藏节点的 RBM。将耦合裁为 0、偏置裁到 [-100, 100]，
+            固定 CPU 随机种子后，在两个方向分别用全零状态做伯努利采样。
+
+        预期结果:
+            可见偏置为 [-100, 100]，隐藏偏置为 [100, -100]。
+            get_hidden 返回 [[0, 0, 1, 0]]，get_visible 返回 [[0, 1, 0, 0]]。
+        """
         model = RBM(
             2, 2, quadratic_coef=torch.full((2, 2), 2.),
             linear_bias=torch.tensor([-200., 200., 200., -200.]), device="cpu",

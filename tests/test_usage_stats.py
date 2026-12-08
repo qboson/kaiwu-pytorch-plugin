@@ -156,7 +156,14 @@ class TestStatsSwitch(unittest.TestCase):
 
 
 def test_context_restores_previous_source_after_nested_failure():
-    """验证内层调用异常退出时逐层恢复用量统计的来源标记。"""
+    """测试 kpp_caller_context 在嵌套异常后是否恢复调用来源。
+
+    测试方式:
+        将初始来源设为 existing，依次进入 outer 和 inner 两层，然后在内层抛出 RuntimeError。
+
+    预期结果:
+        内层生效时来源为 inner；处理内层异常后恢复为 outer；离开外层后恢复为 existing。
+    """
     usage_stats = _get_us()
     context = SimpleNamespace(source="existing")
     with (

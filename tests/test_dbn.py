@@ -8,7 +8,17 @@ from kaiwu.torch_plugin import UnsupervisedDBN
 
 
 def test_transform_and_reconstruction_match_the_rbm_equations():
-    """用固定权重验证两层 DBN 的变换、第一层重建和逐样本重建误差。"""
+    """测试 UnsupervisedDBN 的建层、取层、transform 和 reconstruct 接口。
+
+    测试方式:
+        构造 3→2→1 的 CPU 网络，固定两层权重和偏置。传入两条样本
+        [1, 0, 1] 和 [0, 1, 0]，独立用矩阵乘法和 sigmoid 计算变换与重建。
+
+    预期结果:
+        建成两层且输出维度为 1，索引 1 返回第二层，索引 2 返回 None。
+        transform 的输出应等于独立计算结果。两种重建入口都应返回按第一层
+        权重算出的重建值和逐样本均方误差。用不存在的第 3 层重建时抛出 ValueError。
+    """
     model = UnsupervisedDBN([2, 1])
     model.device = torch.device("cpu")
     # 随机初始化仅用于建层，测试使用下面的固定权重，并恢复调用方的随机状态。
@@ -46,7 +56,16 @@ def test_transform_and_reconstruction_match_the_rbm_equations():
 
 
 def test_requires_layers_and_training_before_transform():
-    """验证 DBN 未建层或未标记为已训练时会报错，以及空网络会原样返回输入。"""
+    """测试 UnsupervisedDBN.transform 和 reconstruct 的使用前置条件。
+
+    测试方式:
+        分别调用未建层的默认模型、已初始化但未标记训练的空网络，以及已标记训练的空网络。
+
+    预期结果:
+        默认隐藏层宽度为 [100, 100]。未建层时变换和重建都抛出 ValueError。
+        空网络有 0 层，输出维度等于输入维度 2。标记训练前变换报错，
+        标记训练后原样返回 [[0, 1]]。
+    """
     model = UnsupervisedDBN()
     inputs = np.array([[0., 1.]], dtype=np.float32)
     assert model.hidden_layers_structure == [100, 100]

@@ -90,7 +90,16 @@ class TestEnergyModel(unittest.TestCase):
 
 
     def test_base_scorer_reports_missing_implementation_or_bm(self):
-        """验证基础评分器未实现条件评分、未配置 BM 或缺少采样器时会报错。"""
+        """测试 EnergyModel.forward、score_visible_logits 和 sample_hidden_state 的错误分支。
+
+        测试方式:
+            创建裸 EnergyModel，分别用两枚 token 调评分入口，用零 logits 调 BM 相关入口。
+
+        预期结果:
+            未实现 score_conditioned 时抛出 NotImplementedError。
+            没有可见节点配置时，score_visible_logits 抛出包含 bm_num_visible 的 RuntimeError。
+            BM 和采样器均未配置时，sample_hidden_state 抛出包含 sampler 的 RuntimeError。
+        """
         model = EnergyModel()
         tokens = torch.tensor([[1, 2]])
         with self.assertRaisesRegex(NotImplementedError, "score_conditioned"):
