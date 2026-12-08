@@ -107,7 +107,7 @@ class TestEquilibriumPropagation(unittest.TestCase):
             model = factory()
             inputs = torch.linspace(-0.7, 0.9, width, dtype=torch.float64)[None]
             target = torch.tensor([[1.0, -1.0]], dtype=torch.float64)
-            for beta in (0.0, 1.7):
+            for beta in (0.0, 1.7, -1.7):
                 with self.subTest(model=factory.__name__, beta=beta):
                     matrix = model.ising_matrix(inputs[0], target[0], beta)
                     np.testing.assert_array_equal(matrix, matrix.T)
@@ -177,7 +177,7 @@ class TestEquilibriumPropagation(unittest.TestCase):
         model = linear_model()
         inputs = torch.tensor([[0.3, -0.7, 0.5]], dtype=torch.float64)
         target = torch.tensor([[1.0, -1.0]], dtype=torch.float64)
-        for beta in (0.0, 0.7):
+        for beta in (0.0, 0.7, -0.7):
             self.assert_ising_matches_energy(model, inputs, target, beta)
 
     def test_conv_ising_matrix_matches_energy(self):
@@ -185,7 +185,8 @@ class TestEquilibriumPropagation(unittest.TestCase):
         model = conv_model()
         inputs = torch.tensor([[0.4, -0.2]], dtype=torch.float64)
         target = torch.tensor([[-1.0, 1.0]], dtype=torch.float64)
-        self.assert_ising_matches_energy(model, inputs, target, 1.3)
+        for beta in (1.3, -1.3):
+            self.assert_ising_matches_energy(model, inputs, target, beta)
 
     def test_conv_coupling_matches_drive(self):
         """The dense coupling reproduces ``F.conv2d`` with stride and padding."""
@@ -203,7 +204,7 @@ class TestEquilibriumPropagation(unittest.TestCase):
         model = conv_model()
         inputs = torch.tensor([[0.4, -0.2], [-0.9, 0.6]], dtype=torch.float64)
         target = torch.tensor([[1.0, -1.0], [-1.0, 1.0]], dtype=torch.float64)
-        for beta in (0.0, 1.5):
+        for beta in (0.0, 1.5, -1.5):
             states = model.equilibrate(inputs, EnumerateSampler(), target, beta)
             self.assertEqual([state.shape[1] for state in states], [4, 2, 2])
             for row in range(inputs.shape[0]):
@@ -241,6 +242,52 @@ class TestEquilibriumPropagation(unittest.TestCase):
                 layer.bias.grad, -(nudged_state[0] - free_state[0]) / beta
             )
             previous_free, previous_nudged = free_state[0], nudged_state[0]
+
+    def test_negative_nudging_objective_gradient(self):
+        """Negative nudging uses its signed coefficient in the EP gradient."""
+        model = EquilibriumPropagation(layer_sizes=(1, 1), dtype=torch.float64)
+        inputs = torch.tensor([[0.5]], dtype=torch.float64)
+        free = [torch.tensor([[1.0]], dtype=torch.float64)]
+        nudged = [torch.tensor([[-1.0]], dtype=torch.float64)]
+        loss = model.objective(inputs, free, nudged, beta=-0.5)
+        loss.backward()
+        torch.testing.assert_close(
+            model.layers[0].weight.grad, torch.tensor([[-2.0]], dtype=torch.float64)
+        )
+        torch.testing.assert_close(
+            model.layers[0].bias.grad, torch.tensor([-4.0], dtype=torch.float64)
+        )
+
+    def test_negative_nudging_requires_a_target(self):
+        """A negative phase must not silently fall back to a free phase."""
+        model = linear_model()
+        inputs = torch.zeros((1, 3), dtype=torch.float64)
+        with self.assertRaisesRegex(ValueError, "target"):
+            model.ising_matrix(inputs[0], beta=-1.0)
+        with self.assertRaisesRegex(ValueError, "target"):
+            model.equilibrate(inputs, EnumerateSampler(), beta=-1.0)
+
+    def test_nonfinite_nudging_is_rejected(self):
+        """Non-finite beta must not be treated as a free phase or reach the solver."""
+        model = linear_model()
+        inputs = torch.zeros((1, 3), dtype=torch.float64)
+        target = torch.ones((1, 2), dtype=torch.float64)
+        states = [torch.ones((1, 3)), torch.ones((1, 2))]
+
+        class NoCallsSampler:  # pylint: disable=too-few-public-methods
+            """A sampler that must never be called for an invalid coefficient."""
+
+            def solve(self, _ising_mat):
+                raise AssertionError("invalid beta reached the sampler")
+
+        for beta in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(beta=beta):
+                with self.assertRaisesRegex(ValueError, "finite"):
+                    model.ising_matrix(inputs[0], target[0], beta)
+                with self.assertRaisesRegex(ValueError, "finite"):
+                    model.equilibrate(inputs, NoCallsSampler(), target, beta)
+                with self.assertRaisesRegex(ValueError, "finite"):
+                    model.objective(inputs, states, states, beta)
 
     def test_training_step_updates_parameters(self):
         """One SGD step on the EP objective changes the parameters."""

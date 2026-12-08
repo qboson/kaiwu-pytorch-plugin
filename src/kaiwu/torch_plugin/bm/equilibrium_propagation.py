@@ -11,9 +11,10 @@ linear map ``D_l``, so the free energy is
 ``E = -sum_l (s^l)^T (D_l(s^{l-1}) + b^l)``.
 
 The nudged phase minimises ``E + beta * 1/2 ||s^L - y||^2`` with ``y`` in
-``{-1, +1}``. For spins that cost equals ``n_out - y^T s^L``, so both phases
-are Ising problems. The model writes the Ising matrix directly and hands it to
-a caller-supplied Kaiwu optimizer, as the Boltzmann machines do.
+``{-1, +1}`` and a positive or negative ``beta``. For spins that cost equals
+``n_out - y^T s^L``, so both phases are Ising problems. The model writes the
+Ising matrix directly and hands it to a caller-supplied Kaiwu optimizer, as the
+Boltzmann machines do.
 """
 
 from __future__ import annotations
@@ -240,18 +241,20 @@ class EquilibriumPropagation(nn.Module):
         Args:
             inputs: One clamped input of shape ``(n_in,)``.
             target: ``+-1`` output target of shape
-                ``(n_out,)``. Required when ``beta > 0``.
-            beta: Nudging coefficient.
+                ``(n_out,)``. Required when ``beta != 0``.
+            beta: Finite, signed nudging coefficient; zero selects the free phase.
 
         Returns:
             Symmetric ``float64`` matrix of shape ``(n + 1, n + 1)``,
             ``n`` the number of spins.
 
         Raises:
-            ValueError: If ``beta > 0`` and ``target`` is missing.
+            ValueError: If ``beta`` is non-finite or nonzero without a target.
         """
         beta = float(beta)
-        if beta > 0.0 and target is None:
+        if not math.isfinite(beta):
+            raise ValueError("beta must be finite")
+        if beta != 0.0 and target is None:
             raise ValueError("the nudged phase requires a target")
         widths = self.layer_sizes[1:]
         starts = np.cumsum((0,) + widths).tolist()
@@ -271,7 +274,7 @@ class EquilibriumPropagation(nn.Module):
                     rows = slice(starts[index - 1], starts[index])
                     matrix[rows, cols] = block
                     matrix[cols, rows] = block.T
-                if index == last and beta > 0.0:
+                if index == last and beta != 0.0:
                     field = field + beta * target.detach().to(torch.float64).reshape(-1)
                 # The reference spin encodes the local field.
                 half_field = 0.5 * field.cpu()
@@ -293,18 +296,23 @@ class EquilibriumPropagation(nn.Module):
             sampler: Kaiwu optimizer whose ``solve(ising_mat)`` returns ``+-1``
                 rows with the auxiliary spin last.
             target: ``+-1`` targets of shape
-                ``(B, n_out)``. Required when ``beta > 0``.
-            beta: Nudging coefficient.
+                ``(B, n_out)``. Required when ``beta != 0``.
+            beta: Finite, signed nudging coefficient; zero selects the free phase.
 
         Returns:
             One ``(B, n_l)`` tensor of ``+-1`` spins per
             layer, output last.
 
         Raises:
-            ValueError: If ``beta > 0`` and ``target`` is missing.
+            ValueError: If ``beta`` is non-finite or nonzero without a target.
             RuntimeError: If ``sampler.solve`` does not return spin rows of the
                 Ising matrix size.
         """
+        beta = float(beta)
+        if not math.isfinite(beta):
+            raise ValueError("beta must be finite")
+        if beta != 0.0 and target is None:
+            raise ValueError("the nudged phase requires a target")
         rows: list[np.ndarray] = []
         for index in range(inputs.shape[0]):
             row_target = None if target is None else target[index]
@@ -342,16 +350,17 @@ class EquilibriumPropagation(nn.Module):
             inputs: Clamped inputs of shape ``(B, n_in)``.
             free_states: States from ``beta == 0``.
             nudged_states: States from ``beta``.
-            beta: Strictly positive nudging coefficient.
+            beta: Finite nonzero signed nudging coefficient.
 
         Returns:
             Scalar loss.
 
         Raises:
-            ValueError: If ``beta`` is not strictly positive.
+            ValueError: If ``beta`` is zero or non-finite.
         """
-        if float(beta) <= 0.0:
-            raise ValueError("objective requires a strictly positive beta")
+        beta = float(beta)
+        if not math.isfinite(beta) or beta == 0.0:
+            raise ValueError("objective requires a finite nonzero beta")
         free = [state.detach() for state in free_states]
         nudged = [state.detach() for state in nudged_states]
-        return ((self.energy(inputs, nudged) - self.energy(inputs, free)) / float(beta)).mean()
+        return ((self.energy(inputs, nudged) - self.energy(inputs, free)) / beta).mean()
