@@ -19,6 +19,7 @@ pytest.importorskip("seaborn")
 def cli(monkeypatch):
     root = Path(__file__).resolve().parents[1] / "example" / "qvae_cell"
     monkeypatch.syspath_prepend(str(root))
+    monkeypatch.setitem(sys.modules, "license_activate", SimpleNamespace(ensure_license=lambda: None))
     for name in ("train_qvae_cell", "trainer", "models", "visualization"):
         monkeypatch.setitem(sys.modules, name, None)
         sys.modules.pop(name)
