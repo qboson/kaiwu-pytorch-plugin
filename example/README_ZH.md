@@ -151,3 +151,15 @@ pandas
 ```
 torchvision
 ```
+
+---
+
+### 特征选择：基于 MAIFS 的临床糖尿病回归
+
+`example/maifs_diabetes/` 在 `scikit-learn` 内置的真实临床 Diabetes 糖尿病进展回归数据集（`load_diabetes`，442 名患者、10 项生理特征）上使用 `FeatureSelectionWrapper`（MAIFS）执行特征选择。脚本采用无数据泄漏的 `train` / `val` / `test` 划分以及仅在训练集拟合的 `StandardScaler`，默认通过内置离线 `local_search` QUBO 求解器在纯 CPU 上数秒跑通（无需 Kaiwu 授权），对比 10 特征全量基线与选出的 top-$k$ 临床特征（如 `bmi`、`bp`、`s5`）在验证集与测试集上的 MSE 和 $R^2$。通过 `python example/maifs_diabetes/train_diabetes.py` 运行，详细说明与 CLI 参数见 [example/maifs_diabetes/README_ZH.md](maifs_diabetes/README_ZH.md)。
+
+**依赖项**
+
+```
+scikit-learn
+```
