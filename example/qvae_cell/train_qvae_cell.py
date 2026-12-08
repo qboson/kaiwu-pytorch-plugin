@@ -78,14 +78,13 @@ def parse_args():
 def main():
     args = parse_args()
 
-    # The pipeline needs a Kaiwu SDK license before any solver work; the
-    # helper reuses a valid cached license, prompts interactively on a
-    # TTY, and fails fast with activation instructions when running
-    # non-interactively. The helper lives in example/, one level up.
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
-    from license_activate import ensure_license  # pylint: disable=wrong-import-position
+    # Only training creates a solver. Checkpoint inference uses the encoder
+    # and energy calculation directly on the saved parameters.
+    if not args.load_weights:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
+        from license_activate import ensure_license  # pylint: disable=wrong-import-position
 
-    ensure_license()
+        ensure_license()
 
     # 用户指定 GPU 但环境不可用时自动回退 CPU，避免脚本直接失败。
     args.device_obj = torch.device(args.device if torch.cuda.is_available() else "cpu")

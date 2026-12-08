@@ -3,6 +3,7 @@
 import importlib
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -47,6 +48,10 @@ def test_load_weights_cli_works_offline_with_cim_selected(tmp_path, monkeypatch)
     def unexpected(*args, **kwargs):
         pytest.fail("Checkpoint inference must not create a solver or an optimizer")
 
+    def require_license():
+        raise RuntimeError("training reached the SDK license check")
+
+    monkeypatch.setitem(sys.modules, "license_activate", SimpleNamespace(ensure_license=require_license))
     monkeypatch.setattr(cli.Trainer, "create_sampler", unexpected)
     monkeypatch.setattr(torch.optim, "Adam", unexpected)
     # Visualization is independent of checkpoint loading and representation export.
@@ -60,3 +65,7 @@ def test_load_weights_cli_works_offline_with_cim_selected(tmp_path, monkeypatch)
     output = anndata.read_h5ad(tmp_path / "immune_kpp_qvae.h5ad")
     np.testing.assert_allclose(output.obsm["X_qvae"], expected)
     assert np.isfinite(output.obs["QVAE_Energy"]).all()
+
+    monkeypatch.setattr(sys, "argv", [arg for arg in sys.argv if arg != "--load-weights"])
+    with pytest.raises(RuntimeError, match="training reached the SDK license check"):
+        cli.main()
