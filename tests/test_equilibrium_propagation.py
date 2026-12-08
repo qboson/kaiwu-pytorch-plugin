@@ -340,7 +340,7 @@ class TestEquilibriumPropagation(unittest.TestCase):
         """Empty batches return correctly shaped tensors and mismatched targets fail early."""
         model = linear_model()
 
-        class NeverCalledSampler:  # pylint: disable=too-few-public-methods
+        class NeverCalledSampler:
             """Fails if equilibrate invokes the sampler on an empty batch."""
 
             def solve(self, ising_mat):
