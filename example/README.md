@@ -49,6 +49,23 @@ time.
 torchvision
 ```
 
+#### Tabular Classification: UCI Wine
+
+`example/ep_wine/` trains a compact 13-8-3 `EquilibriumPropagation` classifier on
+scikit-learn's bundled UCI Wine dataset (`load_wine`, 178 samples, 13 features,
+3 classes) with a leakage-free stratified split and `StandardScaler` fit strictly
+on the training fold. It runs completely offline on CPU within seconds using an
+exact Ising solver by default (`--sampler exact`), supports Kaiwu simulated
+annealing via `--sampler sa`, and reports a classical `LogisticRegression`
+baseline on the identical split. Run via `python example/ep_wine/train_wine.py`.
+See [example/ep_wine/README.md](ep_wine/README.md) for details and commands.
+
+**Dependencies**
+
+```
+scikit-learn
+```
+
 ---
 
 ### Classification Task: Handwritten Digit Recognition
