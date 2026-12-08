@@ -46,6 +46,12 @@ Run from inside `example/dbn_digits/`. The notebook (`supervised_dbn_digits.ipyn
 
 The DBN pretraining uses `UnsupervisedDBN` from `kaiwu.torch_plugin.dbn` with a `SimulatedAnnealingOptimizer` (or `CIMOptimizer` when `use_cim=True`, requiring real-machine access).
 
+`DBNPretrainer.fit` requires a non-empty 2-D numeric array that remains finite
+after conversion to float32. NaN, infinity, and values that overflow float32
+raise `ValueError` before any RBM layers are created or replaced, preserving
+an existing trained model when a refit is rejected. The same validation applies
+to `SupervisedDBNClassification.pre_train`.
+
 ## Outputs
 
 - **Console**: per-layer pre-training stats, fine-tuning loss/accuracy, and final test accuracy per mode.
