@@ -242,6 +242,6 @@ Congratulations on completing the quick start! For the next step:
 |                  | Q-Diffusion: discrete sequence generation                             | Discrete sequence generation      |
 
 ### Official Resources
-- **KPP GitHub:** [https://github.com/QBoson/Kaiwu-pytorch-plugin](https://github.com/QBoson/Kaiwu-pytorch-plugin)
+- **KPP GitHub:** [https://github.com/qboson/kaiwu-pytorch-plugin](https://github.com/qboson/kaiwu-pytorch-plugin)
 - **KPP Docs:** [https://kaiwu-pytorch-plugin-docs.readthedocs.io](https://kaiwu-pytorch-plugin-docs.readthedocs.io/)
 - **SDK Docs:** [https://kaiwu-community.readthedocs.io](https://kaiwu-community.readthedocs.io/)
