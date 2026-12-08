@@ -141,7 +141,8 @@ def solve_tuning(Q, num_reads=10, num_sweeps=1000, initial_states=None, cim_prep
         "hardware_calls": len(calls), "returned_reads": len(samples),
         "cache_reused": all(m["cache_reused"] for m in calls),
         "solver_repeats": repeats, "feasibility_batches": len(calls) // repeats,
-        "history_replayed": False, "sampling_regime": "single_call",
+        "history_replayed": False,
+        "sampling_regime": "single_call" if len(calls) == 1 else "multi_call",
     }
     cache_dir = Path(os.environ["KAIWU_CIM_CACHE_DIR"])
     cache_dir.mkdir(parents=True, exist_ok=True)
