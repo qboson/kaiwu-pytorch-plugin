@@ -22,6 +22,9 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
     and one Bernoulli partition. ``is_visible_gaussian`` indicates whether the
     visible nodes correspond to the Gaussian side.
 
+    When checkpoint loading assigns parameters, generated states use the
+    dtype of the assigned parameters.
+
     Args:
         num_visible (int): Number of visible nodes in the model.
         num_hidden (int): Number of hidden nodes in the model.
@@ -96,6 +99,12 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         )
 
         self.eps = eps
+        self.register_load_state_dict_post_hook(self._sync_dtype_after_load)
+
+    @staticmethod
+    def _sync_dtype_after_load(module, _incompatible_keys):
+        """Refresh the dtype from the actual parameters after checkpoint loading."""
+        module.dtype = module.quadratic_coef.dtype
 
     @property
     def var(self):
@@ -211,6 +220,7 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
 
         Returns:
             numpy.ndarray: Ising matrix representation of the Bernoulli part.
+                bfloat16 coefficients are exported to NumPy as float32.
         """
         linear_term = self.quadratic_coef.t() @ (self.mu / self.var) + self.linear_bias
         quadratic_term = (
@@ -225,7 +235,10 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         ising_linear = linear_term * 0.25 + column_sums * 0.125
         ising_mat[:num_nodes, -1] = ising_linear
         ising_mat[-1, :num_nodes] = ising_linear
-        return ising_mat.detach().cpu().numpy()
+        ising_mat = ising_mat.detach().cpu()
+        if ising_mat.dtype == torch.bfloat16:
+            ising_mat = ising_mat.float()
+        return ising_mat.numpy()
 
     def infer_from_gaussian(
         self,
