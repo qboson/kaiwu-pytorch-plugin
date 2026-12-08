@@ -513,6 +513,35 @@ def _to_kaiwu_ising_matrix(ising_matrix: np.ndarray) -> np.ndarray:
     return -(matrix + matrix.T) / 2
 
 
+def _validate_binary_state(values: Any, size: int, name: str) -> np.ndarray:
+    """Return an int binary vector, rejecting values truncation would hide."""
+    array = np.asarray(values)
+    if array.ndim != 1 or array.shape[0] != size:
+        raise ValueError(f"{name} must match the QUBO variable size")
+    if array.dtype == bool:
+        return array.astype(int)
+    if array.dtype.kind not in "iuf":
+        raise ValueError(f"{name} must contain only binary 0/1 values")
+    try:
+        numeric = array.astype(float)
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"{name} must contain only binary 0/1 values") from error
+    if not np.all(np.isfinite(numeric)) or not np.all(
+        (numeric == 0) | (numeric == 1)
+    ):
+        raise ValueError(f"{name} must contain only binary 0/1 values")
+    return numeric.astype(int)
+
+
+def _validate_max_iter(max_iter: Any) -> int:
+    """Return max_iter, rejecting bools and fractional values."""
+    if isinstance(max_iter, bool) or not isinstance(max_iter, Integral):
+        raise ValueError("max_iter must be a positive integer")
+    if max_iter < 1:
+        raise ValueError("max_iter must be a positive integer")
+    return int(max_iter)
+
+
 def _solve_ising_local_search(
     ising_matrix: np.ndarray,
     initial_binary: np.ndarray | None = None,
@@ -532,20 +561,19 @@ def _solve_ising_local_search(
     Raises:
         ValueError: If input shapes or values are invalid.
     """
-    if max_iter < 1:
-        raise ValueError("max_iter must be a positive integer")
+    max_iter = _validate_max_iter(max_iter)
     matrix = np.asarray(ising_matrix, dtype=float)
     if matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1]:
         raise ValueError("ising_matrix must be a square matrix")
+    if not np.all(np.isfinite(matrix)):
+        raise ValueError("ising_matrix must contain only finite values")
 
     if initial_binary is None:
         spins = np.ones(matrix.shape[0], dtype=int)
     else:
-        binary = np.asarray(initial_binary, dtype=int)
-        if binary.ndim != 1 or binary.shape[0] != matrix.shape[0] - 1:
-            raise ValueError("initial_binary must match the QUBO variable size")
-        if not np.all((binary == 0) | (binary == 1)):
-            raise ValueError("initial_binary must contain only 0/1 values")
+        binary = _validate_binary_state(
+            initial_binary, matrix.shape[0] - 1, "initial_binary"
+        )
         spins = np.r_[2 * binary - 1, 1].astype(int)
 
     weights = np.triu(matrix)
@@ -563,7 +591,7 @@ def _solve_ising_local_search(
 
     current_value = objective(spins)
 
-    for _ in range(int(max_iter)):
+    for _ in range(max_iter):
         best_delta = 0.0
         best_index = -1
         best_value = current_value
@@ -615,8 +643,7 @@ def _solve_ising_sa(
         ValueError: If input shapes or values are invalid.
         RuntimeError: If Kaiwu SA does not return a solution.
     """
-    if max_iter < 1:
-        raise ValueError("max_iter must be a positive integer")
+    _validate_max_iter(max_iter)
     matrix = np.asarray(ising_matrix, dtype=float)
     if matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1]:
         raise ValueError("ising_matrix must be a square matrix")
@@ -624,11 +651,9 @@ def _solve_ising_sa(
         raise ValueError("ising_matrix must contain only finite values")
 
     if initial_binary is not None:
-        binary = np.asarray(initial_binary, dtype=int)
-        if binary.ndim != 1 or binary.shape[0] != matrix.shape[0] - 1:
-            raise ValueError("initial_binary must match the QUBO variable size")
-        if not np.all((binary == 0) | (binary == 1)):
-            raise ValueError("initial_binary must contain only 0/1 values")
+        _validate_binary_state(
+            initial_binary, matrix.shape[0] - 1, "initial_binary"
+        )
 
     resolved_kwargs = {"size_limit": 1}
     resolved_kwargs.update(optimizer_kwargs)
@@ -782,7 +807,6 @@ def solve_qubo(
         ImportError: If ``solver="kaiwu_cim"`` is requested without Kaiwu.
         RuntimeError: If solver execution fails or returns an invalid solution.
     """
-    initial_state = np.asarray(initial_state, dtype=int)
     solver_name = str(solver)
 
     try:
@@ -790,20 +814,19 @@ def solve_qubo(
             quadratic_matrix,
             linear_vector,
         )
-        if initial_state.shape != (ising_matrix.shape[0] - 1,):
-            raise ValueError("initial_state must match the QUBO variable size")
-        if not np.all((initial_state == 0) | (initial_state == 1)):
-            raise ValueError("initial_state must contain only binary 0/1 values")
+        initial_state = _validate_binary_state(
+            initial_state, ising_matrix.shape[0] - 1, "initial_state"
+        )
 
         if solver_name == "local_search":
             spin_solutions = _solve_ising_local_search(
                 ising_matrix,
                 initial_binary=initial_state,
-                max_iter=int(solver_kwargs.get("max_iter", 2000)),
+                max_iter=solver_kwargs.get("max_iter", 2000),
             )
         elif solver_name == "sa":
             sa_kwargs = dict(solver_kwargs)
-            max_iter = int(sa_kwargs.pop("max_iter", 2000))
+            max_iter = sa_kwargs.pop("max_iter", 2000)
             random_state = int(sa_kwargs.pop("random_state", 0))
             spin_solutions = _solve_ising_sa(
                 ising_matrix,
