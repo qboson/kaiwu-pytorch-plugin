@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> 各位参加开放原子开源贡献赛的开发者：
+>
+> 本季活动已接近尾声。12 月 10 日（含）前提交的 PR，社区将在 12 月底前处理完毕。12 月 10 日之后提交的 PR，社区将统一于 2027 年开始处理。请各位开发者注意时间安排。
+
 <img src="https://img.shields.io/badge/Python-3.10%20%7C%203.12%20%7C%203.14-blue" alt="Python Version"> <img src="https://img.shields.io/badge/License-Apache%202.0-green" alt="License"> <img src="https://img.shields.io/badge/x86__64-supported-6C8CD5" alt="x86_64"> <img src="https://img.shields.io/badge/ARM64-supported-6C8CD5" alt="ARM64"> <img src="https://img.shields.io/badge/RISC--V-supported-6C8CD5" alt="RISC-V">
 
 # Kaiwu-PyTorch-Plugin
