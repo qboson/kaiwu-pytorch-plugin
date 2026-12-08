@@ -20,6 +20,7 @@ import os
 import sys
 import types
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -149,7 +150,15 @@ class TestTrainerDeviceResolution(unittest.TestCase):
         if not torch.cuda.is_available():
             self.assertEqual(trainer.device.type, "cpu")
         else:
-            self.assertEqual(trainer.device.type, "cuda")
+            self.assertEqual(trainer.device, torch.device("cuda", torch.cuda.current_device()))
+
+    def test_use_cuda_true_resolves_the_selected_cuda_index(self):
+        with (
+            patch.object(torch.cuda, "is_available", return_value=True),
+            patch.object(torch.cuda, "current_device", return_value=2),
+        ):
+            trainer = _trainer(self._tmpdir.name, use_cuda=True)
+        self.assertEqual(trainer.device, torch.device("cuda", 2))
 
 
 class TestTrainerModelPlacement(unittest.TestCase):
