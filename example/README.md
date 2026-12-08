@@ -35,6 +35,15 @@ pandas
 
 ### Equilibrium Propagation
 
+`example/ep_binary_classification.py` trains a two-feature, one-output classifier
+on generated data and prints held-out accuracy before and after training. Its
+exact CPU sampler enumerates two states, so no SDK license or MNIST download is
+needed. Run it from the repository root after installing the plugin.
+
+```sh
+python example/ep_binary_classification.py
+```
+
 `example/ep_mnist/` trains a 784-128-10 equilibrium-propagation network on the
 full original MNIST, with a convolutional variant whose first layer is an
 `EPConv2d`. Every unit is a ±1 spin, and the model's Ising matrix is relaxed by
