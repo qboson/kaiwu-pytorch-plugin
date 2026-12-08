@@ -223,10 +223,13 @@ def compare_generation_sets(
         baseline_records[:paired_count],
         guided_records[:paired_count],
     ):
-        if baseline != guided:
+        reference_seq = normalize_decoded_sequence(reference)
+        baseline_seq = normalize_decoded_sequence(baseline)
+        guided_seq = normalize_decoded_sequence(guided)
+        if baseline_seq != guided_seq:
             changed_count += 1
-        baseline_identity_sum += sequence_identity(reference, baseline)
-        guided_identity_sum += sequence_identity(reference, guided)
+        baseline_identity_sum += sequence_identity(reference_seq, baseline_seq)
+        guided_identity_sum += sequence_identity(reference_seq, guided_seq)
 
     return {
         "changed_sequences": changed_count,
