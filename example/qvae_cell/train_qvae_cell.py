@@ -109,14 +109,19 @@ def main():
     batch_indices = trainer.batch_indices(adata, params["batch_key"])
     train_loader, val_loader, eval_loader = trainer.make_loaders(x, batch_indices)
     # 模型维度依赖输入基因数和 batch 类别数，因此在数据加载后创建。
+    trainer.record_input_schema(adata.var_names)
+    weights_path = os.path.join(args.output_dir, f"{args.dataset}_kpp_qvae_best.pth")
+    weights = None
+    if args.load_weights:
+        weights = torch.load(weights_path, map_location="cpu", weights_only=True)
+        trainer.validate_checkpoint_schema(weights)
     model, vae_optimizer, bm_optimizer = trainer.create_model(
         adata.n_vars, train_loader
     )
 
-    weights_path = os.path.join(args.output_dir, f"{args.dataset}_kpp_qvae_best.pth")
     if args.load_weights:
         # 只加载已训练权重时，跳过训练并直接提取表示。
-        model.load_state_dict(torch.load(weights_path, map_location=args.device_obj))
+        model.load_state_dict(weights)
         print(f"Loaded weights from {weights_path}")
     else:
         # 训练过程会保存最佳验证集权重，同时记录训练曲线用于诊断。

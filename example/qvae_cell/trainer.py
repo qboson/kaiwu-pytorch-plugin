@@ -35,6 +35,8 @@ class Trainer:
         self.args = args
         self.device = device
         self.n_batches = 0
+        self._batch_labels = ()
+        self._input_schema = None
 
     def adata_to_array(self, adata):
         """把 AnnData.X 转为 float32 矩阵，并按损失函数准备输入范围。"""
@@ -50,10 +52,38 @@ class Trainer:
             x = (x - x_min) / (x_max - x_min + 1e-8)
         return np.clip(x, 0.0, 1.0).astype(np.float32, copy=False)
 
+    def record_input_schema(self, feature_names):
+        """Record the ordered feature names and decoder batch categories."""
+        self._input_schema = {
+            "feature_names": tuple(map(str, feature_names)),
+            "batch_categories": self._batch_labels,
+        }
+
+    def _checkpoint_state(self, model):
+        """Keep the standard PyTorch weights and attach the input schema."""
+        state = model.state_dict()
+        if self._input_schema is not None:
+            state._metadata.setdefault("", {})["kpp_cell_input_schema"] = self._input_schema
+        return state
+
+    def validate_checkpoint_schema(self, checkpoint):
+        """Check a saved schema before treating input columns as model features."""
+        root_metadata = getattr(checkpoint, "_metadata", {}).get("", {})
+        saved = root_metadata.get("kpp_cell_input_schema")
+        if saved is None or self._input_schema is None:
+            return
+        for key, label in (("feature_names", "feature names/order"),
+                           ("batch_categories", "batch categories/order")):
+            if saved.get(key) != self._input_schema[key]:
+                raise ValueError(f"QVAE checkpoint {label} do not match the input AnnData")
+
     def batch_indices(self, adata, batch_key):
         """把 obs 中的 batch 分类列编码为整数索引，供 decoder 拼接 one-hot 使用。"""
         batch_categories = adata.obs[batch_key].astype("category")
         self.n_batches = len(batch_categories.cat.categories)
+        self._batch_labels = tuple(
+            (type(label).__name__, str(label)) for label in batch_categories.cat.categories.tolist()
+        )
         return batch_categories.cat.codes.to_numpy()
 
     def make_loaders(self, x, batch_indices):
@@ -256,7 +286,7 @@ class Trainer:
                     key: value.detach().cpu().clone()
                     for key, value in model.state_dict().items()
                 }
-                torch.save(model.state_dict(), ckpt_path)
+                torch.save(self._checkpoint_state(model), ckpt_path)
                 patience = 0
             else:
                 patience += 1
@@ -264,7 +294,7 @@ class Trainer:
             if self.args.checkpoint_every > 0 and epoch % self.args.checkpoint_every == 0:
                 # 周期性 checkpoint 用于中途诊断或恢复，不影响 best checkpoint。
                 torch.save(
-                    model.state_dict(),
+                    self._checkpoint_state(model),
                     os.path.join(os.path.dirname(ckpt_path), f"model_epoch{epoch}.pth"),
                 )
 
