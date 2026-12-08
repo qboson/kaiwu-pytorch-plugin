@@ -30,6 +30,8 @@ export USER_ID="<your-user-id>"
 export SDK_CODE="<your-sdk-code>"    # 注意：变量名是 SDK_CODE，不是 SDK_TOKEN
 ```
 
+快速上手脚本启动时会执行激活助手中的 `ensure_license()` 门禁：检测到有效的本地缓存 license 时自动复用，仅在缓存缺失或失效时才需要激活（非交互环境下保持上述快速失败行为）。
+
 如果脚本停在 `Please enter user ID:` 并报 `ValueError: EOF when reading a line`，说明 license 尚未激活——请先运行上面的激活脚本。若 SDK 再次提示登录（如凭据轮换或 SDK 升级后），重新激活一次即可。
 
 ## 项目概览
