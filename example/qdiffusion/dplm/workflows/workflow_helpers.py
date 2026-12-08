@@ -41,6 +41,11 @@ def select_records(
     max_length: int,
     max_records: int | None,
 ) -> list[tuple[str, str]]:
+    if max_records is not None:
+        if max_records < 0:
+            raise ValueError("max_records must be non-negative")
+        if max_records == 0:
+            return []
     selected: list[tuple[str, str]] = []
     for header, sequence in records:
         if len(sequence) < min_length or len(sequence) > max_length:

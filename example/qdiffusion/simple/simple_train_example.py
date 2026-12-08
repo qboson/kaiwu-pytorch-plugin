@@ -88,6 +88,10 @@ def select_records(
     Returns:
         list[tuple[str, str]]: The filtered prefix of usable FASTA records.
     """
+    if max_records < 0:
+        raise ValueError("max_records must be non-negative")
+    if max_records == 0:
+        return []
     selected: list[tuple[str, str]] = []
     for header, sequence in records:
         if len(sequence) < min_length or len(sequence) > max_length:
