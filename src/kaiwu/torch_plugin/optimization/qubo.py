@@ -17,6 +17,7 @@ import numpy as np
 import kaiwu as kw
 
 from .._kaiwu_compat import normalize_task_mode
+from ..usage_stats import kpp_caller_context
 
 AVAILABLE_SOLVERS = (
     "local_search",
@@ -635,7 +636,8 @@ def _solve_ising_sa(
     optimizer = kw.classical.SimulatedAnnealingOptimizer(**resolved_kwargs)
 
     np.random.seed(int(random_state))
-    result = optimizer.solve(_to_kaiwu_ising_matrix(matrix))
+    with kpp_caller_context():
+        result = optimizer.solve(_to_kaiwu_ising_matrix(matrix))
 
     if result is None:
         raise RuntimeError("SimulatedAnnealingOptimizer did not return a solution.")
@@ -716,7 +718,8 @@ def _solve_ising_kaiwu_cim(
         cim_kwargs["interval"] = int(interval)
     optimizer = kw.cim.CIMOptimizer(**cim_kwargs)
 
-    result = optimizer.solve(submit_matrix)
+    with kpp_caller_context():
+        result = optimizer.solve(submit_matrix)
     if result is None:
         raise RuntimeError("CIMOptimizer did not return a solution.")
     result = np.asarray(result)
