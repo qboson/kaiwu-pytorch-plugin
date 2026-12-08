@@ -38,6 +38,8 @@ def test_pipeline_report_contains_aligned_counts_and_macro_f1(monkeypatch, tmp_p
     )
     for name, module in (("model", model), ("downstream", downstream), ("utils.loadMNIST", mnist)):
         monkeypatch.setitem(sys.modules, name, module)
+    monkeypatch.setitem(sys.modules, "license_activate", SimpleNamespace(ensure_license=lambda: None))
+    monkeypatch.setattr(sys, "path", sys.path.copy())
 
     spec = importlib.util.spec_from_file_location("mnist_pipeline_report", source / "run_pipeline.py")
     pipeline = importlib.util.module_from_spec(spec)
