@@ -396,10 +396,14 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         Returns:
             torch.tensor: Expected Hamiltonian values.
         """
-        prob_bernoulli = self.infer_from_gaussian(s_gaussian, binarize=False)[
-            :, self.num_gaussian :
-        ]
+        # Compute p(h|v) inside the grad-enabled context. infer_from_gaussian
+        # hardcodes torch.no_grad(), which would detach prob_bernoulli and drop
+        # the sigmoid derivative term from gradients w.r.t. quadratic_coef and
+        # linear_bias while leaving the energy values unchanged.
         with torch.set_grad_enabled(enable_grad):
+            prob_bernoulli = torch.sigmoid(
+                (s_gaussian / self.var) @ self.quadratic_coef + self.linear_bias
+            )
             return (
                 0.5 * torch.sum((s_gaussian - self.mu).square() / self.var, dim=-1)
                 - torch.sum(
