@@ -151,3 +151,13 @@ pandas
 ```
 torchvision
 ```
+
+### 量子稀疏编码：8×8 手写数字字典学习
+
+`example/qsparse_coding/digits_sparse_coding.py` 在 scikit-learn 内置的 8×8 手写数字数据集上训练 `QSparseCoding` 稀疏字典学习层，并对比联合 Ising 稀疏编码与独立阈值编码基线的重建 MSE 与能量。默认 `--solver local` 可在 CPU 上完全离线运行，传入 `--solver sa` 可调用 Kaiwu 模拟退火求解器。详见 [example/qsparse_coding/README_ZH.md](qsparse_coding/README_ZH.md)。
+
+**依赖项**
+
+```
+scikit-learn
+```
