@@ -127,6 +127,11 @@ def atomic_csv(rows: List[Dict], path: Path, columns: List[str] | None = None) -
     os.replace(temporary, path)
 
 
+def compute_solver_wall_seconds(samples_raw: List[Dict]) -> float:
+    """Sum per-step solver wall time across all attempted steps, including invalid ones."""
+    return sum(float(row["solve_seconds"]) for row in samples_raw)
+
+
 def main() -> None:
     args = parse_args()
     os.environ["QC_QUBO_SOLVER"] = args.solver
@@ -415,8 +420,8 @@ def main() -> None:
                 "auc_normalized_best_fe_regret": trajectory_summary[
                     "auc_normalized_best_fe_regret"
                 ],
-                "solver_wall_seconds": sum(
-                    float(row["solve_seconds"]) for row in result.trajectory
+                "solver_wall_seconds": compute_solver_wall_seconds(
+                    result.samples_raw
                 ),
                 **ref_stats,
             })
