@@ -234,7 +234,7 @@ class TestGaussianBernoulliRestrictedBoltzmannMachine(unittest.TestCase):
 
 
     def test_gibbs_sampling_keeps_requested_chains_and_discards_burn_in(self):
-        """Exercise hidden-state, external-solver, and random initialization."""
+        """验证三种 Gibbs 链初始化方式都能返回正确数量、类型和取值范围的样本。"""
         # 固定并恢复 CPU 随机状态；检查样本结构，不依赖某条特定的采样轨迹。
         with torch.random.fork_rng(devices=[]):
             torch.random.default_generator.manual_seed(19)
@@ -252,7 +252,7 @@ class TestGaussianBernoulliRestrictedBoltzmannMachine(unittest.TestCase):
                     self.assertTrue(torch.all((hidden == 0) | (hidden == 1)))
 
     def test_gaussian_inference_can_return_probabilities(self):
-        """Return the conditional probabilities when binarization is disabled."""
+        """验证关闭二值化时，高斯输入对应的隐藏层输出是可手算的条件概率。"""
         visible = torch.tensor([[3., -2.]], dtype=torch.float64)
         expected = torch.sigmoid((visible / self.bm.var) @ self.bm.quadratic_coef
                                  + self.bm.linear_bias)

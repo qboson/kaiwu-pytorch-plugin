@@ -123,7 +123,7 @@ class TestRestrictedBoltzmannMachine(unittest.TestCase):
 
 
     def test_clipped_biases_control_bernoulli_propagation(self):
-        """Large opposite biases force predictable binary states."""
+        """验证裁剪后的正负偏置能在 RBM 的前后两个采样方向产生预期二值状态。"""
         model = RBM(
             2, 2, quadratic_coef=torch.full((2, 2), 2.),
             linear_bias=torch.tensor([-200., 200., 200., -200.]), device="cpu",

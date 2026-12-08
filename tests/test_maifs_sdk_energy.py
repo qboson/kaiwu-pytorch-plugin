@@ -236,13 +236,23 @@ def test_local_search_keeps_correct_existing_results_from_every_initial_state(
     ],
 )
 def test_precision_search_validates_configuration(options, error, message):
-    """Reject invalid precision settings before calling the SDK."""
+    """验证精度搜索在调用 SDK 前拒绝非法配置。
+
+    Args:
+        options: 覆盖默认配置的非法选项。
+        error: 预期的异常类型。
+        message: 异常信息中应匹配的字段名。
+    """
     with pytest.raises(error, match=message):
         qubo.PrecisionSplitExplorer(**({"max_bits": 8} | options))
 
 
 def test_precision_search_refines_at_the_capacity_boundary(monkeypatch):
-    """Use controlled split sizes to verify search independently of SDK versions."""
+    """验证粗搜超出容量后，细搜会选中边界内最高的可行精度。
+
+    Args:
+        monkeypatch: 替换 SDK 拆分函数，依次返回预设的问题规模。
+    """
     explorer = qubo.PrecisionSplitExplorer(
         target_precision=2, max_bits=4, max_precision=8, min_precision=3,
         precision_step=3, min_increment=0.5,
@@ -250,6 +260,18 @@ def test_precision_search_refines_at_the_capacity_boundary(monkeypatch):
     calls = []
 
     def split(matrix, *, param_bit, min_increment, penalty, round_to_increment):
+        """按预设顺序模拟 SDK 的变量拆分并记录每次返回的规模。
+
+        Args:
+            matrix: 传给 SDK 的方阵。
+            param_bit: SDK 拆分后的目标精度。
+            min_increment: 拆分时使用的最小增量。
+            penalty: 传给 SDK 的惩罚系数。
+            round_to_increment: 是否按最小增量舍入。
+
+        Returns:
+            指定规模的零矩阵和用于测试的变量索引。
+        """
         assert matrix.shape == (2, 2)
         assert (param_bit, min_increment, penalty, round_to_increment) == (2, 0.5, None, True)
         size = next(sizes)
@@ -269,7 +291,11 @@ def test_precision_search_refines_at_the_capacity_boundary(monkeypatch):
 
 
 def test_precision_search_reports_infeasible_split(monkeypatch):
-    """Reject invalid inputs and report a split that exceeds capacity."""
+    """验证拆分搜索会拒绝非法矩阵，并报告容量不足导致的无解。
+
+    Args:
+        monkeypatch: 替换 SDK 拆分函数，使合法输入拆分后也超过容量。
+    """
     explorer = qubo.PrecisionSplitExplorer(target_precision=2, max_bits=2)
     with pytest.raises(ValueError, match="before restoring"):
         explorer.restore_solution(np.array([1, -1]))
@@ -299,7 +325,16 @@ def test_precision_search_reports_infeasible_split(monkeypatch):
     ],
 )
 def test_solve_qubo_rejects_invalid_problems(quadratic, linear, initial, solver, options, message):
-    """Fail before solver execution on invalid problem data or solver options."""
+    """验证 QUBO 求解入口在调用后台求解器之前检查输入。
+
+    Args:
+        quadratic: QUBO 的二次项矩阵。
+        linear: QUBO 的一次项系数。
+        initial: 初始二值状态。
+        solver: 待选择的求解方法。
+        options: 传给求解器的附加选项。
+        message: 预期异常中应匹配的内容。
+    """
     with pytest.raises(ValueError, match=message):
         qubo.solve_qubo(quadratic, linear, initial, solver=solver, **options)
 
@@ -314,14 +349,25 @@ def test_solve_qubo_rejects_invalid_problems(quadratic, linear, initial, solver,
     ],
 )
 def test_solve_qubo_rejects_invalid_solver_output(monkeypatch, spins, message):
-    """Check solver responses before returning a binary mask."""
+    """验证 QUBO 求解入口会拒绝形状或取值非法的求解结果。
+
+    Args:
+        monkeypatch: 替换本地求解器，使其返回预设结果。
+        spins: 模拟求解器返回的非法自旋数据。
+        message: 预期异常中应匹配的内容。
+    """
     monkeypatch.setattr(qubo, "_solve_ising_local_search", lambda *args, **kwargs: spins)
     with pytest.raises(RuntimeError, match=message):
         qubo.solve_qubo(np.eye(2), [0, 0], [0, 0])
 
 
 def test_cim_cleanup_handles_vector_solution_and_both_record_types(monkeypatch, tmp_path):
-    """Exercise decoding and checkpoint cleanup with an offline optimizer."""
+    """验证离线 CIM 的单条向量可以解码，并且求解后会清理记录文件和目录。
+
+    Args:
+        monkeypatch: 替换 CIM 求解器并恢复 SDK 的记录目录配置。
+        tmp_path: 用于存放模拟记录的临时目录。
+    """
     records = tmp_path / "records"
     records.mkdir()
     (records / "cache").mkdir()
@@ -331,13 +377,25 @@ def test_cim_cleanup_handles_vector_solution_and_both_record_types(monkeypatch, 
     options = {}
 
     class OfflineCIM:  # pylint: disable=too-few-public-methods
-        """Return one spin vector with a flipped auxiliary spin."""
+        """用固定自旋结果替代 CIM 提交，并记录测试传入的配置。"""
 
         def __init__(self, **kwargs):
+            """记录构造离线求解器时传入的配置。
+
+            Args:
+                **kwargs: CIM 求解器的构造参数。
+            """
             options.update(kwargs)
 
         def solve(self, matrix):
-            """Verify the problem size, then return one candidate."""
+            """校验提交矩阵的规模并返回一条确定的自旋向量。
+
+            Args:
+                matrix: 准备提交给 CIM 的 Ising 矩阵。
+
+            Returns:
+                辅助自旋为负的单条候选解。
+            """
             assert matrix.shape == (3, 3)
             return np.array([-1, 1, -1])
 
@@ -352,7 +410,11 @@ def test_cim_cleanup_handles_vector_solution_and_both_record_types(monkeypatch, 
 
 
 def test_solver_failure_preserves_backend_context(monkeypatch):
-    """Expose missing SA results with the failed backend in the error."""
+    """验证 SA 无返回结果时，异常包含失败的求解器名称和原因。
+
+    Args:
+        monkeypatch: 替换 SA 的求解方法，模拟求解器没有返回结果。
+    """
     monkeypatch.setattr(kw.classical.SimulatedAnnealingOptimizer, "solve", lambda *args: None)
     with pytest.raises(RuntimeError, match="MAIFS solver 'sa' failed.*did not return a solution"):
         qubo.solve_qubo(np.eye(2), [0, 0], [0, 0], solver="sa")

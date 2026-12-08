@@ -156,7 +156,7 @@ class TestStatsSwitch(unittest.TestCase):
 
 
 def test_context_restores_previous_source_after_nested_failure():
-    """Exercise the SDK context contract even if the installed hook is absent."""
+    """验证内层调用异常退出时逐层恢复用量统计的来源标记。"""
     usage_stats = _get_us()
     context = SimpleNamespace(source="existing")
     with (

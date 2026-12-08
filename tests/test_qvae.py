@@ -162,7 +162,7 @@ class TestQVAE(unittest.TestCase):
 
 
 def test_smoothed_posterior_density_and_log_ratio():
-    """Compare the QVAE posterior's mixture with the analytic exponential density."""
+    """用解析公式核对 QVAE 平滑后验的对数概率密度和对数密度比。"""
     logits = torch.tensor([[0., 1., -2.]])
     samples = torch.tensor([[.1, .5, .8]])
     beta = 2.

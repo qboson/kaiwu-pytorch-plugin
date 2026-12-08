@@ -130,7 +130,13 @@ def test_fit_weights_updates_mask_with_solver_kwargs(monkeypatch) -> None:
     ],
 )
 def test_mask_projection_prefers_the_lowest_loss(monkeypatch, bounds, expected):
-    """Project masks outside either bound using the actual loss derivatives."""
+    """验证求解器给出的特征掩码超出数量限制时，包装器按最小损失增删特征。
+
+    Args:
+        monkeypatch: 临时替换求解器，使其返回越界掩码。
+        bounds: 当前用例的特征数量上限或下限。
+        expected: 投影后的预期二值掩码。
+    """
     weights = [1., 2., 3.]
     model = nn.Linear(3, 1, bias=False)
     with torch.no_grad():
@@ -147,7 +153,7 @@ def test_mask_projection_prefers_the_lowest_loss(monkeypatch, bounds, expected):
 
 
 def test_diagonal_derivatives_truncate_samples_and_keep_cardinality_penalty():
-    """Check a known squared loss and the requested feature-count penalty."""
+    """用可手算的平方损失验证样本截取、对角 Hessian 和特征数惩罚。"""
     selector = FeatureSelectionWrapper(nn.Identity(), 2, cardinality_k=1, lambda_reg=0.)
     # 第二条样本刻意放大，若采样上限失效，梯度和二阶导都会明显变化。
     batches = [(torch.tensor([[1., 2.], [9., 9.]]), torch.zeros(2, 2))]
@@ -161,7 +167,7 @@ def test_diagonal_derivatives_truncate_samples_and_keep_cardinality_penalty():
 
 
 def test_linear_loss_has_zero_mask_hessian():
-    """A linear mask objective has a constant gradient."""
+    """验证线性损失对掩码的梯度为常数，二阶导数为零。"""
     selector = FeatureSelectionWrapper(nn.Identity(), 2)
     inputs = torch.tensor([[1., 2.]])
     gradient, hessian = selector.compute_mask_derivatives(
@@ -173,7 +179,7 @@ def test_linear_loss_has_zero_mask_hessian():
 
 
 def test_derivatives_restore_model_state_after_invalid_loss():
-    """An invalid loss leaves training mode and parameter flags intact."""
+    """验证非法损失触发异常后，模型恢复训练模式和参数的梯度开关。"""
     model = nn.Linear(2, 1)
     model.bias.requires_grad_(False)
     selector = FeatureSelectionWrapper(model, 2)
@@ -190,7 +196,11 @@ def test_derivatives_restore_model_state_after_invalid_loss():
 
 @pytest.mark.parametrize("inputs", [torch.tensor(1.), torch.ones(2, 3)])
 def test_mask_rejects_missing_or_mismatched_feature_axis(inputs):
-    """Reject input without the configured feature dimension."""
+    """验证包装器拒绝标量输入和特征维度不匹配的输入。
+
+    Args:
+        inputs: 模拟缺少特征维度或特征数不匹配的张量。
+    """
     selector = FeatureSelectionWrapper(nn.Identity(), 2)
     with pytest.raises(ValueError, match="dimension|feature axis"):
         selector(inputs)

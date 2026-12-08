@@ -8,7 +8,7 @@ from kaiwu.torch_plugin import UnsupervisedDBN
 
 
 def test_transform_and_reconstruction_match_the_rbm_equations():
-    """Run two real RBM layers with fixed parameters and check the result."""
+    """用固定权重验证两层 DBN 的变换、第一层重建和逐样本重建误差。"""
     model = UnsupervisedDBN([2, 1])
     model.device = torch.device("cpu")
     # 随机初始化仅用于建层，测试使用下面的固定权重，并恢复调用方的随机状态。
@@ -46,7 +46,7 @@ def test_transform_and_reconstruction_match_the_rbm_equations():
 
 
 def test_requires_layers_and_training_before_transform():
-    """Check the lifecycle guards and a valid empty stack."""
+    """验证 DBN 未建层或未标记为已训练时会报错，以及空网络会原样返回输入。"""
     model = UnsupervisedDBN()
     inputs = np.array([[0., 1.]], dtype=np.float32)
     assert model.hidden_layers_structure == [100, 100]

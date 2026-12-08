@@ -90,7 +90,7 @@ class TestEnergyModel(unittest.TestCase):
 
 
     def test_base_scorer_reports_missing_implementation_or_bm(self):
-        """Base scorer requires a subclass or a configured BM sampling path."""
+        """验证基础评分器未实现条件评分、未配置 BM 或缺少采样器时会报错。"""
         model = EnergyModel()
         tokens = torch.tensor([[1, 2]])
         with self.assertRaisesRegex(NotImplementedError, "score_conditioned"):
