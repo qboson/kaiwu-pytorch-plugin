@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> 各位参加开放原子开源贡献赛的开发者：
+>
+> 本季活动已接近尾声。12 月 10 日（含）前提交的 PR，社区将在 12 月底前处理完毕。12 月 10 日之后提交的 PR，社区将统一于 2027 年开始处理。请各位开发者注意时间安排。
+
 <img src="https://img.shields.io/badge/Python-3.10%20%7C%203.12%20%7C%203.14-blue" alt="Python Version"> <img src="https://img.shields.io/badge/License-Apache%202.0-green" alt="License"> <img src="https://img.shields.io/badge/x86__64-supported-6C8CD5" alt="x86_64"> <img src="https://img.shields.io/badge/ARM64-supported-6C8CD5" alt="ARM64"> <img src="https://img.shields.io/badge/RISC--V-supported-6C8CD5" alt="RISC-V">
 
 # Kaiwu-PyTorch-Plugin
@@ -9,6 +14,23 @@
 **第一次给 KPP 做贡献？** 建议先去[开物量子开发者社区](https://kaiwu.qboson.com/plugin.php?id=quantumAI&type=community)的「开源贡献社区」了解参与渠道，再从文档或示例里的一个小改动做起。
 
 如果 KPP 对你的开发有帮助，欢迎在 [GitHub 上点个 Star](https://github.com/qboson/kaiwu-pytorch-plugin)。
+
+## Kaiwu SDK License（运行下方快速上手示例前必需）
+
+下方快速上手示例（`run_rbm.py`、`run_bm.py`）经由 Kaiwu SDK 求解，需要 license。请先在[开物平台](https://platform.qboson.com)获取 `user_id` / `sdk_code`，然后**激活一次**即可——SDK 会在本地缓存 license，后续运行直接复用：
+
+```bash
+python example/license_activate.py        # 交互式输入 user_id / sdk_code（隐藏回显）
+```
+
+也可以在运行前导出环境变量（详见[安装文档](docs/source/getting_started/installation.md)）：
+
+```bash
+export USER_ID="<your-user-id>"
+export SDK_CODE="<your-sdk-code>"    # 注意：变量名是 SDK_CODE，不是 SDK_TOKEN
+```
+
+如果脚本停在 `Please enter user ID:` 并报 `ValueError: EOF when reading a line`，说明 license 尚未激活——请先运行上面的激活脚本。若 SDK 再次提示登录（如凭据轮换或 SDK 升级后），重新激活一次即可。
 
 ## 项目概览
 
@@ -256,7 +278,7 @@ if __name__ == "__main__":
         sampler = SimulatedAnnealingOptimizer()
     num_nodes = 50
     num_visible = 20
-    x = 1 - 2.0 * torch.randint(0, 2, (SAMPLE_SIZE, num_visible))
+    x = 1.0 * torch.randint(0, 2, (SAMPLE_SIZE, num_visible))
 
     # Instantiate the model
     rbm = RestrictedBoltzmannMachine(
@@ -268,7 +290,7 @@ if __name__ == "__main__":
 
     # Example of one iteration in a training loop
     # Generate a sample set from the model
-    x = rbm.get_hidden(x)
+    x = rbm.get_hidden(x, bernoulli=True)
     s = rbm.sample(sampler)
 
     opt_rbm.zero_grad()
