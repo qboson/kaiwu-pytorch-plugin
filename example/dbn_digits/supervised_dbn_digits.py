@@ -21,6 +21,7 @@ import torch.nn as nn
 from torch.optim import SGD
 from torch.utils.data import DataLoader, TensorDataset
 from dbn_trainer import DBNPretrainer
+from kaiwu.torch_plugin import UnsupervisedDBN
 
 
 def translate_image(image, direction):
@@ -675,9 +676,10 @@ class RBMVisualizer:
         绘制原始和重构图像的对比
 
         Args:
+            rbm: 单层 RBM 或支持 reconstruct 的 DBN。
             X: 输入图像数据
             y: 图像标签
-            layer_index: 使用的RBM层索引
+            layer_index: 使用的 DBN 层索引，仅在传入 DBN 时生效。
             n_images: 要显示的图像数量
             title_suffix: 标题后缀
             save_pdf: 是否保存为PDF
@@ -690,7 +692,11 @@ class RBMVisualizer:
         y_sample = y[:n_images]
 
         # 重构图像
-        X_recon, recon_errors = rbm.reconstruct(X_sample, layer_index)
+        reconstruct = getattr(rbm, "reconstruct", None)
+        if reconstruct is None:
+            X_recon, recon_errors = UnsupervisedDBN.reconstruct_with_rbm(rbm, X_sample)
+        else:
+            X_recon, recon_errors = reconstruct(X_sample, layer_index)
 
         # 推断图像形状
         if img_shape is None:
