@@ -6,16 +6,31 @@
 示例使用数据可以在https://www.kaggle.com/datasets/redwoodz/immune-data下载
 
 ## 依赖
+
+请在仓库根目录运行安装命令。如果已安装与示例兼容的 KPP，可以跳过第一条命令。
+
+```bash
+python -m pip install .
+python -m pip install anndata scanpy leidenalg scib-metrics scgraph-eval scikit-learn seaborn tqdm
 ```
-kaiwu==1.3.1
-kaiwu-torch-plugin==0.1.0
-torch==2.7.0
-anndata
-scanpy
-leidenalg
-scib_metrics
-scgraph
+
+Apple Silicon Mac 用户运行示例前，请先执行 `export NUMBA_THREADING_LAYER=workqueue`。
+
+## License 激活
+
+运行脚本与 notebook 会自动进行 Kaiwu SDK 授权门控：有效缓存 license
+会被复用并输出 `[license] OK (cached)`；无缓存时，notebook 会在当前
+cell 内提示输入凭证对，脚本在终端提示输入，完成后输出
+`[license] OK (activated)`。非交互环境（CI、管道 stdin）会直接给出
+激活指引而非 SDK 原始报错。也可以从仓库根目录一次性手动激活：
+
+```bash
+python example/license_activate.py
 ```
+
+或在运行前导出 `USER_ID` / `SDK_CODE`（见
+`docs/source/getting_started/installation.md` 的 "Kaiwu SDK
+Configuration & License" 一节）。
 
 ## 文件结构
 
@@ -89,6 +104,8 @@ qvae_umap_labels_batches.png      # cell type 和 batch UMAP
 qvae_energy_umap.png              # energy UMAP
 qvae_energy_by_celltype.png       # cell type energy 分布
 ```
+
+重构和 KL 曲线记录未经 KL 权重或权重衰减处理的原始 batch 损失项。每次 `QVAE.loss` 调用均将 `last_recon_loss` 和 `last_kl_loss` 更新为脱离计算图的标量张量，供日志使用；用于优化的总损失仍包含 `kl_beta` 和权重衰减。
 
 ## 评估
 
