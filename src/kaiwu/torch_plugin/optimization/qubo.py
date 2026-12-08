@@ -421,15 +421,19 @@ class QuadraticLinearSolver:
 
     @staticmethod
     def qubo_matrix_to_ising_matrix(qubo_matrix: np.ndarray) -> np.ndarray:
-        """Convert an upper-triangular QUBO matrix to an auxiliary-spin Ising matrix.
+        """Convert a QUBO matrix to an auxiliary-spin Ising matrix.
 
         The returned upper-triangular matrix ``M`` represents the positive
         objective ``s.T @ M @ s``. With ``x = (s[:-1] * s[-1] + 1) / 2``,
-        this equals ``x.T @ qubo_matrix @ x`` up to a state-independent constant.
+        this equals ``x.T @ qubo_matrix @ x`` up to a state-independent
+        constant for any square ``qubo_matrix``: the pair coefficient is
+        ``qubo_matrix[row, col] + qubo_matrix[col, row]``, so upper-triangular,
+        symmetric, and general representations of the same quadratic form
+        all convert to the same Ising objective.
         SDK adapters convert it to ``-(M + M.T) / 2`` for submission.
 
         Args:
-            qubo_matrix: Upper-triangular QUBO matrix.
+            qubo_matrix: Square QUBO matrix.
 
         Returns:
             Ising matrix with one auxiliary spin appended.
@@ -451,7 +455,7 @@ class QuadraticLinearSolver:
             diagonal = float(qubo_matrix[row, row])
             ising_matrix[row, auxiliary_index] += 0.5 * diagonal
             for col in range(row + 1, num_variables):
-                coefficient = float(qubo_matrix[row, col])
+                coefficient = float(qubo_matrix[row, col] + qubo_matrix[col, row])
                 pair_weight = 0.25 * coefficient
                 ising_matrix[row, col] += pair_weight
                 ising_matrix[row, auxiliary_index] += pair_weight
