@@ -5,6 +5,7 @@
 
 
 """Abstract base class for Boltzmann Machines."""
+import numpy as np
 import torch
 
 from ..usage_stats import kpp_caller_context
@@ -22,7 +23,7 @@ class AbstractBoltzmannMachine(torch.nn.Module):
         if device is None:
             self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         else:
-            self.device = device
+            self.device = torch.device(device)
 
     def _apply(self, fn, recurse=True):
         """Applies ``fn`` to parameters and keeps ``self.device`` in sync.
@@ -113,8 +114,24 @@ class AbstractBoltzmannMachine(torch.nn.Module):
         with kpp_caller_context():
             solution = sampler.solve(ising_mat)
 
-        solution = (solution[:, :-1] * solution[:, [-1]] + 1) / 2
-        solution = torch.FloatTensor(solution)
-        solution = solution.to(self.device)
+        if solution is None:
+            raise RuntimeError("sampler.solve() returned None instead of spin solutions")
 
-        return solution
+        if isinstance(solution, torch.Tensor):
+            raw_spins = solution.detach().cpu().numpy()
+        else:
+            raw_spins = np.asarray(solution)
+
+        spins = np.atleast_2d(raw_spins)
+        expected_cols = ising_mat.shape[0]
+        if spins.ndim != 2 or spins.shape[0] == 0 or spins.shape[1] != expected_cols:
+            raise RuntimeError(
+                f"sampler.solve() must return spin rows of length {expected_cols}, "
+                f"got shape {spins.shape}"
+            )
+
+        binary = (spins[:, :-1] * spins[:, [-1]] + 1) / 2
+        parameter = next(self.parameters(), None)
+        target_dtype = parameter.dtype if parameter is not None else torch.float32
+        target_device = parameter.device if parameter is not None else self.device
+        return torch.as_tensor(binary, dtype=target_dtype, device=target_device)
