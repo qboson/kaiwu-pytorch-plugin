@@ -13,6 +13,14 @@ Both scripts showcase the complete steps of model initialization, sampling, obje
 
 ---
 
+### Denoising a binary image with QUBO
+
+Run `python example/qubo_image_denoising.py` from the repository root after installing KPP. The example uses NumPy and the local CPU solver. It creates a 5 × 8 image with a vertical edge and flips two pixels. The clean image is used only to report the reconstruction error.
+
+Each pixel has one binary variable. Changing an observed pixel costs 1, and each horizontal or vertical pair with different values costs 0.75. Increasing the latter weight favors smoother images and can erase fine details. The script starts local search from the noisy image and prints both images, their costs and their pixel errors. Local search finds a local solution. The dense QUBO matrix makes this example suitable for small grids.
+
+---
+
 ### Q-Diffusion
 
 `example/qdiffusion/` now splits into:
