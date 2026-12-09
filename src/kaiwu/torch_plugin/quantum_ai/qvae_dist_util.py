@@ -7,6 +7,13 @@ import torch
 import torch.nn.functional as F
 
 
+def _compute_dtype(dtype: torch.dtype) -> torch.dtype:
+    """Use at least float32 for intermediate distribution math."""
+    if dtype in (torch.float16, torch.bfloat16):
+        return torch.float32
+    return dtype
+
+
 class SmoothingDist:
     """Base class for smoothing distributions.
 
@@ -70,7 +77,14 @@ class Exponential(SmoothingDist):
         Args:
             beta (float or torch.Tensor): Parameter of exponential distribution.
         """
-        self.beta = torch.tensor(beta, dtype=torch.float32)
+        if isinstance(beta, torch.Tensor):
+            self.beta = beta
+        else:
+            self.beta = torch.tensor(beta, dtype=torch.float32)
+
+    def _beta_for(self, device: torch.device, dtype: torch.dtype) -> torch.Tensor:
+        """Return beta aligned with the target device and computation dtype."""
+        return self.beta.to(device=device, dtype=dtype)
 
     def pdf(self, zeta: torch.Tensor) -> torch.Tensor:
         """Probability density function.
@@ -81,7 +95,12 @@ class Exponential(SmoothingDist):
         Returns:
             torch.Tensor: Probability density value.
         """
-        return self.beta * torch.exp(-self.beta * zeta) / (1 - torch.exp(-self.beta))
+        compute_dtype = _compute_dtype(zeta.dtype)
+        zeta_c = zeta.to(dtype=compute_dtype)
+        beta = self._beta_for(zeta.device, compute_dtype)
+        return (
+            beta * torch.exp(-beta * zeta_c) / (-torch.expm1(-beta))
+        ).to(dtype=zeta.dtype)
 
     def cdf(self, zeta: torch.Tensor) -> torch.Tensor:
         """Cumulative distribution function.
@@ -92,7 +111,36 @@ class Exponential(SmoothingDist):
         Returns:
             torch.Tensor: Cumulative distribution value.
         """
-        return (1.0 - torch.exp(-self.beta * zeta)) / (1 - torch.exp(-self.beta))
+        compute_dtype = _compute_dtype(zeta.dtype)
+        zeta_c = zeta.to(dtype=compute_dtype)
+        beta = self._beta_for(zeta.device, compute_dtype)
+        return (
+            (-torch.expm1(-beta * zeta_c)) / (-torch.expm1(-beta))
+        ).to(dtype=zeta.dtype)
+
+    def sample_on(
+        self,
+        shape: tuple,
+        device: torch.device | None = None,
+        dtype: torch.dtype | None = None,
+    ) -> torch.Tensor:
+        """Sample on the requested device and dtype.
+
+        Args:
+            shape (tuple): Sample shape.
+            device (torch.device, optional): Target device.
+            dtype (torch.dtype, optional): Target dtype.
+
+        Returns:
+            torch.Tensor: Sample result.
+        """
+        target_device = self.beta.device if device is None else device
+        target_dtype = self.beta.dtype if dtype is None else dtype
+        compute_dtype = _compute_dtype(target_dtype)
+        beta = self._beta_for(target_device, compute_dtype)
+        rho = torch.rand(shape, device=target_device, dtype=compute_dtype)
+        zeta = -torch.log1p(torch.expm1(-beta) * rho) / beta
+        return zeta.to(dtype=target_dtype)
 
     def sample(self, shape: tuple) -> torch.Tensor:
         """Sampling.
@@ -103,9 +151,7 @@ class Exponential(SmoothingDist):
         Returns:
             torch.Tensor: Sample result.
         """
-        rho = torch.rand(shape)
-        zeta = -torch.log(1.0 - (1.0 - torch.exp(-self.beta)) * rho) / self.beta
-        return zeta
+        return self.sample_on(shape)
 
     def log_pdf(self, zeta: torch.Tensor) -> torch.Tensor:
         """Log probability density.
@@ -116,11 +162,12 @@ class Exponential(SmoothingDist):
         Returns:
             torch.Tensor: Log probability density value.
         """
+        compute_dtype = _compute_dtype(zeta.dtype)
+        zeta_c = zeta.to(dtype=compute_dtype)
+        beta = self._beta_for(zeta.device, compute_dtype)
         return (
-            torch.log(self.beta)
-            - self.beta * zeta
-            - torch.log(1 - torch.exp(-self.beta))
-        )
+            torch.log(beta) - beta * zeta_c - torch.log(-torch.expm1(-beta))
+        ).to(dtype=zeta.dtype)
 
 
 class DistUtil:
@@ -196,7 +243,7 @@ class FactorialBernoulliUtil(DistUtil):
         device = self.logit_mu.device
         q = torch.sigmoid(self.logit_mu)
         rho = torch.rand_like(q, device=device)
-        z = (rho < q).float()
+        z = (rho < q).to(dtype=q.dtype)
         return z
 
     def entropy(self):
@@ -258,15 +305,24 @@ class MixtureGeneric(FactorialBernoulliUtil):
         Returns:
             torch.Tensor: Sample result.
         """
-        q = torch.sigmoid(self.logit_mu)
+        target_dtype = self.logit_mu.dtype
+        compute_dtype = _compute_dtype(target_dtype)
+        logit_mu = self.logit_mu.to(dtype=compute_dtype)
+        q = torch.sigmoid(logit_mu)
 
         # Sample from Bernoulli distribution
-        z = super().reparameterize(is_training=False)
+        z = super().reparameterize(is_training=False).to(dtype=compute_dtype)
         shape = z.shape
 
         # Sample from smoothing distribution
-        zeta = self.smoothing_dist.sample(shape)
-        zeta = zeta.to(z.device)
+        if isinstance(self.smoothing_dist, Exponential):
+            zeta = self.smoothing_dist.sample_on(
+                shape, device=z.device, dtype=compute_dtype
+            )
+        else:
+            zeta = self.smoothing_dist.sample(shape).to(
+                device=z.device, dtype=compute_dtype
+            )
 
         zeta = torch.where(z == 0.0, zeta, 1.0 - zeta)
 
@@ -277,12 +333,12 @@ class MixtureGeneric(FactorialBernoulliUtil):
         cdf_1 = 1.0 - self.smoothing_dist.cdf(1.0 - zeta)
 
         # Compute gradient
-        grad_q = (cdf_0 - cdf_1) / (q * pdf_1 + (1 - q) * pdf_0)
+        grad_q = (cdf_0 - cdf_1) / (q * pdf_1 + (1.0 - q) * pdf_0)
         grad_q = grad_q.detach()
         grad_term = grad_q * q
         grad_term = grad_term - grad_term.detach()
         # Only let the gradient flow to q, not zeta itself
-        zeta = zeta.detach() + grad_term
+        zeta = (zeta.detach() + grad_term).to(dtype=target_dtype)
 
         return zeta
 
@@ -295,11 +351,16 @@ class MixtureGeneric(FactorialBernoulliUtil):
         Returns:
             torch.Tensor: Log probability matrix, shape (num_samples, num_vars).
         """
-        q = torch.sigmoid(self.logit_mu)
-        pdf_0 = self.smoothing_dist.pdf(samples)
-        pdf_1 = self.smoothing_dist.pdf(1.0 - samples)
-        log_prob = torch.log(q * pdf_1 + (1 - q) * pdf_0)
-        return log_prob
+        target_dtype = torch.result_type(self.logit_mu, samples)
+        compute_dtype = _compute_dtype(target_dtype)
+        logit_mu = self.logit_mu.to(dtype=compute_dtype)
+        samples_c = samples.to(device=logit_mu.device, dtype=compute_dtype)
+        log_q = F.logsigmoid(logit_mu)
+        log_one_minus_q = F.logsigmoid(-logit_mu)
+        log_pdf_0 = self.smoothing_dist.log_pdf(samples_c)
+        log_pdf_1 = self.smoothing_dist.log_pdf(1.0 - samples_c)
+        log_prob = torch.logaddexp(log_q + log_pdf_1, log_one_minus_q + log_pdf_0)
+        return log_prob.to(dtype=target_dtype)
 
     def log_ratio(self, zeta: torch.Tensor) -> torch.Tensor:
         """Compute log_ratio required for KL gradient (proposed in DVAE++).
