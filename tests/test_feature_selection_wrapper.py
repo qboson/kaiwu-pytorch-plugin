@@ -119,3 +119,73 @@ def test_fit_weights_updates_mask_with_solver_kwargs(monkeypatch) -> None:
     assert np.array_equal(selector.get_support().astype(int), np.array([1, 0, 1, 0]))
     assert selector.selected_indices().tolist() == [0, 2]
     assert selector.num_selected() == 2
+
+
+def test_update_mask_works_inside_torch_no_grad() -> None:
+    """compute_mask_derivatives and update_mask succeed under torch.no_grad()."""
+    torch.manual_seed(0)
+    x = torch.randn(8, 4)
+    y = 2.0 * x[:, :1] - 1.5 * x[:, 1:2]
+    loader = DataLoader(TensorDataset(x, y), batch_size=4, shuffle=False)
+    model = nn.Linear(4, 1, bias=False)
+    selector = FeatureSelectionWrapper(
+        model,
+        feature_dim=4,
+        cardinality_k=2,
+        solver="local_search",
+    )
+    loss_fn = nn.MSELoss()
+
+    grad_ref, hess_ref = selector.compute_mask_derivatives(loader, loss_fn)
+    with torch.no_grad():
+        grad_ng, hess_ng = selector.compute_mask_derivatives(loader, loss_fn)
+        selected = selector.update_mask(loader, loss_fn)
+        assert not torch.is_grad_enabled()
+
+    np.testing.assert_allclose(grad_ng, grad_ref, rtol=1e-6, atol=1e-6)
+    np.testing.assert_allclose(hess_ng, hess_ref, rtol=1e-6, atol=1e-6)
+    assert selected.shape == (4,)
+    assert all(p.requires_grad for p in model.parameters())
+
+
+def test_mask_inherits_wrapped_model_device() -> None:
+    """Wrapper mask buffer starts on the wrapped module's device."""
+    meta_model = nn.Linear(4, 1, device="meta")
+    selector = FeatureSelectionWrapper(meta_model, feature_dim=4)
+    assert selector.mask.device == torch.device("meta")
+
+
+def test_validation_rejects_invalid_arguments() -> None:
+    """Constructor and runtime boundaries reject invalid inputs explicitly."""
+    import pytest
+
+    with pytest.raises(TypeError):
+        FeatureSelectionWrapper("not_a_module", feature_dim=4)  # type: ignore[arg-type]
+
+    for kwargs in (
+        {"feature_dim": 0},
+        {"feature_dim": 4, "min_selected_features": 3, "max_selected_features": 2},
+        {"feature_dim": 4, "min_selected_features": -1},
+        {"feature_dim": 4, "max_selected_features": 5},
+        {"feature_dim": 4, "cardinality_k": 5},
+        {"feature_dim": 4, "mask_update_epochs": -1},
+        {"feature_dim": 4, "solver": "unknown_solver"},
+    ):
+        with pytest.raises(ValueError):
+            FeatureSelectionWrapper(nn.Identity(), **kwargs)
+
+    selector = FeatureSelectionWrapper(
+        nn.Linear(4, 1), feature_dim=4, input_feature_axis=3
+    )
+    with pytest.raises(ValueError):
+        selector.apply_mask(torch.ones(2, 4))
+
+    loader = DataLoader(TensorDataset(torch.ones(4, 4), torch.ones(4, 1)), batch_size=2)
+    valid_selector = FeatureSelectionWrapper(nn.Linear(4, 1), feature_dim=4)
+    optimizer = torch.optim.SGD(valid_selector.model.parameters(), lr=0.01)
+    with pytest.raises(ValueError):
+        valid_selector.fit_weights(loader, nn.MSELoss(), optimizer, train_epochs=0)
+    with pytest.raises(ValueError):
+        valid_selector.compute_mask_derivatives(loader, nn.MSELoss(), max_samples=0)
+    with pytest.raises(ValueError):
+        valid_selector.compute_mask_derivatives(loader, nn.MSELoss(), max_samples=-1)
