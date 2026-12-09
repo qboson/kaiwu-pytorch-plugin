@@ -36,6 +36,14 @@ class Trainer:
         self.device = device
         self.n_batches = 0
 
+        val_percentage = getattr(args, "val_percentage", None)
+        if val_percentage is not None and not 0 < val_percentage < 1:
+            raise ValueError("val_percentage must be greater than 0 and less than 1")
+        for name in ("batch_size", "epochs"):
+            value = getattr(args, name, None)
+            if value is not None and value < 1:
+                raise ValueError(f"{name} must be at least 1")
+
     def adata_to_array(self, adata):
         """把 AnnData.X 转为 float32 矩阵，并按损失函数准备输入范围。"""
         x = adata.X.toarray() if hasattr(adata.X, "toarray") else adata.X
