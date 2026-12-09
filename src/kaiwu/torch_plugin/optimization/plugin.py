@@ -9,11 +9,52 @@ import numpy as np
 import torch
 from torch import nn
 
-from .qubo import solve_qubo
+from .qubo import AVAILABLE_SOLVERS, solve_qubo
 
 Batch = tuple[torch.Tensor, torch.Tensor]
 LossFunction = Callable[[torch.Tensor, torch.Tensor], torch.Tensor]
 _CARDINALITY_PENALTY = 10.0
+
+
+def _infer_module_device(model: nn.Module) -> torch.device:
+    """Return the device of a wrapped module's parameters or buffers, defaulting to CPU."""
+    parameter = next(model.parameters(), None)
+    if parameter is not None:
+        return parameter.device
+    buf = next(model.buffers(), None)
+    if buf is not None:
+        return buf.device
+    return torch.device("cpu")
+
+
+def _validate_wrapper_config(
+    feature_dim: int,
+    min_selected_features: int,
+    max_selected_features: int,
+    cardinality_k: int | None,
+    mask_update_epochs: int | None,
+    solver: str,
+) -> None:
+    """Validate FeatureSelectionWrapper numeric bounds and solver configuration."""
+    if feature_dim < 1:
+        raise ValueError("feature_dim must be a positive integer")
+    if max_selected_features < 0 or max_selected_features > feature_dim:
+        raise ValueError(
+            "max_selected_features must be between 0 and feature_dim"
+        )
+    if min_selected_features < 0 or min_selected_features > max_selected_features:
+        raise ValueError(
+            "min_selected_features must satisfy "
+            "0 <= min_selected_features <= max_selected_features"
+        )
+    if cardinality_k is not None and not 0 <= cardinality_k <= feature_dim:
+        raise ValueError("cardinality_k must be between 0 and feature_dim")
+    if mask_update_epochs is not None and mask_update_epochs < 0:
+        raise ValueError("mask_update_epochs must be non-negative or None")
+    if solver not in AVAILABLE_SOLVERS:
+        raise ValueError(
+            f"Unsupported solver {solver!r}; expected one of {AVAILABLE_SOLVERS}"
+        )
 
 
 def _tensor_to_numpy(
@@ -95,6 +136,9 @@ class FeatureSelectionWrapper(nn.Module):
     ) -> None:
 
         super().__init__()
+        if not isinstance(model, nn.Module):
+            raise TypeError("model must be a torch.nn.Module")
+
         explicit_min = min_selected_features is not None
         feature_dim = int(feature_dim)
         max_selected_features = (
@@ -107,22 +151,36 @@ class FeatureSelectionWrapper(nn.Module):
             if min_selected_features is None
             else int(min_selected_features)
         )
+        resolved_cardinality = None if cardinality_k is None else int(cardinality_k)
+        resolved_update_epochs = (
+            None if mask_update_epochs is None else int(mask_update_epochs)
+        )
+        resolved_solver = str(solver)
+        _validate_wrapper_config(
+            feature_dim=feature_dim,
+            min_selected_features=min_selected_features,
+            max_selected_features=max_selected_features,
+            cardinality_k=resolved_cardinality,
+            mask_update_epochs=resolved_update_epochs,
+            solver=resolved_solver,
+        )
 
         self.model = model
         self.feature_dim = feature_dim
         self.lambda_reg = float(lambda_reg)
-        self.cardinality_k = cardinality_k
+        self.cardinality_k = resolved_cardinality
         self.min_selected_features = min_selected_features
         self.max_selected_features = max_selected_features
-        self.solver = str(solver)
+        self.solver = resolved_solver
         self.solver_kwargs = {} if solver_kwargs is None else dict(solver_kwargs)
-        self.mask_update_epochs = (
-            None if mask_update_epochs is None else int(mask_update_epochs)
-        )
+        self.mask_update_epochs = resolved_update_epochs
         self.input_feature_axis = int(input_feature_axis)
         self._min_selected_features_explicit = explicit_min
         self._trained_epochs = 0
-        self.register_buffer("mask", torch.ones(self.feature_dim))
+        self.register_buffer(
+            "mask",
+            torch.ones(self.feature_dim, device=_infer_module_device(model)),
+        )
 
     def _mask_view(
         self,
@@ -144,6 +202,14 @@ class FeatureSelectionWrapper(nn.Module):
         """
         if input_feature.ndim == 0:
             raise ValueError("input_feature must have at least one dimension")
+        if (
+            self.input_feature_axis < -input_feature.ndim
+            or self.input_feature_axis >= input_feature.ndim
+        ):
+            raise ValueError(
+                f"input_feature_axis {self.input_feature_axis} is out of range "
+                f"for tensor with {input_feature.ndim} dimensions"
+            )
         axis = self.input_feature_axis % input_feature.ndim
         axis_size = input_feature.shape[axis]
         if axis_size != self.feature_dim:
@@ -209,6 +275,8 @@ class FeatureSelectionWrapper(nn.Module):
                 not return a scalar tensor.
         """
         train_epochs = int(train_epochs)
+        if train_epochs < 1:
+            raise ValueError("train_epochs must be a positive integer")
         self.train()
         total_loss = 0.0
         batch_count = 0
@@ -266,6 +334,10 @@ class FeatureSelectionWrapper(nn.Module):
         """
         if hessian_mode not in {"full", "diagonal"}:
             raise ValueError("hessian_mode must be 'full' or 'diagonal'")
+        if max_samples is not None:
+            max_samples = int(max_samples)
+            if max_samples < 1:
+                raise ValueError("max_samples must be a positive integer or None")
 
         input_batches: list[torch.Tensor] = []
         target_batches: list[torch.Tensor] = []
@@ -293,25 +365,31 @@ class FeatureSelectionWrapper(nn.Module):
             parameter.requires_grad_(False)
 
         try:
-            continuous_mask = (
-                self.mask.detach().clone().to(dtype=input_all.dtype).requires_grad_(True)
-            )
-            loss = loss_fn(
-                self.model(self.apply_mask(input_all, continuous_mask)),
-                target_all,
-            )
-            if loss.ndim != 0:
-                raise ValueError("loss_fn must return a scalar tensor")
-            gradient = torch.autograd.grad(
-                loss,
-                continuous_mask,
-                create_graph=True,
-            )[0]
-            rows = [
-                self._hessian_row(gradient, continuous_mask, index, hessian_mode)
-                for index in range(self.feature_dim)
-            ]
-            hessian = torch.stack(rows)
+            with torch.enable_grad():
+                continuous_mask = (
+                    self.mask.detach()
+                    .clone()
+                    .to(dtype=input_all.dtype)
+                    .requires_grad_(True)
+                )
+                loss = loss_fn(
+                    self.model(self.apply_mask(input_all, continuous_mask)),
+                    target_all,
+                )
+                if loss.ndim != 0:
+                    raise ValueError("loss_fn must return a scalar tensor")
+                gradient = torch.autograd.grad(
+                    loss,
+                    continuous_mask,
+                    create_graph=True,
+                )[0]
+                rows = [
+                    self._hessian_row(
+                        gradient, continuous_mask, index, hessian_mode
+                    )
+                    for index in range(self.feature_dim)
+                ]
+                hessian = torch.stack(rows)
         finally:
             for parameter, requires_grad in zip(
                 self.model.parameters(),
