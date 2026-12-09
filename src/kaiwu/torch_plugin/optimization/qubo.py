@@ -537,6 +537,8 @@ def _solve_ising_local_search(
     matrix = np.asarray(ising_matrix, dtype=float)
     if matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1]:
         raise ValueError("ising_matrix must be a square matrix")
+    if not np.all(np.isfinite(matrix)):
+        raise ValueError("ising_matrix must contain only finite values")
 
     if initial_binary is None:
         spins = np.ones(matrix.shape[0], dtype=int)
