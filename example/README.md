@@ -4,6 +4,14 @@
 
 From the repository root, run `python -m pip install .` to use the KPP version that ships with these examples. If you already have a compatible KPP version, keep it and follow the individual example’s instructions for any extra dependencies.
 
+### Choosing compatibility smoke jobs with QUBO
+
+From the repository root, run `python example/ci_matrix_cover.py`. The example uses four fixed Linux jobs from a [snapshot of KPP's compatibility matrix](https://github.com/qboson/kaiwu-pytorch-plugin/blob/6a73e442ac56e20d4bf963f58fbd0d50f64ce360/.github/compatibility-matrix.json). A selection must cover Python 3.10 and 3.12 and PyTorch 2.6.0 and 2.7.0 at least once each. The four runner-minute costs are illustrative. The example runs locally on a CPU with KPP installed.
+
+For each required version, the number of selected jobs that cover it equals one plus a nonnegative surplus. Binary surplus bits turn those constraints into quadratic penalties. The example chooses a penalty larger than the cost of running all four jobs, then passes the resulting quadratic and linear terms to KPP's `solve_qubo` with the `local_search` backend.
+
+The script checks coverage against the original jobs for each of two starting states. It separately enumerates all 16 job subsets. The lowest feasible cost is 8 runner-minutes, using Python 3.10 with PyTorch 2.6.0 and Python 3.12 with PyTorch 2.7.0. The reported gap shows how close the local solution came to that reference.
+
 ### Examples of BoltzmannMachine and RestrictedBoltzmannMachine
 
 * `run_bm.py`: Demonstrates how to use the `BoltzmannMachine` class for model instantiation, sampling, objective function calculation, and parameter optimization. This is suitable for understanding the basic training workflow of a Boltzmann Machine, including sampling and gradient backpropagation.
