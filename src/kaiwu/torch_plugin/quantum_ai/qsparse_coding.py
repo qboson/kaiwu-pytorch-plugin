@@ -46,6 +46,11 @@ def _is_strict_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _to_cpu_f64_numpy(tensor: torch.Tensor) -> np.ndarray:
+    """Detach a tensor and move to CPU before casting to float64 NumPy."""
+    return tensor.detach().to(device="cpu", dtype=torch.float64).numpy()
+
+
 def _validate_non_negative_finite(name: str, value: float) -> float:
     """Validate that a scalar hyperparameter is a finite non-negative float."""
     if isinstance(value, bool):
@@ -71,8 +76,9 @@ class QSparseCodingConfig:
             ``"spin"`` (``{-1, +1}``).
         use_bias: Whether to include a learnable input bias ``b`` of shape
             ``(input_dim,)``.
-        normalize_dictionary: Whether to unit-normalise dictionary columns
-            at construction time.
+        normalize_dictionary: Whether to unit-normalise randomly initialised
+            dictionary columns at construction time. Ignored when an explicit
+            ``dictionary`` tensor is supplied to :class:`QSparseCoding`.
         straight_through: When ``True`` in training mode with gradients
             enabled, attach a straight-through surrogate gradient to discrete
             codes so gradients also reach upstream inputs ``x``.
@@ -239,25 +245,44 @@ class QSparseCoding(nn.Module):
             self.register_parameter("bias", None)
 
         if coupling is not None:
-            coup = torch.as_tensor(
-                coupling,
-                dtype=self.dictionary.dtype,
-                device=self.dictionary.device,
-            )
-            if coup.shape != (num_atoms, num_atoms):
+            raw_coup = torch.as_tensor(coupling, device=self.dictionary.device)
+            if raw_coup.shape != (num_atoms, num_atoms):
                 raise ValueError(
                     f"coupling must have shape {(num_atoms, num_atoms)}, "
-                    f"got {tuple(coup.shape)}"
+                    f"got {tuple(raw_coup.shape)}"
                 )
+            if not torch.all(torch.isfinite(raw_coup)):
+                raise ValueError("coupling must contain only finite values")
+            wide_dtype = (
+                torch.float64
+                if torch.float64 in (self.dictionary.dtype, raw_coup.dtype)
+                else torch.float32
+            )
+            coup_wide = raw_coup.detach().to(dtype=wide_dtype)
+            coup_wide = 0.5 * (coup_wide + coup_wide.T)
+            coup_wide.fill_diagonal_(0.0)
+            coup = coup_wide.to(dtype=self.dictionary.dtype)
             if not torch.all(torch.isfinite(coup)):
                 raise ValueError("coupling must contain only finite values")
-            coup = 0.5 * (coup + coup.T)
-            coup = coup - torch.diag(torch.diag(coup))
-            self.register_buffer("coupling", coup.detach().clone())
+            self.register_buffer("coupling", coup.clone())
         else:
             self.register_buffer("coupling", None)
 
         self._last_stats: dict[str, float] = {}
+
+    def _accumulation_dtype(self) -> torch.dtype:
+        """Return at least float32 for reduction stability while preserving float64."""
+        if self.dictionary.dtype in (torch.float16, torch.bfloat16):
+            return torch.float32
+        return self.dictionary.dtype
+
+    def _should_apply_straight_through(self) -> bool:
+        """Return True when straight-through gradients should be attached."""
+        return bool(
+            self.config.straight_through
+            and self.training
+            and torch.is_grad_enabled()
+        )
 
     def normalize_dictionary_(self, eps: float = 1e-12) -> None:
         """Project each dictionary atom (column) onto the unit L2 sphere in-place.
@@ -266,8 +291,11 @@ class QSparseCoding(nn.Module):
             eps: Lower clamp on column norms to avoid division by zero.
         """
         with torch.no_grad():
-            norms = self.dictionary.norm(dim=0, keepdim=True).clamp_min(eps)
-            self.dictionary.div_(norms)
+            acc_dtype = self._accumulation_dtype()
+            dict_acc = self.dictionary.to(dtype=acc_dtype)
+            norms = dict_acc.norm(dim=0, keepdim=True).clamp_min(eps)
+            normalized = dict_acc / norms
+            self.dictionary.copy_(normalized.to(dtype=self.dictionary.dtype))
 
     def _validate_inputs(self, inputs: torch.Tensor) -> tuple[torch.Tensor, bool]:
         """Validate 1D or 2D inputs and return ``(batched_2d, was_1d)``."""
@@ -305,14 +333,14 @@ class QSparseCoding(nn.Module):
     def _quadratic_and_base_linear_f64(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Precompute float64 Gram/quadratic terms and sample-independent linear terms."""
         cfg = self.config
-        dict_f64 = self.dictionary.detach().to(dtype=torch.float64).cpu().numpy()
+        dict_f64 = _to_cpu_f64_numpy(self.dictionary)
         gram = dict_f64.T @ dict_f64
         num_atoms = self.num_atoms
         gamma = cfg.cardinality_penalty
         target_k = float(cfg.target_sparsity) if cfg.target_sparsity is not None else 0.0
 
         coupling_f64 = (
-            self.coupling.detach().to(dtype=torch.float64).cpu().numpy()
+            _to_cpu_f64_numpy(self.coupling)
             if self.coupling is not None
             else None
         )
@@ -391,9 +419,9 @@ class QSparseCoding(nn.Module):
             raise ValueError("sample must contain only finite values")
 
         with torch.no_grad():
-            centered = sample.detach().to(dtype=torch.float64).cpu().numpy()
+            centered = _to_cpu_f64_numpy(sample)
             if self.bias is not None:
-                centered = centered - self.bias.detach().to(dtype=torch.float64).cpu().numpy()
+                centered = centered - _to_cpu_f64_numpy(self.bias)
             dict_f64, quad, base_linear = self._quadratic_and_base_linear_f64()
             return self._build_ising_from_precomputed(
                 centered, dict_f64, quad, base_linear
@@ -418,16 +446,22 @@ class QSparseCoding(nn.Module):
                 f"got {tuple(codes.shape)}"
             )
 
-        centered = self._center_inputs(inputs_2d)
-        codes_aligned = codes_2d.to(
-            device=self.dictionary.device, dtype=self.dictionary.dtype
-        )
-
+        acc_dtype = self._accumulation_dtype()
         if inputs_2d.shape[0] == 0:
-            empty = centered.new_zeros((0,))
+            empty = torch.zeros(
+                (0,), dtype=acc_dtype, device=self.dictionary.device
+            )
             return empty[0] if was_1d else empty
 
-        residual = centered - codes_aligned @ self.dictionary.T
+        centered = inputs_2d.to(device=self.dictionary.device, dtype=acc_dtype)
+        if self.bias is not None:
+            centered = centered - self.bias.to(dtype=acc_dtype)
+        codes_aligned = codes_2d.to(
+            device=self.dictionary.device, dtype=acc_dtype
+        )
+        dict_acc = self.dictionary.to(dtype=acc_dtype)
+
+        residual = centered - codes_aligned @ dict_acc.T
         recon_term = 0.5 * torch.sum(residual * residual, dim=-1)
 
         if self.config.mode == "binary":
@@ -443,8 +477,9 @@ class QSparseCoding(nn.Module):
                 active_count - target_k
             ).square()
         if self.coupling is not None:
+            coup_acc = self.coupling.to(dtype=acc_dtype)
             total = total + 0.5 * torch.sum(
-                (codes_aligned @ self.coupling) * codes_aligned, dim=-1
+                (codes_aligned @ coup_acc) * codes_aligned, dim=-1
             )
         return total.squeeze(0) if was_1d else total
 
@@ -486,11 +521,9 @@ class QSparseCoding(nn.Module):
             return empty
 
         with torch.no_grad():
-            centered_f64 = (
-                inputs_2d.detach().to(dtype=torch.float64).cpu().numpy()
-            )
+            centered_f64 = _to_cpu_f64_numpy(inputs_2d)
             if self.bias is not None:
-                bias_f64 = self.bias.detach().to(dtype=torch.float64).cpu().numpy()
+                bias_f64 = _to_cpu_f64_numpy(self.bias)
                 centered_f64 = centered_f64 - bias_f64[None, :]
             dict_f64, quad, base_linear = self._quadratic_and_base_linear_f64()
 
@@ -579,12 +612,7 @@ class QSparseCoding(nn.Module):
         """
         inputs_2d, was_1d = self._validate_inputs(inputs)
         codes_2d = self.encode(inputs_2d, sampler=sampler)
-        if (
-            self.config.straight_through
-            and self.training
-            and torch.is_grad_enabled()
-            and inputs_2d.shape[0] > 0
-        ):
+        if self._should_apply_straight_through() and inputs_2d.shape[0] > 0:
             codes_2d = self._apply_straight_through(inputs_2d, codes_2d)
         recon_2d = self.decode(codes_2d)
         if was_1d:
@@ -606,7 +634,8 @@ class QSparseCoding(nn.Module):
             inputs: Input tensor of shape ``(B, input_dim)`` or
                 ``(input_dim,)``.
             codes: Optional precomputed codes. When ``None``, codes are
-                inferred via :meth:`encode`.
+                inferred via :meth:`encode` (with straight-through gradients
+                attached when ``straight_through=True`` in training mode).
             sampler: Optional Kaiwu optimizer used when ``codes`` is ``None``.
 
         Returns:
@@ -614,18 +643,18 @@ class QSparseCoding(nn.Module):
         """
         inputs_2d, _ = self._validate_inputs(inputs)
         if inputs_2d.shape[0] == 0:
-            zero = self.dictionary.sum() * 0.0
+            acc_dtype = self._accumulation_dtype()
+            zero = self.dictionary.to(dtype=acc_dtype).sum() * 0.0
             return zero
+        use_ste = self._should_apply_straight_through()
         if codes is None:
             codes_2d = self.encode(inputs_2d, sampler=sampler)
+            if use_ste:
+                codes_2d = self._apply_straight_through(inputs_2d, codes_2d)
         else:
             codes_2d = codes.unsqueeze(0) if codes.ndim == 1 else codes
-        if not (
-            self.config.straight_through
-            and self.training
-            and torch.is_grad_enabled()
-        ):
-            codes_2d = codes_2d.detach()
+            if not use_ste:
+                codes_2d = codes_2d.detach()
         return self.energy(inputs_2d, codes_2d).mean()
 
     def get_last_stats(self) -> dict[str, float]:

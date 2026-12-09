@@ -170,11 +170,45 @@ def test_encode_matches_brute_force_sdk_optimizer(mode: str) -> None:
     assert 0.0 <= stats["mean_sparsity"] <= 1.0
 
 
-def test_ising_beats_independent_thresholding_on_correlated_atoms() -> None:
-    """Joint Ising inference explains away correlated atoms where greedy fails."""
-    # Two highly correlated atoms: a0 and a1 = 0.9 * a0 + orthogonal component.
+def test_ising_matches_independent_on_orthogonal_and_beats_on_correlated() -> None:
+    """Exact independent thresholding matches Ising on orthogonal atoms, fails on correlated ones."""
+    # Part 1: Orthogonal dictionary (non-unit norms) -> no atom coupling W^T W off-diagonal.
+    ortho_dict = torch.tensor(
+        [
+            [1.2, 0.0, 0.0, 0.0],
+            [0.0, 0.8, 0.0, 0.0],
+            [0.0, 0.0, 1.5, 0.0],
+            [0.0, 0.0, 0.0, 0.6],
+        ],
+        dtype=torch.float64,
+    )
+    ortho_cfg = QSparseCodingConfig(
+        sparsity_weight=0.25, mode="binary", normalize_dictionary=True
+    )
+    ortho_model = QSparseCoding(
+        input_dim=4,
+        num_atoms=4,
+        sampler=ExactEnumSampler(),
+        config=ortho_cfg,
+        dictionary=ortho_dict,
+        dtype=torch.float64,
+    )
+    # Explicit dictionary is preserved even when normalize_dictionary=True.
+    torch.testing.assert_close(ortho_model.dictionary, ortho_dict)
+
+    torch.manual_seed(11)
+    ortho_batch = torch.randn(5, 4, dtype=torch.float64) * 1.5
+    ortho_thresh = ortho_cfg.sparsity_weight + 0.5 * ortho_dict.square().sum(
+        dim=0, keepdim=True
+    )
+    ortho_independent = (ortho_batch @ ortho_dict > ortho_thresh).to(torch.float64)
+    ortho_ising = ortho_model.encode(ortho_batch)
+    torch.testing.assert_close(ortho_ising, ortho_independent)
+
+    # Part 2: Highly correlated atoms -> joint Ising explains away correlated atoms.
     # Input x = a0 + a2 (exact ground-truth code is [1, 0, 1, 0]).
-    # Independent matched filtering x^T W gives high correlation on a1 too!
+    # Even with exact threshold lambda + 0.5 * ||w_k||_2^2 = 0.75, a1 (0.9) and a3 (0.85)
+    # still fire independently.
     dict_mat = torch.tensor(
         [
             [1.0, 0.9, 0.0, 0.0],
@@ -184,7 +218,9 @@ def test_ising_beats_independent_thresholding_on_correlated_atoms() -> None:
         ],
         dtype=torch.float64,
     )
-    cfg = QSparseCodingConfig(sparsity_weight=0.25, mode="binary", normalize_dictionary=False)
+    cfg = QSparseCodingConfig(
+        sparsity_weight=0.25, mode="binary", normalize_dictionary=False
+    )
     model = QSparseCoding(
         input_dim=4,
         num_atoms=4,
@@ -196,14 +232,19 @@ def test_ising_beats_independent_thresholding_on_correlated_atoms() -> None:
     true_code = torch.tensor([[1.0, 0.0, 1.0, 0.0]], dtype=torch.float64)
     signal = model.decode(true_code)
 
-    # Independent thresholding activates all 4 atoms because correlation > 0.25.
-    independent_code = (signal @ dict_mat > cfg.sparsity_weight).to(torch.float64)
+    exact_threshold = cfg.sparsity_weight + 0.5 * dict_mat.square().sum(
+        dim=0, keepdim=True
+    )
+    independent_code = (signal @ dict_mat > exact_threshold).to(torch.float64)
     assert independent_code.sum().item() == 4.0
 
     # Joint Ising sparse coding recovers the exact sparse code [1, 0, 1, 0].
     inferred_code = model.encode(signal)
     torch.testing.assert_close(inferred_code, true_code)
-    assert model.energy(signal, inferred_code).item() < model.energy(signal, independent_code).item()
+    assert (
+        model.energy(signal, inferred_code).item()
+        < model.energy(signal, independent_code).item()
+    )
 
 
 def test_dictionary_learning_reduces_reconstruction_loss() -> None:
@@ -278,6 +319,97 @@ def test_straight_through_gradient_flows_to_inputs(mode: str) -> None:
     assert not eval_codes.requires_grad
 
 
+@pytest.mark.parametrize("mode", ["binary", "spin"])
+def test_loss_ste_matches_forward_plus_loss_gradients(mode: str) -> None:
+    """loss(x) attaches STE identically to loss(x, forward(x)[1]) without double STE."""
+    torch.manual_seed(17)
+    cfg = QSparseCodingConfig(
+        sparsity_weight=0.15,
+        mode=mode,
+        use_bias=True,
+        straight_through=True,
+        ste_temperature=0.7,
+    )
+    model_direct = QSparseCoding(4, 3, sampler=ExactEnumSampler(), config=cfg)
+    model_via_fwd = QSparseCoding(4, 3, sampler=ExactEnumSampler(), config=cfg)
+    model_via_fwd.load_state_dict(model_direct.state_dict())
+
+    x_base = torch.randn(3, 4)
+    x_direct = x_base.clone().requires_grad_(True)
+    x_via_fwd = x_base.clone().requires_grad_(True)
+
+    loss_direct = model_direct.loss(x_direct)
+    loss_direct.backward()
+
+    _, fwd_codes = model_via_fwd(x_via_fwd)
+    loss_via_fwd = model_via_fwd.loss(x_via_fwd, fwd_codes)
+    loss_via_fwd.backward()
+
+    torch.testing.assert_close(loss_direct, loss_via_fwd)
+    assert x_direct.grad is not None
+    torch.testing.assert_close(x_direct.grad, x_via_fwd.grad)
+    torch.testing.assert_close(model_direct.dictionary.grad, model_via_fwd.dictionary.grad)
+    torch.testing.assert_close(model_direct.bias.grad, model_via_fwd.bias.grad)
+
+
+def test_half_precision_numerical_stability() -> None:
+    """FP16/BF16 energy, coupling symmetrisation, and dictionary normalisation stay finite."""
+    # 1. FP16 energy avoids intermediate residual^2 overflow (300^2 = 90000 > 65504).
+    model_fp16 = QSparseCoding(
+        1,
+        1,
+        dictionary=torch.tensor([[1.0]], dtype=torch.float16),
+        config=QSparseCodingConfig(sparsity_weight=0.1, mode="binary"),
+        dtype=torch.float16,
+    )
+    x_large = torch.tensor([[301.0]], dtype=torch.float16)
+    z_one = torch.tensor([[1.0]], dtype=torch.float16)
+    energy_fp16 = model_fp16.energy(x_large, z_one)
+    assert energy_fp16.dtype == torch.float32
+    assert torch.all(torch.isfinite(energy_fp16))
+    assert energy_fp16.item() == pytest.approx(45000.1, rel=1e-5)
+
+    # BF16 also accumulates cleanly in float32.
+    model_bf16 = QSparseCoding(
+        1,
+        1,
+        dictionary=torch.tensor([[1.0]], dtype=torch.bfloat16),
+        config=QSparseCodingConfig(sparsity_weight=0.1, mode="binary"),
+        dtype=torch.bfloat16,
+    )
+    energy_bf16 = model_bf16.energy(
+        torch.tensor([[301.0]], dtype=torch.bfloat16),
+        torch.tensor([[1.0]], dtype=torch.bfloat16),
+    )
+    assert energy_bf16.dtype == torch.float32
+    assert torch.all(torch.isfinite(energy_bf16))
+
+    # 2. Symmetric FP16 coupling with 40000 does not overflow 0.5 * (C + C.T) to Inf.
+    sym_40k = torch.tensor([[5.0, 40000.0], [40000.0, -3.0]], dtype=torch.float16)
+    model_coup_ok = QSparseCoding(2, 2, coupling=sym_40k, dtype=torch.float16)
+    assert torch.all(torch.isfinite(model_coup_ok.coupling))
+    torch.testing.assert_close(
+        model_coup_ok.coupling,
+        torch.tensor([[0.0, 40000.0], [40000.0, 0.0]], dtype=torch.float16),
+    )
+    # Out-of-range coupling after cast to FP16 is rejected.
+    overflow_coup = torch.tensor([[0.0, 70000.0], [70000.0, 0.0]], dtype=torch.float32)
+    with pytest.raises(ValueError, match="coupling must contain only finite"):
+        QSparseCoding(2, 2, coupling=overflow_coup, dtype=torch.float16)
+
+    # 3. FP16 normalize_dictionary_ preserves all-zero columns (no NaN) and normalises large ones.
+    dict_edge = torch.tensor(
+        [[0.0, 300.0], [0.0, 300.0], [0.0, 300.0]], dtype=torch.float16
+    )
+    model_norm = QSparseCoding(3, 2, dictionary=dict_edge, dtype=torch.float16)
+    model_norm.normalize_dictionary_()
+    assert torch.all(torch.isfinite(model_norm.dictionary))
+    torch.testing.assert_close(
+        model_norm.dictionary[:, 0], torch.zeros(3, dtype=torch.float16)
+    )
+    assert model_norm.dictionary[:, 1].float().norm().item() == pytest.approx(1.0, abs=1e-2)
+
+
 def test_1d_and_empty_batch_and_dtype_handling() -> None:
     """Handle 1D inputs, empty batches, float16/float64 conversions, and state_dict."""
     torch.manual_seed(5)
@@ -315,17 +447,41 @@ def test_1d_and_empty_batch_and_dtype_handling() -> None:
     assert code_h.dtype == torch.float16
     assert torch.all(torch.isfinite(recon_h))
 
-    # state_dict round-trip
+    # state_dict round-trip (including non-zero coupling buffer)
+    coup_init = torch.tensor(
+        [[0.0, 0.3, -0.2], [0.3, 0.0, 0.4], [-0.2, 0.4, 0.0]],
+        dtype=torch.float16,
+    )
+    model_with_coup = QSparseCoding(
+        4,
+        3,
+        sampler=ExactEnumSampler(),
+        config=QSparseCodingConfig(use_bias=True),
+        coupling=coup_init,
+        dtype=torch.float16,
+    )
+    with torch.no_grad():
+        model_with_coup.dictionary.copy_(model_half.dictionary)
+        model_with_coup.bias.copy_(model_half.bias)
+
     restored = QSparseCoding(
         4,
         3,
         sampler=ExactEnumSampler(),
         config=QSparseCodingConfig(use_bias=True),
+        coupling=torch.zeros(3, 3, dtype=torch.float16),
         dtype=torch.float16,
     )
-    restored.load_state_dict(model_half.state_dict())
-    torch.testing.assert_close(restored.dictionary, model_half.dictionary)
-    torch.testing.assert_close(restored.bias, model_half.bias)
+    restored.load_state_dict(model_with_coup.state_dict())
+    torch.testing.assert_close(restored.dictionary, model_with_coup.dictionary)
+    torch.testing.assert_close(restored.bias, model_with_coup.bias)
+    torch.testing.assert_close(restored.coupling, model_with_coup.coupling)
+    np.testing.assert_allclose(
+        restored.ising_matrix(x_half[0]), model_with_coup.ising_matrix(x_half[0])
+    )
+    torch.testing.assert_close(
+        restored.encode(x_half), model_with_coup.encode(x_half)
+    )
 
 
 def test_caller_context_is_entered_during_encode() -> None:
@@ -423,11 +579,9 @@ def test_digits_example_runs_offline_and_beats_thresholding() -> None:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
-    args = module.parse_args(
-        ["--solver", "local", "--epochs", "2", "--limit-train", "32", "--limit-test", "16"]
-    )
+    args = module.parse_args(["--solver", "local"])
     metrics = module.run_experiment(args)
-    assert metrics["ising_energy"] <= metrics["greedy_energy"]
+    assert metrics["ising_energy"] < metrics["greedy_energy"]
     assert metrics["ising_mse"] < metrics["greedy_mse"]
 
 

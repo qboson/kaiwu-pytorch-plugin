@@ -32,3 +32,14 @@ python example/qsparse_coding/digits_sparse_coding.py --solver sa
 - `--num-atoms`：字典原子数量 `K`（默认 `16`）。
 - `--sparsity-weight`：线性稀疏惩罚系数 `lambda`（默认 `0.15`）。
 - `--epochs`、`--batch-size`、`--limit-train`、`--limit-test`：训练规模与轮数控制。
+
+## 参考输出
+
+使用默认参数运行（`python example/qsparse_coding/digits_sparse_coding.py`，
+`--solver local --mode binary --seed 42`），对比采用数学等价单原子阈值
+`lambda + 0.5 * ||w_k||_2^2` 的独立阈值基线：
+
+```text
+Test Ising Sparse Coding     -> MSE: 0.04550 | Energy: 1.7043
+Test Independent Thresholding -> MSE: 0.04929 | Energy: 1.7931
+```

@@ -147,7 +147,10 @@ def run_experiment(args: argparse.Namespace) -> dict[str, float]:
         # Independent matched-filter thresholding baseline (ignores atom coupling W^T W).
         projections = x_test @ model.dictionary
         if args.mode == "binary":
-            codes_greedy = (projections > args.sparsity_weight).to(x_test.dtype)
+            atom_half_sq_norm = 0.5 * model.dictionary.square().sum(dim=0, keepdim=True)
+            codes_greedy = (
+                projections > args.sparsity_weight + atom_half_sq_norm
+            ).to(x_test.dtype)
         else:
             codes_greedy = torch.where(
                 projections >= 0.5 * args.sparsity_weight,

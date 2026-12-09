@@ -34,3 +34,14 @@ python example/qsparse_coding/digits_sparse_coding.py --solver sa
 - `--num-atoms`: Number of dictionary atoms `K` (default: `16`).
 - `--sparsity-weight`: Linear sparsity penalty `lambda` (default: `0.15`).
 - `--epochs`, `--batch-size`, `--limit-train`, `--limit-test`: Training budget.
+
+## Sample Output
+
+With default options (`python example/qsparse_coding/digits_sparse_coding.py`,
+`--solver local --mode binary --seed 42`), using the exact single-atom binary
+independent threshold `lambda + 0.5 * ||w_k||_2^2` as the baseline:
+
+```text
+Test Ising Sparse Coding     -> MSE: 0.04550 | Energy: 1.7043
+Test Independent Thresholding -> MSE: 0.04929 | Energy: 1.7931
+```
