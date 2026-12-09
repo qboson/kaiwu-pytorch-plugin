@@ -1,6 +1,8 @@
 """QDEQ public interface, solver and gradient tests."""
 
+import gc
 import unittest
+import weakref
 
 import numpy as np
 import torch
@@ -137,6 +139,45 @@ class TestImplicitGradient(unittest.TestCase):
         ones = torch.ones(6, 3, dtype=torch.float64)
         expected = torch.linalg.solve(eye - self.layer.weight.detach().T, ones).T
         torch.testing.assert_close(self.x.grad, expected, rtol=1e-5, atol=1e-5)
+
+    def test_retain_graph_keeps_implicit_gradient_on_repeated_backward(self):
+        """Repeated backward passes with retain_graph=True still solve the IFT system."""
+        deq = QDEQ(self.layer, LocalSearchSampler(), solve_config())
+        out = deq(self.x)
+        eye = torch.eye(6, dtype=torch.float64)
+
+        w1 = self.weight
+        w2 = torch.flip(self.weight, dims=[0, 1]) + 0.25
+        expected_x1 = self.expected
+        expected_x2 = torch.linalg.solve(eye - self.layer.weight.detach().T, w2.T).T
+        expected_w2 = expected_x2.T @ out.detach()
+
+        g_x1 = torch.autograd.grad((out * w1).sum(), self.x, retain_graph=True)[0]
+        g_x2, g_w2 = torch.autograd.grad(
+            (out * w2).sum(), (self.x, self.layer.weight), retain_graph=True
+        )
+        g_x3 = torch.autograd.grad((out * w1).sum(), self.x)[0]
+
+        torch.testing.assert_close(g_x1, expected_x1, rtol=1e-5, atol=1e-5)
+        torch.testing.assert_close(g_x2, expected_x2, rtol=1e-5, atol=1e-5)
+        torch.testing.assert_close(g_w2, expected_w2, rtol=1e-5, atol=1e-5)
+        torch.testing.assert_close(g_x3, expected_x1, rtol=1e-5, atol=1e-5)
+
+    def test_implicit_hook_does_not_leak_output_tensor(self):
+        """Output tensors are reclaimed once dropped, even without calling backward."""
+        deq = QDEQ(self.layer, LocalSearchSampler(), solve_config())
+        out_unused = deq(self.x)
+        ref_unused = weakref.ref(out_unused)
+        del out_unused
+        gc.collect()
+        self.assertIsNone(ref_unused())
+
+        out_used = deq(self.x)
+        ref_used = weakref.ref(out_used)
+        out_used.sum().backward()
+        del out_used
+        gc.collect()
+        self.assertIsNone(ref_used())
 
 
 class TestHooksAndRegulariser(unittest.TestCase):
