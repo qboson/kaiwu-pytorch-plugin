@@ -33,6 +33,21 @@ simulated annealing, CIM or the Anderson baseline. See
 pandas
 ```
 
+### QSparseCoding
+
+`example/qsparse_coding/digits_sparse_coding.py` trains a `QSparseCoding`
+sparse dictionary learning layer on scikit-learn's bundled 8x8 digits dataset
+and compares joint Ising sparse coding against independent matched-filter
+thresholding. It runs fully offline on CPU with `--solver local` or with Kaiwu
+simulated annealing via `--solver sa`. See
+[example/qsparse_coding/README.md](qsparse_coding/README.md) for usage.
+
+**Dependencies**
+
+```
+scikit-learn
+```
+
 ### Equilibrium Propagation
 
 `example/ep_mnist/` trains a 784-128-10 equilibrium-propagation network on the
