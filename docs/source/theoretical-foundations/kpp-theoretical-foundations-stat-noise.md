@@ -70,7 +70,7 @@ P(x_i = 1 \mid \mathbf{x}_{-i}) &= \frac{\exp(-E(x_i=1, \mathbf{x}_{-i})/T)}{\ex
 \end{align*}
 $$
 
-Thus, the noise is **not** a heuristic; it is the physical manifestation of the system being in thermal equilibrium with its environment. The probability of moving uphill is exactly the Boltzmann factor ratio, ensuring that the system obeys detailed balance and converges to the correct equilibrium distribution.
+Fix all units except $i$ and let $d>0$ be the energy gap between its two states. When $i$ is selected, the probability of moving from the lower to the higher energy is $p=1/(1+\exp(d/T))$. The reverse transition has probability $1-p$. Their ratio $p/(1-p)=\exp(-d/T)$ equals the ratio of the two Boltzmann weights, as required by detailed balance. For $d=T\ln 3$, the uphill and downhill probabilities are $1/4$ and $3/4$, giving a ratio of $1/3$.
 
 ## Simulated Annealing: From Exploration to Exploitation
 Noise alone, however, is not a panacea. If the temperature remains high, the network never settles. it wanders endlessly across the energy landscape, sampling configurations roughly uniformly. To obtain a meaningful low-energy state, we must gradually reduce the temperature over time, a process known as **simulated annealing**.
