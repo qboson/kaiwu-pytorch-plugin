@@ -13,7 +13,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from .full_boltzmann_machine import BoltzmannMachine
+from ..bm.full_boltzmann_machine import BoltzmannMachine
 from ._qdiffusion_sampling import (
     restore_candidate_context,
     stochastic_sample_from_categorical,
@@ -261,20 +261,17 @@ class QDiffusion(nn.Module):
             self.device = torch.device(device)
             self.to(device=self.device, dtype=self.dtype)
 
-    def to(self, *args: Any, **kwargs: Any) -> QDiffusion:
-        """Moves the module and refreshes cached device/dtype metadata.
+    def _apply(self, fn, recurse=True) -> QDiffusion:
+        """Refreshes metadata after PyTorch parameter conversion.
 
-        Args:
-            ``*args``: Positional arguments forwarded to ``nn.Module.to``.
-            ``**kwargs``: Keyword arguments forwarded to ``nn.Module.to``.
-
-        Returns:
-            QDiffusion: The moved module instance.
+        Parent recursion and methods such as ``double()`` bypass ``to``,
+        so metadata must be synchronized at the ``_apply`` hook.
         """
-        module = super().to(*args, **kwargs)
+        module = super()._apply(fn, recurse)
         try:
-            self.device = next(self.parameters()).device
-            self.dtype = next(self.parameters()).dtype
+            parameter = next(self.parameters())
+            self.device = parameter.device
+            self.dtype = parameter.dtype
         except StopIteration:
             self.device = torch.device("cpu")
         return module

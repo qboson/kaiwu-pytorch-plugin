@@ -166,6 +166,10 @@ class TestBoltzmannMachine(unittest.TestCase):
         torch.testing.assert_close(samples[:, :2], s_visible.expand(2, -1))
         self.assertEqual(bm(samples).dtype, torch.float64)
 
+        samples = bm.condition_sample(DummySampler(), s_visible, dtype=torch.float32)
+        self.assertEqual(samples.dtype, torch.float32)
+        torch.testing.assert_close(samples[:, :2], s_visible.float().expand(2, -1))
+
     def test_get_ising_matrix(self):
         with self.subTest("Unbounded weight range"):
             h_true = torch.FloatTensor([-3, 0, 1, 2])
@@ -194,8 +198,9 @@ class TestBoltzmannMachine(unittest.TestCase):
                 self.bm(s) - self.bm(s2),
                 -x @ ising_mat @ x.T - (-x2 @ ising_mat @ x2.T),
             )
-            assert self.bm(s) - self.bm(s2) == -x @ ising_mat @ x.T - (
-                -x2 @ ising_mat @ x2.T
+            self.assertEqual(
+                (self.bm(s) - self.bm(s2)).item(),
+                (-x @ ising_mat @ x.T - (-x2 @ ising_mat @ x2.T)).item(),
             )
 
     def test_hidden_to_ising(self):
@@ -228,8 +233,9 @@ class TestBoltzmannMachine(unittest.TestCase):
                 self.bm(s) - self.bm(s2),
                 -x @ ising_mat @ x.T - (-x2 @ ising_mat @ x2.T),
             )
-            assert self.bm(s) - self.bm(s2) == -x @ ising_mat @ x.T - (
-                -x2 @ ising_mat @ x2.T
+            self.assertEqual(
+                (self.bm(s) - self.bm(s2)).item(),
+                (-x @ ising_mat @ x.T - (-x2 @ ising_mat @ x2.T)).item(),
             )
 
 

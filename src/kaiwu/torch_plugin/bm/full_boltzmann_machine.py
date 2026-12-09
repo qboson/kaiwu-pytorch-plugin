@@ -4,7 +4,7 @@
 import numpy as np
 import torch
 
-from kaiwu.torch_plugin.usage_stats import kpp_caller_context
+from ..usage_stats import kpp_caller_context
 from .abstract_boltzmann_machine import AbstractBoltzmannMachine
 
 
@@ -212,7 +212,7 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
         """
         solutions = []
         for i in range(s_visible.size(0)):
-            visible = self._to_model_tensor(s_visible[i], dtype=dtype)
+            visible = self._to_model_tensor(s_visible[i])
             ising_mat = self._hidden_to_ising_matrix(visible)
 
             with kpp_caller_context():
@@ -220,6 +220,7 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
 
             solution = (solution[:, :-1] * solution[:, [-1]] + 1) / 2
             solution = self._to_model_tensor(solution, dtype=dtype)
+            visible = visible.to(dtype=solution.dtype)
             solution = torch.cat(
                 [visible.unsqueeze(0).expand(solution.shape[0], -1), solution],
                 dim=-1,
