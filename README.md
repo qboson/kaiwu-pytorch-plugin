@@ -1,10 +1,48 @@
-<img src="https://img.shields.io/badge/Python-3.10%2B-blue" alt="Python Version"> <img src="https://img.shields.io/badge/License-Apache%202.0-green" alt="License"> <img src="https://img.shields.io/badge/x86__64-supported-6C8CD5" alt="x86_64"> <img src="https://img.shields.io/badge/ARM64-supported-6C8CD5" alt="ARM64"> <img src="https://img.shields.io/badge/RISC--V-supported-6C8CD5" alt="RISC-V">
+> [!IMPORTANT]
+> Dear developers participating in the OpenAtom TaiYi Competition:
+>
+> This season's event is drawing to a close. PRs submitted on or before December 10 will be processed by the community before the end of December. PRs submitted after December 10 will be processed uniformly starting in 2027. Please take note of these deadlines.
+
+<img src="https://img.shields.io/badge/Python-3.10%20%7C%203.12%20%7C%203.14-blue" alt="Python Version"> <img src="https://img.shields.io/badge/License-Apache%202.0-green" alt="License"> <img src="https://img.shields.io/badge/x86__64-supported-6C8CD5" alt="x86_64"> <img src="https://img.shields.io/badge/ARM64-supported-6C8CD5" alt="ARM64"> <img src="https://img.shields.io/badge/RISC--V-supported-6C8CD5" alt="RISC-V">
 
 # Kaiwu-PyTorch-Plugin
 
 **Language Versions**: [Chinese](README_ZH.md) | [English](README.md)
 
 For using Kaiwu-PyTorch-Plugin, please refer to the [**documentation**](https://kaiwu-pytorch-plugin.readthedocs.io/en/latest/).
+
+**First contribution to KPP?** Start with the [Kaiwu developer community](https://kaiwu.qboson.com/plugin.php?id=quantumAI&type=community) to explore its open-source programs, then pick a small change to the documentation or an example.
+
+If KPP helps with your development work, consider giving it a [Star on GitHub](https://github.com/qboson/kaiwu-pytorch-plugin).
+
+## Kaiwu SDK License (required for the quick-start examples)
+
+The quick-start examples below (`run_rbm.py`, `run_bm.py`) solve through the
+Kaiwu SDK, which requires a license. Get your `user_id` / `sdk_code` pair from
+the [Kaiwu platform](https://platform.qboson.com), then activate **once** — the
+SDK caches the license locally and reuses it in later runs:
+
+```bash
+python example/license_activate.py        # interactive: enter user_id / sdk_code (hidden input)
+```
+
+Alternatively, export credentials before running
+(see [installation docs](docs/source/getting_started/installation.md)):
+
+```bash
+export USER_ID="<your-user-id>"
+export SDK_CODE="<your-sdk-code>"    # note: SDK_CODE, not SDK_TOKEN
+```
+
+On startup the quick-start scripts run the helper's `ensure_license()`
+gate: a valid cached license is reused automatically, and activation is
+only requested when no valid cache is found (keeping the fail-fast
+behavior above on non-interactive runs).
+
+If a script stops at `Please enter user ID:` and crashes with
+`ValueError: EOF when reading a line`, the license has not been activated yet —
+run the helper above first. Re-run the helper whenever the SDK asks for login
+again (e.g. after credential rotation or an SDK upgrade).
 
 ## Project Overview
 
@@ -107,30 +145,27 @@ The diagram above shows the main code structure of the project:
 ## Quick Start
 
 ### Requirements
-- python == 3.10
-- kaiwu >= 1.3.1, <= 1.4.3
-- torch == 2.7.0
-- numpy == 2.2.6
 
-Kaiwu compatibility covers the published releases 1.3.1, 1.4.0, 1.4.1,
-1.4.2, and 1.4.3. The same model code handles the precision-reducer location
-change and translates CIM mode names (`quota` / `sample` and
-`optimization` / `sampling`, case-insensitive) for the installed SDK.
-The published SDK wheels in this range require Python 3.10.
+| Python | Kaiwu SDK | NumPy | PyTorch |
+| --- | --- | --- | --- |
+| 3.10 | 1.3.1–1.4.4 (excluding 1.4.2) | >=1.26.4, <3 | >=2.6, <2.16 |
+| 3.12 | 1.4.4 | >=1.26.4, <3 | >=2.6, <2.16 |
+| 3.14 | 1.4.4 | >=2.3.2, <3 | >=2.9, <2.16 |
 
-SDK CI checks 1.3.1, 1.4.0, and 1.4.3 on Python 3.10, covering the interface
-change and the newest supported release. Run CI manually with
-`all-kaiwu-versions` enabled to include 1.4.1 and 1.4.2. These jobs test local
-solving and CIM construction without submitting cloud tasks. Use a regular
-`pip install .` for cross-SDK checks: SDK 1.3.1 uses a regular package whose
-namespace does not discover the plugin through an editable installation.
+These are the installation constraints. The dependencies' available wheels and
+their own constraints determine which versions can be installed together.
+See the [compatibility matrix](.github/compatibility-matrix.json) for the exact
+combinations exercised by CI and the [installation guide](docs/source/getting_started/installation.md)
+for details.
+
+See the [examples index](example/README.md) for example dependencies.
 
 ### Code Style
 
 - Follows PEP 8 standards
 
 ### Installation Steps
-You can choose either local setup (conda/pip) or Docker setup (recommended for reproducibility and isolation).
+Install KPP from PyPI for regular use. The Docker option provides a Jupyter environment.
 
 #### Option 1: Local Setup (conda/pip)
 1. **Create and activate an environment**:
@@ -140,22 +175,12 @@ You can choose either local setup (conda/pip) or Docker setup (recommended for r
    conda activate quantum_env
    ```
 
-2. **Clone this repository locally**:
+2. **Install KPP from PyPI**
    ```bash
-   git clone https://github.com/QBoson/Kaiwu-pytorch-plugin.git
-   cd kaiwu-pytorch-plugin
+   python -m pip install kaiwu-torch-plugin
    ```
 
-3. **Install dependencies**:
-   ```bash
-   pip install -r requirements/requirements.txt
-   ```
-   Kaiwu SDK 1.3.1 through 1.4.3 is supported; install a specific version with `pip install "kaiwu==1.3.1" .`.
-
-4. **Install the plugin**:
-   ```bash
-   pip install .
-   ```
+   Pip installs a compatible Kaiwu SDK. Python 3.12 and 3.14 require KPP 0.4.0 or later.
 
 #### Option 2: Docker Setup (no local environment required)
 The Docker setup builds a pre‑configured Jupyter notebook environment with all dependencies (including the Kaiwu SDK) already installed.
@@ -165,14 +190,13 @@ Project structure required:
 requirements/
 ├── docker-compose.yml
 ├── requirements.txt               # Kaiwu SDK included
-├── kaiwu-1.3.1-py3-none-any.whl   # Or download from Qboson platform
 └── docker/
     └── Dockerfile
 ```
 
 1. **Clone the repository:**:
    ```bash
-   git clone https://github.com/QBoson/Kaiwu-pytorch-plugin.git
+   git clone https://github.com/qboson/kaiwu-pytorch-plugin.git
    cd kaiwu-pytorch-plugin/requirements
    ```
 
@@ -197,11 +221,11 @@ Press `Ctrl+C`, then run:
    docker compose down
    ```
 
-### Kaiwu SDK Installation Instructions (Required)
+### Kaiwu SDK Installation and Authorization
 
-Kaiwu version 1.3.1 can now be installed directly via `pip install kaiwu==1.3.1`. 
+Pip selects a compatible Kaiwu SDK when you install KPP. KPP 0.4.0 uses Kaiwu 1.4.4 on Python 3.12 and 3.14. To select Kaiwu 1.3.1 on Python 3.10, run `python -m pip install "kaiwu==1.3.1" kaiwu-torch-plugin`.
 
-The download and installation steps for other versions of the Kaiwu SDK are as follows:
+If you need to download an SDK wheel or configure authorization, follow these steps:
 ![](imgs/image.png)
 
 1. **Get the SDK**:
@@ -219,6 +243,20 @@ The download and installation steps for other versions of the Kaiwu SDK are as f
 ### Obtain Real Quantum Machine Access
 
 To experience real quantum computing, please register an account on the [Qboson Platform](https://platform.qboson.com/) and contact the official staff via the contact information provided in the documentation to obtain a real-machine quota.  
+
+## Community Research Incentive Program
+
+> For AI developers and researchers who need computing resources on real quantum hardware.
+
+Kaiwu-PyTorch-Plugin (KPP) supports research and engineering in quantum-native AI and energy-based neural networks.
+
+Our **Research Computing Incentive Program** offers a **50% discount on computing resources (provided as a buy-N-get-N-free offer)** when using KPP and Kaiwu SDK for development and research.
+
+[View eligibility requirements and fill out the application form](https://kaiwu.qboson.com/plugin.php?id=quantumAI&type=community) (the questionnaire is at the bottom of the page).
+
+Eligibility in brief: cite or acknowledge KPP or Kaiwu SDK in your research outputs and submit an application through the questionnaire. Coordination will be completed within 3 business days after approval.
+
+Contact: [developer@boseq.com](mailto:developer@boseq.com)
 
 ## Example Cases
 
@@ -250,7 +288,7 @@ if __name__ == "__main__":
         sampler = SimulatedAnnealingOptimizer()
     num_nodes = 50
     num_visible = 20
-    x = 1 - 2.0 * torch.randint(0, 2, (SAMPLE_SIZE, num_visible))
+    x = 1.0 * torch.randint(0, 2, (SAMPLE_SIZE, num_visible))
 
     # Instantiate the model
     rbm = RestrictedBoltzmannMachine(
@@ -262,7 +300,7 @@ if __name__ == "__main__":
 
     # Example of one iteration in a training loop
     # Generate a sample set from the model
-    x = rbm.get_hidden(x)
+    x = rbm.get_hidden(x, bernoulli=True)
     s = rbm.sample(sampler)
 
     opt_rbm.zero_grad()
@@ -451,3 +489,9 @@ If you are interested in this work, please check out our paper:
 
 
 
+
+## Equilibrium propagation on MNIST
+
+The completed three-epoch, single-seed full-MNIST run reaches **90.30%** test accuracy (BP comparison: **96.20%**). See the [EP example](example/ep_mnist/README.md) for configuration, reproducible commands, training curves and limitations.
+
+![EP and BP training curves](docs/_static/ep-mnist/training_curves.png)
