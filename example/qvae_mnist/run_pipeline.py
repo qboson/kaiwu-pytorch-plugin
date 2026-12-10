@@ -5,6 +5,7 @@ Command-line entry point for training the QVAE-MLP pipeline.
 """
 
 import os
+import sys
 import json
 import argparse
 import numpy as np
@@ -66,6 +67,15 @@ def main():
     parser.add_argument("--mlp-weight-decay", type=float, default=1e-4)
 
     args = parser.parse_args()
+
+    # The pipeline needs a Kaiwu SDK license before any solver work; the
+    # helper reuses a valid cached license, prompts interactively on a
+    # TTY, and fails fast with activation instructions when running
+    # non-interactively. The helper lives in example/, two levels up.
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
+    from license_activate import ensure_license  # pylint: disable=wrong-import-position
+
+    ensure_license()
 
     # Build Config object
     config = Config(
