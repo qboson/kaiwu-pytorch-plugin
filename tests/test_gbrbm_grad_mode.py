@@ -14,9 +14,9 @@ kaiwu.__path__.insert(0, str(SOURCE / "kaiwu"))
 from kaiwu.torch_plugin import BoltzmannMachine, RestrictedBoltzmannMachine
 from kaiwu.torch_plugin import gbrbm
 
-assert Path(gbrbm.__file__).resolve() == (
+assert Path(gbrbm.__file__).read_text(encoding="utf-8") == (
     SOURCE / "kaiwu" / "torch_plugin" / "bm" / "gbrbm.py"
-).resolve()
+).read_text(encoding="utf-8")
 
 CONTEXTS = [
     "grad",
