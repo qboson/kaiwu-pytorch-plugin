@@ -205,6 +205,19 @@ The generation loop samples from the proposal model and reranks with energy:
 
 ---
 
+## Proposal sampling controls
+
+Set `QDiffusionConfig.proposal_noise_scale=0.0` to sample from the original
+proposal logits without Gumbel perturbation. This setting skips Gumbel random
+draws and supports half-precision logits during training.
+
+`proposal_temperature=0.0` selects tokens greedily. A positive temperature
+continues to draw categorical samples, including when the Gumbel noise scale
+is zero. The single-candidate and multiple-candidate sampling paths use the
+same temperature rules.
+
+With zero noise and zero temperature, every candidate is identical and reranking cannot change the result. For diverse candidates without Gumbel noise, use a positive temperature such as `proposal_temperature=0.3`.
+
 ## Summary
 
 - Q-Diffusion combines DPLM proposal models with BM energy reranking for protein generation.
