@@ -22,6 +22,11 @@ from torchvision import transforms
 from torchmetrics.image.fid import FrechetInceptionDistance
 from kaiwu.torch_plugin.qvae_dist_util import Exponential
 
+import kaiwu as kw
+from kaiwu.classical import SimulatedAnnealingOptimizer
+from kaiwu.cim import CIMOptimizer
+from kaiwu.torch_plugin._kaiwu_compat import PrecisionReducer
+
 logger = logging.getLogger(__name__)
 
 def save_list_to_txt(filename, data):
@@ -266,10 +271,6 @@ def plot_flattened_images_grid(
         plt.close()
 
 def init_qvae_sampler(model):
-    import kaiwu as kw
-    from kaiwu.classical import SimulatedAnnealingOptimizer
-    from kaiwu.cim import CIMOptimizer, PrecisionReducer
-
     if model.sampler_type == 'cim':
         kw.common.CheckpointManager.save_dir = './tmp'
         sampler = CIMOptimizer(task_name="qvae_sampling", wait=True)
