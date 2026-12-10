@@ -17,7 +17,15 @@ for dependency in ('gif', 'imageio', 'torchvision', 'torchmetrics'):
 
 
 @pytest.fixture
-def actual_example(monkeypatch):
+def initial_figures():
+    figures = plt.get_fignums()
+    yield figures
+    for number in set(plt.get_fignums()).difference(figures):
+        plt.close(number)
+
+
+@pytest.fixture
+def actual_example(monkeypatch, initial_figures):
     folder = Path(__file__).resolve().parents[1] / "example/qvae_mnist"
     monkeypatch.syspath_prepend(str(folder))
     roots = {"model", "trainer", "utils", "downstream"}
@@ -42,7 +50,6 @@ def actual_example(monkeypatch):
             if name.split(".")[0] in roots:
                 del sys.modules[name]
         sys.modules.update(saved_modules)
-        plt.close("all")
 
 
 def verify_png(path):
@@ -72,7 +79,7 @@ def prepare_destination(tmp_path, kind):
 @pytest.mark.parametrize("plotter", ["curves", "reconstruction", "generated"])
 @pytest.mark.parametrize("destination_kind", ["default", "nested-string", "nested-path", "bare"])
 def test_public_png_plotters_save_valid_artifacts_in_fresh_directories(
-        actual_example, monkeypatch, tmp_path, plotter, destination_kind):
+        actual_example, initial_figures, monkeypatch, tmp_path, plotter, destination_kind):
     helpers, _ = actual_example
     monkeypatch.chdir(tmp_path)
     destination, sentinel = prepare_destination(tmp_path, destination_kind)
@@ -82,7 +89,7 @@ def test_public_png_plotters_save_valid_artifacts_in_fresh_directories(
     if plotter == "curves":
         helpers.plot_training_curves([1., .5], [.9, .6], [50., 75.], [60., 80.],
                                      save_path=destination, show=False)
-        assert not plt.get_fignums()
+        assert plt.get_fignums() == initial_figures
     else:
         arguments = {} if destination is None else {"output": destination}
         if plotter == "reconstruction":
@@ -106,7 +113,7 @@ def test_public_png_plotters_save_valid_artifacts_in_fresh_directories(
 
 @pytest.mark.parametrize("destination_kind", ["nested-string", "nested-path", "bare"])
 def test_flattened_grid_accepts_nested_and_bare_file_destinations(
-        actual_example, monkeypatch, tmp_path, destination_kind):
+        actual_example, initial_figures, monkeypatch, tmp_path, destination_kind):
     helpers, _ = actual_example
     monkeypatch.chdir(tmp_path)
     destination, sentinel = prepare_destination(tmp_path, destination_kind)
@@ -117,16 +124,17 @@ def test_flattened_grid_accepts_nested_and_bare_file_destinations(
 
     verify_png(destination)
     torch.testing.assert_close(features, original_features, rtol=0, atol=0)
-    assert not plt.get_fignums()
+    assert plt.get_fignums() == initial_figures
     assert sentinel.read_bytes() == b"existing artifact remains unchanged"
 
 
-def test_grid_without_destination_keeps_display_only_behavior(actual_example, monkeypatch, tmp_path):
+def test_grid_without_destination_keeps_display_only_behavior(
+        actual_example, initial_figures, monkeypatch, tmp_path):
     helpers, _ = actual_example
     monkeypatch.chdir(tmp_path)
     helpers.plot_flattened_images_grid(torch.zeros(4, 784), grid_size=2)
     assert not list(tmp_path.iterdir())
-    assert not plt.get_fignums()
+    assert plt.get_fignums() == initial_figures
 
 
 class FeatureProtocol(torch.nn.Module):
@@ -142,7 +150,7 @@ class FeatureProtocol(torch.nn.Module):
 
 @pytest.mark.parametrize("destination_kind", ["default", "nested-string", "nested-path", "bare"])
 def test_actual_tsne_saves_png_and_preserves_returned_feature_data(
-        actual_example, monkeypatch, tmp_path, destination_kind):
+        actual_example, initial_figures, monkeypatch, tmp_path, destination_kind):
     helpers, _ = actual_example
     monkeypatch.chdir(tmp_path)
     destination, sentinel = prepare_destination(tmp_path, destination_kind)
@@ -164,7 +172,7 @@ def test_actual_tsne_saves_png_and_preserves_returned_feature_data(
     assert data["label"].tolist() == [str(value) for value in labels.tolist()]
     assert np.isfinite(data[["x-tsne", "y-tsne"]].values).all()
     verify_png(filename)
-    assert not plt.get_fignums()
+    assert plt.get_fignums() == initial_figures
     assert sentinel.read_bytes() == b"existing artifact remains unchanged"
 
 
