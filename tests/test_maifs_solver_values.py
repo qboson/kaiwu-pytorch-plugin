@@ -23,7 +23,7 @@ def maifs_modules():
     plugin = importlib.import_module("kaiwu.torch_plugin.maifs.plugin")
     for module, name in ((qubo, "qubo.py"), (plugin, "plugin.py")):
         assert Path(module.__file__).resolve() == (
-            source / "kaiwu/torch_plugin/maifs" / name
+            source / "kaiwu/torch_plugin/optimization" / name
         ).resolve()
     return qubo, plugin
 
