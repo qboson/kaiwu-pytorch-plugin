@@ -348,7 +348,7 @@ class CRBM(nn.Module):
         b_eff, c_eff = self.effective_biases(f1)
         bias = torch.cat([b_eff[0], c_eff[0]]).to(device="cpu", dtype=torch.float32)
         n_vis = self.rbm.num_visible
-        quadratic = torch.zeros(self.rbm.num_nodes, self.rbm.num_nodes, dtype=torch.float32)
+        quadratic = bias.new_zeros((self.rbm.num_nodes, self.rbm.num_nodes))
         quadratic[:n_vis, n_vis:] = self.W.detach().to(device="cpu", dtype=torch.float32)
 
         # Preserve the penalty scale of the historical upper-triangular QUBO.
@@ -357,7 +357,7 @@ class CRBM(nn.Module):
             rho = max(10.0, 2.0 * row_scale + 1.0)
         else:
             rho = float(onehot_penalty)
-        if not torch.isfinite(torch.tensor(rho)):
+        if not torch.isfinite(bias.new_tensor(rho)):
             raise ValueError("onehot_penalty must be finite")
 
         # KPP uses E(x) = -bias @ x - sum_{i<j} quadratic[i,j] * x_i*x_j.
