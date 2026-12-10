@@ -549,37 +549,23 @@ def _solve_ising_local_search(
         spins = np.r_[2 * binary - 1, 1].astype(int)
 
     weights = np.triu(matrix)
-
-    def objective(candidate: np.ndarray) -> float:
-        """Evaluate the Ising objective for a candidate spin vector.
-
-        Args:
-            candidate: Candidate spin vector encoded with ``-1`` and ``1``.
-
-        Returns:
-            Ising objective value for ``candidate``.
-        """
-        return float(np.sum(weights * np.outer(candidate, candidate)))
-
-    current_value = objective(spins)
+    # Objective is sum_{i <= j} weights[i, j] * s[i] * s[j]. Flipping spin k
+    # only changes its coupling terms, by delta_k = -2 * s[k] * field[k],
+    # where field[k] sums the couplings from k to every other spin. Scoring
+    # all flips from one matrix-vector product is O(n^2) per iteration,
+    # instead of re-evaluating the O(n^2) objective for each of the n
+    # candidates (O(n^3) per iteration).
+    coupling = weights + weights.T
+    np.fill_diagonal(coupling, 0.0)
 
     for _ in range(int(max_iter)):
-        best_delta = 0.0
-        best_index = -1
-        best_value = current_value
-        for index in range(spins.size):
-            candidate = spins.copy()
-            candidate[index] *= -1
-            candidate_value = objective(candidate)
-            delta = candidate_value - current_value
-            if delta < best_delta:
-                best_delta = float(delta)
-                best_index = int(index)
-                best_value = float(candidate_value)
-        if best_index < 0:
+        if spins.size == 0:
+            break
+        deltas = -2.0 * spins * (coupling @ spins)
+        best_index = int(np.argmin(deltas))
+        if deltas[best_index] >= 0.0:
             break
         spins[best_index] *= -1
-        current_value = best_value
 
     return spins.reshape(1, -1).astype(int)
 
