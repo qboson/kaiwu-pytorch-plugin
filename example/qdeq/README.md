@@ -43,7 +43,8 @@ The example uses the ETTh1 electricity transformer dataset
 example/qdeq/data/ETTh1.csv
 ```
 
-Use `--data-path` for another location.
+Use `--data-path` for another location. The fixed 12/4/4-month split requires
+at least 14,400 hourly rows with finite observations.
 
 ## Quick start
 
