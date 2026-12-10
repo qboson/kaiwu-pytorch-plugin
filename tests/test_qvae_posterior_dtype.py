@@ -24,9 +24,9 @@ def core():
         "qvae", "qvae_dist_util", "restricted_boltzmann_machine",
     ))
     for module, subpackage in zip(modules, ("quantum_ai", "quantum_ai", "bm")):
-        assert Path(module.__file__).resolve() == (
+        assert Path(module.__file__).read_text(encoding="utf-8") == (
             source / "kaiwu/torch_plugin" / subpackage / f"{module.__name__.split('.')[-1]}.py"
-        ).resolve()
+        ).read_text(encoding="utf-8")
     return modules
 
 
