@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import math
 import shutil
 import tempfile
 from dataclasses import dataclass
+from fractions import Fraction
 from numbers import Integral
 from pathlib import Path
 from time import time_ns
@@ -435,7 +437,8 @@ class QuadraticLinearSolver:
             Ising matrix with one auxiliary spin appended.
 
         Raises:
-            ValueError: If ``qubo_matrix`` is not a finite square matrix.
+            ValueError: If ``qubo_matrix`` is not a finite square matrix or an
+                auxiliary field is outside the float64 range.
         """
         qubo_matrix = np.asarray(qubo_matrix, dtype=float)
         if qubo_matrix.ndim != 2 or qubo_matrix.shape[0] != qubo_matrix.shape[1]:
@@ -447,15 +450,41 @@ class QuadraticLinearSolver:
         auxiliary_index = num_variables
         ising_matrix = np.zeros((num_variables + 1, num_variables + 1), dtype=float)
 
+        # Scalar float addition lets us recover partial overflows after the pass.
         for row in range(num_variables):
             diagonal = float(qubo_matrix[row, row])
-            ising_matrix[row, auxiliary_index] += 0.5 * diagonal
+            ising_matrix[row, auxiliary_index] = (
+                float(ising_matrix[row, auxiliary_index]) + 0.5 * diagonal
+            )
             for col in range(row + 1, num_variables):
                 coefficient = float(qubo_matrix[row, col])
                 pair_weight = 0.25 * coefficient
                 ising_matrix[row, col] += pair_weight
-                ising_matrix[row, auxiliary_index] += pair_weight
-                ising_matrix[col, auxiliary_index] += pair_weight
+                ising_matrix[row, auxiliary_index] = (
+                    float(ising_matrix[row, auxiliary_index]) + pair_weight
+                )
+                ising_matrix[col, auxiliary_index] = (
+                    float(ising_matrix[col, auxiliary_index]) + pair_weight
+                )
+
+        overflowed = ~np.isfinite(ising_matrix[:num_variables, auxiliary_index])
+        for row in np.flatnonzero(overflowed):
+            terms = [
+                *ising_matrix[:row, row],
+                0.5 * float(qubo_matrix[row, row]),
+                *ising_matrix[row, row + 1:auxiliary_index],
+            ]
+            try:
+                field = math.fsum(terms)
+            except OverflowError:
+                # Even fsum can overflow on a partial sum before cancellation.
+                try:
+                    field = float(sum(map(Fraction, terms)))
+                except OverflowError as error:
+                    raise ValueError(
+                        f"auxiliary Ising field {row} is outside the float64 range"
+                    ) from error
+            ising_matrix[row, auxiliary_index] = field
 
         return ising_matrix
 

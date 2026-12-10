@@ -19,6 +19,10 @@ spin objective `s.T @ M @ s` equals the QUBO objective up to an additive constan
 where `x = (s[:-1] * s[-1] + 1) / 2`. Both global spin gauges encode the same
 binary state. The local-search backend minimizes this positive objective.
 
+The converter preserves finite auxiliary-spin coefficients when large terms
+cancel after an overflowing partial sum. It raises `ValueError` if a final
+auxiliary-spin coefficient cannot be represented as a finite float64 value.
+
 Kaiwu SDK 1.3.1 evaluates its Hamiltonian as `-s.T @ J @ s`. MAIFS therefore
 submits `J = -(M + M.T) / 2` to SA and CIM. This preserves the QUBO energy
 differences and supplies the symmetric matrix required by SA's single-spin
