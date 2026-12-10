@@ -138,6 +138,8 @@ After training the Q-VAE, the encoder's hidden representations can be fed to a d
 :pyobject: MLPClassifier.fit
 ```
 
+The MLP keeps an independent snapshot of the epoch with the highest validation accuracy, keeping the earlier epoch on ties. The first epoch is eligible even at zero accuracy. After training, the classifier and the optional `best_mlp_classifier.pth` use that snapshot. Learning curves include every epoch.
+
 ## Training and Evaluation
 
 - **Training curves**: `plot_training_curves` tracks reconstruction loss, KL divergence, and validation accuracy over epochs.
