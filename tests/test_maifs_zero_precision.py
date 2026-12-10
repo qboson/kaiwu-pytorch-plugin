@@ -23,8 +23,13 @@ def assert_restores_original_spins(explorer, original_size):
 def test_real_sdk_zero_split_and_restore_are_supported():
     """Only the SDK's precision calculation is degenerate for zero coefficients."""
     adjust, calculate = qubo._get_kaiwu_precision_helpers()
-    assert adjust is kaiwu.ising.adjust_ising_matrix_precision
-    assert calculate is kaiwu.ising.calculate_ising_matrix_bit_width
+    # SDK 1.4 exposes the helpers in preprocess; 1.3.1 exposes them in ising.
+    try:
+        from kaiwu.preprocess import adjust_ising_matrix_precision, calculate_ising_matrix_bit_width
+    except ImportError:
+        from kaiwu.ising import adjust_ising_matrix_precision, calculate_ising_matrix_bit_width
+    assert adjust is adjust_ising_matrix_precision
+    assert calculate is calculate_ising_matrix_bit_width
     assert qubo._get_kaiwu_split_helper() is kaiwu.preprocess.perform_precision_adaption_split
     split, mapping = kaiwu.preprocess.perform_precision_adaption_split(
         np.zeros((3, 3)), param_bit=14, min_increment=1,
