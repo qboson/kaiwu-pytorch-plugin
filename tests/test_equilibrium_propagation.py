@@ -94,6 +94,35 @@ def predictions(model, sampler, inputs):
         return (output.drive(states[-2]) + output.bias_vector()).argmax(dim=1), states
 
 
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32],
+                         ids=["fp16", "bf16", "fp32"])
+@pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(
+    not torch.cuda.is_available(), reason="CUDA unavailable"))])
+def test_energy_keeps_a_single_spin_difference_in_a_wide_layer(device, dtype):
+    """The common energy of 4096 spins must not hide the last spin's field."""
+    if device == "cuda" and dtype == torch.bfloat16 and not torch.cuda.is_bf16_supported():
+        pytest.skip("CUDA device does not support BF16")
+    model = EquilibriumPropagation(layer_sizes=(16, 4097), dtype=dtype, device=device)
+    layer = model.layers[0]
+    with torch.no_grad():
+        layer.weight.fill_(1)
+        layer.weight[:, -1].zero_()
+        layer.bias[-1] = 1
+    inputs = torch.ones(1, 16, device=device, dtype=dtype)
+    free = torch.ones(1, 4097, device=device, dtype=dtype)
+    nudged = free.clone()
+    nudged[0, -1] = -1
+
+    # Every common spin contributes -16. Flipping the last spin adds exactly 2.
+    expected = torch.tensor([-65537.0, -65535.0], device=device, dtype=torch.float32)
+    energies = model(inputs.expand(2, -1), [torch.cat((free, nudged))])
+    torch.testing.assert_close(energies, expected, atol=0, rtol=0)
+    loss = model.objective(inputs, [free], [nudged], beta=2.0)
+    torch.testing.assert_close(loss, expected.new_tensor(1.0), atol=0, rtol=0)
+    loss.backward()
+    torch.testing.assert_close(layer.bias.grad, (free - nudged).squeeze(0) / 2)
+
+
 class TestEquilibriumPropagation(unittest.TestCase):
     """Energy, Ising mapping and the EP objective."""
 
