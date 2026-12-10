@@ -138,6 +138,8 @@ After training the Q-VAE, the encoder's hidden representations can be fed to a d
 :pyobject: MLPClassifier.fit
 ```
 
+The MNIST plotting helpers create missing parent directories for PNG files. `plot_training_curves` and `t_SNE` default to timestamped files under `results/`. `plot_MNIST_output` and `plot_generative_output` default to `output/testVAE.png`. These helpers and `plot_flattened_images_grid` accept strings or `Path` objects, including bare filenames. Without a save path the grid helper only displays the image.
+
 ## Training and Evaluation
 
 - **Training curves**: `plot_training_curves` tracks reconstruction loss, KL divergence, and validation accuracy over epochs.
