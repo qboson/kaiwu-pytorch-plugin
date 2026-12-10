@@ -109,6 +109,8 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
             # Fill bias part
             ising_mat[:num_nodes, -1] = ising_bias
             ising_mat[-1, :num_nodes] = ising_bias
+            if ising_mat.dtype == torch.bfloat16:
+                ising_mat = ising_mat.float()
             return ising_mat.cpu().numpy()
 
     def _hidden_to_ising_matrix(self, s_visible: torch.Tensor) -> np.ndarray:
@@ -140,6 +142,8 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
             ising_bias = sub_linear / 4 + sub_column_sums / 8
             ising_mat[:-1, -1] = ising_bias
             ising_mat[-1, :-1] = ising_bias
+            if ising_mat.dtype == torch.bfloat16:
+                ising_mat = ising_mat.float()
             return ising_mat.cpu().numpy()
 
     def gibbs_sample(
@@ -161,11 +165,15 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
             # raise error
             if s_visible is None and num_sample is None:
                 raise ValueError("Either s_visible or num_sample must be provided.")
+            dtype = self.linear_bias.dtype
             if s_visible is not None:
                 # Initialize all units (visible + hidden) with Bernoulli(0.5)
                 s_all = torch.bernoulli(
                     torch.full(
-                        (s_visible.size(0), self.num_nodes), 0.5, device=self.device
+                        (s_visible.size(0), self.num_nodes),
+                        0.5,
+                        device=self.device,
+                        dtype=dtype,
                     )
                 )
                 # Replace visible part with given visible unit state
@@ -173,7 +181,12 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
             else:
                 # If no visible units, initialize all randomly
                 s_all = torch.bernoulli(
-                    torch.full((num_sample, self.num_nodes), 0.5, device=self.device)
+                    torch.full(
+                        (num_sample, self.num_nodes),
+                        0.5,
+                        device=self.device,
+                        dtype=dtype,
+                    )
                 )
 
             # Number of visible units
@@ -193,21 +206,24 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
                     # Get activation probability via sigmoid
                     prob = torch.sigmoid(activation)
                     # Sample current unit state according to probability
-                    s_all[:, unit] = (prob > torch.rand_like(prob)).float()
+                    s_all[:, unit] = (prob > torch.rand_like(prob)).to(dtype=dtype)
             # Return sampled states of all units
             return s_all
 
-    def condition_sample(self, sampler, s_visible, dtype=torch.float32) -> torch.Tensor:
+    def condition_sample(self, sampler, s_visible, dtype=None) -> torch.Tensor:
         """Sample from the Boltzmann Machine given some nodes.
 
         Args:
             sampler (kaiwu.core.Optimizer): Optimizer used for sampling from the model.
             s_visible: State of the visible layer.
+            dtype (torch.dtype, optional): Target tensor dtype. Defaults to the
+                model's parameter dtype.
 
         Returns:
             torch.Tensor: Spins sampled from the model
                 (shape determined by ``sampler`` and ``sample_params``).
         """
+        target_dtype = self.linear_bias.dtype if dtype is None else dtype
         solutions = []
         for i in range(s_visible.size(0)):
             ising_mat = self._hidden_to_ising_matrix(s_visible[i])
@@ -216,7 +232,7 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
                 solution = sampler.solve(ising_mat)
 
             solution = (solution[:, :-1] * solution[:, [-1]] + 1) / 2
-            solution = torch.tensor(solution, dtype=dtype, device=self.device)
+            solution = torch.tensor(solution, dtype=target_dtype, device=self.device)
             solution = torch.cat(
                 [s_visible[i].unsqueeze(0).expand(solution.shape[0], -1), solution],
                 dim=-1,

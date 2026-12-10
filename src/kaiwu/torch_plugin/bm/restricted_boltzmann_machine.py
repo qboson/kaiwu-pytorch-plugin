@@ -80,17 +80,21 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         """
         context = torch.enable_grad if requires_grad else torch.no_grad
         with context():
+            dtype = self.quadratic_coef.dtype
             s_all = torch.zeros(
                 s_visible.size(0),
                 self.num_hidden + self.num_visible,
                 device=self.device,
+                dtype=dtype,
             )
             s_all[:, : self.num_visible] = s_visible
             prob = torch.sigmoid(
                 s_visible @ self.quadratic_coef + self.linear_bias[self.num_visible :]
             )
             if bernoulli:
-                s_all[:, self.num_visible :] = (prob > torch.rand_like(prob)).float()
+                s_all[:, self.num_visible :] = (prob > torch.rand_like(prob)).to(
+                    dtype=dtype
+                )
             else:
                 s_all[:, self.num_visible :] = prob
             return s_all
@@ -100,9 +104,13 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
     ) -> torch.Tensor:
         """Propagate hidden spins to the visible layer."""
         with torch.no_grad():
+            dtype = self.quadratic_coef.dtype
             s_all = torch.zeros(
-                s_hidden.size(0), self.num_hidden + self.num_visible
-            ).to(self.device)
+                s_hidden.size(0),
+                self.num_hidden + self.num_visible,
+                device=self.device,
+                dtype=dtype,
+            )
             s_all[:, self.num_visible :] = s_hidden
             prob = torch.sigmoid(
                 s_hidden @ self.quadratic_coef.t()
@@ -110,7 +118,9 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             )
 
             if bernoulli:
-                s_all[:, : self.num_visible] = (prob > torch.rand_like(prob)).float()
+                s_all[:, : self.num_visible] = (prob > torch.rand_like(prob)).to(
+                    dtype=dtype
+                )
             else:
                 s_all[:, : self.num_visible] = prob
             return s_all
@@ -134,7 +144,11 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         """Convert the Restricted Boltzmann Machine to Ising format."""
         num_nodes = self.linear_bias.shape[-1]
         with torch.no_grad():
-            ising_mat = torch.zeros((num_nodes + 1, num_nodes + 1), device=self.device)
+            ising_mat = torch.zeros(
+                (num_nodes + 1, num_nodes + 1),
+                device=self.device,
+                dtype=self.linear_bias.dtype,
+            )
             # Restricted Boltzmann Machine: only connections between visible and hidden layers
             ising_mat[: self.num_visible, self.num_visible : -1] = (
                 self.quadratic_coef / 8
@@ -145,4 +159,6 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             ising_bias = self.linear_bias / 4 + ising_mat.sum(dim=0)[:-1]
             ising_mat[:num_nodes, -1] = ising_bias
             ising_mat[-1, :num_nodes] = ising_bias
+            if ising_mat.dtype == torch.bfloat16:
+                ising_mat = ising_mat.float()
             return ising_mat.detach().cpu().numpy()

@@ -114,7 +114,8 @@ class AbstractBoltzmannMachine(torch.nn.Module):
             solution = sampler.solve(ising_mat)
 
         solution = (solution[:, :-1] * solution[:, [-1]] + 1) / 2
-        solution = torch.FloatTensor(solution)
-        solution = solution.to(self.device)
+        parameter = next(self.parameters(), None)
+        dtype = parameter.dtype if parameter is not None else torch.float32
+        solution = torch.as_tensor(solution, dtype=dtype, device=self.device)
 
         return solution
