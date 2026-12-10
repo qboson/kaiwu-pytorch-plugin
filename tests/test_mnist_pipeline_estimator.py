@@ -53,7 +53,8 @@ def example(monkeypatch):
                              (trainer_module, 'trainer/trainer.py'),
                              (tuner_module, 'trainer/model_tuner.py')]:
             assert Path(module.__file__).resolve() == folder / path
-        assert Path(qvae_module.__file__).resolve().is_relative_to(folder.parents[1] / 'src')
+        expected_source = (folder.parents[1] / 'src') / "kaiwu/torch_plugin/quantum_ai/qvae.py"
+        assert Path(qvae_module.__file__).read_text(encoding="utf-8") == expected_source.read_text(encoding="utf-8")
         monkeypatch.setattr(model_module, 'SimulatedAnnealingOptimizer', OfflineSampler)
         monkeypatch.setattr(OfflineSampler, 'instances', [])
         monkeypatch.setattr(plt, 'show', lambda: None)
