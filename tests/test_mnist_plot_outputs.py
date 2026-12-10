@@ -28,7 +28,8 @@ def actual_example(monkeypatch):
 
         assert Path(helpers.__file__).resolve() == folder / "utils/helpers.py"
         assert Path(classifier.__file__).resolve() == folder / "downstream/classifier.py"
-        assert Path(plugin.__file__).resolve().is_relative_to(folder.parents[1] / "src")
+        expected_source = (folder.parents[1] / "src") / "kaiwu/torch_plugin/__init__.py"
+        assert Path(plugin.__file__).read_text(encoding="utf-8") == expected_source.read_text(encoding="utf-8")
         assert classifier.plot_training_curves is helpers.plot_training_curves
         monkeypatch.setattr(plt, "show", lambda: None)
         yield helpers, classifier
