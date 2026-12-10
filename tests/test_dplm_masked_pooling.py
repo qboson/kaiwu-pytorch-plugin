@@ -8,6 +8,10 @@ import pytest
 import torch
 from torch import nn
 
+for dependency in ('transformers', 'omegaconf'):
+    pytest.importorskip(dependency, reason="requires the DPLM example dependencies")
+
+
 
 def _models():
     name = '_dplm_pooling_test_models'
