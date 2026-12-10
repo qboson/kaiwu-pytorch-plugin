@@ -9,6 +9,7 @@ import tempfile
 from dataclasses import dataclass
 from numbers import Integral
 from pathlib import Path
+from threading import Lock
 from time import time_ns
 from typing import Any, Callable, cast
 
@@ -30,6 +31,8 @@ DEFAULT_CIM_MAX_PRECISION = 32
 DEFAULT_CIM_PRECISION_STEP = 4
 DEFAULT_CIM_SAMPLE_NUMBER = 1
 DEFAULT_CIM_TASK_MODE = "optimization"
+
+_CIM_CHECKPOINT_LOCK = Lock()
 
 
 def _get_kaiwu_precision_helpers() -> tuple[Any, Any]:
@@ -667,8 +670,13 @@ def _solve_ising_kaiwu_cim(
         max_precision: Maximum source precision to test.
         precision_step: Coarse-search precision step.
         sample_number: Requested solution count for Kaiwu CIM.
-        save_dir: Optional directory used by Kaiwu checkpoint records.
-        cleanup_records: Whether to delete generated checkpoint records.
+        save_dir: Optional checkpoint base directory. Each invocation creates a
+            unique child directory for its records. When omitted, uses the
+            existing SDK checkpoint directory or a temporary default base.
+        cleanup_records: Whether to remove the current job directory after a
+            successful solve, restoration and spin validation. Failed-job
+            records are retained for inspection, including when this option
+            is True.
         project_no: Optional Kaiwu project number.
         task_mode: Kaiwu CIM task mode.
         interval: Optional Kaiwu polling interval.
@@ -678,7 +686,7 @@ def _solve_ising_kaiwu_cim(
 
     Raises:
         ImportError: If the optional Kaiwu package is unavailable.
-        RuntimeError: If Kaiwu CIM does not return a solution.
+        RuntimeError: If Kaiwu CIM does not return a valid spin solution.
     """
 
 
@@ -691,15 +699,6 @@ def _solve_ising_kaiwu_cim(
     plan = explorer.search(_to_kaiwu_ising_matrix(ising_matrix))
 
     submit_matrix = np.asarray(np.round(plan.split_matrix), dtype=int)
-    resolved_save_dir = Path(
-        save_dir
-        if save_dir is not None
-        else Path(tempfile.gettempdir()) / "feature_selection_kaiwu_cim"
-    )
-    resolved_save_dir.mkdir(parents=True, exist_ok=True)
-    if save_dir is not None or kw.common.CheckpointManager.save_dir is None:
-        kw.common.CheckpointManager.save_dir = str(resolved_save_dir)
-
     task_hash = hashlib.md5(
         np.ascontiguousarray(submit_matrix).tobytes()
     ).hexdigest()
@@ -714,23 +713,39 @@ def _solve_ising_kaiwu_cim(
         cim_kwargs["task_mode"] = normalize_task_mode(task_mode)
     if interval is not None:
         cim_kwargs["interval"] = int(interval)
-    optimizer = kw.cim.CIMOptimizer(**cim_kwargs)
 
-    result = optimizer.solve(submit_matrix)
+    # The SDK looks up its process-wide setting while the optimizer runs.
+    with _CIM_CHECKPOINT_LOCK:
+        checkpoint_manager = kw.common.CheckpointManager
+        previous_save_dir = checkpoint_manager.save_dir
+        checkpoint_base = save_dir if save_dir is not None else previous_save_dir
+        resolved_save_dir = Path(
+            checkpoint_base
+            if checkpoint_base is not None
+            else Path(tempfile.gettempdir()) / "feature_selection_kaiwu_cim"
+        ).resolve()
+        resolved_save_dir.mkdir(parents=True, exist_ok=True)
+        job_save_dir = Path(
+            tempfile.mkdtemp(prefix="feature_selection_cim_", dir=resolved_save_dir)
+        )
+        try:
+            checkpoint_manager.save_dir = str(job_save_dir)
+            optimizer = kw.cim.CIMOptimizer(**cim_kwargs)
+            result = optimizer.solve(submit_matrix)
+        finally:
+            checkpoint_manager.save_dir = previous_save_dir
+
     if result is None:
         raise RuntimeError("CIMOptimizer did not return a solution.")
     result = np.asarray(result)
     result = result.reshape(1, -1) if result.ndim == 1 else result
     if result.shape[0] == 0:
         raise RuntimeError("CIMOptimizer returned no solutions.")
-    restored = explorer.restore_solution(result[0])
+    restored = np.asarray(explorer.restore_solution(result[0])).reshape(1, -1)
+    _binary_from_solver_solution(restored, ising_matrix.shape[0] - 1)
     if cleanup_records:
-        for child in resolved_save_dir.iterdir():
-            if child.is_dir():
-                shutil.rmtree(child, ignore_errors=True)
-            elif child.exists():
-                child.unlink()
-    return np.asarray(restored).reshape(1, -1)
+        shutil.rmtree(job_save_dir, ignore_errors=True)
+    return restored
 
 
 def _binary_from_solver_solution(
