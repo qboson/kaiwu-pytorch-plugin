@@ -32,12 +32,14 @@ def test_get_visible_1d_input_returns_single_row_matching_2d():
     assert torch.allclose(out_1d, out_2d)
 
 
-def test_get_hidden_and_get_visible_preserves_autograd_for_1d_input():
-    """1D visible input with requires_grad=True should backpropagate cleanly."""
+@pytest.mark.parametrize("outer_grad_enabled", [True, False])
+def test_get_hidden_preserves_autograd_for_1d_input(outer_grad_enabled):
+    """Explicit gradient tracking covers the reshape even inside no_grad."""
     rbm = RestrictedBoltzmannMachine(3, 2)
     s_vis_1d = torch.tensor([1.0, 0.0, 1.0], requires_grad=True)
 
-    out = rbm.get_hidden(s_vis_1d, requires_grad=True)
+    with torch.set_grad_enabled(outer_grad_enabled):
+        out = rbm.get_hidden(s_vis_1d, requires_grad=True)
     assert out.shape == (1, 5)
     out.sum().backward()
     assert s_vis_1d.grad is not None

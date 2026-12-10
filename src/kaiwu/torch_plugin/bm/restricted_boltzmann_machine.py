@@ -90,14 +90,14 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         """Propagate visible spins to the hidden layer.
 
         Args:
-            s_visible: Visible layer tensor.
+            s_visible: One visible vector or a batch of visible vectors.
             requires_grad: Whether to allow gradient backpropagation.
         """
-        s_visible = self._normalize_layer_input(
-            s_visible, self.num_visible, "s_visible"
-        )
         context = torch.enable_grad if requires_grad else torch.no_grad
         with context():
+            s_visible = self._normalize_layer_input(
+                s_visible, self.num_visible, "s_visible"
+            )
             s_all = torch.zeros(
                 s_visible.size(0),
                 self.num_hidden + self.num_visible,
