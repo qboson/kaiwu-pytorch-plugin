@@ -15,7 +15,7 @@ from kaiwu.torch_plugin import BoltzmannMachine, RestrictedBoltzmannMachine
 from kaiwu.torch_plugin import gbrbm
 
 assert Path(gbrbm.__file__).resolve() == (
-    SOURCE / "kaiwu" / "torch_plugin" / "gbrbm.py"
+    SOURCE / "kaiwu" / "torch_plugin" / "bm" / "gbrbm.py"
 ).resolve()
 
 CONTEXTS = [
