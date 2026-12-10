@@ -9,9 +9,9 @@ import torch
 
 from kaiwu.torch_plugin import gbrbm as module
 
-assert Path(module.__file__).resolve() == (
-    Path(__file__).resolve().parents[1] / 'src/kaiwu/torch_plugin/gbrbm.py'
-)
+assert Path(module.__file__).read_bytes() == (
+    Path(__file__).resolve().parents[1] / 'src/kaiwu/torch_plugin/bm/gbrbm.py'
+).read_bytes()
 
 
 def model(gaussian_visible, dtype=torch.float64, eps=1e-8):
