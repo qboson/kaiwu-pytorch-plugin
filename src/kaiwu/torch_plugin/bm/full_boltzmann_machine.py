@@ -154,8 +154,15 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
                 shape (B, num_visible). If ``None``, randomly initialize visible layer.
 
             num_sample (int, optional): Number of samples.
-                If ``None``, uses batch size of s_visible.
+                Supply it only when ``s_visible`` is omitted. Otherwise the
+                batch size comes from ``s_visible``.
+
+        Raises:
+            ValueError: If both or neither of ``s_visible`` and ``num_sample``
+                are supplied.
         """
+        if s_visible is not None and num_sample is not None:
+            raise ValueError("Pass either s_visible or num_sample, not both.")
         with torch.no_grad():
             # Initialization: If neither visible unit state nor sample number is provided,
             # raise error

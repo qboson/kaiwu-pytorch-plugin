@@ -92,7 +92,12 @@ class AbstractBoltzmannMachine(torch.nn.Module):
 
         Returns:
             torch.Tensor: Scalar difference between data and model average energy.
+
+        Raises:
+            ValueError: If either state batch is empty.
         """
+        if s_positive.size(0) == 0 or s_negative.size(0) == 0:
+            raise ValueError("s_positive and s_negative must both contain at least one sample")
         return self(s_positive).mean() - self(s_negative).mean()
 
     def sample(self, sampler) -> torch.Tensor:
