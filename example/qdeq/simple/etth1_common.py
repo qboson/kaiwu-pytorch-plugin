@@ -68,10 +68,12 @@ def build_loaders(
         raise FileNotFoundError(
             f"{data_path} not found. Download ETTh1.csv as described in example/qdeq/README.md."
         )
-    values = pd.read_csv(data_path).drop(columns=["date"]).to_numpy(dtype=np.float32)
+    values = pd.read_csv(data_path).drop(columns=["date"]).to_numpy(dtype=np.float64)
+    # Subtract a training observation first so constant channels center exactly at zero.
+    values = values - values[:1]
     train = values[:TRAIN_ROWS]
     mean, std = train.mean(axis=0), train.std(axis=0) + 1e-8
-    scaled = (values - mean) / std
+    scaled = ((values - mean) / std).astype(np.float32)
 
     # Validation and test windows start seq_len rows early so their first
     # forecast begins exactly at the split boundary.
