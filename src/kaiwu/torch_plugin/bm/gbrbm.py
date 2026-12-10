@@ -34,7 +34,8 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         linear_bias (torch.Tensor, optional): Bernoulli-side bias with shape
             ``[num_bernoulli]``. Supplied tensors are converted to the model dtype and device.
         quadratic_coef (torch.Tensor, optional): Coupling weights with shape
-            ``[num_gaussian, num_bernoulli]``. Supplied tensors are converted to the model dtype and device.
+            ``[num_gaussian, num_bernoulli]``. Supplied tensors are converted
+            to the model dtype and device.
         device (torch.device, optional): Device to construct tensors.
     """
 
