@@ -74,7 +74,7 @@ def acceptance_cases():
 
 def test_ci_accepts_actual_solver_and_mnist_passes(tmp_path):
     report = write_report(tmp_path, acceptance_cases())
-    assert CHECKER["validate_results"](report, licensed=True, mnist=True) == 11
+    assert CHECKER["validate_results"](report, licensed=True, mnist=True) == 12
 
 
 @pytest.mark.parametrize("change", ["missing", "skipped", "failure", "error", "duplicate"])
@@ -94,7 +94,7 @@ def test_ci_rejects_incomplete_acceptance(tmp_path, group, change):
 def test_ci_allows_delegated_license_cases_in_unlicensed_run(tmp_path):
     report = write_report(tmp_path, [case for case in acceptance_cases()
                                    if case[:2] not in CHECKER["LICENSED_CASES"]])
-    assert CHECKER["validate_results"](report, mnist=True) == 9
+    assert CHECKER["validate_results"](report, mnist=True) == 10
 
 
 def test_ci_rejects_empty_report(tmp_path):
