@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import math
 import shutil
 import tempfile
 from dataclasses import dataclass
@@ -54,6 +55,28 @@ def _get_kaiwu_split_helper() -> Any:
     """Return the Kaiwu precision-adaption split helper."""
     preprocess_module = importlib.import_module("kaiwu.preprocess")
     return getattr(preprocess_module, "perform_precision_adaption_split")
+
+
+def _normalize_for_kaiwu_precision(
+    ising_matrix: np.ndarray,
+) -> tuple[np.ndarray, int]:
+    """Scale finite nonzero Ising matrices by a power of two into ``[1, 2)``.
+
+    Exact power-of-two scaling shifts only IEEE-754 exponents, preserving all
+    mantissa bits and relative coupling ratios while keeping Kaiwu's precision
+    helpers away from fixed absolute underflow thresholds and float64 overflow.
+    """
+    matrix = np.asarray(ising_matrix, dtype=float)
+    if matrix.size == 0:
+        return matrix, 0
+    peak = float(np.max(np.abs(matrix)))
+    if peak == 0.0 or not np.isfinite(peak):
+        return matrix, 0
+    _, exponent = math.frexp(peak)
+    shift = exponent - 1
+    if shift == 0:
+        return matrix, 0
+    return np.ldexp(matrix, -shift), shift
 
 
 @dataclass
@@ -214,11 +237,32 @@ class PrecisionSplitExplorer:
         adjust_ising_matrix_precision, calculate_ising_matrix_bit_width = (
             _get_kaiwu_precision_helpers()
         )
-        precision_info = calculate_ising_matrix_bit_width(ising_matrix, precision)
-        if precision_info.get("multiplier") != float("inf"):
-            adjusted_matrix = ising_matrix * precision_info.get("multiplier")
+        scaled_matrix, exponent_shift = _normalize_for_kaiwu_precision(
+            ising_matrix
+        )
+        precision_info = calculate_ising_matrix_bit_width(
+            scaled_matrix,
+            precision,
+        )
+        multiplier = precision_info.get("multiplier")
+        if multiplier != float("inf"):
+            adjusted_matrix = scaled_matrix * multiplier
+            if (
+                exponent_shift != 0
+                and isinstance(precision_info, dict)
+                and isinstance(multiplier, (int, float, np.number))
+                and np.isfinite(multiplier)
+            ):
+                precision_info = dict(precision_info)
+                with np.errstate(over="ignore"):
+                    precision_info["multiplier"] = float(
+                        np.ldexp(float(multiplier), -exponent_shift)
+                    )
         else:
-            adjusted_matrix = adjust_ising_matrix_precision(ising_matrix, precision)
+            adjusted_matrix = adjust_ising_matrix_precision(
+                scaled_matrix,
+                precision,
+            )
         adjusted_matrix = np.round(adjusted_matrix).astype(int)
         return adjusted_matrix, precision_info
 
