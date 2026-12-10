@@ -123,6 +123,10 @@ python run_pipeline.py \
 
 `bash run_pipeline.sh` is equivalent to the command above.
 
+Each call to `Trainer.train()` creates a new model and returns the loss history
+for that run. Reusing a trainer does not append to histories returned by earlier
+calls; `save_results()` writes the most recent run's history.
+
 ## Outputs
 
 Results are written under `--output-dir` (or
