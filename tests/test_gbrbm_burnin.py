@@ -15,7 +15,7 @@ kaiwu.__path__.insert(0, str(SOURCE / "kaiwu"))
 from kaiwu.torch_plugin import gbrbm
 
 assert Path(gbrbm.__file__).resolve() == (
-    SOURCE / "kaiwu" / "torch_plugin" / "gbrbm.py"
+    SOURCE / "kaiwu" / "torch_plugin" / "bm" / "gbrbm.py"
 ).resolve()
 
 
