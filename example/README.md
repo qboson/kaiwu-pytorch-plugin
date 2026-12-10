@@ -13,6 +13,18 @@ Both scripts showcase the complete steps of model initialization, sampling, obje
 
 ---
 
+### Continuous-Feature Missing-Value Imputation with GBRBM
+
+`example/gbrbm_imputation/` demonstrates how to train a
+`GaussianBernoulliRestrictedBoltzmannMachine` (`GBRBM`) on correlated continuous
+sensor data and recover missing measurements via clamped conditional inference.
+It runs completely offline with the bundled `LocalMetropolisIsingSampler` (only
+PyTorch and NumPy required) and also supports `--sampler sa` / `--sampler cim`
+for Kaiwu SDK backends. See [example/gbrbm_imputation/README.md](gbrbm_imputation/README.md)
+for details.
+
+---
+
 ### Q-Diffusion
 
 `example/qdiffusion/` now splits into:
