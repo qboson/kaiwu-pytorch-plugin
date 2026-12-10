@@ -4,10 +4,15 @@ from torch.optim import SGD
 from kaiwu.classical import SimulatedAnnealingOptimizer
 from kaiwu.torch_plugin import BoltzmannMachine
 
-#  这里添加licence认证
-
 
 if __name__ == "__main__":
+    # The example needs a Kaiwu SDK license before any solver work; the
+    # helper prompts interactively, or fails fast with instructions when
+    # running non-interactively. example/ is sys.path[0] here.
+    from license_activate import ensure_license
+
+    ensure_license()
+
     SAMPLE_SIZE = 5
 
     sampler = SimulatedAnnealingOptimizer(alpha=0.99, size_limit=5)
@@ -31,7 +36,7 @@ if __name__ == "__main__":
     # Compute the objective---this objective yields the same gradient as the negative
     # log likelihood of the model
     objective = rbm.objective(x, s)
-    # Backpropgate gradients
+    # Backpropagate gradients
     print("call backward")
     objective.backward()
     print("after backward")
