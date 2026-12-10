@@ -63,15 +63,29 @@ def build_loaders(
     """Builds train / val / test loaders for the standard ETTh1 split.
 
     Strides above 1 subsample the windows to keep the example small.
+    The fixed split requires a complete set of finite observations.
     """
     if not data_path.exists():
         raise FileNotFoundError(
             f"{data_path} not found. Download ETTh1.csv as described in example/qdeq/README.md."
         )
-    values = pd.read_csv(data_path).drop(columns=["date"]).to_numpy(dtype=np.float32)
+    if min(seq_len, pred_len, train_stride, eval_stride) < 1:
+        raise ValueError("ETTh1 window lengths and strides must be positive")
+    if seq_len + pred_len > TRAIN_ROWS or pred_len > min(VAL_ROWS, TEST_ROWS):
+        raise ValueError("ETTh1 window lengths must fit the train, validation and test splits")
+    required_rows = TRAIN_ROWS + VAL_ROWS + TEST_ROWS
+    data = pd.read_csv(data_path, nrows=required_rows)
+    if len(data) < required_rows:
+        raise ValueError(f"ETTh1 requires at least {required_rows} rows, got {len(data)}")
+    values = data.drop(columns=["date"]).to_numpy(dtype=np.float32)
+    if not values.size or not np.isfinite(values).all():
+        raise ValueError("ETTh1 data must contain finite observations")
     train = values[:TRAIN_ROWS]
-    mean, std = train.mean(axis=0), train.std(axis=0) + 1e-8
-    scaled = (values - mean) / std
+    with np.errstate(over="ignore", invalid="ignore"):
+        mean, std = train.mean(axis=0), train.std(axis=0) + 1e-8
+        scaled = (values - mean) / std
+    if not np.isfinite(std).all() or not np.isfinite(scaled).all():
+        raise ValueError("ETTh1 normalization produced non-finite values")
 
     # Validation and test windows start seq_len rows early so their first
     # forecast begins exactly at the split boundary.
@@ -282,4 +296,6 @@ def evaluate(model: DEQForecaster, loader: DataLoader) -> dict[str, float]:
         absolute += torch.sum(torch.abs(forecast - target)).item()
         count += target.numel()
         steps.append(model.deq.get_last_stats()["forward_nstep"])
+    if count == 0:
+        raise ValueError("ETTh1 evaluation requires a non-empty loader")
     return {"mse": squared / count, "mae": absolute / count, "steps": float(np.mean(steps))}
