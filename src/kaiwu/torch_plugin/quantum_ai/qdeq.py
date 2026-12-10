@@ -402,29 +402,37 @@ class QDEQ(nn.Module):
         if cfg.jac_loss_vecs > 0:
             self.last_jac_loss = self.jacobian_loss(new_z, z_star, cfg.jac_loss_vecs)
         # 3. Replace the one-step gradient with the implicit-function gradient.
-        self._attach_implicit_backward(new_z, z_star)
-        return new_z
+        return self._attach_implicit_backward(new_z, z_star)
 
-    def _attach_implicit_backward(self, new_z: torch.Tensor, z_star: torch.Tensor) -> None:
+    def _attach_implicit_backward(
+        self, new_z: torch.Tensor, z_star: torch.Tensor
+    ) -> torch.Tensor:
         """Replaces the gradient ``g`` reaching ``new_z`` by the solution of ``y = J^T y + g``.
 
         ``J = d new_z / d z_star``; this is the implicit function theorem
         gradient of Bai et al. (2019), Theorem 1. The linear fixed point is
         solved by Anderson acceleration with ``b_thres`` and ``b_eps``.
 
+        The hook is registered on a separate view of ``new_z`` so internal
+        vector-Jacobian products starting at ``new_z`` do not re-enter the hook,
+        retained-graph backward passes continue to solve the implicit equation,
+        and no ``tensor -> hook -> tensor`` reference cycle is created.
+
         Args:
             new_z: Layer output at the fixed point.
             z_star: Fixed point with ``requires_grad`` set.
+
+        Returns:
+            torch.Tensor: View of ``new_z`` carrying the implicit backward hook.
         """
         cfg = self.config
 
         def backward_hook(grad):
-            # The solver's vector-Jacobian products start at new_z again.
-            handle.remove()
-
             # y -> J^T y + g, evaluated with one vector-Jacobian product per call.
             def backward_map(y):
-                vjp = torch.autograd.grad(new_z, z_star, y, retain_graph=True, allow_unused=True)[0]
+                vjp = torch.autograd.grad(
+                    new_z, z_star, y, retain_graph=True, allow_unused=True
+                )[0]
                 return grad if vjp is None else vjp + grad
 
             solution, stats = _anderson_solver(
@@ -434,7 +442,9 @@ class QDEQ(nn.Module):
             # Autograd continues from new_z with the solved gradient.
             return solution
 
-        handle = new_z.register_hook(backward_hook)
+        out = new_z.view_as(new_z)
+        out.register_hook(backward_hook)
+        return out
 
     def solve_fixed_point(
         self, func: Callable[[torch.Tensor], torch.Tensor], z0: torch.Tensor
