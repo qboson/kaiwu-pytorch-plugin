@@ -114,7 +114,8 @@ def _anderson_solver(
 
     Args:
         func: Fixed-point map; takes and returns tensors shaped like ``z0``.
-        z0: Initial guess with the batch axis first.
+        z0: Initial guess. A vector is one sample. Higher-rank tensors have
+            the batch axis first.
         config: Supplies ``stop_mode``, ``anderson_m`` and ``anderson_lam``.
         threshold: Maximum number of iterations.
         eps: Stopping tolerance.
@@ -125,11 +126,13 @@ def _anderson_solver(
     """
     # Ring buffers of the last m iterates x_i and their images f(x_i), one row
     # per sample; each sample is mixed independently.
-    bsz, m = z0.shape[0], max(config.anderson_m, 2)
-    x_hist = torch.zeros(bsz, m, z0[0].numel(), dtype=z0.dtype, device=z0.device)
+    flat_z0 = z0.unsqueeze(0) if z0.ndim == 1 else z0.flatten(1)
+    bsz, state_size = flat_z0.shape
+    m = max(config.anderson_m, 2)
+    x_hist = torch.zeros(bsz, m, state_size, dtype=z0.dtype, device=z0.device)
     f_hist = torch.zeros_like(x_hist)
     # Two plain fixed-point steps seed the history.
-    x_hist[:, 0] = z0.reshape(bsz, -1)
+    x_hist[:, 0] = flat_z0
     f_hist[:, 0] = func(z0).reshape(bsz, -1)
     x_hist[:, 1] = f_hist[:, 0]
     f_hist[:, 1] = func(f_hist[:, 0].reshape_as(z0)).reshape(bsz, -1)
@@ -376,7 +379,9 @@ class QDEQ(nn.Module):
 
         Args:
             x: Input injected into every layer call.
-            z0: Initial guess for the fixed point. Defaults to zeros shaped like ``x``.
+            z0: Initial guess for the fixed point. Defaults to zeros shaped
+                like ``x``. The backward solver treats a vector as one sample
+                and uses the leading axis as the batch for higher-rank states.
 
         Returns:
             torch.Tensor: ``layer(z*, x)``.

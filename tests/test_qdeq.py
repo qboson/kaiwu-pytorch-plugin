@@ -3,6 +3,7 @@
 import unittest
 
 import numpy as np
+import pytest
 import torch
 
 import kaiwu.torch_plugin as plugin
@@ -61,6 +62,49 @@ def solve_config(**kwargs):
     defaults = {"f_thres": 40, "f_eps": 1e-6, "b_thres": 80, "b_eps": 1e-11}
     defaults.update(kwargs)
     return QDEQConfig(**defaults)
+
+
+class IteratedQDEQ(QDEQ):
+    """QDEQ with a plain-iteration forward solver and no SDK sampler."""
+
+    def solve_fixed_point(self, func, z0):
+        """Iterates the forward contraction to a fixed point."""
+        z = z0
+        for _ in range(200):
+            z = func(z)
+        return z, {"nstep": 200}
+
+
+@pytest.mark.parametrize("device", ["cpu", pytest.param(
+    "cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA unavailable"),
+)])
+def test_unbatched_implicit_backward_mixes_the_coupled_state(device):
+    layer = LinearLayer(dim=2).to(device)
+    with torch.no_grad():
+        layer.weight.copy_(layer.weight.new_tensor([[0.05, 0.82], [-0.76, 0.02]]))
+    weight = layer.weight.detach()
+    eye = torch.eye(2, dtype=weight.dtype, device=device)
+    x = weight.new_tensor([0.4, 0.7])
+    upstream = weight.new_tensor([-0.9, 0.3])
+    exact_state = torch.linalg.solve(eye - weight, x)
+    exact_gradient = torch.linalg.solve(eye - weight.T, upstream)
+    exact_weight_gradient = torch.outer(exact_gradient, exact_state)
+    model = IteratedQDEQ(
+        layer, None, solve_config(b_thres=8, b_eps=1e-10, anderson_lam=1e-12)
+    )
+
+    for inputs in (x.clone(), x.unsqueeze(0).clone()):
+        inputs.requires_grad_()
+        output = model(inputs)
+        input_gradient, weight_gradient = torch.autograd.grad(
+            output, (inputs, layer.weight), upstream.reshape_as(output)
+        )
+        assert output.shape == inputs.shape
+        torch.testing.assert_close(output.reshape_as(exact_state), exact_state)
+        torch.testing.assert_close(
+            input_gradient.reshape_as(exact_gradient), exact_gradient, rtol=1e-7, atol=1e-7
+        )
+        torch.testing.assert_close(weight_gradient, exact_weight_gradient, rtol=1e-7, atol=1e-7)
 
 
 class TestQDEQConstruction(unittest.TestCase):
@@ -193,17 +237,6 @@ class TestCustomForwardSolver(unittest.TestCase):
 
     def test_override_solve_fixed_point(self):
         """A plain-iteration subclass needs no sampler and gets the implicit gradient."""
-
-        class IteratedQDEQ(QDEQ):
-            """QDEQ whose forward fixed point is found by plain iteration."""
-
-            def solve_fixed_point(self, func, z0):
-                """Iterates ``z <- func(z)`` a fixed number of times."""
-                z = z0
-                for _ in range(200):
-                    z = func(z)
-                return z, {"nstep": 200}
-
         layer = LinearLayer()
         x = torch.randn(3, 6, dtype=torch.float64, requires_grad=True)
         deq = IteratedQDEQ(layer, None, solve_config())
