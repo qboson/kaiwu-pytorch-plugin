@@ -7,6 +7,9 @@ and trains an MLPClassifier on the extracted features.
 """
 
 from datetime import datetime
+from math import ceil
+import warnings
+
 import numpy as np
 import torch
 from torch.utils.data import DataLoader, TensorDataset
@@ -67,19 +70,35 @@ class PipelineTransformer:
         Returns:
             self: The fitted transformer.
         """
+        n_samples = len(X)
+        if n_samples < 2:
+            raise ValueError("QVAE training needs at least two samples for a validation split")
         if y is None:
-            y = np.zeros(X.shape[0], dtype=int)
-    
-        X_train, X_val, y_train, y_val = train_test_split(
-            X, y, 
-            test_size=0.2, 
-            random_state=42, 
-            stratify=y
-        )
+            y = np.zeros(n_samples, dtype=int)
 
-        # X_train, X_val = train_test_split(X, test_size=0.2, random_state=42)
-        # y_train = np.zeros(len(X_train), dtype=int)
-        # y_val = np.zeros(len(X_val), dtype=int)
+        validation_fraction = 0.2
+        n_validation = ceil(n_samples * validation_fraction)
+        n_training = n_samples - n_validation
+        _, class_counts = np.unique(y, return_counts=True)
+        stratify = y
+        if (
+            np.any(class_counts < 2)
+            or len(class_counts) > min(n_training, n_validation)
+        ):
+            warnings.warn(
+                "The sampled classes cannot be represented on both sides of the "
+                "train/validation split. Using a deterministic unstratified split.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            stratify = None
+
+        X_train, X_val, y_train, y_val = train_test_split(
+            X, y,
+            test_size=validation_fraction,
+            random_state=42,
+            stratify=stratify,
+        )
 
         # Create Trainer with config - now passing config directly
         self.trainer = Trainer(

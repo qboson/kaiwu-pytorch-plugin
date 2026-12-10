@@ -123,6 +123,8 @@ python run_pipeline.py \
 
 `bash run_pipeline.sh` is equivalent to the command above.
 
+For quick checks with `--num-train-samples`, the QVAE uses a fixed-seed train/validation split. If a sampled class has only one member or the partitions are too small for stratification, the pipeline warns and uses an unstratified split with the same seed.
+
 ## Outputs
 
 Results are written under `--output-dir` (or
