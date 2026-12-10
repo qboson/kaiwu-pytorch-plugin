@@ -11,6 +11,10 @@ from PIL import Image
 import pytest
 import torch
 
+for dependency in ('gif', 'imageio', 'torchvision', 'torchmetrics'):
+    pytest.importorskip(dependency, reason="requires the MNIST example dependencies")
+
+
 
 @pytest.fixture
 def actual_example(monkeypatch):
