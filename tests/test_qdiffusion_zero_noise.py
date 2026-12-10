@@ -55,6 +55,15 @@ def test_zero_noise_matches_unperturbed_distribution(monkeypatch, multiple, temp
     assert tokens.ne(0).all()
 
 
+def test_positive_temperature_varies_multiple_candidates_with_zero_noise():
+    """Identical proposal logits can produce distinct candidates without Gumbel noise."""
+    logits = torch.zeros(1, 16, 4)
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(17)
+        tokens, _ = sample_candidates(logits, 0.3, 0.0, multiple=True)
+    assert not torch.equal(tokens[0], tokens[1])
+
+
 @pytest.mark.parametrize("multiple", [False, True])
 def test_zero_noise_scores_keep_logit_gradients(multiple):
     """Bypassing disabled noise preserves differentiable log-probability scores."""
