@@ -16,9 +16,9 @@ kaiwu.__path__.insert(0, str(SOURCE / "kaiwu"))
 from kaiwu.torch_plugin.maifs import FeatureSelectionWrapper
 from kaiwu.torch_plugin.maifs import qubo
 
-assert Path(qubo.__file__).resolve() == (
+assert Path(qubo.__file__).read_text(encoding="utf-8") == (
     SOURCE / "kaiwu" / "torch_plugin" / "optimization" / "qubo.py"
-).resolve()
+).read_text(encoding="utf-8")
 REAL_PRECISION_EXPLORER = qubo.PrecisionSplitExplorer
 
 
