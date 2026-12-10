@@ -79,3 +79,32 @@ def test_unknown_task_mode_is_rejected():
     compat = importlib.import_module("kaiwu.torch_plugin._kaiwu_compat")
     with pytest.raises(ValueError, match="task mode"):
         compat.normalize_task_mode("samplng")
+
+
+@pytest.mark.parametrize(
+    "module_name, class_name",
+    [
+        ("full_boltzmann_machine", "BoltzmannMachine"),
+        ("equilibrium_propagation", "EquilibriumPropagation"),
+        ("maifs.plugin", "FeatureSelectionWrapper"),
+    ],
+)
+def test_legacy_checkpoint_allowlist(module_name, class_name, monkeypatch, tmp_path):
+    """Old model files remain loadable with the same explicit allowlist."""
+    legacy_name = f"kaiwu.torch_plugin.{module_name}"
+    model_class = getattr(importlib.import_module(legacy_name), class_name)
+    checkpoint = tmp_path / "legacy.pt"
+    with monkeypatch.context() as patch:
+        patch.setattr(model_class, "__module__", legacy_name)
+        torch.save(model_class, checkpoint)
+    with torch.serialization.safe_globals([model_class]):
+        assert torch.load(checkpoint, weights_only=True) is model_class
+
+
+@pytest.mark.parametrize("suffix", ["", ".plugin", ".qubo"])
+def test_feature_selection_module_aliases(suffix):
+    """Old feature-selection imports resolve to the same optimization modules."""
+    package = "kaiwu.torch_plugin"
+    current = importlib.import_module(f"{package}.optimization{suffix}")
+    assert importlib.import_module(f"{package}.maifs{suffix}") is current
+    assert importlib.import_module(f"{package}.optimization.maifs{suffix}") is current

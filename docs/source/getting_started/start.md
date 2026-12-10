@@ -30,7 +30,7 @@ A **Boltzmann Machine** is a fully connected stochastic neural network where all
          rbm_example_v2 --> rbm_example_v3[dist_util.py] 
          rbm_example_v2[train_qvae.ipynb] --> rbm_example_v1
      end
-     subgraph tests_plugin["tests/plugin"]
+     subgraph tests_plugin["tests/plugin/bm"]
          test_bm[test_full_boltzmann_machine.py] --> bm
          test_rbm[test_restricted_boltzmann_machine.py] --> rbm
      end
@@ -39,7 +39,7 @@ A **Boltzmann Machine** is a fully connected stochastic neural network where all
 The above diagram shows the project file structure:
 - The `Kaiwu-torch-plugin` section includes base class, Restricted Boltzmann Machine, and Boltzmann Machine.
 - The `example` section includes two examples: qvae for generating digits and digits for digit recognition.
-- The `tests/plugin` section contains unit tests.
+- The `tests/plugin/bm` section contains unit tests.
 
 ## Main Features
 

@@ -144,9 +144,9 @@ acceptance subset, require a real GPU operation first, then run:
 ```sh
 python -c "import torch; assert torch.cuda.is_available(); assert torch.tensor([1., 2.], device='cuda').square().sum().item() == 5."
 python -I -m pytest -q -rs \
-  tests/plugin/test_equilibrium_propagation.py tests/plugin/test_ep_cuda.py \
+  tests/plugin/bm/test_equilibrium_propagation.py tests/plugin/bm/test_ep_cuda.py \
   tests/examples/ep_mnist/test_ep_device_timing.py tests/examples/ep_mnist/test_ep_mnist.py \
-  tests/plugin/test_bm_device_sync.py::TestDeviceSyncAcrossAccelerators
+  tests/plugin/bm/test_bm_device_sync.py::TestDeviceSyncAcrossAccelerators
 ```
 
 All 30 cases must pass with no skips. They cover exact EP states and gradients,

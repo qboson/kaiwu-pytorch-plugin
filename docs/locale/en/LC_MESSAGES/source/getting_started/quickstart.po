@@ -249,12 +249,12 @@ msgstr "Congratulations on completing the quick start! For the next step:"
 #: ../../source/getting_started/quickstart.md:228
 msgid ""
 "**Beginner Course:** Check out the [KPP Tutorials](tutorials/index.md) for "
-"more practical application examples. Start with `tests/plugin/test_restricted_boltzmann_machine.py` for "
+"more practical application examples. Start with `tests/plugin/bm/test_restricted_boltzmann_machine.py` for "
 "basic execution, then follow `example/rbm_digits/rbm_digits.ipynb` for a "
 "full RBM training walkthrough."
 msgstr ""
 "**Beginner Course:** Check out the [KPP Tutorials](tutorials/index.md) for "
-"more practical application examples. Start with `tests/plugin/test_restricted_boltzmann_machine.py` for "
+"more practical application examples. Start with `tests/plugin/bm/test_restricted_boltzmann_machine.py` for "
 "basic execution, then follow `example/rbm_digits/rbm_digits.ipynb` for a "
 "full RBM training walkthrough."
 
@@ -299,8 +299,8 @@ msgid "**Beginner**"
 msgstr "**Beginner**"
 
 #: ../../source/getting_started/quickstart.md:52
-msgid "`tests/plugin/test_restricted_boltzmann_machine.py`, basic execution"
-msgstr "`tests/plugin/test_restricted_boltzmann_machine.py`, basic execution"
+msgid "`tests/plugin/bm/test_restricted_boltzmann_machine.py`, basic execution"
+msgstr "`tests/plugin/bm/test_restricted_boltzmann_machine.py`, basic execution"
 
 #: ../../source/getting_started/quickstart.md:52
 msgid "Basic RBM execution"

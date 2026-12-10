@@ -147,13 +147,9 @@ docker compose down
 Kaiwu-pytorch-plugin/
 ├── src/kaiwu/torch_plugin/   # Core library
 │   ├── __init__.py
-│   ├── abstract_boltzmann_machine.py
-│   ├── restricted_boltzmann_machine.py
-│   ├── full_boltzmann_machine.py
-│   ├── gbrbm.py
-│   ├── dbn.py
-│   ├── qvae.py
-│   └── qdiffusion.py
+│   ├── bm/
+│   ├── optimization/
+│   └── quantum_ai/
 ├── example/                   # Application examples
 │   ├── rbm_digits
 │   ├── dbn_digits
@@ -163,6 +159,9 @@ Kaiwu-pytorch-plugin/
 │   └── qdiffusion/
 ├── tests/                      # Test suite
 │   ├── plugin/                 # Core library tests
+│   │   ├── bm/
+│   │   ├── optimization/
+│   │   └── quantum_ai/
 │   └── examples/               # Application example tests
 ├── requirements/               # Dependencies & Docker
 ├── docs/                       # Documentation
@@ -325,7 +324,7 @@ python -m pip install . -r requirements/devel.txt
 pytest tests/
 
 # Run specific tests
-pytest tests/plugin/test_restricted_boltzmann_machine.py
+pytest tests/plugin/bm/test_restricted_boltzmann_machine.py
 ```
 
 ### Lint code style:

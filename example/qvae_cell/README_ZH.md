@@ -16,6 +16,22 @@ python -m pip install anndata scanpy leidenalg scib-metrics scgraph-eval scikit-
 
 Apple Silicon Mac 用户运行示例前，请先执行 `export NUMBA_THREADING_LAYER=workqueue`。
 
+## License 激活
+
+运行脚本与 notebook 会自动进行 Kaiwu SDK 授权门控：有效缓存 license
+会被复用并输出 `[license] OK (cached)`；无缓存时，notebook 会在当前
+cell 内提示输入凭证对，脚本在终端提示输入，完成后输出
+`[license] OK (activated)`。非交互环境（CI、管道 stdin）会直接给出
+激活指引而非 SDK 原始报错。也可以从仓库根目录一次性手动激活：
+
+```bash
+python example/license_activate.py
+```
+
+或在运行前导出 `USER_ID` / `SDK_CODE`（见
+`docs/source/getting_started/installation.md` 的 "Kaiwu SDK
+Configuration & License" 一节）。
+
 ## 文件结构
 
 ```text

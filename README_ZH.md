@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> 各位参加开放原子开源贡献赛的开发者：
+>
+> 本季活动已接近尾声。12 月 10 日（含）前提交的 PR，社区将在 12 月底前处理完毕。12 月 10 日之后提交的 PR，社区将统一于 2027 年开始处理。请各位开发者注意时间安排。
+
 <img src="https://img.shields.io/badge/Python-3.10%20%7C%203.12%20%7C%203.14-blue" alt="Python Version"> <img src="https://img.shields.io/badge/License-Apache%202.0-green" alt="License"> <img src="https://img.shields.io/badge/x86__64-supported-6C8CD5" alt="x86_64"> <img src="https://img.shields.io/badge/ARM64-supported-6C8CD5" alt="ARM64"> <img src="https://img.shields.io/badge/RISC--V-supported-6C8CD5" alt="RISC-V">
 
 # Kaiwu-PyTorch-Plugin
@@ -24,6 +29,8 @@ python example/license_activate.py        # 交互式输入 user_id / sdk_code�
 export USER_ID="<your-user-id>"
 export SDK_CODE="<your-sdk-code>"    # 注意：变量名是 SDK_CODE，不是 SDK_TOKEN
 ```
+
+快速上手脚本启动时会执行激活助手中的 `ensure_license()` 门禁：检测到有效的本地缓存 license 时自动复用，仅在缓存缺失或失效时才需要激活（非交互环境下保持上述快速失败行为）。
 
 如果脚本停在 `Please enter user ID:` 并报 `ValueError: EOF when reading a line`，说明 license 尚未激活——请先运行上面的激活脚本。若 SDK 再次提示登录（如凭据轮换或 SDK 升级后），重新激活一次即可。
 

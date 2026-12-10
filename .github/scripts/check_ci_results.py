@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 
 
 LICENSED_CASES = {
-    ("tests.plugin.test_equilibrium_propagation.TestKaiwuAnnealer", name)
+    ("tests.plugin.bm.test_equilibrium_propagation.TestKaiwuAnnealer", name)
     for name in ("test_annealer_finds_the_minimum", "test_two_phase_energy_history")
 }
 MNIST_CASES = {

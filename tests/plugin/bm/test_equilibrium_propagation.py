@@ -1,5 +1,6 @@
 """Equilibrium propagation energy, Ising matrix, relaxation and gradient tests."""
 
+import importlib
 import itertools
 import os
 import sys
@@ -12,8 +13,7 @@ import pytest
 import torch
 from torch.utils.data import DataLoader, TensorDataset
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../src")))
-import kaiwu.torch_plugin as plugin  # pylint: disable=wrong-import-position
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../src")))
 from kaiwu.torch_plugin import (  # pylint: disable=wrong-import-position
     EPConv2d,
     EPLinear,
@@ -305,9 +305,21 @@ class TestEquilibriumPropagation(unittest.TestCase):
             model.equilibrate(inputs, BatchedSampler())
 
     def test_public_exports(self):
-        """The layers and the network are exported at the top level."""
+        """The top level and the module aliases expose the same classes."""
+        plugin = importlib.import_module("kaiwu.torch_plugin")
+        legacy_name = "kaiwu.torch_plugin.equilibrium_propagation"
+        legacy = importlib.import_module(legacy_name)
+        grouped = importlib.import_module("kaiwu.torch_plugin.bm.equilibrium_propagation")
+        intermediate = importlib.import_module(
+            "kaiwu.torch_plugin.quantum_ai.equilibrium_propagation"
+        )
+        self.assertIs(legacy, grouped)
+        self.assertIs(intermediate, grouped)
         for name in ("EquilibriumPropagation", "EPLinear", "EPConv2d"):
             self.assertIn(name, plugin.__all__)
+            exported = getattr(grouped, name)
+            self.assertIs(getattr(plugin, name), exported)
+            self.assertEqual(exported.__module__, legacy_name)
 
 
 def annealing_traces():

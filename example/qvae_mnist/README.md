@@ -31,6 +31,25 @@ if they are missing:
 pip install pandas tqdm pillow imageio gif
 ```
 
+## License Activation
+
+The run script (`run_pipeline.py` / `run_pipeline.sh`) and the notebooks
+gate on a Kaiwu SDK license automatically: a valid cached license is
+reused and reported as `[license] OK (cached)`; when no cache is found,
+the notebooks prompt for the credential pair inside the cell and the
+script prompts in the terminal, both reported as
+`[license] OK (activated)`. Non-interactive runs (CI, piped stdin) stop
+with activation instructions instead of a raw SDK error. One-time
+interactive activation from the repository root also works:
+
+```bash
+python example/license_activate.py
+```
+
+or export `USER_ID` / `SDK_CODE` before running (see
+`docs/source/getting_started/installation.md`, section "Kaiwu SDK
+Configuration & License").
+
 ## File Structure
 
 ```text
