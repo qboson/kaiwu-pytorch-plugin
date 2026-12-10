@@ -36,7 +36,23 @@ def save(path, data):
     temporary.replace(path)
 
 
-def worker(condition, scope, n_opt):
+def validate_inputs(root):
+    """Return the paths and hashes for the three verified experiment inputs."""
+    manifest = json.loads((root / "inputs.json").read_text(encoding="utf-8"))
+    paths, hashes = {}, {}
+    for item in ("dataset", "checkpoint", "references"):
+        path = (root / manifest[item]["path"]).resolve()
+        if not path.is_file():
+            raise FileNotFoundError(f"Required input missing: {path}; see README.md")
+        digest = sha(path)
+        if digest != manifest[item]["sha256"]:
+            raise ValueError(f"Input checksum differs from the recorded experiment: {path}")
+        paths[item] = path
+        hashes[item] = digest
+    return paths, hashes
+
+
+def worker(condition, scope, n_opt, checkpoint_path, reference_path):
     dest = OUT / scope / "conditions" / condition
     dest.mkdir(parents=True, exist_ok=True)
     prop, band, ref, seed = condition.split("_")
@@ -52,8 +68,8 @@ def worker(condition, scope, n_opt):
     CFG.seed = 42
     data_module.load_zinc12k = lambda *a, **k: DATA.copy(deep=False)
     sys.argv = [str(SOURCE / "run_generation_strict.py"), "--prop", prop, "--solver", "sqa",
-        "--checkpoint", str(ROOT / "checkpoints/checkpoint_qc.pt"),
-        "--reference-manifest", str(ROOT / "references_25.json"), "--reference-ids", ref,
+        "--checkpoint", str(checkpoint_path),
+        "--reference-manifest", str(reference_path), "--reference-ids", ref,
         "--bands", band[1:], "--qubo-mode", "strict", "--lambda-mode", "cim_precision",
         "--cim-penalty-ratio", "4", "--n-explore", "10", "--n-optimize", str(n_opt),
         "--reads", "10", "--sweeps", "1000", "--run-seed", "42", "--save-dir", str(dest)]
@@ -101,17 +117,11 @@ def main():
     paths += [CONFIG, Path(__file__).resolve()]
     packages = {name: importlib.metadata.version(name)
                 for name in ("dwave-samplers", "dimod", "numpy", "torch", "rdkit")}
-    inputs = json.loads((ROOT / "inputs.json").read_text())
-    for item in ("dataset", "checkpoint", "references"):
-        path = ROOT / inputs[item]["path"]
-        if not path.is_file():
-            raise FileNotFoundError(f"Required input missing: {path}; see README.md")
-        if sha(path) != inputs[item]["sha256"]:
-            raise ValueError(f"Input checksum differs from the recorded experiment: {path}")
+    input_paths, input_hashes = validate_inputs(ROOT)
     manifest = {"config": config, "scope": args.scope, "n_explore": 10, "n_optimize": n_opt,
-                "conditions": conditions, "checkpoint_sha256": sha(ROOT / config["checkpoint"]),
-                "references_sha256": sha(ROOT / config["reference_manifest"]),
-                "dataset_sha256": sha(ROOT / "zinc250k.csv"),
+                "conditions": conditions, "checkpoint_sha256": input_hashes["checkpoint"],
+                "references_sha256": input_hashes["references"],
+                "dataset_sha256": input_hashes["dataset"],
                 "files_sha256": {str(p.relative_to(ROOT)): sha(p) for p in paths},
                 "data_loading": "Validate once in parent, fork read-only frame; same loader and split per child",
                 "no_cim_calls": True, "no_sa_execution": True, "package_versions": packages}
@@ -147,12 +157,16 @@ def main():
     from qc_mol_design.data import load_zinc12k
     save(base / "progress.json", {"status": "loading_inputs", "pid": os.getpid(),
                                  "completed_conditions": len(done), "total_conditions": len(conditions)})
-    DATA = load_zinc12k(path=str(ROOT / "zinc250k.csv"))
+    DATA = load_zinc12k(path=str(input_paths["dataset"]))
     started = time.time()
     failures, active = [], {}
     with ProcessPoolExecutor(max_workers=min(args.workers, len(pending)),
                              mp_context=multiprocessing.get_context("fork")) as pool:
-        active = {pool.submit(worker, c, args.scope, n_opt): c for c in pending}
+        active = {
+            pool.submit(
+                worker, c, args.scope, n_opt, input_paths["checkpoint"], input_paths["references"]
+            ): c for c in pending
+        }
         while active:
             finished, _ = wait(active, timeout=10, return_when=FIRST_COMPLETED)
             for future in finished:
