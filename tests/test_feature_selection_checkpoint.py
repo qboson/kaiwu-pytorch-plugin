@@ -11,9 +11,9 @@ from torch.utils.data import DataLoader, TensorDataset
 
 from kaiwu.torch_plugin.maifs import plugin
 
-assert Path(plugin.__file__).read_bytes() == (
+assert Path(plugin.__file__).read_text(encoding="utf-8") == (
     Path(__file__).resolve().parents[1] / 'src/kaiwu/torch_plugin/optimization/plugin.py'
-).read_bytes()
+).read_text(encoding="utf-8")
 
 
 def training_case(dtype=torch.float32, interval=2):
