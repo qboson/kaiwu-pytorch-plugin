@@ -56,9 +56,9 @@ class _StubSimulatedAnnealingOptimizer:
 
 def _load_example_classes():
     """Import the example with local stand-ins, restoring shared import state."""
-    src_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../src"))
+    src_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../src"))
     example_root = os.path.abspath(
-        os.path.join(os.path.dirname(__file__), "../example/qvae_mnist")
+        os.path.join(os.path.dirname(__file__), "../../../example/qvae_mnist")
     )
     with pytest.MonkeyPatch.context() as patcher:
         patcher.syspath_prepend(src_root)

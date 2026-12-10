@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-EXAMPLES = Path(__file__).resolve().parent.parent / "example"
+EXAMPLES = Path(__file__).resolve().parents[2] / "example"
 sys.path.insert(0, str(EXAMPLES))
 
 license_activate = importlib.import_module("license_activate")

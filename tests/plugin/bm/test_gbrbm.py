@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 import torch
 
-src_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../src"))
+src_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../src"))
 sys.path.insert(0, src_root)
 
 import kaiwu
@@ -231,6 +231,48 @@ class TestGaussianBernoulliRestrictedBoltzmannMachine(unittest.TestCase):
             bm.quadratic_coef.detach(), quadratic.to(torch.float64)
         )
         torch.testing.assert_close(bm.linear_bias.detach(), linear.to(torch.float64))
+
+
+    def test_gibbs_sampling_keeps_requested_chains_and_discards_burn_in(self):
+        """测试 GaussianBernoulliRestrictedBoltzmannMachine.gibbs_sample。
+
+        测试方式:
+            固定 CPU 随机状态，分别用伯努利状态、返回两条解的采样器和随机状态初始化两条链。
+            每条链跑 3 步，并从第 2 步开始保存。
+
+        预期结果:
+            每种初始化都返回 4 行、4 列的 float64 张量。所有值有限，后两列的隐藏状态只能是 0 或 1。
+        """
+        # 固定并恢复 CPU 随机状态；检查样本结构，不依赖某条特定的采样轨迹。
+        with torch.random.fork_rng(devices=[]):
+            torch.random.default_generator.manual_seed(19)
+            for initial in (
+                {"s_bernoulli": torch.zeros((2, 2), dtype=torch.float64)},
+                {"sampler": DummySampler()},
+                {"n_sample": 2},
+            ):
+                with self.subTest(initial=initial):
+                    states = self.bm.gibbs_sample(n_step=3, n_burnin=2, **initial)
+                    self.assertEqual(states.shape, (4, 4))
+                    self.assertEqual(states.dtype, torch.float64)
+                    self.assertTrue(torch.isfinite(states).all())
+                    hidden = states[:, 2:]
+                    self.assertTrue(torch.all((hidden == 0) | (hidden == 1)))
+
+    def test_gaussian_inference_can_return_probabilities(self):
+        """测试 GaussianBernoulliRestrictedBoltzmannMachine.infer_from_gaussian。
+
+        测试方式:
+            传入可见状态 [3, -2]，关闭二值化，再用方差、耦合权重和偏置独立计算 sigmoid 概率。
+
+        预期结果:
+            输出前两列保留 [3, -2]，后两列等于独立算出的条件概率。
+        """
+        visible = torch.tensor([[3., -2.]], dtype=torch.float64)
+        expected = torch.sigmoid((visible / self.bm.var) @ self.bm.quadratic_coef
+                                 + self.bm.linear_bias)
+        actual = self.bm.infer_from_gaussian(visible, binarize=False)
+        torch.testing.assert_close(actual, torch.cat((visible, expected), dim=1))
 
 
 if __name__ == "__main__":
