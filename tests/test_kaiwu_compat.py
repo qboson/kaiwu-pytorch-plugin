@@ -136,11 +136,12 @@ def test_task_mode_aliases(task_mode, modern_mode, legacy_mode):
     assert compat.normalize_task_mode(task_mode) == expected
 
 
-def test_unknown_task_mode_is_rejected():
-    """A misspelled mode must not silently submit a different kind of task."""
+@pytest.mark.parametrize("task_mode", ["samplng", 1, False, {"mode": "sampling"}])
+def test_unknown_task_mode_is_rejected(task_mode):
+    """Invalid modes report a configuration error."""
     compat = importlib.import_module("kaiwu.torch_plugin._kaiwu_compat")
     with pytest.raises(ValueError, match="task mode"):
-        compat.normalize_task_mode("samplng")
+        compat.normalize_task_mode(task_mode)
 
 
 @pytest.mark.parametrize(

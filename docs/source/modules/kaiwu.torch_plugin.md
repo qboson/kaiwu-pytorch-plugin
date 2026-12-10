@@ -26,3 +26,8 @@ energy updates. CIM receives this conversion before precision adaptation and
 variable splitting, so splitting penalties retain their intended sign.
 Precision settings still control quantization; the conversion does not make a
 heuristic solver exact.
+
+For the `kaiwu_cim` backend, `solve_qubo` accepts the `task_mode` aliases
+`optimization`/`quota` and `sampling`/`sample`, case-insensitively. Pass
+`None` to use the SDK default. Invalid values raise `ValueError` before
+CIM precision search or checkpoint setup.

@@ -670,18 +670,19 @@ def _solve_ising_kaiwu_cim(
         save_dir: Optional directory used by Kaiwu checkpoint records.
         cleanup_records: Whether to delete generated checkpoint records.
         project_no: Optional Kaiwu project number.
-        task_mode: Kaiwu CIM task mode.
+        task_mode: A supported Kaiwu CIM task mode string or ``None`` to use
+            the SDK default.
         interval: Optional Kaiwu polling interval.
 
     Returns:
         Restored spin solutions over the original variables.
 
     Raises:
+        ValueError: If the task mode is invalid.
         ImportError: If the optional Kaiwu package is unavailable.
         RuntimeError: If Kaiwu CIM does not return a solution.
     """
-
-
+    task_mode = normalize_task_mode(task_mode)
     explorer = PrecisionSplitExplorer(
         target_precision=target_precision,
         max_bits=max_bits,
@@ -711,7 +712,7 @@ def _solve_ising_kaiwu_cim(
         "sample_number": int(sample_number),
     }
     if task_mode is not None:
-        cim_kwargs["task_mode"] = normalize_task_mode(task_mode)
+        cim_kwargs["task_mode"] = task_mode
     if interval is not None:
         cim_kwargs["interval"] = int(interval)
     optimizer = kw.cim.CIMOptimizer(**cim_kwargs)
@@ -772,7 +773,8 @@ def solve_qubo(
         initial_state: Initial binary state used by local solvers.
         solver: Built-in solver name. Supported values are listed in
             ``AVAILABLE_SOLVERS``.
-        **solver_kwargs: Solver-specific keyword arguments.
+        **solver_kwargs: Solver-specific keyword arguments. For ``kaiwu_cim``,
+            ``task_mode`` accepts a supported string or ``None`` for the SDK default.
 
     Returns:
         Binary state returned by the selected optimization backend.
