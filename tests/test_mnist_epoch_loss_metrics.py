@@ -17,6 +17,10 @@ from torch.utils.data import DataLoader, Sampler, SubsetRandomSampler, TensorDat
 
 from kaiwu.torch_plugin import QVAE, RestrictedBoltzmannMachine
 
+for dependency in ('gif', 'imageio', 'torchvision', 'torchmetrics'):
+    pytest.importorskip(dependency, reason="requires the MNIST example dependencies")
+
+
 
 class UniformSpinAdapter:
     """Given legal negative samples; exact uniform Boltzmann only for zero weights."""
