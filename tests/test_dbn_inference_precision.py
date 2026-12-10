@@ -11,7 +11,8 @@ from kaiwu.torch_plugin import dbn as dbn_module
 from kaiwu.torch_plugin import restricted_boltzmann_machine as rbm_module
 
 for module in (dbn_module, rbm_module):
-    assert Path(module.__file__).resolve().is_relative_to(Path(__file__).resolve().parents[1] / 'src')
+    expected = Path(__file__).resolve().parents[1] / "src/kaiwu/torch_plugin/bm" / Path(module.__file__).name
+    assert Path(module.__file__).read_text(encoding="utf-8") == expected.read_text(encoding="utf-8")
 
 DTYPES = [torch.float32, torch.float64, torch.float16, torch.bfloat16]
 DATA = np.array([[.1, .2, .3], [.7, .4, .9], [.25, .8, .6]], dtype=np.float64)
