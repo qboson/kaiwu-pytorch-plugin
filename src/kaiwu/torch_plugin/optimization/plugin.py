@@ -9,7 +9,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from .qubo import solve_qubo
+from .qubo import AVAILABLE_SOLVERS, solve_qubo
 
 Batch = tuple[torch.Tensor, torch.Tensor]
 LossFunction = Callable[[torch.Tensor, torch.Tensor], torch.Tensor]
@@ -108,18 +108,40 @@ class FeatureSelectionWrapper(nn.Module):
     ) -> None:
 
         super().__init__()
+        if not isinstance(model, nn.Module):
+            raise TypeError("model must be an instance of torch.nn.Module")
         explicit_min = min_selected_features is not None
         feature_dim = int(feature_dim)
+        if feature_dim <= 0:
+            raise ValueError("feature_dim must be a positive integer")
         max_selected_features = (
             feature_dim
             if max_selected_features is None
             else int(max_selected_features)
         )
+        if not 0 <= max_selected_features <= feature_dim:
+            raise ValueError(
+                "max_selected_features must be between 0 and feature_dim"
+            )
         min_selected_features = (
             min(max(1, ceil(0.2 * feature_dim)), max_selected_features)
             if min_selected_features is None
             else int(min_selected_features)
         )
+        if not 0 <= min_selected_features <= max_selected_features:
+            raise ValueError(
+                "min_selected_features must be between 0 and max_selected_features"
+            )
+        if cardinality_k is not None:
+            cardinality_k = int(cardinality_k)
+            if not 0 <= cardinality_k <= feature_dim:
+                raise ValueError("cardinality_k must be between 0 and feature_dim")
+        solver_name = str(solver)
+        if solver_name not in AVAILABLE_SOLVERS:
+            choices = ", ".join(AVAILABLE_SOLVERS)
+            raise ValueError(
+                f"Unsupported solver {solver_name!r}. Available solvers: {choices}"
+            )
         (
             resolved_cardinality_penalty,
             resolved_ema_decay,
@@ -137,7 +159,7 @@ class FeatureSelectionWrapper(nn.Module):
         self.cardinality_penalty = resolved_cardinality_penalty
         self.min_selected_features = min_selected_features
         self.max_selected_features = max_selected_features
-        self.solver = str(solver)
+        self.solver = solver_name
         self.solver_kwargs = {} if solver_kwargs is None else dict(solver_kwargs)
         self.mask_update_epochs = (
             None if mask_update_epochs is None else int(mask_update_epochs)
@@ -360,26 +382,30 @@ class FeatureSelectionWrapper(nn.Module):
             parameter.requires_grad_(False)
 
         try:
-            continuous_mask = (
-                self.mask.detach().clone().to(dtype=input_all.dtype).requires_grad_(True)
-            )
-            loss = loss_fn(
-                self.model(self.apply_mask(input_all, continuous_mask)),
-                target_all,
-            )
-            if loss.ndim != 0:
-                raise ValueError("loss_fn must return a scalar tensor")
-            gradient = torch.autograd.grad(
-                loss,
-                continuous_mask,
-                create_graph=hessian_mode != "first_order",
-            )[0]
-            hessian = self._compute_hessian(
-                gradient,
-                continuous_mask,
-                hessian_mode,
-                int(hessian_chunk_size),
-            )
+            with torch.enable_grad():
+                continuous_mask = (
+                    self.mask.detach()
+                    .clone()
+                    .to(dtype=input_all.dtype)
+                    .requires_grad_(True)
+                )
+                loss = loss_fn(
+                    self.model(self.apply_mask(input_all, continuous_mask)),
+                    target_all,
+                )
+                if loss.ndim != 0:
+                    raise ValueError("loss_fn must return a scalar tensor")
+                gradient = torch.autograd.grad(
+                    loss,
+                    continuous_mask,
+                    create_graph=hessian_mode != "first_order",
+                )[0]
+                hessian = self._compute_hessian(
+                    gradient,
+                    continuous_mask,
+                    hessian_mode,
+                    int(hessian_chunk_size),
+                )
         finally:
             for parameter, requires_grad in zip(
                 parameters,
