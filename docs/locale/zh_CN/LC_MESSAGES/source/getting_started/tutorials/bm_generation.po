@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Kaiwu-PyTorch-Plugin 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-15 17:37+0800\n"
+"POT-Creation-Date: 2026-12-01 17:53+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: zh <LL@li.org>\n"
@@ -18,7 +18,7 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"Generated-By: Babel 2.17.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/getting_started/tutorials/bm_generation.md:1
 msgid ""
@@ -306,11 +306,18 @@ msgstr ""
 msgid ""
 "All sampling runs on multiple workers: each batch is split across processes,"
 " so the two conditional samplings proceed in parallel. A cosine schedule "
-"with linear warmup stabilizes early training. All sampling operations stay "
-"inside the PyTorch computation graph, enabling end-to-end backpropagation."
+"with linear warmup stabilizes early training. Sampling is a surrogate "
+"objective rather than a differentiable operation: positive- and negative-"
+"phase samples are drawn under ``torch.no_grad()`` and detached, then enter "
+"the objective as constant inputs. Gradients flow through the "
+"energy/objective to the model parameters (e.g., ``quadratic_coef`` and "
+"``linear_bias``); the sampler itself does not participate in "
+"backpropagation."
 msgstr ""
-"所有采样都在多个 worker 上运行：每个批次按进程切分，两个条件采样并行执行。带线性 warmup 的余弦调度稳定训练初期。所有采样操作都嵌入 "
-"PyTorch 计算图，支持端到端反向传播。"
+"所有采样均在多个 worker 上运行：每个批次按进程切分，两个条件采样并行执行。带线性 warmup "
+"的余弦调度可稳定训练初期。采样是一种代理目标而非可微分操作：正相与负相样本在 ``torch.no_grad()`` 下抽取并被 "
+"detach，随后作为常量输入进入目标函数。梯度经能量/目标函数流向模型参数（如 ``quadratic_coef`` 和 "
+"``linear_bias``）；采样器本身不参与反向传播。"
 
 #: ../../source/getting_started/tutorials/bm_generation.md:86
 msgid ""
@@ -321,11 +328,11 @@ msgstr ""
 "此处使用的采样器抽象，即在不改动流水线其余部分的前提下在 SA ↔ CIM 之间切换，在[将量子采样器集成到 "
 "PyTorch](quantum_sampling_pytorch.md)中介绍。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:88
+#: ../../source/getting_started/tutorials/bm_generation.md:90
 msgid "Quick Start"
 msgstr "快速开始"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:90
+#: ../../source/getting_started/tutorials/bm_generation.md:92
 msgid ""
 "The steps below condense `example/bm_generation/train_bm.ipynb` with imports"
 " omitted; the notebook is the fully runnable walkthrough."
@@ -333,7 +340,7 @@ msgstr ""
 "以下步骤浓缩自 `example/bm_generation/train_bm.ipynb`，省略了 import；该 notebook "
 "即完整可运行的演练。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:92
+#: ../../source/getting_started/tutorials/bm_generation.md:94
 msgid ""
 "**1. Build the sampler.** Use simulated annealing (SA) for local debugging; "
 "for quantum hardware, swap in a `CIMOptimizer` wrapped in "
@@ -342,7 +349,7 @@ msgstr ""
 "**1. 构建采样器。** 本地调试使用模拟退火（SA）；接入量子硬件时，换成经 `PrecisionReducer` 包装的 "
 "`CIMOptimizer`——流水线其余部分保持不变。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:101
+#: ../../source/getting_started/tutorials/bm_generation.md:103
 msgid ""
 "**2. Wrap the data.** `CSVDataset` takes a numpy array shaped `(num_columns,"
 " num_rows)` and `DataLoader` provides batching."
@@ -350,7 +357,7 @@ msgstr ""
 "**2. 封装数据。** `CSVDataset` 接收形状为 `(num_columns, num_rows)` 的 numpy "
 "数组，`DataLoader` 负责分批。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:108
+#: ../../source/getting_started/tutorials/bm_generation.md:110
 msgid ""
 "**3. Initialize the trainer.** `Trainer` requires three positional "
 "arguments, `(data, saver, worker)`: the dataloader, a `Saver` for "
@@ -362,7 +369,7 @@ msgstr ""
 "worker)`：数据加载器、用于保存检查点与损失日志的 `Saver`，以及采样器。`num_output` "
 "指定用于条件（NCL）项的尾部可见单元；此处为 `0`，因此本次运行为纯无监督生成（见上文工作原理）。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:116
+#: ../../source/getting_started/tutorials/bm_generation.md:118
 msgid ""
 "**4. Set the hyperparameters.** Learning rates go through "
 "`set_learning_parameters`; the KL / NCL balance goes through "
@@ -374,13 +381,13 @@ msgstr ""
 "`set_cost_parameter` 设置——`alpha` 控制 KL 项相对 NCL 项的权重。`beta` 仅用于 API "
 "兼容，当前目标函数不使用它。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:123
+#: ../../source/getting_started/tutorials/bm_generation.md:125
 msgid ""
 "**5. Train.** Training counts steps rather than epochs; `num_processes` "
 "parallelizes the positive-phase conditional sampling across workers."
 msgstr "**5. 训练。** 训练按步数而非轮数（epoch）计数；`num_processes` 将正相条件采样并行到多个进程。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:129
+#: ../../source/getting_started/tutorials/bm_generation.md:131
 msgid ""
 "After training, `sample_bm.ipynb` loads the checkpoint, samples joint "
 "visible+hidden states with the same sampler, deduplicates them, and compares"
@@ -388,35 +395,35 @@ msgid ""
 msgstr ""
 "训练结束后，`sample_bm.ipynb` 加载检查点，用同一采样器采样完整的可见+隐藏联合状态，去重后通过 PCA 将可见层切片与训练数据对比。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:131
+#: ../../source/getting_started/tutorials/bm_generation.md:133
 msgid "Key Code"
 msgstr "核心代码"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:133
+#: ../../source/getting_started/tutorials/bm_generation.md:135
 msgid "1. Trainer Initialization"
 msgstr "1\\. 训练器初始化"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:135
+#: ../../source/getting_started/tutorials/bm_generation.md:137
 msgid ""
 "The `Trainer` class initializes a fully connected `BoltzmannMachine` and "
 "sets up shared memory for multiprocess sampling:"
 msgstr "`Trainer` 类初始化一个全连接的 `BoltzmannMachine`，并为多进程采样设置共享内存："
 
-#: ../../source/getting_started/tutorials/bm_generation.md:141
+#: ../../source/getting_started/tutorials/bm_generation.md:143
 msgid "Key initialization details:"
 msgstr "关键初始化细节："
 
-#: ../../source/getting_started/tutorials/bm_generation.md:142
+#: ../../source/getting_started/tutorials/bm_generation.md:144
 msgid ""
 "`BoltzmannMachine(num_nodes=num_visible + num_hidden)` — fully connected "
 "graph"
 msgstr "`BoltzmannMachine(num_nodes=num_visible + num_hidden)` — 全连接图"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:143
+#: ../../source/getting_started/tutorials/bm_generation.md:145
 msgid "`share_memory()` — enables multi-process sampling without copying"
 msgstr "`share_memory()` — 支持多进程采样，无需复制数据"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:144
+#: ../../source/getting_started/tutorials/bm_generation.md:146
 #, python-brace-format
 msgid "`cost_param = {\"alpha\": 0.5, \"beta\": 0.5}` — KL/NCL balance"
 msgstr "`cost_param = {\"alpha\": 0.5, \"beta\": 0.5}` — KL/NCL 平衡"
@@ -450,39 +457,39 @@ msgid ""
 "Multi-process: `num_processes` workers run `condition_sample` in parallel"
 msgstr "多进程：`num_processes` 个工作进程并行运行 `condition_sample`"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:163
+#: ../../source/getting_started/tutorials/bm_generation.md:161
 msgid "3. Multi-process Sampling Worker"
 msgstr "3\\. 多进程采样工作进程"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:165
+#: ../../source/getting_started/tutorials/bm_generation.md:163
 msgid ""
 "The worker function runs in separate processes, performing both full and "
 "partial conditional sampling for the KL and NCL terms:"
 msgstr "工作函数在独立进程中运行，为 KL 和 NCL 项执行完整和部分条件采样："
 
-#: ../../source/getting_started/tutorials/bm_generation.md:171
+#: ../../source/getting_started/tutorials/bm_generation.md:169
 msgid "Training and Evaluation"
 msgstr "训练与评估"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:173
+#: ../../source/getting_started/tutorials/bm_generation.md:171
 msgid ""
 "**Loss curve**: `Saver` appends each step's loss to `loss.txt`; plot it to "
 "confirm convergence."
 msgstr "**损失曲线**：`Saver` 将每步损失追加到 `loss.txt`；绘制该文件确认收敛。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:174
+#: ../../source/getting_started/tutorials/bm_generation.md:172
 msgid ""
 "**Checkpoints**: the model is saved periodically as `checkpoint_step_<n>.pt`"
 " for later sampling or resumption."
 msgstr "**检查点**：模型定期保存为 `checkpoint_step_<n>.pt`，用于后续采样或续训。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:175
+#: ../../source/getting_started/tutorials/bm_generation.md:173
 msgid ""
 "**Weight visualization**: during training, the trainer can render weight "
 "matrices and their gradients for debugging."
 msgstr "**权重可视化**：训练过程中，训练器可渲染权重矩阵及其梯度，便于调试。"
 
-#: ../../source/getting_started/tutorials/bm_generation.md:176
+#: ../../source/getting_started/tutorials/bm_generation.md:174
 msgid ""
 "**Generated samples**: compare the distribution of generated samples against"
 " the original data (histograms / scatter plots in `sample_bm.ipynb`)."
@@ -515,379 +522,3 @@ msgid ""
 "Multi-process sampling parallelizes the positive-phase conditional sampling;"
 " cosine warmup stabilizes early training."
 msgstr "多进程采样并行化正相条件采样；余弦 warmup 稳定训练初期。"
-
-#~ msgid "**示例位置**: ``example/bm_generation/``"
-#~ msgstr ""
-
-#~ msgid "``train_bm.ipynb``: 训练代码"
-#~ msgstr ""
-
-#~ msgid "``sample_bm.ipynb``: 采样和测试代码"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "**负相采样** 调用 ``self.bm_net.sample(self.worker)`` 从当前 BM 的联合分布中生成一组完整的可见-"
-#~ "隐含状态样本 ``state_all``，用于近似模型分布以计算对比散度类目标。"
-#~ msgstr ""
-
-#~ msgid "**正相采样** 对每个输入批次 ``data``，执行两类正相采样："
-#~ msgstr ""
-
-#~ msgid "**完整条件采样**：以完整输入 ``data`` 为可见层固定值，采样对应的完整状态 ``state_v``。"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "**部分条件采样**：仅固定输入的非输出部分（即 ``data[:, :-num_output]``），对输出维度进行自由采样，得到 "
-#~ "``state_vi``。"
-#~ msgstr ""
-
-#~ msgid "**目标函数构建** 最终优化目标为加权组合："
-#~ msgstr ""
-
-#~ msgid ""
-#~ "\\mathcal{L} = \\alpha \\cdot \\text{KL\\_divergence} + (1 - \\alpha) \\cdot"
-#~ " \\text{NCL}"
-#~ msgstr ""
-#~ "\n"
-#~ "\\mathcal{L} = \\alpha \\cdot \\text{KL\\_divergence} + (1 - \\alpha) \\cdot \\text{NCL}\n"
-
-#~ msgid "其中 :math:`\\alpha` 由 ``cost_param[\"alpha\"]`` 控制，平衡生成能力与条件一致性。"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "**多进程加速** 将一个 batch 的数据按进程数切分，每个子进程独立调用 ``process_solve_graph`` "
-#~ "执行正相采样与概率估计，结果合并后用于梯度计算。"
-#~ msgstr ""
-
-#~ msgid "**灵活输出结构**：通过 ``num_output`` 参数显式区分“输入”与“输出”可见单元，适配回归/分类等监督设定。"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "``CSVDataset`` 是一个继承自 PyTorch ``Dataset`` 的轻量级数据集封装类， 用于加载以 NumPy "
-#~ "数组或列表形式存储的结构化数据（如从 CSV 文件读取的数据）。"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "该类实现了 ``__len__`` 和 ``__getitem__`` 方法，使其可与 ``DataLoader`` 无缝配合使用。 "
-#~ "每次通过索引访问样本时，会自动将数据转换为 ``torch.float32`` 类型的张量，确保与神经网络模型的输入要求一致。 "
-#~ "此类适用于无标签的自监督学习任务或作为通用数据加载器的基础组件。"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "该初始化方法用于配置一个基于玻尔兹曼机的训练框架。它接收输入数据、结果保存器（ ``saver`` ）和任务处理器（ ``worker`` ）， "
-#~ "并设定可见层、隐层与输出层的节点数量。内部构建了一个总节点数为可见层与隐层之和的玻尔兹曼网络（``BoltzmannMachine``），并初始化了学习相关的超参数，"
-#~ " 包括动量项和正则化系数（ ``alpha`` 与 ``beta``）。"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "``CosineScheduleWithWarmup`` 是一个自定义的学习率调度器，继承自 PyTorch 的 ``LambdaLR``。 "
-#~ "它在训练初期采用线性 warmup 策略逐步提升学习率，随后应用余弦退火策略平滑地衰减学习率至零。"
-#~ msgstr ""
-
-#~ msgid "``Saver`` 类用于在模型训练过程中持久化关键信息。"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "它提供两个功能： 一是将当前模型以 PyTorch 格式定期保存为带步数编号的文件，便于后续加载或断点续训； 二是将每一步的损失值追加写入 "
-#~ "``loss.txt`` 日志文件，支持训练过程的可视化分析与性能追踪。"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "\\mathcal{L} = \\alpha \\cdot \\text{KL\\_divergence} + (1 - \\alpha) \\cdot"
-#~ " \\text{NCL}\n"
-#~ msgstr ""
-#~ "\n"
-#~ "\\mathcal{L} = \\alpha \\cdot \\text{KL\\_divergence} + (1 - \\alpha) \\cdot \\text{NCL}\n"
-
-#~ msgid ""
-#~ "\n"
-#~ "   \\mathcal{L} = \\alpha \\cdot \\text{KL\\_divergence} + (1 - \\alpha) \\cdot \\text{NCL}\n"
-#~ "  "
-#~ msgstr ""
-#~ "\n"
-#~ "\\mathcal{L} = \\alpha \\cdot \\text{KL\\_divergence} + (1 - \\alpha) \\cdot \\text{NCL}\n"
-
-#~ msgid "其中 $\\alpha$ 由 `cost_param[\"alpha\"]` 控制，平衡生成能力与条件一致性。"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "$$    \\mathcal{L} = \\alpha \\cdot \\text{KL\\_divergence} + (1 - \\alpha) "
-#~ "\\cdot \\text{NCL}   $$    其中 $\\alpha$ 由 `cost_param[\"alpha\"]` "
-#~ "控制，平衡生成能力与条件一致性。"
-#~ msgstr ""
-#~ "\n"
-#~ "\\mathcal{L} = \\alpha \\cdot \\text{KL\\_divergence} + (1 - \\alpha) \\cdot \\text{NCL}\n"
-
-#~ msgid "BM 生成：玻尔兹曼机数据生成"
-#~ msgstr "BM 生成：玻尔兹曼机数据生成"
-
-#~ msgid ""
-#~ "本教程演示如何使用全连接玻尔兹曼机（Boltzmann Machine, BM）进行无监督训练和数据生成。该方法适合快速生成大量小规模样本的场景。"
-#~ msgstr ""
-#~ "本教程演示如何使用全连接玻尔兹曼机（Boltzmann Machine, BM）进行无监督训练和数据生成。该方法适合快速生成大量小规模样本的场景。"
-
-#~ msgid "目标"
-#~ msgstr "目标"
-
-#~ msgid "理解全连接玻尔兹曼机与受限玻尔兹曼机的区别"
-#~ msgstr "理解全连接玻尔兹曼机与受限玻尔兹曼机的区别"
-
-#~ msgid "使用 KL 散度和对比散度训练 BM"
-#~ msgstr "使用 KL 散度和对比散度训练 BM"
-
-#~ msgid "实现学习率调度和采样策略"
-#~ msgstr "实现学习率调度和采样策略"
-
-#~ msgid "可视化生成样本的分布"
-#~ msgstr "可视化生成样本的分布"
-
-#~ msgid "运行环境"
-#~ msgstr "运行环境"
-
-#~ msgid "**示例位置**: `example/bm_generation/`"
-#~ msgstr "**示例位置**: `example/bm_generation/`"
-
-#~ msgid "`train_bm.ipynb`: 训练代码"
-#~ msgstr "`train_bm.ipynb`: 训练代码"
-
-#~ msgid "`sample_bm.ipynb`: 采样和测试代码"
-#~ msgstr "`sample_bm.ipynb`: 采样和测试代码"
-
-#~ msgid "1. 全连接玻尔兹曼机简介"
-#~ msgstr "1. 全连接玻尔兹曼机简介"
-
-#~ msgid "1.1 BM vs RBM"
-#~ msgstr "1.1 BM 与 RBM"
-
-#~ msgid "特性"
-#~ msgstr "特性"
-
-#~ msgid "受限玻尔兹曼机（RBM）"
-#~ msgstr "受限玻尔兹曼机（RBM）"
-
-#~ msgid "全连接玻尔兹曼机（BM）"
-#~ msgstr "全连接玻尔兹曼机（BM）"
-
-#~ msgid "连接结构"
-#~ msgstr "连接结构"
-
-#~ msgid "层间全连接，层内无连接"
-#~ msgstr "层间全连接，层内无连接"
-
-#~ msgid "所有节点全连接"
-#~ msgstr "所有节点全连接"
-
-#~ msgid "采样方式"
-#~ msgstr "采样方式"
-
-#~ msgid "可并行采样"
-#~ msgstr "可并行采样"
-
-#~ msgid "需要顺序采样"
-#~ msgstr "需要顺序采样"
-
-#~ msgid "训练效率"
-#~ msgstr "训练效率"
-
-#~ msgid "较高"
-#~ msgstr "较高"
-
-#~ msgid "较低"
-#~ msgstr "较低"
-
-#~ msgid "表达能力"
-#~ msgstr "表达能力"
-
-#~ msgid "受限于双分图结构"
-#~ msgstr "受限于双分图结构"
-
-#~ msgid "更强，可建模任意分布"
-#~ msgstr "更强，可建模任意分布"
-
-#~ msgid "1.2 适用场景"
-#~ msgstr "1.2 适用场景"
-
-#~ msgid "全连接玻尔兹曼机适用于："
-#~ msgstr "全连接玻尔兹曼机适用于："
-
-#~ msgid "需要建模复杂依赖关系的场景"
-#~ msgstr "需要建模复杂依赖关系的场景"
-
-#~ msgid "小规模样本生成"
-#~ msgstr "小规模样本生成"
-
-#~ msgid "研究玻尔兹曼分布采样问题"
-#~ msgstr "研究玻尔兹曼分布采样问题"
-
-#~ msgid "1.3 数据生成流程"
-#~ msgstr "1.3 数据生成流程"
-
-#~ msgid ""
-#~ "**负相采样**   调用 `self.bm_net.sample(self.worker)` 从当前 BM 的联合分布中生成一组完整的可见-"
-#~ "隐含状态样本 `state_all`，用于近似模型分布以计算对比散度类目标。"
-#~ msgstr ""
-#~ "**负相采样**   调用 `self.bm_net.sample(self.worker)` 从当前 BM 的联合分布中生成一组完整的可见-"
-#~ "隐含状态样本 `state_all`，用于近似模型分布以计算对比散度类目标。"
-
-#~ msgid "**正相采样**   对每个输入批次 `data`，执行两类正相采样："
-#~ msgstr "**正相采样**   对每个输入批次 `data`，执行两类正相采样："
-
-#~ msgid "**完整条件采样**：以完整输入 `data` 为可见层固定值，采样对应的完整状态 `state_v`。"
-#~ msgstr "**完整条件采样**：以完整输入 `data` 为可见层固定值，采样对应的完整状态 `state_v`。"
-
-#~ msgid ""
-#~ "**部分条件采样**：仅固定输入的非输出部分（即 `data[:, :-num_output]`），对输出维度进行自由采样，得到 `state_vi`。"
-#~ msgstr ""
-#~ "**部分条件采样**：仅固定输入的非输出部分（即 `data[:, :-num_output]`），对输出维度进行自由采样，得到 `state_vi`。"
-
-#~ msgid "这两类采样分别用于计算："
-#~ msgstr "这两类采样分别用于计算："
-
-#~ msgid "**KL 散度项（kl_divergence）**：衡量模型分布与数据分布的差异。"
-#~ msgstr "**KL 散度项（kl_divergence）**：衡量模型分布与数据分布的差异。"
-
-#~ msgid "**负条件似然项（ncl）**：鼓励模型在给定输入条件下正确重建输出部分。"
-#~ msgstr "**负条件似然项（ncl）**：鼓励模型在给定输入条件下正确重建输出部分。"
-
-#~ msgid "**目标函数构建**   最终优化目标为加权组合："
-#~ msgstr "**目标函数构建**   最终优化目标为加权组合："
-
-#~ msgid ""
-#~ "**多进程加速**   将一个 batch 的数据按进程数切分，每个子进程独立调用 `process_solve_graph` "
-#~ "执行正相采样与概率估计，结果合并后用于梯度计算。"
-#~ msgstr ""
-#~ "**多进程加速**   将一个 batch 的数据按进程数切分，每个子进程独立调用 `process_solve_graph` "
-#~ "执行正相采样与概率估计，结果合并后用于梯度计算。"
-
-#~ msgid "1.4 数据生成特点"
-#~ msgstr "1.4 数据生成特点"
-
-#~ msgid "**支持条件生成**：可指定部分可见单元为观测值，其余单元由模型生成，适用于半监督或序列补全任务。"
-#~ msgstr "**支持条件生成**：可指定部分可见单元为观测值，其余单元由模型生成，适用于半监督或序列补全任务。"
-
-#~ msgid "**可微分训练**：所有采样操作嵌入 PyTorch 计算图，支持端到端反向传播。"
-#~ msgstr "**可微分训练**：所有采样操作嵌入 PyTorch 计算图，支持端到端反向传播。"
-
-#~ msgid "**可视化支持**：训练过程中可实时绘制权重矩阵及其梯度，便于调试与分析。"
-#~ msgstr "**可视化支持**：训练过程中可实时绘制权重矩阵及其梯度，便于调试与分析。"
-
-#~ msgid "**灵活输出结构**：通过 `num_output` 参数显式区分“输入”与“输出”可见单元，适配回归/分类等监督设定。"
-#~ msgstr "**灵活输出结构**：通过 `num_output` 参数显式区分“输入”与“输出”可见单元，适配回归/分类等监督设定。"
-
-#~ msgid "2. 加载数据"
-#~ msgstr "2. 加载数据"
-
-#~ msgid ""
-#~ "`CSVDataset` 是一个继承自 PyTorch `Dataset` 的轻量级数据集封装类， 用于加载以 NumPy "
-#~ "数组或列表形式存储的结构化数据（如从 CSV 文件读取的数据）。"
-#~ msgstr ""
-#~ "`CSVDataset` 是一个继承自 PyTorch `Dataset` 的轻量级数据集封装类， 用于加载以 NumPy "
-#~ "数组或列表形式存储的结构化数据（如从 CSV 文件读取的数据）。"
-
-#~ msgid ""
-#~ "该类实现了 `__len__` 和 `__getitem__` 方法，使其可与 `DataLoader` 无缝配合使用。 "
-#~ "每次通过索引访问样本时，会自动将数据转换为 `torch.float32` 类型的张量，确保与神经网络模型的输入要求一致。 "
-#~ "此类适用于无标签的自监督学习任务或作为通用数据加载器的基础组件。"
-#~ msgstr ""
-#~ "该类实现了 `__len__` 和 `__getitem__` 方法，使其可与 `DataLoader` 无缝配合使用。 "
-#~ "每次通过索引访问样本时，会自动将数据转换为 `torch.float32` 类型的张量，确保与神经网络模型的输入要求一致。 "
-#~ "此类适用于无标签的自监督学习任务或作为通用数据加载器的基础组件。"
-
-#~ msgid "3. 模型构建"
-#~ msgstr "3. 模型构建"
-
-#~ msgid ""
-#~ "该初始化方法用于配置一个基于玻尔兹曼机的训练框架。它接收输入数据、结果保存器（ `saver` ）和任务处理器（ `worker` ）， "
-#~ "并设定可见层、隐层与输出层的节点数量。内部构建了一个总节点数为可见层与隐层之和的玻尔兹曼网络（`BoltzmannMachine`），并初始化了学习相关的超参数，"
-#~ " 包括动量项和正则化系数（ `alpha` 与 `beta`）。"
-#~ msgstr ""
-#~ "该初始化方法用于配置一个基于玻尔兹曼机的训练框架。它接收输入数据、结果保存器（ `saver` ）和任务处理器（ `worker` ）， "
-#~ "并设定可见层、隐层与输出层的节点数量。内部构建了一个总节点数为可见层与隐层之和的玻尔兹曼网络（`BoltzmannMachine`），并初始化了学习相关的超参数，"
-#~ " 包括动量项和正则化系数（ `alpha` 与 `beta`）。"
-
-#~ msgid "此结构为后续的能量建模、采样训练及模型评估提供了基础支撑，适用于无监督或生成式学习任务。"
-#~ msgstr "此结构为后续的能量建模、采样训练及模型评估提供了基础支撑，适用于无监督或生成式学习任务。"
-
-#~ msgid "4. 训练流程"
-#~ msgstr "4. 训练流程"
-
-#~ msgid "4.1 学习率调度器"
-#~ msgstr "4.1 学习率调度器"
-
-#~ msgid ""
-#~ "`CosineScheduleWithWarmup` 是一个自定义的学习率调度器，继承自 PyTorch 的 `LambdaLR`。 "
-#~ "它在训练初期采用线性 warmup 策略逐步提升学习率，随后应用余弦退火策略平滑地衰减学习率至零。"
-#~ msgstr ""
-#~ "`CosineScheduleWithWarmup` 是一个自定义的学习率调度器，继承自 PyTorch 的 `LambdaLR`。 "
-#~ "它在训练初期采用线性 warmup 策略逐步提升学习率，随后应用余弦退火策略平滑地衰减学习率至零。"
-
-#~ msgid ""
-#~ "该调度方式有助于模型在初始阶段稳定收敛，并在后期精细调整参数，广泛应用于深度学习任务中以提升训练效果和泛化能力。 用户可灵活配置 warmup "
-#~ "步数、总训练步数及余弦周期数。"
-#~ msgstr ""
-#~ "该调度方式有助于模型在初始阶段稳定收敛，并在后期精细调整参数，广泛应用于深度学习任务中以提升训练效果和泛化能力。 用户可灵活配置 warmup "
-#~ "步数、总训练步数及余弦周期数。"
-
-#~ msgid "4.2 训练器实现"
-#~ msgstr "4.2 训练器实现"
-
-#~ msgid "该训练方法实现了基于玻尔兹曼机的自定义优化过程，结合了 KL 散度与负对比似然（NCL）的混合损失函数。"
-#~ msgstr "该训练方法实现了基于玻尔兹曼机的自定义优化过程，结合了 KL 散度与负对比似然（NCL）的混合损失函数。"
-
-#~ msgid ""
-#~ "训练中使用 Adam 优化器，并配合带 warmup 的余弦退火学习率调度器以提升收敛稳定性。 "
-#~ "每一步通过采样生成全局状态，并利用多进程并行处理子任务以加速计算。损失值定期输出，模型参数和训练信息每隔若干步保存一次。 "
-#~ "此外，还支持可视化权重及其梯度，便于调试与分析训练动态。"
-#~ msgstr ""
-#~ "训练中使用 Adam 优化器，并配合带 warmup 的余弦退火学习率调度器以提升收敛稳定性。 "
-#~ "每一步通过采样生成全局状态，并利用多进程并行处理子任务以加速计算。损失值定期输出，模型参数和训练信息每隔若干步保存一次。 "
-#~ "此外，还支持可视化权重及其梯度，便于调试与分析训练动态。"
-
-#~ msgid "5. 保存与加载模型"
-#~ msgstr "5. 保存与加载模型"
-
-#~ msgid "`Saver` 类用于在模型训练过程中持久化关键信息。"
-#~ msgstr "`Saver` 类用于在模型训练过程中持久化关键信息。"
-
-#~ msgid ""
-#~ "它提供两个功能： 一是将当前模型以 PyTorch 格式定期保存为带步数编号的文件，便于后续加载或断点续训； 二是将每一步的损失值追加写入 "
-#~ "`loss.txt` 日志文件，支持训练过程的可视化分析与性能追踪。"
-#~ msgstr ""
-#~ "它提供两个功能： 一是将当前模型以 PyTorch 格式定期保存为带步数编号的文件，便于后续加载或断点续训； 二是将每一步的损失值追加写入 "
-#~ "`loss.txt` 日志文件，支持训练过程的可视化分析与性能追踪。"
-
-#~ msgid ""
-#~ "The following snippet shows how to run the training pipeline from a user's "
-#~ "perspective, this is exactly what you would execute in `train_bm.ipynb`:"
-#~ msgstr "以下代码片段展示了从用户视角运行训练流程的方式，这正是您在 `train_bm.ipynb` 中会执行的操作："
-
-#~ msgid "Initialize the BM trainer:"
-#~ msgstr "初始化 BM 训练器："
-
-#~ msgid "Train with multiprocess sampling:"
-#~ msgstr "使用多进程采样训练："
-
-#~ msgid ""
-#~ "After training, generate samples from `sample_bm.ipynb`: the BM samples full"
-#~ " visible+hidden states, and the visible portion is rendered as the generated"
-#~ " data distribution."
-#~ msgstr "训练后，通过 `sample_bm.ipynb` 生成样本：BM 采样完整的可见+隐状态，可见部分作为生成的数据分布可视化。"
-
-#~ msgid ""
-#~ "The steps below mirror what `train_bm.ipynb` executes, with imports omitted "
-#~ "for readability. The complete runnable entry point is "
-#~ "`example/bm_generation/train_bm.ipynb`."
-#~ msgstr ""
-#~ "以下步骤与 `train_bm.ipynb` 的执行内容一致，为便于阅读省略了 import 语句。完整可运行入口见 "
-#~ "`example/bm_generation/train_bm.ipynb`。"
-
-#~ msgid ""
-#~ "These two samplings compute the KL term and the NCL term respectively. A "
-#~ "cosine schedule with linear warmup stabilizes early training. Multi-process "
-#~ "sampling splits each batch across workers, running positive-phase "
-#~ "conditional sampling in parallel to accelerate the training loop. All "
-#~ "sampling operations are embedded in the PyTorch computation graph, enabling "
-#~ "end-to-end backpropagation."
-#~ msgstr ""
-#~ "这两类采样分别计算 KL 项和 NCL 项。带线性 warmup 的余弦调度稳定训练初期。多进程采样将每个批次拆分到多个 "
-#~ "worker，并行执行正相条件采样以加速训练循环。所有采样操作嵌入 PyTorch 计算图，支持端到端反向传播。"

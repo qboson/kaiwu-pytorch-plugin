@@ -67,16 +67,16 @@ $$\sum_{\tilde{\mathbf{x}}} P(\tilde{\mathbf{x}}) = \frac{1}{Z} \sum_{\tilde{\ma
 While mathematically simple in definition, the partition function is computationally formidable. For a system of $N$binary units, the sum runs over $2^N$ distinct configurations. This exponential growth is already severe at modest sizes: For even modest $N$(say, $N=100$, this number exceeds the estimated number of stars in the observable universe. The intractability of **exact** partition-function computation is the central computational challenge that shapes every aspect of Boltzmann machine learning, from training algorithms to architectural constraints.
 
 ## The Thermodynamic Limit and Ensemble Equivalence
-For a macroscopic system (large $N$), the canonical and microcanonical ensembles become equivalent. This is because the energy fluctuations in the canonical ensemble scale as:
+In the canonical ensemble, the energy variance is set by the temperature $T$ and the heat capacity $C_V$ at constant volume.
 
-$$\frac{\Delta E}{\langle E \rangle} \propto \frac{1}{\sqrt{N}}$$
+$$\mathrm{Var}(E) = k_B T^2 C_V, \qquad \mathrm{sd}(E/N) = \frac{\sqrt{k_B T^2 C_V}}{N}$$
 
-which becomes negligible as $N \to \infty$. This is the **thermodynamic limit**. In this limit, the energy of the system is essentially fixed, and the canonical ensemble gives the same results as the microcanonical ensemble.
+At fixed temperature, if $C_V$ grows proportionally to $N$, the standard deviation of the energy per unit decreases as $1/\sqrt{N}$. Equivalence with the microcanonical ensemble also depends on the thermodynamic properties of the system.
 
-This property is important for Boltzmann machines: when the number of units is large, the model's equilibrium distribution is sharply peaked around the mean energy, and the system behaves as if it were isolated with a fixed energy.
+For a Boltzmann machine with this scaling, the energy per unit concentrates as the model grows. The total energy and the sampled configurations can still fluctuate.
 
 ## The Boltzmann Distribution in Neural Networks
-Translating the physical expression into the language of neural networks requires only a redefinition of variables. For a Boltzmann machine with binary units $\mathbf{x} \in \{0,1\}^N$ (or equivalently $\{-1,+1\}^N$), we absorb the Boltzmann constant into the temperature parameter and define the **energy function** $E_\theta(\mathbf{x})$ parameterized by biases $\mathbf{b}$ and symmetric weights $\mathbf{W}$:
+For a Boltzmann machine with binary units $\mathbf{x} \in \{0,1\}^N$, we absorb the Boltzmann constant into the temperature parameter and define the **energy function** $E_\theta(\mathbf{x})$ parameterized by biases $\mathbf{b}$ and symmetric weights $\mathbf{W}$:
 
 $$P_\theta(\mathbf{x}) = \frac{1}{Z_\theta} \exp\left(-E_\theta(\mathbf{x})\right)$$
 
@@ -89,6 +89,8 @@ and the energy is:
 $$E_\theta(\mathbf{x}) = -\sum_i b_i x_i - \sum_{i<j} w_{ij} x_i x_j$$
 
 Here we have set $k_B T = 1$ for notational simplicity; the temperature can be reintroduced as a scaling factor on the energy or, equivalently, as an inverse temperature parameter $\beta = 1/T$. In practice, the temperature is often treated as a hyperparameter controlling the stochasticity of sampling.
+
+The spin encoding $s_i=2x_i-1$ is equivalent only after transforming the coefficients: for the energy above, $J_{ij}=w_{ij}/4$ and $h_i=b_i/2+\sum_{j\ne i}w_{ij}/4$, up to an additive energy constant. Its conditional update uses $\sigma(2H_i/T)$, as described in Section 1.1, rather than the $0/1$ update with unchanged coefficients.
 
 ## The Meaning of Equilibrium in a Neural Context
 When we say a Boltzmann machine samples from its **equilibrium distribution**, we mean that after running the stochastic update dynamics for a sufficiently long time, the probability of observing any particular configuration $\mathbf{x}$ converges to $P_\theta(\mathbf{x})$. This property is guaranteed by the fact that the update rule satisfies **detailed balance,** a condition ensuring that, in equilibrium, the flow of probability from state $\mathbf{x}$ to state $\mathbf{x}'$ exactly balances the reverse flow:
@@ -111,5 +113,6 @@ The challenge, as we shall see, lies in estimating how the partition function $Z
 - The **partition function** $Z$normalizes the distribution but requires summing over an exponential number of states, making exact computation infeasible for large systems.
 - In neural terms, **equilibrium** means the network's stochastic dynamics have converged to a stationary distribution defined by its weights and biases.
 - Learning in a Boltzmann machine is equivalent to **energy landscape shaping**: lowering the energy of observed data configurations while implicitly raising the energy elsewhere.
+- The $0/1$ and $\{-1,+1\}$ encodings are equivalent only after transforming the energy coefficients and using the matching conditional update.
 - The intractability of $Z$ motivates the development of approximate inference and learning algorithms, which will be explored in subsequent sections.
 
