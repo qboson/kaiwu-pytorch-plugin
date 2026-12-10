@@ -23,9 +23,9 @@ def core():
     modules = tuple(importlib.import_module(f"kaiwu.torch_plugin.{name}") for name in (
         "qvae", "qvae_dist_util", "restricted_boltzmann_machine",
     ))
-    for module in modules:
+    for module, subpackage in zip(modules, ("quantum_ai", "quantum_ai", "bm")):
         assert Path(module.__file__).resolve() == (
-            source / "kaiwu/torch_plugin" / f"{module.__name__.split('.')[-1]}.py"
+            source / "kaiwu/torch_plugin" / subpackage / f"{module.__name__.split('.')[-1]}.py"
         ).resolve()
     return modules
 
