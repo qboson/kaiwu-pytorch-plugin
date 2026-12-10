@@ -388,7 +388,19 @@ class QDEQ(nn.Module):
 
         # 1. Solve for z* without building an autograd graph.
         with self.solve_context(), torch.no_grad():
-            z_star, stats = self.solve_fixed_point(func, z0.detach())
+            # A weight cast under no_grad can stay detached in the caller's
+            # autocast cache when the same layer is called again for backward.
+            device_type = x.device.type
+            solve_cast = contextlib.nullcontext()
+            if (torch.amp.autocast_mode.is_autocast_available(device_type)
+                    and torch.is_autocast_enabled(device_type)):
+                solve_cast = torch.autocast(
+                    device_type,
+                    dtype=torch.get_autocast_dtype(device_type),
+                    cache_enabled=False,
+                )
+            with solve_cast:
+                z_star, stats = self.solve_fixed_point(func, z0.detach())
         self._last_stats = {f"forward_{key}": value for key, value in stats.items()}
         self.last_jac_loss = None
 
