@@ -39,7 +39,7 @@ def generation_trainer(monkeypatch):
     assert Path(trainer.__file__).resolve() == (EXAMPLE / "trainer.py").resolve()
     assert trainer.BoltzmannMachine is BoltzmannMachine
     assert Path(sys.modules[BoltzmannMachine.__module__].__file__).resolve() == (
-        SOURCE / "kaiwu" / "torch_plugin" / "full_boltzmann_machine.py"
+        SOURCE / "kaiwu" / "torch_plugin" / "bm" / "full_boltzmann_machine.py"
     ).resolve()
     # Use the notebook's real spawn Pool on every platform. Its initializer
     # verifies the selected class before the BM task arguments are deserialized.
@@ -55,7 +55,7 @@ def initialize_worker_source():
     from kaiwu.torch_plugin import BoltzmannMachine
 
     assert Path(sys.modules[BoltzmannMachine.__module__].__file__).resolve() == (
-        SOURCE / "kaiwu" / "torch_plugin" / "full_boltzmann_machine.py"
+        SOURCE / "kaiwu" / "torch_plugin" / "bm" / "full_boltzmann_machine.py"
     ).resolve()
 
 
@@ -69,7 +69,7 @@ class UniformEnumeratingSampler:
         from kaiwu.torch_plugin import BoltzmannMachine
 
         source = Path(sys.modules[BoltzmannMachine.__module__].__file__).resolve()
-        assert source == (SOURCE / "kaiwu" / "torch_plugin" / "full_boltzmann_machine.py").resolve()
+        assert source == (SOURCE / "kaiwu" / "torch_plugin" / "bm" / "full_boltzmann_machine.py").resolve()
         # Separate per-process logs avoid concurrent writes to the same file.
         record = Path(self.record_directory) / f"calls-{os.getpid()}.txt"
         if not record.exists():
@@ -175,7 +175,7 @@ def test_public_training_matches_exact_likelihood_gradient(
     records = [line.split("|", 1) for record in record_directory.glob("calls-*.txt")
                for line in record.read_text(encoding="utf-8").splitlines()]
     calls = [int(size) for size, _ in records]
-    assert all(Path(source) == (SOURCE / "kaiwu" / "torch_plugin" / "full_boltzmann_machine.py")
+    assert all(Path(source) == (SOURCE / "kaiwu" / "torch_plugin" / "bm" / "full_boltzmann_machine.py")
                for _, source in records)
     assert len(calls) == (5 if num_output else 3)
     assert calls.count(1 + num_hidden) == 2
