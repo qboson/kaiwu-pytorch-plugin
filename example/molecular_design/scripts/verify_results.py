@@ -27,7 +27,11 @@ def truth(value):
 def verify():
     result_dir = ROOT / "results"
     provenance = json.loads((result_dir / "provenance.json").read_text())
-    for name, expected in provenance["published_sha256"].items():
+    checksums = provenance["published_sha256"]
+    required = {"results/comparison.csv", "results/selected_steps.csv.gz"}
+    missing = required - {Path(name).as_posix() for name in checksums}
+    require(not missing, "Missing published checksums: " + ", ".join(sorted(missing)))
+    for name, expected in checksums.items():
         require(sha(ROOT / name) == expected, "Published file changed: " + name)
     groups, conditions, matched = {}, {}, {}
     with gzip.open(result_dir / "selected_steps.csv.gz", "rt", newline="") as handle:
