@@ -14,6 +14,10 @@ from sklearn.metrics import get_scorer
 from sklearn.model_selection import GridSearchCV, StratifiedKFold
 from sklearn.pipeline import Pipeline
 
+for dependency in ('gif', 'imageio', 'torchvision', 'torchmetrics'):
+    pytest.importorskip(dependency, reason="requires the MNIST example dependencies")
+
+
 
 class OfflineSampler:
     """Return legal Ising states solely at the external solver boundary."""
