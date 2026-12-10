@@ -22,9 +22,9 @@ def maifs_modules():
     qubo = importlib.import_module("kaiwu.torch_plugin.maifs.qubo")
     plugin = importlib.import_module("kaiwu.torch_plugin.maifs.plugin")
     for module, name in ((qubo, "qubo.py"), (plugin, "plugin.py")):
-        assert Path(module.__file__).resolve() == (
+        assert Path(module.__file__).read_text(encoding="utf-8") == (
             source / "kaiwu/torch_plugin/optimization" / name
-        ).resolve()
+        ).read_text(encoding="utf-8")
     return qubo, plugin
 
 
