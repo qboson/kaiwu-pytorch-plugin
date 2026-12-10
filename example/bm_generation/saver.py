@@ -19,10 +19,11 @@ class Saver:
 
         Args:
             model (Model): 构造模型相关参数
-            bias_path (str): 一次项系数的路径
-            interation_path (str): 二次项系数的路径
-            t_run (float): 计算运行时间
+            save_path (str): 检查点目录，缺失时会自动创建
+            output_i (int): 保存时的训练步数
+            time (float): 计算运行时间
         """
+        os.makedirs(save_path, exist_ok=True)
         save_path = os.path.join(save_path, f"rbm_model{output_i}.pth")
         print(f"time: {time}, save_path: {save_path}")
         torch.save(model, save_path)
