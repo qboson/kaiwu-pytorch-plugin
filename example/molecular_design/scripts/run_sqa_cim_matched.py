@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ProcessPoolExecutor, wait, FIRST_COMPLETED
 import contextlib
+import csv
 import fcntl
 import hashlib
 import importlib.metadata
@@ -34,6 +35,35 @@ def save(path, data):
     temporary = path.with_suffix(".tmp")
     temporary.write_text(json.dumps(data, indent=2) + "\n")
     temporary.replace(path)
+
+
+def _has_csv_rows(path, expected_rows):
+    """Check the record count of a saved CSV, excluding its header."""
+    try:
+        with path.open(encoding="utf-8", newline="") as stream:
+            rows = csv.reader(stream, strict=True)
+            next(rows, None)
+            return sum(1 for row in rows if row) == expected_rows
+    except (OSError, UnicodeError, csv.Error):
+        return False
+
+
+def _condition_is_complete(condition_dir, budget_path, steps, checkpoint_sha256):
+    """Treat a run as complete only if its saved evidence agrees with the marker."""
+    meta_path = condition_dir / "run_meta.json"
+    if not meta_path.is_file():
+        return False
+    meta = json.loads(meta_path.read_text())
+    budget = json.loads(budget_path.read_text())
+    expected_reads = sum(row["candidate_reads"] for row in budget["steps"][:steps])
+    return (
+        meta["counts"]["raw"] == steps
+        and meta["counts"]["solver_reads"] == expected_reads
+        and meta["checkpoint_sha256"] == checkpoint_sha256
+        and meta["protocol_version"] == 6
+        and _has_csv_rows(condition_dir / "samples_raw.csv", steps)
+        and _has_csv_rows(condition_dir / "solver_reads.csv", expected_reads)
+    )
 
 
 def worker(condition, scope, n_opt):
@@ -121,17 +151,12 @@ def main():
     steps = 10 + n_opt
     done, pending = [], []
     for condition in conditions:
-        meta_path = base / "conditions" / condition / "run_meta.json"
-        if meta_path.exists():
-            meta = json.loads(meta_path.read_text())
-            budget = json.loads((BUDGETS / (condition + ".json")).read_text())
-            expected_reads = sum(r["candidate_reads"] for r in budget["steps"][:steps])
-            if (meta["counts"]["raw"] == steps and meta["counts"]["solver_reads"] == expected_reads
-                    and meta["checkpoint_sha256"] == manifest["checkpoint_sha256"]
-                    and meta["protocol_version"] == 6):
-                done.append(condition)
-                continue
-        pending.append(condition)
+        if _condition_is_complete(base / "conditions" / condition,
+                                  BUDGETS / f"{condition}.json", steps,
+                                  manifest["checkpoint_sha256"]):
+            done.append(condition)
+        else:
+            pending.append(condition)
     # Schedule large molecules first to reduce a long tail.
     pending.sort(key=lambda c: (-int(c.split("_")[2][1:]), c))
     if not pending:
