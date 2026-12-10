@@ -138,6 +138,8 @@ After training the Q-VAE, the encoder's hidden representations can be fed to a d
 :pyobject: MLPClassifier.fit
 ```
 
+`ModelTuner` weights each batch mean by the number of observations actually processed, then divides by the epoch's processed count. This includes partial batches and repeated samples and excludes samples omitted by the sampler or `drop_last`. With one optimizer, training reports the mean VAE loss. With two optimizers, it reports the sum of the mean VAE and BM losses. Validation reports only the mean VAE loss. These values also feed the training curves and saved history.
+
 ## Training and Evaluation
 
 - **Training curves**: `plot_training_curves` tracks reconstruction loss, KL divergence, and validation accuracy over epochs.

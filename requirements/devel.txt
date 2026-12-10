@@ -6,6 +6,16 @@ pytest-cov==6.1.1; python_version < "3.14"
 pytest-cov==7.1.0; python_version >= "3.14"
 isort==6.1.0; python_version < "3.14"
 isort==9.0.2; python_version >= "3.14"
+# MNIST Trainer regressions import the example's existing optional helpers.
+scikit-learn>=1.5,<1.8
+scipy
+matplotlib
+seaborn
+gif==23.3.0
+imageio==2.38.0
+tqdm
+torchvision>=0.21
+torchmetrics==1.9.0
 pip-licenses==5.5.0
 pylint==4.1.4
 
