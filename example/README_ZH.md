@@ -38,6 +38,13 @@
 
 请通过 `example/rbm_digits/rbm_digits.ipynb` 运行该示例。
 
+`RBMRunner` 保存构造参数，支持 sklearn 的 `clone`、`Pipeline` 和 `GridSearchCV`。
+每次 `fit` 都按当前参数创建新的 RBM 和采样器，因此通过 `set_params` 修改的参数
+（包括 `use_cim`）会在下一次训练生效。构造和克隆不会创建 SDK 采样器或修改 CIM
+的检查点目录。整数 `random_state` 会为初始化和本地采样重设 Torch 随机状态，同时
+作为 `rand_seed` 传给 SA；为 `None` 时保留 Torch 当前随机状态及 SDK 默认的 SA
+种子选择。CIM 仍有外部采样随机性，这个种子不保证 CIM 运行结果确定。
+
 详细说明请参见 `example/rbm_digits/README.md`。
 
 #### 基于 DBN 的分类方法
