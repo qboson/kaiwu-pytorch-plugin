@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> Dear developers participating in the OpenAtom TaiYi Competition:
+>
+> This season's event is drawing to a close. PRs submitted on or before December 10 will be processed by the community before the end of December. PRs submitted after December 10 will be processed uniformly starting in 2027. Please take note of these deadlines.
+
 <img src="https://img.shields.io/badge/Python-3.10%20%7C%203.12%20%7C%203.14-blue" alt="Python Version"> <img src="https://img.shields.io/badge/License-Apache%202.0-green" alt="License"> <img src="https://img.shields.io/badge/x86__64-supported-6C8CD5" alt="x86_64"> <img src="https://img.shields.io/badge/ARM64-supported-6C8CD5" alt="ARM64"> <img src="https://img.shields.io/badge/RISC--V-supported-6C8CD5" alt="RISC-V">
 
 # Kaiwu-PyTorch-Plugin
@@ -9,6 +14,35 @@ For using Kaiwu-PyTorch-Plugin, please refer to the [**documentation**](https://
 **First contribution to KPP?** Start with the [Kaiwu developer community](https://kaiwu.qboson.com/plugin.php?id=quantumAI&type=community) to explore its open-source programs, then pick a small change to the documentation or an example.
 
 If KPP helps with your development work, consider giving it a [Star on GitHub](https://github.com/qboson/kaiwu-pytorch-plugin).
+
+## Kaiwu SDK License (required for the quick-start examples)
+
+The quick-start examples below (`run_rbm.py`, `run_bm.py`) solve through the
+Kaiwu SDK, which requires a license. Get your `user_id` / `sdk_code` pair from
+the [Kaiwu platform](https://platform.qboson.com), then activate **once** — the
+SDK caches the license locally and reuses it in later runs:
+
+```bash
+python example/license_activate.py        # interactive: enter user_id / sdk_code (hidden input)
+```
+
+Alternatively, export credentials before running
+(see [installation docs](docs/source/getting_started/installation.md)):
+
+```bash
+export USER_ID="<your-user-id>"
+export SDK_CODE="<your-sdk-code>"    # note: SDK_CODE, not SDK_TOKEN
+```
+
+On startup the quick-start scripts run the helper's `ensure_license()`
+gate: a valid cached license is reused automatically, and activation is
+only requested when no valid cache is found (keeping the fail-fast
+behavior above on non-interactive runs).
+
+If a script stops at `Please enter user ID:` and crashes with
+`ValueError: EOF when reading a line`, the license has not been activated yet —
+run the helper above first. Re-run the helper whenever the SDK asks for login
+again (e.g. after credential rotation or an SDK upgrade).
 
 ## Project Overview
 
@@ -254,7 +288,7 @@ if __name__ == "__main__":
         sampler = SimulatedAnnealingOptimizer()
     num_nodes = 50
     num_visible = 20
-    x = 1 - 2.0 * torch.randint(0, 2, (SAMPLE_SIZE, num_visible))
+    x = 1.0 * torch.randint(0, 2, (SAMPLE_SIZE, num_visible))
 
     # Instantiate the model
     rbm = RestrictedBoltzmannMachine(
@@ -266,7 +300,7 @@ if __name__ == "__main__":
 
     # Example of one iteration in a training loop
     # Generate a sample set from the model
-    x = rbm.get_hidden(x)
+    x = rbm.get_hidden(x, bernoulli=True)
     s = rbm.sample(sampler)
 
     opt_rbm.zero_grad()
