@@ -604,7 +604,9 @@ def _solve_ising_sa(
         max_iter: Backward-compatible positive iteration hint from the previous
             local SA solver. Kaiwu-specific schedule options should be passed
             through ``optimizer_kwargs``.
-        random_state: Seed applied to NumPy before invoking Kaiwu SA.
+        random_state: Seed applied to NumPy before invoking Kaiwu SA. The
+            caller's global NumPy RNG state is restored when the solver
+            returns or raises.
         **optimizer_kwargs: Keyword arguments passed to
             ``kw.classical.SimulatedAnnealingOptimizer``.
 
@@ -634,8 +636,14 @@ def _solve_ising_sa(
     resolved_kwargs.update(optimizer_kwargs)
     optimizer = kw.classical.SimulatedAnnealingOptimizer(**resolved_kwargs)
 
-    np.random.seed(int(random_state))
-    result = optimizer.solve(_to_kaiwu_ising_matrix(matrix))
+    # Seeding is process-wide. Save and restore the caller's RNG state so a
+    # reproducible SA run does not silently reset every later np.random user.
+    rng_state = np.random.get_state()
+    try:
+        np.random.seed(int(random_state))
+        result = optimizer.solve(_to_kaiwu_ising_matrix(matrix))
+    finally:
+        np.random.set_state(rng_state)
 
     if result is None:
         raise RuntimeError("SimulatedAnnealingOptimizer did not return a solution.")
