@@ -214,12 +214,15 @@ class EquilibriumPropagation(nn.Module):
                 spins per layer, output last.
 
         Returns:
-            Energies of shape ``(B,)``.
+            Energies of shape ``(B,)``. Half-precision spin contributions are
+            summed in float32 so the phase total can exceed the FP16 range.
         """
         total = inputs.new_zeros(inputs.shape[0])
         previous = inputs
         for layer, state in zip(self.layers, states):
-            total = total - (state * (layer.drive(previous) + layer.bias_vector())).sum(-1)
+            terms = state * (layer.drive(previous) + layer.bias_vector())
+            sum_dtype = torch.float32 if terms.dtype in (torch.float16, torch.bfloat16) else None
+            total = total - terms.sum(-1, dtype=sum_dtype)
             previous = state
         return total
 
