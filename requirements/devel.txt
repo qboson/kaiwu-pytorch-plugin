@@ -6,6 +6,9 @@ pytest-cov==6.1.1; python_version < "3.14"
 pytest-cov==7.1.0; python_version >= "3.14"
 isort==6.1.0; python_version < "3.14"
 isort==9.0.2; python_version >= "3.14"
+# DPLM pooling tests import the example's real backbone without downloading models.
+transformers==4.39.2
+omegaconf>=2.3,<3
 pip-licenses==5.5.0
 pylint==4.1.4
 
