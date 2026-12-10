@@ -11,7 +11,7 @@ import torch
 
 for dependency in ("sklearn", "matplotlib", "seaborn", "gif", "imageio",
                    "tqdm", "torchvision", "torchmetrics"):
-    importlib.import_module(dependency)
+    pytest.importorskip(dependency, reason="requires the MNIST example dependencies")
 import matplotlib
 matplotlib.use("Agg")
 from PIL import Image
