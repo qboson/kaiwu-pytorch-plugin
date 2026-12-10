@@ -4,6 +4,7 @@ import os
 import sys
 
 import numpy as np
+import pytest
 import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
@@ -27,6 +28,42 @@ if hasattr(kaiwu, "torch_plugin"):
 
 from kaiwu.torch_plugin import FeatureSelectionWrapper
 from kaiwu.torch_plugin.maifs import plugin
+
+
+@pytest.mark.parametrize(
+    ("device", "dtype"),
+    [
+        pytest.param("cpu", torch.bfloat16, id="cpu-bf16"),
+        pytest.param(
+            "cuda", torch.float16, id="cuda-fp16",
+            marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required"),
+        ),
+        pytest.param(
+            "cuda", torch.bfloat16, id="cuda-bf16",
+            marks=pytest.mark.skipif(
+                not torch.cuda.is_available() or not torch.cuda.is_bf16_supported(),
+                reason="CUDA BF16 required",
+            ),
+        ),
+    ],
+)
+def test_fit_weights_uses_updated_weights_under_autocast(device, dtype):
+    """Each batch and the caller must see the most recent optimizer step."""
+    model = nn.Linear(1, 1, bias=False, device=device)
+    nn.init.zeros_(model.weight)
+    selector = FeatureSelectionWrapper(model, feature_dim=1).to(device)
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.25)
+    sample = torch.ones(1, 1, device=device)
+    batches = [(sample, sample), (sample, sample)]
+
+    with torch.autocast(device, dtype=dtype, cache_enabled=True):
+        mean_loss = selector.fit_weights(batches, nn.MSELoss(), optimizer, train_epochs=2)
+        prediction = selector(sample)
+
+    # w <- (w + 1) / 2 gives losses 1, 1/4, 1/16, 1/64.
+    assert mean_loss == 0.33203125
+    assert model.weight.item() == 0.9375
+    assert prediction.item() == 0.9375
 
 
 def test_wrapper_applies_mask_before_base_model() -> None:
