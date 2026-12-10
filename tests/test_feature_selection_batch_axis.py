@@ -32,7 +32,8 @@ class LayoutLinear(nn.Module):
 
 def _setup(sequence=False, feature_first=False, negative=False, cadence=None):
     source = Path(__file__).resolve().parents[1] / 'src'
-    assert Path(plugin.__file__).resolve().is_relative_to(source)
+    expected = source / "kaiwu/torch_plugin/optimization/plugin.py"
+    assert Path(plugin.__file__).read_text(encoding="utf-8") == expected.read_text(encoding="utf-8")
     rows = torch.tensor([[.1, 0, 0], [.2, 0, 0], [3, 1, 1], [4, 2, -1]],
                         dtype=torch.float64)
     canonical = torch.stack([rows / 4, rows * 3 / 4], dim=1) if sequence else rows
