@@ -37,7 +37,8 @@ def example(monkeypatch):
         import rbm_digits as module
         import kaiwu.torch_plugin.restricted_boltzmann_machine as core
         assert Path(module.__file__).resolve() == folder / 'rbm_digits.py'
-        assert Path(core.__file__).resolve().is_relative_to(folder.parents[1] / 'src')
+        expected_source = (folder.parents[1] / 'src') / "kaiwu/torch_plugin/bm/restricted_boltzmann_machine.py"
+        assert Path(core.__file__).read_text(encoding="utf-8") == expected_source.read_text(encoding="utf-8")
         factories = []
 
         class OfflineSA(LegalSpinAdapter):
