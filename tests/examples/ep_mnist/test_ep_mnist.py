@@ -38,7 +38,7 @@ class CandidateSampler:
 def entry(monkeypatch):
     """Load the real entrypoint and replace only data acquisition and sampling."""
     pytest.importorskip("torchvision", reason="install example/ep_mnist/requirements.txt")
-    path = Path(__file__).resolve().parents[1] / "example/ep_mnist/train_mnist.py"
+    path = Path(__file__).resolve().parents[3] / "example/ep_mnist/train_mnist.py"
     spec = importlib.util.spec_from_file_location("ep_mnist_entry", path)
     module = importlib.util.module_from_spec(spec)
     search_path = list(sys.path)

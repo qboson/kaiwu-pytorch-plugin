@@ -9,7 +9,7 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
-src_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../src"))
+src_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../src"))
 sys.path.insert(0, src_root)
 
 import kaiwu

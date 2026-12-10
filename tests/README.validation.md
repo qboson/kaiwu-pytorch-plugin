@@ -111,11 +111,11 @@ regression. Whole-repository CUDA success is **not** claimed.
 
 | Test file / class | Failing methods | Observed error |
 | --- | --- | --- |
-| `test_bm.py::TestBoltzmannMachine` | `test_condition_sample`, `test_gibbs_sample` | CPU/CUDA tensor mismatch |
-| `test_bm.py::TestBoltzmannMachine` | `test_device_compatibility` | `cuda:0` versus `cuda` device assertion |
-| `test_energy_model.py::TestEnergyModel` | `test_score_visible_logits_aggregates_sampler_solutions`, `test_score_visible_logits_shape_and_stats` | CPU/CUDA tensor mismatch |
+| `test_full_boltzmann_machine.py::TestBoltzmannMachine` | `test_condition_sample`, `test_gibbs_sample` | CPU/CUDA tensor mismatch |
+| `test_full_boltzmann_machine.py::TestBoltzmannMachine` | `test_device_compatibility` | `cuda:0` versus `cuda` device assertion |
+| `test_qdiffusion_energy_model.py::TestEnergyModel` | `test_score_visible_logits_aggregates_sampler_solutions`, `test_score_visible_logits_shape_and_stats` | CPU/CUDA tensor mismatch |
 | `test_qvae.py::TestQVAE` | `test_energy_uses_centered_input_and_optional_loss_type`, `test_mse_forward_and_loss` | CPU/CUDA tensor mismatch |
-| `test_rbm.py::TestRestrictedBoltzmannMachine` | `test_get_ising_matrix` | CPU/CUDA tensor mismatch |
+| `test_restricted_boltzmann_machine.py::TestRestrictedBoltzmannMachine` | `test_get_ising_matrix` | CPU/CUDA tensor mismatch |
 | `test_mnist_device_placement.py::TestTrainerModelPlacement` | `test_bm_matches_trainer_when_use_cuda_flag_is_true` | `cuda:0` versus `cuda` device assertion; also fails on upstream |
 
 These pre-existing failures remain visible for maintainer review. They were not
@@ -133,8 +133,8 @@ writable output directory:
 ```sh
 python -m pip check
 python -I -m pytest tests -q -rs --strict-markers -p no:cacheprovider \
-  --deselect=tests/test_usage_stats.py::TestKppCallerContext::test_nested_context_does_not_corrupt \
-  --deselect=tests/test_usage_stats.py::TestKppCallerContext::test_custom_source_applied \
+  --deselect=tests/plugin/test_usage_stats.py::TestKppCallerContext::test_nested_context_does_not_corrupt \
+  --deselect=tests/plugin/test_usage_stats.py::TestKppCallerContext::test_custom_source_applied \
   --basetemp=runs/verify-tmp --junitxml=runs/verify.xml
 ```
 
@@ -144,9 +144,9 @@ acceptance subset, require a real GPU operation first, then run:
 ```sh
 python -c "import torch; assert torch.cuda.is_available(); assert torch.tensor([1., 2.], device='cuda').square().sum().item() == 5."
 python -I -m pytest -q -rs \
-  tests/test_equilibrium_propagation.py tests/test_ep_cuda.py \
-  tests/test_ep_device_timing.py tests/test_ep_mnist.py \
-  tests/test_bm_device_sync.py::TestDeviceSyncAcrossAccelerators
+  tests/plugin/test_equilibrium_propagation.py tests/plugin/test_ep_cuda.py \
+  tests/examples/ep_mnist/test_ep_device_timing.py tests/examples/ep_mnist/test_ep_mnist.py \
+  tests/plugin/test_bm_device_sync.py::TestDeviceSyncAcrossAccelerators
 ```
 
 All 30 cases must pass with no skips. They cover exact EP states and gradients,

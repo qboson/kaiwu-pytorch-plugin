@@ -6,11 +6,11 @@ import xml.etree.ElementTree as ET
 
 
 LICENSED_CASES = {
-    ("tests.test_equilibrium_propagation.TestKaiwuAnnealer", name)
+    ("tests.plugin.test_equilibrium_propagation.TestKaiwuAnnealer", name)
     for name in ("test_annealer_finds_the_minimum", "test_two_phase_energy_history")
 }
 MNIST_CASES = {
-    ("tests.test_ep_mnist", name)
+    ("tests.examples.ep_mnist.test_ep_mnist", name)
     for name in (
         "test_training_and_checkpoint_evaluation[False]",
         "test_training_and_checkpoint_evaluation[True]",

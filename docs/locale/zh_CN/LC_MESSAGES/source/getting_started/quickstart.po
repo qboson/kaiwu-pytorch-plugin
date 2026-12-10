@@ -234,11 +234,11 @@ msgstr "恭喜您完成快速开始！接下来："
 #: ../../source/getting_started/quickstart.md:228
 msgid ""
 "**Beginner Course:** Check out the [KPP Tutorials](tutorials/index.md) for "
-"more practical application examples. Start with `tests/test_rbm.py` for "
+"more practical application examples. Start with `tests/plugin/test_restricted_boltzmann_machine.py` for "
 "basic execution, then follow `example/rbm_digits/rbm_digits.ipynb` for a "
 "full RBM training walkthrough."
 msgstr ""
-"**入门课程：** 查看 [KPP 教程](tutorials/index.md) 获取更多实际应用示例。先从 `tests/test_rbm.py` "
+"**入门课程：** 查看 [KPP 教程](tutorials/index.md) 获取更多实际应用示例。先从 `tests/plugin/test_restricted_boltzmann_machine.py` "
 "了解基本执行，再跟随 `example/rbm_digits/rbm_digits.ipynb` 完成完整的 RBM 训练演练。"
 
 #: ../../source/getting_started/quickstart.md:229
@@ -278,8 +278,8 @@ msgid "**Beginner**"
 msgstr "**入门**"
 
 #: ../../source/getting_started/quickstart.md:52
-msgid "`tests/test_rbm.py`, basic execution"
-msgstr "`tests/test_rbm.py`：基本执行"
+msgid "`tests/plugin/test_restricted_boltzmann_machine.py`, basic execution"
+msgstr "`tests/plugin/test_restricted_boltzmann_machine.py`：基本执行"
 
 #: ../../source/getting_started/quickstart.md:52
 msgid "Basic RBM execution"

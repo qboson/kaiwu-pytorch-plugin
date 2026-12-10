@@ -59,7 +59,7 @@ if skipped and sys.argv[2] == "load":
     test_module = Path(__file__).with_name("test_mnist_device_placement.py")
     result = subprocess.run(
         [sys.executable, "-c", script, str(test_module), mode],
-        cwd=test_module.resolve().parents[1],
+        cwd=test_module.resolve().parents[3],
         env={**os.environ, "MPLBACKEND": "Agg"},
         capture_output=True,
         text=True,

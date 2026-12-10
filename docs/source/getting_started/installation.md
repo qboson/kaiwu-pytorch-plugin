@@ -162,7 +162,8 @@ Kaiwu-pytorch-plugin/
 │   ├── qvae_cell/
 │   └── qdiffusion/
 ├── tests/                      # Test suite
-│   └── test_rbm.py
+│   ├── plugin/                 # Core library tests
+│   └── examples/               # Application example tests
 ├── requirements/               # Dependencies & Docker
 ├── docs/                       # Documentation
 └── README.md
@@ -324,7 +325,7 @@ python -m pip install . -r requirements/devel.txt
 pytest tests/
 
 # Run specific tests
-pytest tests/test_rbm.py
+pytest tests/plugin/test_restricted_boltzmann_machine.py
 ```
 
 ### Lint code style:

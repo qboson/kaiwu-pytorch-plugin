@@ -32,7 +32,7 @@ python -m pip install . -r requirements/devel.txt
 
 ```bash
 pytest tests/
-pytest tests/test_rbm.py
+pytest tests/plugin/test_restricted_boltzmann_machine.py
 ```
 
 - 运行项目已有的代码风格检查：
