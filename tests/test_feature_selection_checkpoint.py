@@ -11,9 +11,9 @@ from torch.utils.data import DataLoader, TensorDataset
 
 from kaiwu.torch_plugin.maifs import plugin
 
-assert Path(plugin.__file__).resolve() == (
-    Path(__file__).resolve().parents[1] / 'src/kaiwu/torch_plugin/maifs/plugin.py'
-)
+assert Path(plugin.__file__).read_bytes() == (
+    Path(__file__).resolve().parents[1] / 'src/kaiwu/torch_plugin/optimization/plugin.py'
+).read_bytes()
 
 
 def training_case(dtype=torch.float32, interval=2):
