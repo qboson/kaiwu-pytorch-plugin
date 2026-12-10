@@ -253,9 +253,10 @@ def main() -> None:
         atomic_csv(table2_rows, save_dir / "table2_generation_stats.csv")
 
         quality = generation_quality_metrics(all_raw, train_smiles) if all_raw else {}
+        fixed_sa = args.solver == "kaiwu" and args.lambda_mode == "fixed"
         meta = {
             "protocol_version": 5,
-            "tuning_protocol": "matched_integer_inputs_validity_selection_v1",
+            "tuning_protocol": (None if fixed_sa else "matched_integer_inputs_validity_selection_v1"),
             "hardware_adapted_objective": args.lambda_mode == "cim_precision",
             "property": args.prop,
             "solver": args.solver,
@@ -299,7 +300,7 @@ def main() -> None:
                 "spin_encoding": os.environ.get("QC_SPIN_ENCODING", "none"),
                 "candidate_selection_policy": os.environ.get("QC_CANDIDATE_SELECTION", "energy"),
                 "solver_repeats": int(os.environ.get("QC_SOLVER_REPEATS", "1")),
-                "both_solvers_use_14bit_integer_matrix": True,
+                "both_solvers_use_14bit_integer_matrix": not fixed_sa,
                 "n_explore": CFG.n_explore,
                 "n_optimize": CFG.n_optimize,
                 "reads": CFG.sa_reads,

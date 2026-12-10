@@ -135,6 +135,8 @@ python cim_sa/run_generation_strict.py \
   --run-seed 42 --save-dir results/new_sa/qed_b0_R00_s42
 ```
 
+Kaiwu SA 的固定 λ 模式使用 `--lambda-mode fixed`（默认），读取次数可通过 `--reads` 设置。上例中的多次采样、gauge 编码和自适应采样选项需要 `--lambda-mode cim_precision`；固定模式不支持这些匹配采样选项。
+
 SA 需预先激活 Kaiwu 授权，或设置 `KAIWU_USER_ID` 和 `KAIWU_SDK_CODE`。要进行新的单次采样 CIM 运行，将上例改为 `--solver kaiwu_cim`、`QC_SOLVER_REPEATS=1`，换用新的输出目录，并设置：
 
 | 环境变量 | 内容 |
