@@ -1,6 +1,8 @@
 """QDEQ public interface, solver and gradient tests."""
 
+import gc
 import unittest
+import weakref
 
 import numpy as np
 import torch
@@ -217,6 +219,149 @@ class TestCustomForwardSolver(unittest.TestCase):
         expected = torch.linalg.solve(eye - layer.weight.detach().T, ones).T
         torch.testing.assert_close(x.grad, expected, rtol=1e-5, atol=1e-5)
         self.assertEqual(deq.get_last_stats()["forward_nstep"], 200)
+
+
+class _IteratedQDEQ(QDEQ):
+    """QDEQ whose forward fixed point is found by plain iteration."""
+
+    def solve_fixed_point(self, func, z0):
+        """Iterates ``z <- func(z)`` a fixed number of times."""
+        z = z0
+        for _ in range(250):
+            z = func(z)
+        return z, {"nstep": 250}
+
+
+class TestRetainedGraphImplicitGradient(unittest.TestCase):
+    """Implicit backward hook stays active across repeated VJPs on one graph."""
+
+    @staticmethod
+    def _analytic_implicit(weight, upstream):
+        eye = torch.eye(weight.shape[0], dtype=weight.dtype, device=weight.device)
+        return torch.linalg.solve(eye - weight.T, upstream.T).T
+
+    def test_retained_graph_second_backward_keeps_implicit_gradient(self):
+        """Second backward on a retained graph keeps implicit x and weight gradients."""
+        for batch_size in (1, 3):
+            with self.subTest(batch_size=batch_size):
+                layer = LinearLayer(dim=4, seed=3)
+                gen = torch.Generator().manual_seed(7 + batch_size)
+                x = torch.randn(batch_size, 4, generator=gen, dtype=torch.float64)
+                x.requires_grad_()
+                deq = _IteratedQDEQ(layer, None, solve_config(b_thres=100, b_eps=1e-12))
+
+                out = deq(x)
+                z_star = out.detach()
+                g1 = torch.randn(batch_size, 4, generator=gen, dtype=torch.float64)
+                g2 = torch.randn(batch_size, 4, generator=gen, dtype=torch.float64)
+                weight = layer.weight.detach()
+                expected_x1 = self._analytic_implicit(weight, g1)
+                expected_x2 = self._analytic_implicit(weight, g2)
+                expected_w1 = expected_x1.T @ z_star
+                expected_w2 = expected_x2.T @ z_star
+
+                (out * g1).sum().backward(retain_graph=True)
+                torch.testing.assert_close(x.grad, expected_x1, rtol=1e-6, atol=1e-8)
+                torch.testing.assert_close(layer.weight.grad, expected_w1, rtol=1e-6, atol=1e-8)
+                first_steps = deq.get_last_stats()["backward_nstep"]
+                self.assertGreater(first_steps, 1)
+
+                x.grad = None
+                layer.weight.grad = None
+                (out * g2).sum().backward(retain_graph=True)
+                torch.testing.assert_close(x.grad, expected_x2, rtol=1e-6, atol=1e-8)
+                torch.testing.assert_close(layer.weight.grad, expected_w2, rtol=1e-6, atol=1e-8)
+                self.assertTrue(torch.isfinite(x.grad).all())
+                self.assertTrue(torch.isfinite(layer.weight.grad).all())
+
+                # A zero upstream gradient converges in 1 step, proving stats refresh.
+                x.grad = None
+                layer.weight.grad = None
+                (out * torch.zeros_like(out)).sum().backward()
+                torch.testing.assert_close(x.grad, torch.zeros_like(x), rtol=0.0, atol=1e-12)
+                self.assertEqual(deq.get_last_stats()["backward_nstep"], 1)
+
+    def test_repeated_autograd_grad_keeps_implicit_gradient(self):
+        """Multiple torch.autograd.grad calls on the same output all match (I - W^T)^-1 g."""
+        layer = LinearLayer(dim=4, seed=5)
+        gen = torch.Generator().manual_seed(17)
+        x = torch.randn(2, 4, generator=gen, dtype=torch.float64, requires_grad=True)
+        deq = _IteratedQDEQ(layer, None, solve_config(b_thres=100, b_eps=1e-12))
+        out = deq(x)
+        weight = layer.weight.detach()
+
+        for idx in range(3):
+            upstream = torch.randn(2, 4, generator=gen, dtype=torch.float64)
+            expected = self._analytic_implicit(weight, upstream)
+            gx = torch.autograd.grad((out * upstream).sum(), x, retain_graph=idx < 2)[0]
+            torch.testing.assert_close(gx, expected, rtol=1e-6, atol=1e-8)
+
+    def test_functional_jacobian_matches_analytic_inverse(self):
+        """Default non-vectorized jacobian (repeated VJPs) matches (I - W)^-1."""
+        layer = LinearLayer(dim=4, seed=9)
+        x = torch.randn(1, 4, generator=torch.Generator().manual_seed(19), dtype=torch.float64)
+        deq = _IteratedQDEQ(layer, None, solve_config(b_thres=100, b_eps=1e-12))
+
+        jac = torch.autograd.functional.jacobian(deq, x).squeeze(0).squeeze(1)
+        eye = torch.eye(4, dtype=torch.float64)
+        expected = torch.linalg.solve(eye - layer.weight.detach(), eye)
+        torch.testing.assert_close(jac, expected, rtol=1e-6, atol=1e-8)
+
+    def test_nested_qdeq_preserves_inner_implicit_gradient(self):
+        """Outer QDEQ backward VJPs keep the inner QDEQ implicit gradient active."""
+        inner_layer = LinearLayer(dim=4, seed=11)
+        outer_layer = LinearLayer(dim=4, seed=13)
+        inner_deq = _IteratedQDEQ(inner_layer, None, solve_config(b_thres=100, b_eps=1e-12))
+
+        class NestedLayer(torch.nn.Module):
+            """Applies outer linear contraction driven by an inner QDEQ output."""
+
+            def forward(self, z, x):
+                """Returns ``W_out z + inner_deq(x)``."""
+                return outer_layer(z, inner_deq(x))
+
+        outer_deq = _IteratedQDEQ(NestedLayer(), None, solve_config(b_thres=100, b_eps=1e-12))
+        x = torch.randn(2, 4, generator=torch.Generator().manual_seed(23), dtype=torch.float64)
+        x.requires_grad_()
+        upstream = torch.randn(
+            2, 4, generator=torch.Generator().manual_seed(29), dtype=torch.float64
+        )
+
+        out = outer_deq(x)
+        (out * upstream).sum().backward(retain_graph=True)
+
+        # out = (I - W_out)^-1 (I - W_in)^-1 x => dL/dx = (I - W_in^T)^-1 (I - W_out^T)^-1 g.
+        mid = self._analytic_implicit(outer_layer.weight.detach(), upstream)
+        expected = self._analytic_implicit(inner_layer.weight.detach(), mid)
+        torch.testing.assert_close(x.grad, expected, rtol=1e-5, atol=1e-7)
+
+        x.grad = None
+        upstream2 = torch.randn(
+            2, 4, generator=torch.Generator().manual_seed(31), dtype=torch.float64
+        )
+        (out * upstream2).sum().backward()
+        mid2 = self._analytic_implicit(outer_layer.weight.detach(), upstream2)
+        expected2 = self._analytic_implicit(inner_layer.weight.detach(), mid2)
+        torch.testing.assert_close(x.grad, expected2, rtol=1e-5, atol=1e-7)
+
+    def test_hook_does_not_leak_output_tensors(self):
+        """Output tensors are reclaimed after backward and when discarded without backward."""
+        layer = LinearLayer(dim=4, seed=17)
+        deq = _IteratedQDEQ(layer, None, solve_config(b_thres=100, b_eps=1e-12))
+
+        def run_once(run_backward: bool):
+            x = torch.randn(2, 4, dtype=torch.float64, requires_grad=True)
+            out = deq(x)
+            ref = weakref.ref(out)
+            if run_backward:
+                out.sum().backward()
+            return ref
+
+        for run_backward in (True, False):
+            with self.subTest(run_backward=run_backward):
+                ref = run_once(run_backward)
+                gc.collect()
+                self.assertIsNone(ref())
 
 
 if __name__ == "__main__":
