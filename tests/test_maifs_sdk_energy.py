@@ -129,6 +129,39 @@ def test_public_symbolic_conversion_keeps_its_positive_upper_triangular_conventi
         qubo.QuadraticLinearSolver.qubo_matrix_to_ising_matrix(upper), matrix)
 
 
+def test_auxiliary_field_remains_finite_after_large_couplings_cancel():
+    coefficients = np.zeros((12, 12))
+    coefficients[0, 1:6] = 1.6e308
+    coefficients[0, 6:11] = -1.6e308
+    coefficients[0, 11] = 4.0
+
+    with np.errstate(over="raise", invalid="raise"):
+        matrix = qubo.QuadraticLinearSolver.qubo_matrix_to_ising_matrix(coefficients)
+
+    assert np.all(np.isfinite(matrix))
+    assert matrix[0, -1] == 1.0
+    np.testing.assert_array_equal(matrix[1:12, -1], coefficients[0, 1:] / 4)
+    np.testing.assert_array_equal(matrix[0, 1:12], coefficients[0, 1:] / 4)
+
+
+def test_auxiliary_field_outside_float64_range_is_rejected():
+    coefficients = np.zeros((4, 4))
+    coefficients[0, :] = 1.6e308
+
+    with pytest.raises(ValueError, match="auxiliary Ising field 0"):
+        qubo.QuadraticLinearSolver.qubo_matrix_to_ising_matrix(coefficients)
+
+
+def test_finite_auxiliary_field_retains_scalar_addition_order():
+    coefficients = np.zeros((6, 6))
+    coefficients[:3, 3] = [4e20, 4.0, -4e20]
+    coefficients[3, 3:] = [6.0, 8.0, -12.0]
+
+    matrix = qubo.QuadraticLinearSolver.qubo_matrix_to_ising_matrix(coefficients)
+
+    assert matrix[3, -1] == 2.0
+
+
 @pytest.mark.parametrize("coefficients, linear", MATH_CASES)
 def test_sa_submission_sdk_energy_matches_original_qubo_for_all_states_and_gauges(
     offline_sa, coefficients, linear
