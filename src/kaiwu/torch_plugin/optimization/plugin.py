@@ -224,6 +224,10 @@ class FeatureSelectionWrapper(nn.Module):
                     raise ValueError("loss_fn must return a scalar tensor")
                 loss.backward()
                 optimizer.step()
+                if torch.is_autocast_enabled(input_batch.device.type):
+                    # A caller's autocast region can span several batches.
+                    # Its cached casts still contain the pre-step weights.
+                    torch.clear_autocast_cache()
                 total_loss += float(loss.detach())
                 batch_count += 1
                 epoch_batches += 1
