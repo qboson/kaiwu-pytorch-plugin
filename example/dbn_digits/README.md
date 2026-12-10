@@ -71,7 +71,8 @@ hidden_layers_structure   Hidden units per RBM layer (default: [100, 100];
 learning_rate_rbm         Pre-training learning rate (default: 0.1)
 n_epochs_rbm              Pre-training epochs per layer (default: 10;
                           notebook demo: 2)
-batch_size                Batch size (default: 32; notebook demo: 64)
+batch_size                Batch size for pre-training and fine-tuning
+                          (default: 32; notebook demo: 64)
 fine_tuning               True: end-to-end fine-tuning mode;
                           False: classifier mode
 learning_rate             Fine-tuning learning rate (default: 0.1)
