@@ -132,8 +132,9 @@ The wrapper exposes both training and decoding APIs:
 
 | API | Purpose |
 |---|---|
-| `objective(batch)` | Builds the one-step training objective; returns logits, masks, and `energy_objective`. |
-| `generate(input_tokens, max_steps=500, …)` | Runs the full iterative decoding loop. |
+| `objective(batch, weighting="constant")` | Builds the one-step training objective with constant or linear timestep weighting. |
+| `generate(input_tokens, max_steps=500, temperature=None, …)` | Runs the full iterative decoding loop. |
+| `initialize_state(input_tokens, temperature=None, …)` | Creates state for a caller-driven decode loop. |
 | `step(state, partial_masks=None)` | Runs one denoising/reranking step. |
 | `proposal(noisy_tokens)` / `energy(noisy, candidate)` | Direct calls to the two backbones. |
 | `tokenizer` | The tokenizer carried by `token_spec`. |
@@ -153,6 +154,12 @@ The wrapper exposes both training and decoding APIs:
 | `decoding_strategy` | "reparam-uncond-deterministic-linear" | Skeptical-remasking strategy string. |
 
 The Quick Start passes `num_candidates=4`, overriding the default of 1. The remaining defaults are kept.
+
+In `generate` and `initialize_state`, a finite non-negative `temperature`
+overrides `config.proposal_temperature` for that decode. Omitting it uses the
+configured value. Zero selects the highest logit after any configured Gumbel
+perturbation. Unsupported `objective` weighting values raise `ValueError`
+before proposal or energy evaluation.
 
 ### 3. The EnergyModel Interface
 
