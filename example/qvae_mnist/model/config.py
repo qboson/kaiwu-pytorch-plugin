@@ -1,36 +1,25 @@
 import torch.nn as nn
 
 class Config:
-    """统一配置类，支持所有模型类型及管道参数"""
+    """QVAE 模型及 MNIST 管道配置。"""
     def __init__(self, model_type='QVAE', **kwargs):
+        if model_type != 'QVAE':
+            raise ValueError(
+                f"Unsupported model type: {model_type}. Use example/qvae_cell for CellQVAE."
+            )
         # 基础模型参数
         self.type = model_type
         self.activation_fct = nn.ReLU()
 
-        if model_type == 'QVAE':
-            self.encoder_hidden_nodes = [512]      # [512, 256] 可选
-            self.decoder_hidden_nodes = [512]      # [256, 512] 可选
-            self.num_latent_units = 256            # 总潜变量维数，RBM 可见/隐藏各一半
-            self.dist_beta = 10.0
-            self.kl_beta = 0.000001
-            self.bm_type = 'rbm'
-            self.sampler_type = 'sa'               # 'sa' or 'cim'
-            self.loss_type = 'bernoulli'           # 'bernoulli' or 'mse'
-            self.weight_decay = 0.01
-        elif model_type == 'CellQVAE':
-            self.encoder_hidden_nodes = [512]
-            self.decoder_hidden_nodes = [512]
-            self.num_latent_units = 256
-            self.dist_beta = 10.0
-            self.kl_beta = 1e-5
-            self.bm_type = 'bm'
-            self.sampler_type = 'sa'
-            self.loss_type = 'bernoulli'
-            self.weight_decay = 0.01
-            self.hidden_dim = 512
-            self.normalization_method = 'layer'
-        else:
-            raise ValueError(f"Unsupported model type: {model_type}")
+        self.encoder_hidden_nodes = [512]      # [512, 256] 可选
+        self.decoder_hidden_nodes = [512]      # [256, 512] 可选
+        self.num_latent_units = 256            # 总潜变量维数，RBM 可见/隐藏各一半
+        self.dist_beta = 10.0
+        self.kl_beta = 0.000001
+        self.bm_type = 'rbm'
+        self.sampler_type = 'sa'               # 'sa' or 'cim'
+        self.loss_type = 'bernoulli'           # 'bernoulli' or 'mse'
+        self.weight_decay = 0.01
 
         # ---- 训练管道参数（原 PiplineTransformer.__init__ 中的参数） ----
         self.name = kwargs.get('name', 'mnist')

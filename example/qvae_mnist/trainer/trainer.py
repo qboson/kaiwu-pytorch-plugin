@@ -46,6 +46,10 @@ class Trainer:
             custom_train_data (tuple, optional): (X, y) for custom training data.
             custom_test_data (tuple, optional): (X, y) for custom test data.
         """
+        if config.type != "QVAE":
+            raise ValueError(
+                f"Unsupported model type: {config.type}. Use example/qvae_cell for CellQVAE."
+            )
         self.config = config
         self.custom_train_data = custom_train_data
         self.custom_test_data = custom_test_data
@@ -106,31 +110,18 @@ class Trainer:
         input_dim = self.train_loader.dataset[0][0].numel()
         logger.info(f"Input dimension: {input_dim}")
 
-        if self.config.type == "QVAE":
-            model = QVAE(
-                input_dimension=input_dim,
-                activation_fct=self.config.activation_fct,
-                config=self.config,
-            )
-        elif self.config.type == "CellQVAE":
-            model = CellQVAE(
-                input_dimension=input_dim,
-                activation_fct=self.config.activation_fct,
-                bm_type=self.config.bm_type,
-                sampler_type=self.config.sampler_type,
-                config=self.config,
-                n_batches=self.n_batches,
-            )
-        else:
-            raise ValueError(f"Unsupported model type: {self.config.type}")
+        model = QVAE(
+            input_dimension=input_dim,
+            activation_fct=self.config.activation_fct,
+            config=self.config,
+        )
 
         model.create_networks()
         model.to(self.device)
         self.model = model
         logger.info(f"Sampler created: {self.config.sampler_type}")
         logger.info(f"Model created: {self.config.type}")
-        if self.config.type in ["QVAE", "CellQVAE"]:
-            logger.info(f"BM created: {self.config.bm_type}")
+        logger.info(f"BM created: {self.config.bm_type}")
         return model
 
     def _setup_tuner(self):
