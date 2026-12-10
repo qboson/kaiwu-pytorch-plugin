@@ -103,6 +103,7 @@ jobs:
           if [[ "$RUN_MNIST_EXAMPLE" == '1' ]]; then
             python -m pip install 'torchvision==0.22.0' --index-url https://download.pytorch.org/whl/cpu
             python -m pip install -r example/ep_mnist/requirements.txt
+            python -m pip install 'gif==23.3.0' 'imageio==2.38.0' 'torchmetrics==1.9.0'
           fi
           python -m pip check
           python -I - <<'PY'
