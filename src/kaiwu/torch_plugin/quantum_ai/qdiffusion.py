@@ -944,23 +944,23 @@ class QDiffusion(nn.Module):
         else:
             raise NotImplementedError(f"Unknown schedule: {schedule}")
 
-        cutoff_len = (
-            editable_token_mask.sum(1, keepdim=True).type_as(output_scores) * rate
-        ).long()
-        scores_for_topk = step_scores.masked_fill(~editable_token_mask, 1000.0)
-
+        cutoff_len = (editable_token_mask.sum(1, keepdim=True).double() * float(rate)).long()
+        scores_for_topk = step_scores.masked_fill(~editable_token_mask, math.inf)
+        seq_len = scores_for_topk.size(-1)
         if topk_mode.startswith("stochastic"):
-            noise_scale = float(topk_mode.replace("stochastic", ""))
-            lowest_k_mask = topk_masking(
-                scores_for_topk,
-                cutoff_len,
-                stochastic=True,
-                temp=noise_scale * rate,
-            )
+            temp, stochastic = float(topk_mode.replace("stochastic", "")) * rate, True
         elif topk_mode == "deterministic":
-            lowest_k_mask = topk_masking(scores_for_topk, cutoff_len, stochastic=False)
+            temp, stochastic = 1.0, False
         else:
             raise NotImplementedError(f"Unknown topk mode: {topk_mode}")
+        raw_mask = (
+            torch.zeros_like(editable_token_mask) if seq_len == 0 else topk_masking(
+                scores_for_topk, cutoff_len.clamp(0, seq_len - 1), stochastic=stochastic, temp=temp
+            )
+        )
+        lowest_k_mask = torch.where(
+            cutoff_len >= seq_len, editable_token_mask, raw_mask & editable_token_mask
+        )
 
         if condition == "cond":
             keep_masked_from_previous = (
