@@ -205,6 +205,14 @@ The generation loop samples from the proposal model and reranks with energy:
 
 ---
 
+## Remasking schedule
+
+With the default unconditional decoding strategy, skeptical remasking retains
+the number of editable positions prescribed by the linear or cosine schedule. Equal proposal
+confidence scores keep that count intact; deterministic ties follow position
+order. Fixed positions and `BOS`, `EOS`, and `PAD` tokens remain unchanged.
+The final step leaves no diffusion masks in editable positions.
+
 ## Summary
 
 - Q-Diffusion combines DPLM proposal models with BM energy reranking for protein generation.
