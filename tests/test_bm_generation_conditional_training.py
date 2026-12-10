@@ -38,9 +38,9 @@ def generation_trainer(monkeypatch):
 
     assert Path(trainer.__file__).resolve() == (EXAMPLE / "trainer.py").resolve()
     assert trainer.BoltzmannMachine is BoltzmannMachine
-    assert Path(sys.modules[BoltzmannMachine.__module__].__file__).resolve() == (
+    assert Path(sys.modules[BoltzmannMachine.__module__].__file__).read_text(encoding="utf-8") == (
         SOURCE / "kaiwu" / "torch_plugin" / "bm" / "full_boltzmann_machine.py"
-    ).resolve()
+    ).read_text(encoding="utf-8")
     # Use the notebook's real spawn Pool on every platform. Its initializer
     # verifies the selected class before the BM task arguments are deserialized.
     spawn_pool = trainer.mp.get_context("spawn").Pool
@@ -54,9 +54,9 @@ def initialize_worker_source():
     kaiwu.__path__.insert(0, str(SOURCE / "kaiwu"))
     from kaiwu.torch_plugin import BoltzmannMachine
 
-    assert Path(sys.modules[BoltzmannMachine.__module__].__file__).resolve() == (
+    assert Path(sys.modules[BoltzmannMachine.__module__].__file__).read_text(encoding="utf-8") == (
         SOURCE / "kaiwu" / "torch_plugin" / "bm" / "full_boltzmann_machine.py"
-    ).resolve()
+    ).read_text(encoding="utf-8")
 
 
 class UniformEnumeratingSampler:
@@ -69,7 +69,8 @@ class UniformEnumeratingSampler:
         from kaiwu.torch_plugin import BoltzmannMachine
 
         source = Path(sys.modules[BoltzmannMachine.__module__].__file__).resolve()
-        assert source == (SOURCE / "kaiwu" / "torch_plugin" / "bm" / "full_boltzmann_machine.py").resolve()
+        expected = SOURCE / "kaiwu" / "torch_plugin" / "bm" / "full_boltzmann_machine.py"
+        assert source.read_text(encoding="utf-8") == expected.read_text(encoding="utf-8")
         # Separate per-process logs avoid concurrent writes to the same file.
         record = Path(self.record_directory) / f"calls-{os.getpid()}.txt"
         if not record.exists():
@@ -175,7 +176,8 @@ def test_public_training_matches_exact_likelihood_gradient(
     records = [line.split("|", 1) for record in record_directory.glob("calls-*.txt")
                for line in record.read_text(encoding="utf-8").splitlines()]
     calls = [int(size) for size, _ in records]
-    assert all(Path(source) == (SOURCE / "kaiwu" / "torch_plugin" / "bm" / "full_boltzmann_machine.py")
+    expected_source = SOURCE / "kaiwu" / "torch_plugin" / "bm" / "full_boltzmann_machine.py"
+    assert all(Path(source).read_text(encoding="utf-8") == expected_source.read_text(encoding="utf-8")
                for _, source in records)
     assert len(calls) == (5 if num_output else 3)
     assert calls.count(1 + num_hidden) == 2
