@@ -122,6 +122,8 @@ When `use_cim=True`:
 When `use_cim=False`:
 - Uses `SimulatedAnnealingOptimizer` from `kaiwu.classical`
 
+Before `create_rbm_layer(input_dim)`, `UnsupervisedDBN.num_layers` is zero and `output_dim` is `None`. After construction, they report the layer count and the last hidden width (or the input width for an empty stack). `get_rbm_layer(index)` accepts negative indices and returns `None` for an absent layer. Rebuilding clears the trained state. Call `mark_as_trained()` after training before using `forward` or `transform`.
+
 ### 2. Greedy Layer-wise Pretraining
 
 `DBNPretrainer.fit` creates the RBM stack from the input dimension and iterates through each layer, training one at a time through the internal `DBNTrainer`:
