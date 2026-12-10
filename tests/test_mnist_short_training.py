@@ -49,7 +49,8 @@ def example(monkeypatch):
         assert Path(trainer_module.plot_MNIST_output.__code__.co_filename).resolve() == (
             folder / 'utils/helpers.py')
         source = folder.parents[1] / 'src'
-        assert Path(qvae_module.__file__).resolve().is_relative_to(source)
+        expected_source = (source) / "kaiwu/torch_plugin/quantum_ai/qvae.py"
+        assert Path(qvae_module.__file__).read_text(encoding="utf-8") == expected_source.read_text(encoding="utf-8")
         monkeypatch.setattr(mnist_module, 'SimulatedAnnealingOptimizer', OfflineSampler)
         monkeypatch.setattr(plt, 'show', lambda: None)
         yield mnist_module, trainer_module, tuner_module
