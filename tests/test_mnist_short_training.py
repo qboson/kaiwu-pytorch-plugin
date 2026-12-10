@@ -13,6 +13,10 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
+for dependency in ('gif', 'imageio', 'torchvision', 'torchmetrics'):
+    pytest.importorskip(dependency, reason="requires the MNIST example dependencies")
+
+
 
 class OfflineSampler:
     """Enumerate legal Ising states at the external solver boundary."""
