@@ -697,6 +697,10 @@ def _solve_ising_kaiwu_cim(
         else Path(tempfile.gettempdir()) / "feature_selection_kaiwu_cim"
     )
     resolved_save_dir.mkdir(parents=True, exist_ok=True)
+    # Snapshot pre-existing entries so cleanup only removes records created
+    # by this solve. ``save_dir`` may be a shared or user-owned directory;
+    # deleting everything in it would destroy unrelated files.
+    preexisting_entries = {child.name for child in resolved_save_dir.iterdir()}
     if save_dir is not None or kw.common.CheckpointManager.save_dir is None:
         kw.common.CheckpointManager.save_dir = str(resolved_save_dir)
 
@@ -726,9 +730,11 @@ def _solve_ising_kaiwu_cim(
     restored = explorer.restore_solution(result[0])
     if cleanup_records:
         for child in resolved_save_dir.iterdir():
-            if child.is_dir():
+            if child.name in preexisting_entries:
+                continue
+            if child.is_dir() and not child.is_symlink():
                 shutil.rmtree(child, ignore_errors=True)
-            elif child.exists():
+            elif child.exists() or child.is_symlink():
                 child.unlink()
     return np.asarray(restored).reshape(1, -1)
 
