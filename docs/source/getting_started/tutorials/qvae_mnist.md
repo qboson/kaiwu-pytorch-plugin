@@ -116,6 +116,8 @@ Key model details:
 - Decoder: reconstructs images from latent samples
 - QBM prior: trained with the same positive/negative phase as an RBM
 
+For Bernoulli reconstruction, both `forward` and `energy` center encoder inputs only if a dataset mean has been set with `set_dataset_mean`. Without a mean, they use the raw input. MSE mode does not subtract a mean. `energy(x)` returns one latent BM energy per input.
+
 ### 2. Q-ELBO Training Loop
 
 The `Trainer` class implements the Q-ELBO optimization loop, combining reconstruction loss with the KL term between encoder posterior and QBM prior:
