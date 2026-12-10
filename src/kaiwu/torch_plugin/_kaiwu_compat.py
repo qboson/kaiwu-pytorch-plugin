@@ -18,11 +18,13 @@ __all__ = ["PrecisionReducer", "normalize_task_mode", "qubo_matrix_to_ising_matr
 def normalize_task_mode(task_mode: str | None) -> str | None:
     """Translate old and new CIM mode names for the installed Kaiwu SDK.
 
-    None preserves the SDK's default mode. Unknown modes are rejected before
-    creating a cloud task, so a typo cannot select a different computation.
+    None preserves the SDK's default mode. Invalid values raise ValueError
+    before creating a cloud task, so a typo cannot select a different computation.
     """
     if task_mode is None:
         return None
+    if not isinstance(task_mode, str):
+        raise ValueError("Kaiwu task mode must be a string or None")
     modes = {
         "quota": "OPTIMIZATION", "optimization": "OPTIMIZATION",
         "sample": "SAMPLING", "sampling": "SAMPLING",

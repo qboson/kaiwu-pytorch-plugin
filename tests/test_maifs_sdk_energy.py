@@ -20,6 +20,26 @@ MATH_CASES = [
 ]
 
 
+@pytest.mark.parametrize("task_mode", ["samplng", 1])
+def test_invalid_cim_task_mode_is_rejected_before_precision_search(
+    monkeypatch, tmp_path, task_mode
+):
+    def unexpected_call(*_args, **_kwargs):
+        pytest.fail("Invalid task modes must fail before CIM setup")
+
+    monkeypatch.setattr(qubo.PrecisionSplitExplorer, "search", unexpected_call)
+    monkeypatch.setattr(kw.cim, "CIMOptimizer", unexpected_call)
+    save_dir = tmp_path / "cim-records"
+
+    with pytest.raises(ValueError, match="task mode"):
+        qubo.solve_qubo(
+            np.zeros((2, 2)), np.zeros(2), np.zeros(2, dtype=int),
+            solver="kaiwu_cim", task_mode=task_mode, save_dir=save_dir,
+        )
+
+    assert not save_dir.exists()
+
+
 def binary_states(size):
     return np.array(list(product((0, 1), repeat=size)))
 
