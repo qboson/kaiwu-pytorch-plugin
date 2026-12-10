@@ -15,11 +15,13 @@ from torch import nn
 
 from ..bm.full_boltzmann_machine import BoltzmannMachine
 from ._qdiffusion_sampling import (
+    compute_loss_weight,
     restore_candidate_context,
     stochastic_sample_from_categorical,
     stochastic_sample_from_categorical_n,
     top_k_top_p_filtering,
     topk_masking,
+    validate_decode_temperature,
 )
 
 __all__ = ["EnergyModel", "QDiffusion", "QDiffusionConfig"]
@@ -337,12 +339,17 @@ class QDiffusion(nn.Module):
 
         Args:
             batch: Batch dictionary containing at least ``batch["targets"]``.
-            weighting: Per-sample timestep weighting mode.
+            weighting: Per-sample timestep weighting, ``"constant"`` or ``"linear"``.
 
         Returns:
             dict[str, torch.Tensor]: A dictionary containing proposal logits,
             supervision masks, loss weights, and the EBM objective term.
+
+        Raises:
+            ValueError: If ``weighting`` is unsupported.
         """
+        if not isinstance(weighting, str) or weighting not in ("constant", "linear"):
+            raise ValueError(f"weighting must be 'constant' or 'linear', got {weighting!r}")
         target = batch["targets"]
         first_timestep, second_timestep = torch.randint(
             1,
@@ -390,7 +397,7 @@ class QDiffusion(nn.Module):
             self.softplus(positive_energy)
             + self.softplus(-negative_energy)
         )
-        weight = self._compute_loss_weight(timesteps, weighting)
+        weight = compute_loss_weight(timesteps, weighting, self.config.num_diffusion_timesteps)
         outputs = {
             "logits": logits,
             "targets": target,
@@ -413,7 +420,7 @@ class QDiffusion(nn.Module):
         input_tokens: torch.Tensor,
         partial_masks: torch.Tensor | None = None,
         max_steps: int = 500,
-        temperature: float = 1.0,
+        temperature: float | None = None,
     ) -> dict[str, Any]:
         """Creates the initial decoding state for an external generation loop.
 
@@ -421,11 +428,16 @@ class QDiffusion(nn.Module):
             input_tokens: Initial token tensor.
             partial_masks: Optional boolean mask of fixed positions.
             max_steps: Planned number of decode iterations.
-            temperature: Sampling temperature stored in the state payload.
+            temperature: Non-negative proposal sampling temperature for this
+                decode. ``None`` uses ``config.proposal_temperature``.
 
         Returns:
             dict[str, Any]: A mutable state dictionary suitable for repeated ``step`` calls.
+
+        Raises:
+            ValueError: If the temperature override is invalid.
         """
+        validate_decode_temperature(temperature)
         output_tokens, output_scores = self._initialize_output_tokens(
             input_tokens, partial_masks=partial_masks
         )
@@ -494,7 +506,7 @@ class QDiffusion(nn.Module):
         *,
         max_steps: int = 500,
         partial_masks: torch.Tensor | None = None,
-        temperature: float = 1.0,
+        temperature: float | None = None,
         return_state: bool = False,
     ) -> torch.Tensor | dict[str, Any]:
         """Runs a complete iterative decoding loop inside the core class.
@@ -503,11 +515,15 @@ class QDiffusion(nn.Module):
             input_tokens: Initial token tensor.
             max_steps: Number of decode iterations to run.
             partial_masks: Optional boolean mask of fixed positions.
-            temperature: Sampling temperature stored in the decode state.
+            temperature: Non-negative proposal sampling temperature for this
+                decode. ``None`` uses ``config.proposal_temperature``.
             return_state: Whether to return the full final state dictionary.
 
         Returns:
             torch.Tensor | dict[str, Any]: Either the final token tensor or the full decode state.
+
+        Raises:
+            ValueError: If the temperature override is invalid.
         """
         state = self.initialize_state(
             input_tokens=input_tokens,
@@ -653,25 +669,6 @@ class QDiffusion(nn.Module):
             "loss_mask": torch.cat([first_timestep_mask, second_timestep_mask], dim=0),
         }
 
-    def _compute_loss_weight(
-        self, timesteps: torch.Tensor, weighting: str
-    ) -> torch.Tensor:
-        """Converts sampled timesteps into per-sample loss weights.
-
-        Args:
-            timesteps: Sampled diffusion timesteps.
-            weighting: Weighting strategy name.
-
-        Returns:
-            torch.Tensor: A column vector of normalized per-sample weights.
-        """
-        num_timesteps = self.config.num_diffusion_timesteps
-        weight = {
-            "linear": num_timesteps - (timesteps - 1),
-            "constant": num_timesteps * torch.ones_like(timesteps),
-        }[weighting]
-        return weight[:, None].float() / num_timesteps
-
     def _mask_logits(self, logits: torch.Tensor) -> torch.Tensor:
         """Suppresses special-token logits before categorical sampling.
 
@@ -715,13 +712,14 @@ class QDiffusion(nn.Module):
         raise ValueError(f"Unexpected candidate tensor shape {tuple(tensor.shape)}.")
 
     def _sample_candidates(
-        self, logits: torch.Tensor, num_candidates: int
+        self, logits: torch.Tensor, num_candidates: int, *, temperature: float | None = None
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Samples proposal candidates from logits.
 
         Args:
             logits: Proposal logits for the current decode step.
             num_candidates: Number of candidates to sample per sequence.
+            temperature: Per-decode override for the configured proposal temperature.
 
         Returns:
             tuple[torch.Tensor, torch.Tensor]: A tuple ``(tokens, scores)`` shaped as
@@ -729,7 +727,7 @@ class QDiffusion(nn.Module):
         """
         samples, scores = stochastic_sample_from_categorical_n(
             logits,
-            temperature=self.config.proposal_temperature,
+            temperature=self.config.proposal_temperature if temperature is None else temperature,
             noise_scale=self.config.proposal_noise_scale,
             n=num_candidates,
         )
@@ -869,6 +867,8 @@ class QDiffusion(nn.Module):
         Returns:
             dict[str, Any]: Intermediate decode outputs before skeptical remasking.
         """
+        temperature = state.get("temperature")
+        validate_decode_temperature(temperature)
         output_tokens = state["output_tokens"].clone()
         output_scores = state["output_scores"].clone()
         output_masks = self.get_non_special_symbol_mask(
@@ -879,8 +879,9 @@ class QDiffusion(nn.Module):
         if logits.dtype != output_scores.dtype:
             logits = logits.type_as(output_scores)
 
+        sampling_options = {} if temperature is None else {"temperature": temperature}
         candidate_tokens, candidate_scores = self._sample_candidates(
-            logits, self.config.num_candidates
+            logits, self.config.num_candidates, **sampling_options
         )
         candidate_tokens = restore_candidate_context(
             output_tokens, candidate_tokens, output_masks
