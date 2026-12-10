@@ -25,7 +25,7 @@ TAIL_CASES = [
 @pytest.fixture(scope="module", autouse=True)
 def actual_distribution_source():
     source = Path(__file__).resolve().parents[1] / "src/kaiwu/torch_plugin/quantum_ai/qvae_dist_util.py"
-    assert Path(FactorialBernoulliUtil.entropy.__code__.co_filename).read_bytes() == source.read_bytes()
+    assert Path(FactorialBernoulliUtil.entropy.__code__.co_filename).read_text(encoding="utf-8") == source.read_text(encoding="utf-8")
 
 
 def decimal_entropy_reference(value):
