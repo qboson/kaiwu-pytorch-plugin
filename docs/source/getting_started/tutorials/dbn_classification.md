@@ -144,6 +144,19 @@ The `SupervisedDBNClassification` class provides three training modes: unsupervi
 :pyobject: SupervisedDBNClassification
 ```
 
+Both supervised modes expose the scikit-learn classifier interface. `predict` returns the original labels (including strings and nonconsecutive integers), and the columns of `predict_proba` follow `classes_`. For a fitted classifier:
+
+```python
+from sklearn.base import is_classifier
+from sklearn.metrics import get_scorer
+
+assert is_classifier(model)
+accuracy = model.score(X_test, y_test)
+negative_log_loss = get_scorer("neg_log_loss")(model, X_test, y_test)
+```
+
+Higher negative log loss scores indicate better probability estimates.
+
 ## Training and Evaluation
 
 - **Pretraining progress**: each RBM layer reports its objective loss; `RBMVisualizer` renders the learned weight filters at each layer and monitors weight gradients during training.
