@@ -212,16 +212,22 @@ export SDK_CODE="<your-sdk-code>"
 
 ### Step 3: Initialize License in Code
 
-Then initialize the license in your code:
+Then initialize the license in your code. Note that `import kaiwu as kw` does **not** auto-import the `license` submodule, so import it explicitly:
 
 ```python
 import os
-import kaiwu as kw
+from kaiwu.license import init
 
-kw.license.init(
+init(
     os.getenv("USER_ID"),
     os.getenv("SDK_CODE")
 )
+```
+
+Alternatively, run the interactive activation helper once from the repository root — it prompts for the credential pair with hidden input, activates, and verifies the license without exporting environment variables:
+
+```bash
+python example/license_activate.py
 ```
 
 > **Note:** Always keep credentials in environment variables, never hardcode them in source code, as they could be accidentally committed to version control. The credentials can be obtained from the <u>Kaiwu SDK page</u> on the QBoson platform.
