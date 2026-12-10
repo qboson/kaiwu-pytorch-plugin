@@ -261,20 +261,27 @@ class EquilibriumPropagation(nn.Module):
             last = len(self.layers) - 1
             for index, layer in enumerate(self.layers):
                 cols = slice(starts[index], starts[index + 1])
-                field = layer.bias_vector().detach().to(torch.float64)
+                # Move to CPU before promoting to float64 so accelerators without
+                # float64 support (e.g. MPS) work and cross-device inputs align.
+                field = layer.bias_vector().detach().cpu().to(torch.float64)
                 if index == 0:
-                    drive = layer.drive(inputs.reshape(1, -1).to(layer.weight.dtype))
-                    field = field + drive.reshape(-1).to(torch.float64)
+                    drive = layer.drive(
+                        inputs.reshape(1, -1).to(
+                            device=layer.weight.device,
+                            dtype=layer.weight.dtype,
+                        )
+                    )
+                    field = field + drive.detach().cpu().reshape(-1).to(torch.float64)
                 else:
                     # Symmetry counts each coupling twice in the quadratic form.
-                    block = 0.5 * layer.coupling().detach().to(torch.float64).cpu()
+                    block = 0.5 * layer.coupling().detach().cpu().to(torch.float64)
                     rows = slice(starts[index - 1], starts[index])
                     matrix[rows, cols] = block
                     matrix[cols, rows] = block.T
                 if index == last and beta > 0.0:
-                    field = field + beta * target.detach().to(torch.float64).reshape(-1)
+                    field = field + beta * target.detach().cpu().to(torch.float64).reshape(-1)
                 # The reference spin encodes the local field.
-                half_field = 0.5 * field.cpu()
+                half_field = 0.5 * field
                 matrix[cols, size] = half_field
                 matrix[size, cols] = half_field
         return matrix.numpy()
