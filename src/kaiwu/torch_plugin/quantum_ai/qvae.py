@@ -321,14 +321,12 @@ class QVAE(AutoEncoderBase):
             recon_loss = F.mse_loss(
                 recon_x, x.view(-1, self._input_dimension), reduction="sum"
             ) / x.size(0)
-        elif self.config.loss_type == "bernoulli":  # bernoulli
-            # recon_loss = F.binary_cross_entropy_with_logits(
-            #     recon_x,
-            #     x.view(-1, self._input_dimension),
-            #     reduction='sum'
-            # ) / x.size(0)
+        elif self.config.loss_type == "bernoulli":
             output_dist = FactorialBernoulliUtil(recon_x)
-            recon_loss = -output_dist.log_prob_per_var(x).sum(dim=1).mean()
+            log_prob = output_dist.log_prob_per_var(x)
+            # Accumulate low-precision pixel losses in FP32 before the batch mean.
+            sum_dtype = torch.float32 if log_prob.dtype in (torch.float16, torch.bfloat16) else None
+            recon_loss = -log_prob.sum(dim=1, dtype=sum_dtype).mean()
         else:
             raise ValueError(f"Unsupported loss type: {self.config.loss_type}")
 
