@@ -9,6 +9,12 @@
    :show-inheritance:
 ```
 
+## MAIFS feature counts
+
+For a `FeatureSelectionWrapper` instance, `num_selected()` returns the number
+of nonzero mask entries as a Python integer. It matches the length of
+`selected_indices()` even for `torch.float16` and `torch.bfloat16` masks.
+
 ## MAIFS QUBO and SDK energy conventions
 
 `QuadraticLinearSolver.solve(Q, l)` represents the binary objective
