@@ -207,15 +207,17 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         """Convert the Bernoulli part to Ising format.
 
         This method converts the Bernoulli part of the model to an equivalent
-        Ising model representation for optimization purposes.
+        Ising model representation for optimization purposes. It disables
+        autocast for the contractions that determine the Ising coefficients.
 
         Returns:
             numpy.ndarray: Ising matrix representation of the Bernoulli part.
         """
-        linear_term = self.quadratic_coef.t() @ (self.mu / self.var) + self.linear_bias
-        quadratic_term = (
-            self.quadratic_coef.t() @ self.diag_precision @ self.quadratic_coef
-        )
+        with torch.autocast(device_type=self.quadratic_coef.device.type, enabled=False):
+            linear_term = self.quadratic_coef.t() @ (self.mu / self.var) + self.linear_bias
+            quadratic_term = (
+                self.quadratic_coef.t() @ self.diag_precision @ self.quadratic_coef
+            )
         column_sums = torch.sum(quadratic_term, dim=0)
         num_nodes = self.num_bernoulli
         ising_mat = torch.zeros(
