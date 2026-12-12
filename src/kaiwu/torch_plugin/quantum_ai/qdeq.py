@@ -405,11 +405,11 @@ class QDEQ(nn.Module):
             self.last_jac_loss = self.jacobian_loss(new_z, z_star, cfg.jac_loss_vecs)
         # 3. Replace the one-step gradient with the implicit-function gradient.
         if new_z.requires_grad:
-            self._attach_implicit_backward(new_z, z_star)
+            return self._attach_implicit_backward(new_z, z_star)
         return new_z
 
-    def _attach_implicit_backward(self, new_z: torch.Tensor, z_star: torch.Tensor) -> None:
-        """Replaces the gradient ``g`` reaching ``new_z`` by the solution of ``y = J^T y + g``.
+    def _attach_implicit_backward(self, new_z: torch.Tensor, z_star: torch.Tensor) -> torch.Tensor:
+        """Returns a copy whose backward hook solves ``y = J^T y + g`` for incoming gradient ``g``.
 
         ``J = d new_z / d z_star``; this is the implicit function theorem
         gradient of Bai et al. (2019), Theorem 1. The linear fixed point is
@@ -422,9 +422,6 @@ class QDEQ(nn.Module):
         cfg = self.config
 
         def backward_hook(grad):
-            # The solver's vector-Jacobian products start at new_z again.
-            handle.remove()
-
             # y -> J^T y + g, evaluated with one vector-Jacobian product per call.
             def backward_map(y):
                 vjp = torch.autograd.grad(new_z, z_star, y, retain_graph=True, allow_unused=True)[0]
@@ -437,7 +434,10 @@ class QDEQ(nn.Module):
             # Autograd continues from new_z with the solved gradient.
             return solution
 
-        handle = new_z.register_hook(backward_hook)
+        # VJPs start at new_z, so they bypass the hook even on repeated backward passes.
+        output = new_z.clone()
+        output.register_hook(backward_hook)
+        return output
 
     def solve_fixed_point(
         self, func: Callable[[torch.Tensor], torch.Tensor], z0: torch.Tensor
