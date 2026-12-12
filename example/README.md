@@ -4,6 +4,22 @@
 
 From the repository root, run `python -m pip install .` to use the KPP version that ships with these examples. If you already have a compatible KPP version, keep it and follow the individual example’s instructions for any extra dependencies.
 
+### Offline feature selection
+
+`maifs_sparse_regression/run_sparse_regression.py` fits a linear model and
+selects three informative features from synthetic data with the CPU
+`local_search` solver. After installing the project as above, run it without a
+license or network connection:
+
+```bash
+python example/maifs_sparse_regression/run_sparse_regression.py
+```
+
+The output compares the selected features with the known signal and reports
+MSE on a separately generated test set. `--seed` changes the data seed.
+The cardinality parameter is a QUBO penalty rather than a universal exact-count
+guarantee; the default example is chosen to recover all three features.
+
 ### Examples of BoltzmannMachine and RestrictedBoltzmannMachine
 
 * `run_bm.py`: Demonstrates how to use the `BoltzmannMachine` class for model instantiation, sampling, objective function calculation, and parameter optimization. This is suitable for understanding the basic training workflow of a Boltzmann Machine, including sampling and gradient backpropagation.
