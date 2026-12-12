@@ -120,6 +120,35 @@ class TestImplicitGradient(unittest.TestCase):
         self.assertIsNotNone(self.layer.weight.grad)
         self.assertGreater(deq.get_last_stats()["backward_nstep"], 0)
 
+    def test_large_converged_sample_cannot_hide_an_inaccurate_gradient(self):
+        """Check the implicit equation and the shared weight update on a mixed batch."""
+        devices = ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"]
+        for device in devices:
+            for dtype in (torch.float32, torch.float64):
+                with self.subTest(device=device, dtype=dtype):
+                    layer = LinearLayer(dim=3).to(device=device, dtype=dtype)
+                    weight = layer.weight
+                    with torch.no_grad():
+                        weight.copy_(torch.diag(weight.new_tensor([0, 0.8, -0.8])))
+                    # The first row is solved immediately and contributes no weight
+                    # gradient. The second needs both eigenmodes. The third is zero.
+                    z = weight.new_tensor([[0, 0, 0], [0, 1, 1], [0, 0, 0]])
+                    g = weight.new_tensor([[2000, 0, 0], [0, 1, 1], [0, 0, 0]])
+                    x = (z - z @ weight.detach().T).requires_grad_()
+                    model = QDEQ(layer, LocalSearchSampler())
+                    model(x, z0=z).backward(g)
+
+                    eye = torch.eye(3, device=device, dtype=dtype)
+                    expected = torch.linalg.solve(eye - weight.detach().T, g.T).T
+                    torch.testing.assert_close(x.grad, expected, rtol=0.005, atol=1e-6)
+                    torch.testing.assert_close(weight.grad, expected.T @ z, rtol=0.005, atol=1e-6)
+                    mapped = x.grad @ weight.detach() + g
+                    errors = (mapped - x.grad).norm(dim=1) / (mapped.norm(dim=1) + 1e-9)
+                    self.assertLess(errors.max().item(), model.config.b_eps)
+                    self.assertAlmostEqual(
+                        model.get_last_stats()["backward_residual"], errors.max().item(), places=6
+                    )
+
     def test_eval_mode_builds_no_implicit_graph(self):
         """Evaluation without gradients attaches no backward hook."""
         deq = QDEQ(self.layer, LocalSearchSampler(), solve_config()).eval()

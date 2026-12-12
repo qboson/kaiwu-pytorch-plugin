@@ -50,7 +50,8 @@ class QDEQConfig:
 
         f_eps: Forward stopping tolerance.
 
-        b_eps: Backward stopping tolerance.
+        b_eps: Backward stopping tolerance. In relative mode, every sample
+            in a batch must meet this tolerance for early stopping.
 
         stop_mode: ``"rel"`` tracks ``||f(z) - z|| / ||f(z)||``;
             ``"abs"`` tracks ``||f(z) - z||``.
@@ -153,8 +154,18 @@ def _anderson_solver(
         f_hist[:, k % m] = func(x_hist[:, k % m].reshape_as(z0)).reshape(bsz, -1)
 
         nstep = k - 1
-        abs_res, rel_res = _residual_norms(f_hist[:, k % m] - x_hist[:, k % m], f_hist[:, k % m])
-        tracked = rel_res if config.stop_mode == "rel" else abs_res
+        image = f_hist[:, k % m]
+        residual = image - x_hist[:, k % m]
+        if config.stop_mode == "rel" and z0.ndim > 1:
+            # A large, already solved row can hide the error in another row
+            # under a single batch norm. Rank whole iterates by their worst row.
+            norm_dtype = torch.promote_types(residual.dtype, torch.float32)
+            row_error = residual.norm(dim=1, dtype=norm_dtype)
+            row_scale = image.norm(dim=1, dtype=norm_dtype)
+            tracked = (row_error / (row_scale + 1e-9)).amax().item()
+        else:
+            abs_res, rel_res = _residual_norms(residual, image)
+            tracked = rel_res if config.stop_mode == "rel" else abs_res
         # Iterations are not monotone, so the best iterate seen is returned.
         if tracked < best_res:
             best_res, best_z = tracked, x_hist[:, k % m].reshape_as(z0).clone()
@@ -501,6 +512,8 @@ class QDEQ(nn.Module):
         Returns:
             dict[str, float]: A copy with ``forward_nstep``, ``forward_residual``
             and ``forward_sampler_time`` (seconds); after
-            ``backward()`` also ``backward_nstep`` and ``backward_residual``.
+            ``backward()`` also ``backward_nstep`` and ``backward_residual``. The
+            backward residual is the largest per-sample relative residual in
+            relative mode and the full residual norm in absolute mode.
         """
         return dict(self._last_stats)
