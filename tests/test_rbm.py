@@ -122,5 +122,47 @@ class TestRestrictedBoltzmannMachine(unittest.TestCase):
         self.assertFalse(s_all_nograd.requires_grad)
 
 
+class TestRestrictedBoltzmannMachineInputValidation(unittest.TestCase):
+    def setUp(self) -> None:
+        self.num_visible = 3
+        self.num_hidden = 2
+        bm = RBM(self.num_visible, self.num_hidden)
+        bm.linear_bias.data = torch.FloatTensor([0.1, -0.2, 0.3, 0.4, -0.5])
+        bm.quadratic_coef.data = torch.FloatTensor(
+            [[0.5, -0.5], [0.0, 1.0], [-1.0, 0.25]]
+        )
+        self.bm = bm
+
+    def test_get_hidden_single_vector_is_one_row_batch(self):
+        single = torch.tensor([1.0, 0.0, 1.0])
+        out = self.bm.get_hidden(single)
+        self.assertEqual(out.shape, (1, self.num_visible + self.num_hidden))
+        self.assertTrue(torch.equal(out, self.bm.get_hidden(single.unsqueeze(0))))
+
+    def test_get_visible_single_vector_is_one_row_batch(self):
+        single = torch.tensor([1.0, 0.0])
+        out = self.bm.get_visible(single)
+        self.assertEqual(out.shape, (1, self.num_visible + self.num_hidden))
+        self.assertTrue(torch.equal(out, self.bm.get_visible(single.unsqueeze(0))))
+
+    def test_batch_input_keeps_distinct_rows(self):
+        batch = torch.tensor([[1.0, 0.0, 1.0], [0.0, 1.0, 0.0]])
+        out = self.bm.get_hidden(batch)
+        self.assertEqual(out.shape, (2, self.num_visible + self.num_hidden))
+        self.assertFalse(torch.equal(out[0], out[1]))
+
+    def test_invalid_rank_raises_value_error(self):
+        with self.assertRaises(ValueError):
+            self.bm.get_hidden(torch.zeros(2, 1, self.num_visible))
+        with self.assertRaises(ValueError):
+            self.bm.get_visible(torch.zeros(2, 1, self.num_hidden))
+
+    def test_mismatched_width_raises_value_error(self):
+        with self.assertRaises(ValueError):
+            self.bm.get_hidden(torch.zeros(1, self.num_visible + 1))
+        with self.assertRaises(ValueError):
+            self.bm.get_visible(torch.zeros(self.num_hidden + 1))
+
+
 if __name__ == "__main__":
     unittest.main()
