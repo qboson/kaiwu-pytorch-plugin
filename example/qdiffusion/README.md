@@ -59,6 +59,10 @@ the larger experiment workflow.
 - `dplm/train_workflow.py`: compatibility entrypoint for the full train/eval workflow
 - `dplm/eval_esm2_distances.py`: compatibility entrypoint for ESM2 distance evaluation
 
+The DPLM ESM adapter does not provide attention probabilities. Requests made
+with `output_attentions=True` raise `NotImplementedError`; leave the option
+disabled to run the example.
+
 If you want to read the actual implementation chain, start from `dplm/workflows/train.py`.
 
 Its end-to-end flow is:

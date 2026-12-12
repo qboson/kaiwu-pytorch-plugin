@@ -69,6 +69,9 @@ factory helper 间接接入。
 - `dplm/train_workflow.py`：完整训练与评估工作流的兼容入口
 - `dplm/eval_esm2_distances.py`：ESM2 distance 评估的兼容入口
 
+DPLM ESM 适配器不提供注意力概率；设置 `output_attentions=True` 时会抛出
+`NotImplementedError`。运行示例时请保持该选项关闭。
+
 如果你想看真正的实现链路，建议从 `dplm/workflows/train.py` 开始读。
 
 它的端到端流程如下：
