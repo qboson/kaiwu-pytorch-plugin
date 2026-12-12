@@ -25,6 +25,7 @@ from .usage_stats import (
     enable_usage_stats,
     disable_usage_stats,
     is_usage_stats_enabled,
+    reset_usage_stats,
 )
 
 # Preserve existing import paths and names stored in model files.
@@ -81,4 +82,5 @@ __all__ = [
     "enable_usage_stats",
     "disable_usage_stats",
     "is_usage_stats_enabled",
+    "reset_usage_stats",
 ]
