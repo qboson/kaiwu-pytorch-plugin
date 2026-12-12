@@ -28,12 +28,18 @@ except ImportError:  # pragma: no cover - direct script-path compatibility
     )
     from utils.runtime import seed_torch
 
-try:
-    import esm
-except ImportError as exc:  # pragma: no cover - import-time environment guard
-    raise SystemExit(
-        "Missing dependency 'esm'. Install facebookresearch/esm first, then rerun."
-    ) from exc
+_SUPPORTED_POOLING_MODES = frozenset({"mean", "cls", "bos", "eos"})
+
+
+def _load_esm_module():
+    """Import ``esm`` lazily so pure-PyTorch evaluation helpers stay testable."""
+    try:
+        import esm  # pylint: disable=import-outside-toplevel
+    except ImportError as exc:  # pragma: no cover - runtime optional dependency guard
+        raise SystemExit(
+            "Missing dependency 'esm'. Install facebookresearch/esm first, then rerun."
+        ) from exc
+    return esm
 
 
 @dataclass
@@ -149,6 +155,8 @@ def pair_records_by_header(
 def chunked(
     items: list[tuple[str, str]], batch_size: int
 ) -> Iterable[list[tuple[str, str]]]:
+    if batch_size <= 0:
+        raise ValueError(f"batch_size must be a positive integer, got {batch_size}.")
     for start in range(0, len(items), batch_size):
         yield items[start : start + batch_size]
 
@@ -156,6 +164,7 @@ def chunked(
 def load_esm2_model(
     model_name: str, device: torch.device
 ) -> tuple[torch.nn.Module, object]:
+    esm = _load_esm_module()
     print(f"Loading ESM2 model: {model_name} on {device}")
     if not hasattr(esm.pretrained, model_name):
         available = sorted(
@@ -181,6 +190,10 @@ def embed_sequences(
     batch_size: int,
     pooling: str,
 ) -> dict[str, torch.Tensor]:
+    if batch_size <= 0:
+        raise ValueError(f"batch_size must be a positive integer, got {batch_size}.")
+    if pooling not in _SUPPORTED_POOLING_MODES:
+        raise ValueError(f"Unsupported pooling mode: {pooling}")
     if not records:
         return {}
 
@@ -189,6 +202,8 @@ def embed_sequences(
         f"and pooling={pooling}"
     )
     batch_converter = alphabet.get_batch_converter()
+    prepend_bos = getattr(alphabet, "prepend_bos", True)
+    append_eos = getattr(alphabet, "append_eos", True)
     repr_layer = model.num_layers
     embeddings: dict[str, torch.Tensor] = {}
 
@@ -198,6 +213,12 @@ def embed_sequences(
                 (header, normalize_sequence(sequence))
                 for header, sequence in batch_records
             ]
+            for header, sequence in normalized_batch:
+                if not sequence:
+                    raise ValueError(
+                        f"Encountered empty sequence for header '{header}'."
+                    )
+
             _, _, tokens = batch_converter(normalized_batch)
             tokens = tokens.to(device)
 
@@ -205,23 +226,24 @@ def embed_sequences(
             token_representations = outputs["representations"][repr_layer]
             lengths = (tokens != alphabet.padding_idx).sum(dim=1)
 
-            for row_index, (header, sequence) in enumerate(normalized_batch):
-                seq_len = len(sequence)
-                if seq_len == 0:
-                    raise ValueError(
-                        f"Encountered empty sequence for header '{header}'."
-                    )
-
-                residue_repr = token_representations[row_index, 1 : seq_len + 1]
+            for row_index, (header, _) in enumerate(normalized_batch):
+                token_len = int(lengths[row_index].item())
+                start_index = 1 if prepend_bos else 0
+                end_index = token_len - 1 if append_eos else token_len
                 if pooling == "mean":
+                    if end_index <= start_index:
+                        raise ValueError(
+                            f"No residue tokens produced for header '{header}'."
+                        )
+                    residue_repr = token_representations[
+                        row_index, start_index:end_index
+                    ]
                     pooled = residue_repr.mean(dim=0)
                 elif pooling in {"cls", "bos"}:
                     pooled = token_representations[row_index, 0]
-                elif pooling == "eos":
-                    eos_index = int(lengths[row_index].item()) - 1
-                    pooled = token_representations[row_index, eos_index]
                 else:
-                    raise ValueError(f"Unsupported pooling mode: {pooling}")
+                    eos_index = token_len - 1
+                    pooled = token_representations[row_index, eos_index]
 
                 embeddings[header] = pooled.detach().cpu()
 
