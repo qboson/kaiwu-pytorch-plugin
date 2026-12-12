@@ -100,11 +100,21 @@ class AbstractBoltzmannMachine(torch.nn.Module):
 
         Args:
             sampler (kaiwu.core.OptimizerBase): Optimizer used for sampling from the model.
-                The sampler can be kaiwuSDK's CIM or other solvers.
+                The sampler can be kaiwuSDK's CIM or other solvers. It must
+                provide a callable ``solve(ising_matrix)`` method.
 
         Returns:
             torch.Tensor: Spins sampled from the model.
+
+        Raises:
+            TypeError: If ``sampler`` has no callable ``solve`` method.
         """
+        if not callable(getattr(sampler, "solve", None)):
+            raise TypeError(
+                "sampler must provide a callable solve(ising_matrix) method, "
+                f"got {type(sampler).__name__}"
+            )
+
         ising_mat = self.get_ising_matrix()
 
         # kpp stats: set _caller_context so kaiwu @track_data decorator
