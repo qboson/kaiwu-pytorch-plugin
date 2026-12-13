@@ -133,11 +133,12 @@ def main():
     print(f"Test accuracy: {accuracy * 100:.2f}%")
 
     # Optional: save results
-    if config.output_dir:
+    output_dir = pipeline.named_steps["qvae"].config.output_dir
+    if output_dir:
         results = {"test_accuracy": accuracy}
-        with open(os.path.join(config.output_dir, "results.json"), "w") as f:
+        with open(os.path.join(output_dir, "results.json"), "w") as f:
             json.dump(results, f, indent=2)
-        print(f"Results saved to {config.output_dir}")
+        print(f"Results saved to {output_dir}")
 
 
 if __name__ == "__main__":
