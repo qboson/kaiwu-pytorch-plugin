@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from math import ceil
+from numbers import Integral, Real
 
 import numpy as np
 import torch
@@ -95,18 +96,72 @@ class FeatureSelectionWrapper(nn.Module):
     ) -> None:
 
         super().__init__()
+        if not isinstance(model, nn.Module):
+            raise TypeError("model must be a torch.nn.Module")
+        if isinstance(feature_dim, bool) or not isinstance(feature_dim, Integral):
+            raise TypeError("feature_dim must be an integer")
+        if feature_dim <= 0:
+            raise ValueError("feature_dim must be positive")
+        if isinstance(lambda_reg, bool) or not isinstance(lambda_reg, Real):
+            raise TypeError("lambda_reg must be a real number")
+        if not np.isfinite(lambda_reg):
+            raise ValueError("lambda_reg must be finite")
+        if not isinstance(solver, str):
+            raise TypeError("solver must be a string")
+        if solver not in {"local_search", "sa", "kaiwu_cim"}:
+            raise ValueError(
+                "solver must be one of 'local_search', 'sa', or 'kaiwu_cim'"
+            )
+        if solver_kwargs is not None and not isinstance(solver_kwargs, Mapping):
+            raise TypeError("solver_kwargs must be a mapping")
+        if isinstance(input_feature_axis, bool) or not isinstance(
+            input_feature_axis, Integral
+        ):
+            raise TypeError("input_feature_axis must be an integer")
+        if mask_update_epochs is not None:
+            if isinstance(mask_update_epochs, bool) or not isinstance(
+                mask_update_epochs, Integral
+            ):
+                raise TypeError("mask_update_epochs must be an integer or None")
+            if mask_update_epochs <= 0:
+                raise ValueError("mask_update_epochs must be positive")
+        for name, value in (
+            ("min_selected_features", min_selected_features),
+            ("max_selected_features", max_selected_features),
+        ):
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, Integral)
+            ):
+                raise TypeError(f"{name} must be an integer")
+
         explicit_min = min_selected_features is not None
-        feature_dim = int(feature_dim)
         max_selected_features = (
             feature_dim
             if max_selected_features is None
-            else int(max_selected_features)
+            else max_selected_features
         )
         min_selected_features = (
             min(max(1, ceil(0.2 * feature_dim)), max_selected_features)
             if min_selected_features is None
-            else int(min_selected_features)
+            else min_selected_features
         )
+        for name, value in (
+            ("min_selected_features", min_selected_features),
+            ("max_selected_features", max_selected_features),
+        ):
+            if isinstance(value, bool) or not isinstance(value, Integral):
+                raise TypeError(f"{name} must be an integer")
+            if not 1 <= value <= feature_dim:
+                raise ValueError(f"{name} must be between 1 and feature_dim")
+        if min_selected_features > max_selected_features:
+            raise ValueError("min_selected_features cannot exceed max_selected_features")
+        if cardinality_k is not None:
+            if isinstance(cardinality_k, bool) or not isinstance(cardinality_k, Integral):
+                raise TypeError("cardinality_k must be an integer or None")
+            if cardinality_k > max_selected_features or (
+                explicit_min and cardinality_k < min_selected_features
+            ):
+                raise ValueError("cardinality_k must be within the selected-feature bounds")
 
         self.model = model
         self.feature_dim = feature_dim
@@ -114,7 +169,7 @@ class FeatureSelectionWrapper(nn.Module):
         self.cardinality_k = cardinality_k
         self.min_selected_features = min_selected_features
         self.max_selected_features = max_selected_features
-        self.solver = str(solver)
+        self.solver = solver
         self.solver_kwargs = {} if solver_kwargs is None else dict(solver_kwargs)
         self.mask_update_epochs = (
             None if mask_update_epochs is None else int(mask_update_epochs)

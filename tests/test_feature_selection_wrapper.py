@@ -4,6 +4,7 @@ import os
 import sys
 
 import numpy as np
+import pytest
 import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
@@ -27,6 +28,44 @@ if hasattr(kaiwu, "torch_plugin"):
 
 from kaiwu.torch_plugin import FeatureSelectionWrapper
 from kaiwu.torch_plugin.maifs import plugin
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "error"),
+    [
+        ({"feature_dim": 2.5}, TypeError),
+        ({"feature_dim": 0}, ValueError),
+        ({"lambda_reg": "1"}, TypeError),
+        ({"lambda_reg": float("inf")}, ValueError),
+        ({"solver": "unknown"}, ValueError),
+        ({"solver": None}, TypeError),
+        ({"solver_kwargs": []}, TypeError),
+        ({"input_feature_axis": 1.5}, TypeError),
+        ({"mask_update_epochs": 0}, ValueError),
+        ({"mask_update_epochs": 1.5}, TypeError),
+        ({"min_selected_features": 0}, ValueError),
+        ({"max_selected_features": 4}, ValueError),
+        ({"min_selected_features": 3, "max_selected_features": 2}, ValueError),
+        ({"cardinality_k": 2.5}, TypeError),
+        ({"cardinality_k": 4}, ValueError),
+    ],
+)
+def test_wrapper_rejects_invalid_constructor_arguments(kwargs, error) -> None:
+    with pytest.raises(error):
+        FeatureSelectionWrapper(nn.Identity(), feature_dim=3, **kwargs)
+
+
+def test_wrapper_rejects_non_module_model() -> None:
+    with pytest.raises(TypeError, match=r"model must be a torch\.nn\.Module"):
+        FeatureSelectionWrapper(object(), feature_dim=3)
+
+
+def test_cardinality_can_override_the_implicit_default_minimum() -> None:
+    selector = FeatureSelectionWrapper(
+        nn.Identity(), feature_dim=10, cardinality_k=1
+    )
+
+    assert selector.cardinality_k == 1
 
 
 def test_wrapper_applies_mask_before_base_model() -> None:
