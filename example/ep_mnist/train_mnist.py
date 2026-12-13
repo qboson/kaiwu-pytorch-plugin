@@ -116,9 +116,7 @@ def _accuracy(model, settings, loader):
                 print(json.dumps({"phase": "accuracy", "processed": processed,
                                   "total": len(loader.dataset)}), flush=True)
                 reported = time.perf_counter()
-    model._sa_seconds = getattr(model, "_sa_seconds", 0.0) + sampler.seconds
-    model._sa_calls = getattr(model, "_sa_calls", 0) + sampler.calls
-    return correct / len(loader.dataset)
+    return correct / len(loader.dataset), sampler.seconds, sampler.calls
 
 
 def _positive_int(value):
@@ -218,21 +216,37 @@ def _loaders(config, data_dir, include_test):
 def _metrics(model, settings, train, val):
     """Measure train and validation classification accuracy and error."""
     synchronize(model)
-    model._sa_seconds, model._sa_calls = 0.0, 0
     started = time.perf_counter()
-    train_accuracy = _accuracy(model, settings, train)
-    val_accuracy = _accuracy(model, settings, val)
+    train_accuracy, train_seconds, train_calls = _accuracy(model, settings, train)
+    val_accuracy, val_seconds, val_calls = _accuracy(model, settings, val)
     synchronize(model)
     elapsed = time.perf_counter() - started
+    sa_seconds = train_seconds + val_seconds
     return {
-        "eval_sa_seconds": model._sa_seconds,
-        "eval_non_sa_seconds": elapsed - model._sa_seconds,
-        "eval_sa_calls": model._sa_calls,
+        "eval_sa_seconds": sa_seconds,
+        "eval_non_sa_seconds": elapsed - sa_seconds,
+        "eval_sa_calls": train_calls + val_calls,
         "train_accuracy": train_accuracy,
         "train_error": 1.0 - train_accuracy,
         "val_accuracy": val_accuracy,
         "val_error": 1.0 - val_accuracy,
         "eval_seconds": elapsed,
+    }
+
+
+def _test_metrics(model, settings, test):
+    """Report the same test metrics for training and checkpoint evaluation."""
+    synchronize(model)
+    started = time.perf_counter()
+    accuracy, seconds, calls = _accuracy(model, settings, test)
+    synchronize(model)
+    elapsed = time.perf_counter() - started
+    return {
+        "test_accuracy": accuracy,
+        "test_seconds": elapsed,
+        "test_sa_seconds": seconds,
+        "test_sa_calls": calls,
+        "test_non_sa_seconds": elapsed - seconds,
     }
 
 
@@ -252,15 +266,7 @@ def _evaluate(args, checkpoint, output_dir):
         **_metrics(model, settings, train, val),
     }
     if test is not None:
-        synchronize(model)
-        model._sa_seconds, model._sa_calls = 0.0, 0
-        started = time.perf_counter()
-        result["test_accuracy"] = _accuracy(model, settings, test)
-        synchronize(model)
-        result["test_seconds"] = time.perf_counter() - started
-        result["test_sa_seconds"] = model._sa_seconds
-        result["test_sa_calls"] = model._sa_calls
-        result["test_non_sa_seconds"] = result["test_seconds"] - model._sa_seconds
+        result.update(_test_metrics(model, settings, test))
     _write_json(output_dir / "evaluation.json", result)
     print(json.dumps(result), flush=True)
 
@@ -318,15 +324,7 @@ def _train(args, output_dir):
         print(json.dumps(row), flush=True)
 
     if test is not None:
-        synchronize(model)
-        model._sa_seconds, model._sa_calls = 0.0, 0
-        started = time.perf_counter()
-        summary["test_accuracy"] = _accuracy(model, eval_settings, test)
-        synchronize(model)
-        summary["test_seconds"] = time.perf_counter() - started
-        summary["test_sa_seconds"] = model._sa_seconds
-        summary["test_sa_calls"] = model._sa_calls
-        summary["test_non_sa_seconds"] = summary["test_seconds"] - model._sa_seconds
+        summary.update(_test_metrics(model, eval_settings, test))
         _write_json(summary_path, summary)
     print(f"wrote {summary_path}", flush=True)
 
