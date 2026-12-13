@@ -16,6 +16,12 @@ LossFunction = Callable[[torch.Tensor, torch.Tensor], torch.Tensor]
 _CARDINALITY_PENALTY = 10.0
 
 
+def _validate_loss(loss: object) -> None:
+    """Check the loss callback contract before entering autograd."""
+    if not isinstance(loss, torch.Tensor) or loss.ndim != 0:
+        raise ValueError("loss_fn must return a scalar tensor")
+
+
 def _tensor_to_numpy(
     tensor: torch.Tensor,
     dtype: type | np.dtype | None = None,
@@ -220,8 +226,7 @@ class FeatureSelectionWrapper(nn.Module):
                 target_batch = target_batch.to(self.mask.device)
                 optimizer.zero_grad(set_to_none=True)
                 loss = loss_fn(self(input_batch), target_batch)
-                if loss.ndim != 0:
-                    raise ValueError("loss_fn must return a scalar tensor")
+                _validate_loss(loss)
                 loss.backward()
                 optimizer.step()
                 total_loss += float(loss.detach())
@@ -300,8 +305,7 @@ class FeatureSelectionWrapper(nn.Module):
                 self.model(self.apply_mask(input_all, continuous_mask)),
                 target_all,
             )
-            if loss.ndim != 0:
-                raise ValueError("loss_fn must return a scalar tensor")
+            _validate_loss(loss)
             gradient = torch.autograd.grad(
                 loss,
                 continuous_mask,
