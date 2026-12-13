@@ -44,7 +44,7 @@ def main() -> None:
     """Runs the example."""
     args = parse_args()
     torch.manual_seed(args.seed)
-    loaders = build_loaders(args.data_path)
+    loaders = build_loaders(args.data_path, shuffle_seed=args.seed)
     sampler = build_sampler(args.sampler, args.seed)
     model = DEQForecaster(96, 96, sampler, build_config())
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)

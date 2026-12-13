@@ -59,10 +59,14 @@ def build_loaders(
     batch_size: int = 32,
     train_stride: int = 4,
     eval_stride: int = 8,
+    *,
+    shuffle_seed: int | None = None,
 ) -> dict[str, DataLoader]:
     """Builds train / val / test loaders for the standard ETTh1 split.
 
     Strides above 1 subsample the windows to keep the example small.
+    Set shuffle_seed to isolate training order from solver randomness. The
+    generator advances across epochs. None retains PyTorch's default stream.
     """
     if not data_path.exists():
         raise FileNotFoundError(
@@ -84,7 +88,12 @@ def build_loaders(
     for split, (begin, end) in bounds.items():
         stride = train_stride if split == "train" else eval_stride
         windows = ETTh1Windows(scaled[begin:end], seq_len, pred_len, stride)
-        loaders[split] = DataLoader(windows, batch_size=batch_size, shuffle=split == "train")
+        generator = None
+        if split == "train" and shuffle_seed is not None:
+            generator = torch.Generator().manual_seed(shuffle_seed)
+        loaders[split] = DataLoader(
+            windows, batch_size=batch_size, shuffle=split == "train", generator=generator
+        )
     return loaders
 
 
