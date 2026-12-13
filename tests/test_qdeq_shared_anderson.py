@@ -8,8 +8,6 @@ from unittest.mock import Mock
 import pytest
 import torch
 
-from kaiwu.torch_plugin.quantum_ai import qdeq
-
 
 def example():
     path = Path(__file__).resolve().parents[1] / "example/qdeq/simple/etth1_common.py"
@@ -22,6 +20,10 @@ def example():
 @pytest.mark.parametrize("stop", ["abs", "rel"])
 @pytest.mark.parametrize("history", [2, 128])
 def test_forward_delegates_with_its_own_budget(monkeypatch, history, stop):
+    # Other suites reload the plugin during collection. Resolve the module
+    # together with the example so the spy observes the same solver.
+    from kaiwu.torch_plugin.quantum_ai import qdeq
+
     cfg = qdeq.QDEQConfig(f_thres=5, f_eps=1e-12, b_thres=9, b_eps=0.1,
                            anderson_m=history, stop_mode=stop)
     baseline = example().AndersonDEQ(torch.nn.Identity(), cfg)
@@ -42,6 +44,8 @@ def test_forward_delegates_with_its_own_budget(monkeypatch, history, stop):
 
 
 def test_short_solve_does_not_allocate_unused_history(monkeypatch):
+    from kaiwu.torch_plugin.quantum_ai import qdeq
+
     initial = torch.zeros(2, 3)
     allocate = Mock(wraps=torch.zeros)
     monkeypatch.setattr(torch, "zeros", allocate)
