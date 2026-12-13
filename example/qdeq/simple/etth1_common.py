@@ -278,8 +278,11 @@ def evaluate(model: DEQForecaster, loader: DataLoader) -> dict[str, float]:
     squared, absolute, count, steps = 0.0, 0.0, 0, []
     for history, target in loader:
         forecast = model(history)
-        squared += torch.sum((forecast - target) ** 2).item()
-        absolute += torch.sum(torch.abs(forecast - target)).item()
+        # Widen before subtraction and squaring, not just the final reduction.
+        metric_dtype = torch.float32 if forecast.device.type == "mps" else torch.float64
+        residual = forecast.to(metric_dtype) - target
+        squared += residual.square().sum().item()
+        absolute += residual.abs().sum().item()
         count += target.numel()
         steps.append(model.deq.get_last_stats()["forward_nstep"])
     return {"mse": squared / count, "mae": absolute / count, "steps": float(np.mean(steps))}
