@@ -126,6 +126,9 @@ The unified evaluation entry point is `evaluate_benchmark.py`. Use `--metrics` t
 | dpt               | DPT pseudotime and trajectory consistency, assessing whether the representation can produce a reasonable ordering of cell development or state transitions.             |
 | all               | Run all of the above evaluation items.                                                                                                                                  |
 
+Missing optional scIB or scGraph dependencies are reported as skipped.
+If an installed backend fails during evaluation, the command exits with an error.
+
 Run clustering evaluation only:
 
 ```bash
