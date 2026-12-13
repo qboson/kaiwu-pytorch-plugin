@@ -166,6 +166,10 @@ class Trainer:
 
     def train(self, run_tsne=False, compute_energy=False, tsne_interval=10, generate_animation=False):
         """执行完整训练流程"""
+        # Histories belong to one model run; callers may still hold prior lists.
+        self.train_losses = []
+        self.test_losses = []
+
         logger.info(f"Start training {self.config.type}")
         self._setup_data()
         self._create_model()
