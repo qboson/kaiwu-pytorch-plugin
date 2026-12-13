@@ -36,25 +36,43 @@ from kaiwu.classical import SimulatedAnnealingOptimizer
 from kaiwu.torch_plugin import EPConv2d, EPLinear, EquilibriumPropagation
 
 
-def _load_splits(data_dir, n_val, seed, include_test=True):
-    """Return MNIST train, validation and test arrays.
+def _load_splits(data_dir, n_val, seed, include_test=True, limit_train=None, limit_eval=None):
+    """Return only the requested MNIST rows after splitting byte images.
 
-    The official 10000 test images are the test split. ``n_val`` images drawn
-    at random from the 60000 training images are held out for validation.
+    The official test images are the test split. Validation rows are drawn from
+    the training images. Limits are applied while images are byte tensors, before
+    allocating normalized float32 matrices.
     """
     train = MNIST(data_dir, train=True, download=True)
     if not 0 < n_val < len(train):
         raise ValueError("validation size must be smaller than the training set")
-    features = train.data.reshape(len(train.data), -1).numpy().astype(np.float32) / 255.0
-    labels = train.targets.numpy()
-    order = np.random.default_rng(seed).permutation(len(features))
-    val, fit = order[:n_val], order[n_val:]
+
+    def normalize_rows(dataset, indices):
+        """Normalize selected byte rows and preserve their labels."""
+        indices = torch.as_tensor(indices, dtype=torch.long)
+        images = dataset.data.reshape(len(dataset.data), -1)[indices]
+        features = images.numpy().astype(np.float32) / 255.0
+        labels = dataset.targets[indices].numpy()
+        return features, labels
+
+    order = np.random.default_rng(seed).permutation(len(train))
+    val_indices = order[:n_val]
+    fit_indices = order[n_val:]
+    if limit_train is not None:
+        fit_indices = fit_indices[:limit_train]
+    if limit_eval is not None:
+        val_indices = val_indices[:limit_eval]
+    train_split = normalize_rows(train, fit_indices)
+    val_split = normalize_rows(train, val_indices)
+
     test_split = None
     if include_test:
         test = MNIST(data_dir, train=False, download=True)
-        test_x = test.data.reshape(len(test.data), -1).numpy().astype(np.float32) / 255.0
-        test_split = (test_x, test.targets.numpy())
-    return (features[fit], labels[fit]), (features[val], labels[val]), test_split
+        test_indices = np.arange(len(test))
+        if limit_eval is not None:
+            test_indices = test_indices[:limit_eval]
+        test_split = normalize_rows(test, test_indices)
+    return train_split, val_split, test_split
 
 
 def _build_model(args):
@@ -70,10 +88,10 @@ def _build_model(args):
     return model.to(getattr(args, "device", "cpu"))
 
 
-def _dataset(split, limit):
-    """Convert a split to a dataset, optionally retaining its first rows."""
+def _dataset(split):
+    """Wrap an already selected and normalized split as a tensor dataset."""
     features, labels = split
-    return TensorDataset(torch.from_numpy(features[:limit]), torch.from_numpy(labels[:limit]))
+    return TensorDataset(torch.from_numpy(features), torch.from_numpy(labels))
 
 
 def _spin_targets(labels):
@@ -201,12 +219,13 @@ def _train_epoch(model, sampler, optimizer, loader, beta):
 def _loaders(config, data_dir, include_test):
     """Build evaluation loaders with consistent split and subset limits."""
     train, val, test = _load_splits(
-        data_dir, config.n_val, config.split_seed, include_test=include_test
+        data_dir, config.n_val, config.split_seed, include_test=include_test,
+        limit_train=config.limit_train, limit_eval=config.limit_eval,
     )
-    train = _dataset(train, config.limit_train)
-    val = _dataset(val, config.limit_eval)
+    train = _dataset(train)
+    val = _dataset(val)
     test_loader = None if test is None else DataLoader(
-        _dataset(test, config.limit_eval), batch_size=config.batch_size
+        _dataset(test), batch_size=config.batch_size
     )
     return (
         DataLoader(train, batch_size=config.batch_size),
