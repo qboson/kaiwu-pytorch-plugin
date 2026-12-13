@@ -250,14 +250,7 @@ class Trainer:
 
                 # 可视化 (保留原逻辑)
                 if step % 10 == 0:
-                    plt.figure(figsize=(8, 4))
-                    plt.subplot(1, 2, 1)
-                    plt.imshow(self.bm_net.quadratic_coef.detach().cpu().numpy())
-                    plt.title("Weights")
-                    plt.subplot(1, 2, 2)
-                    plt.imshow(self.bm_net.quadratic_coef.grad.cpu().numpy())
-                    plt.title("Gradients")
-                    plt.show()
+                    self._show_diagnostics()
 
                 optimizer.step()
                 scheduler.step()
@@ -273,3 +266,15 @@ class Trainer:
 
         pool.close()
         pool.join()
+
+    def _show_diagnostics(self):
+        """Display the current parameters without retaining old matrix images."""
+        figure, (weights, gradients) = plt.subplots(1, 2, figsize=(8, 4))
+        try:
+            weights.imshow(self.bm_net.quadratic_coef.detach().cpu().numpy())
+            weights.set_title("Weights")
+            gradients.imshow(self.bm_net.quadratic_coef.grad.cpu().numpy())
+            gradients.set_title("Gradients")
+            plt.show()
+        finally:
+            plt.close(figure)
