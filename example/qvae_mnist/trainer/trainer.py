@@ -7,7 +7,9 @@ training loop, and result saving for QVAE models.
 """
 
 import os
+from contextlib import nullcontext
 from datetime import datetime
+from tempfile import TemporaryDirectory
 import torch
 import numpy as np
 from tqdm import tqdm
@@ -182,39 +184,41 @@ class Trainer:
         logger.info(f"Test labels - unique: {np.unique(y_test)}, count: {len(y_test)}")
         logger.info(f"Test labels distribution: {np.bincount(y_test)}")
 
-        tsne_frames = []
+        # Only clean up frames created by this run, even if rendering fails.
+        frames = (
+            TemporaryDirectory(dir=self.output_dir, prefix="tsne_frames_")
+            if generate_animation else nullcontext()
+        )
+        with frames as frame_dir:
+            tsne_frames = []
 
-        epoch_pbar = tqdm(range(1, self.config.num_epochs + 1), desc="Training Progress")
-        for epoch in epoch_pbar:
-            train_loss = self.tuner.train(epoch)
-            if hasattr(train_loss, 'item'):
-                train_loss = train_loss.item()
-            self.train_losses.append(train_loss)
+            epoch_pbar = tqdm(range(1, self.config.num_epochs + 1), desc="Training Progress")
+            for epoch in epoch_pbar:
+                train_loss = self.tuner.train(epoch)
+                if hasattr(train_loss, 'item'):
+                    train_loss = train_loss.item()
+                self.train_losses.append(train_loss)
 
-            test_loss, input_data, output_data, label_list = self.tuner.test()
-            if hasattr(test_loss, 'item'):
-                test_loss = test_loss.item()
-            self.test_losses.append(test_loss)
+                test_loss, input_data, output_data, label_list = self.tuner.test()
+                if hasattr(test_loss, 'item'):
+                    test_loss = test_loss.item()
+                self.test_losses.append(test_loss)
 
-            epoch_pbar.set_description(f"Epoch {epoch}/{self.config.num_epochs} - Train Loss: {train_loss:.2f}, Test Loss: {test_loss:.2f}")
+                epoch_pbar.set_description(f"Epoch {epoch}/{self.config.num_epochs} - Train Loss: {train_loss:.2f}, Test Loss: {test_loss:.2f}")
 
-            if epoch % (self.config.num_epochs // 10) == 0 or epoch == self.config.num_epochs:
-                self._save_reconstruction(epoch, input_data, output_data)
-                logger.info(f"Epoch {epoch}: Train Loss={train_loss:.4f}, Test Loss={test_loss:.4f}")
+                if epoch % (self.config.num_epochs // 10) == 0 or epoch == self.config.num_epochs:
+                    self._save_reconstruction(epoch, input_data, output_data)
+                    logger.info(f"Epoch {epoch}: Train Loss={train_loss:.4f}, Test Loss={test_loss:.4f}")
 
-            if generate_animation and (epoch % tsne_interval == 0 or epoch == self.config.num_epochs):
-                frame_path = self._save_tsne_frame(epoch)
-                tsne_frames.append(frame_path)
+                if generate_animation and (epoch % tsne_interval == 0 or epoch == self.config.num_epochs):
+                    frame_path = self._save_tsne_frame(epoch, frame_dir)
+                    tsne_frames.append(frame_path)
 
-        self.tuner.save_model(config_string=f"final_{self.config.type}")
-        self._plot_training_curve()
+            self.tuner.save_model(config_string=f"final_{self.config.type}")
+            self._plot_training_curve()
 
-        if generate_animation and tsne_frames:
-            create_tsne_animation(tsne_frames, output_path=self.output_dir)
-            import shutil
-            frame_dir = os.path.join(self.output_dir, "temp_tsne_frames")
-            if os.path.exists(frame_dir):
-                shutil.rmtree(frame_dir)
+            if generate_animation and tsne_frames:
+                create_tsne_animation(tsne_frames, output_path=self.output_dir)
 
         if run_tsne:
             logger.info("Generating t-SNE visualization...")
@@ -321,12 +325,10 @@ class Trainer:
 
         return df_tsne, final_save_path, training_status
 
-    def _save_tsne_frame(self, epoch):
+    def _save_tsne_frame(self, epoch, frame_dir):
         """
         保存单个epoch的t-SNE帧到临时文件夹
         """
-        frame_dir = os.path.join(self.output_dir, "temp_tsne_frames")
-        os.makedirs(frame_dir, exist_ok=True)
         frame_path = os.path.join(frame_dir, f"tsne_epoch_{epoch:03d}.png")
 
         # 调用 t_SNE 生成帧（不显示）
