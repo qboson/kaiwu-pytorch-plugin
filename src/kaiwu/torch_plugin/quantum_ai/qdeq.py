@@ -459,8 +459,7 @@ class QDEQ(nn.Module):
         cfg = self.config
         return _ising_fixed_point_solver(func, z0, self.sampler, cfg, cfg.f_thres, cfg.f_eps)
 
-    @contextlib.contextmanager
-    def solve_context(self):
+    def solve_context(self) -> contextlib.AbstractContextManager:
         """Use batch statistics without recording intermediate solver probes.
 
         Training BatchNorm layers still normalize each trial using the trial
@@ -468,6 +467,11 @@ class QDEQ(nn.Module):
         Override this context for other stateful layers. As with switching
         training modes, avoid concurrent calls on the same layer instance.
         """
+        return self._batchnorm_context()
+
+    @contextlib.contextmanager
+    def _batchnorm_context(self):
+        """Temporarily disable BatchNorm buffer writes during solver iterations."""
         tracked = []
         try:
             modules = self.layer.modules() if isinstance(self.layer, nn.Module) else ()
