@@ -11,6 +11,7 @@ from scipy.ndimage import shift
 import matplotlib.pyplot as plt
 import seaborn as sns
 
+from scipy.sparse import issparse
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.utils import gen_even_slices
 from sklearn.datasets import load_digits
@@ -30,6 +31,14 @@ from kaiwu.torch_plugin._kaiwu_compat import PrecisionReducer
 def _ensure_result_dir():
     """确保 result 文件夹存在"""
     os.makedirs("results", exist_ok=True)
+
+
+def _visible_rows(data, rows, device):
+    """Only materialize the current slice of a sparse feature matrix."""
+    batch = data[rows]
+    if issparse(batch):
+        batch = batch.toarray()
+    return torch.as_tensor(batch, dtype=torch.float32, device=device)
 
 
 class RBMRunner(TransformerMixin, BaseEstimator):
@@ -101,7 +110,7 @@ class RBMRunner(TransformerMixin, BaseEstimator):
         """
         训练RBM模型
         Args:
-            X: 训练数据，形状为 (n_samples, n_features)
+            X: 稠密数组或 SciPy 稀疏矩阵，形状为 (n_samples, n_features)
             y: 忽略，为兼容scikit-learn接口
         """
         # 初始化受限玻尔兹曼机（RBM）模型
@@ -121,14 +130,15 @@ class RBMRunner(TransformerMixin, BaseEstimator):
         batch_slices = list(
             gen_even_slices(n_batches * self.batch_size, n_batches, n_samples=n_samples)
         )
-        X_torch = torch.FloatTensor(X).to(self.device)  # 转为torch张量并移动到设备
+        # CSR supports row slicing even when the input was COO or CSC.
+        features = X.tocsr() if issparse(X) else torch.FloatTensor(X).to(self.device)
         idx = 0
 
         # 训练循环
         for iteration in range(1, self.n_iter + 1):
             for step, batch_slice in enumerate(batch_slices):
                 idx += 1
-                x = X_torch[batch_slice]  # 获取当前batch数据
+                x = _visible_rows(features, batch_slice, self.device)
 
                 x = rbm.get_hidden(x)  # 正相（计算隐层激活）
                 s = rbm.sample(self.sampler)  # 负相（采样重构数据）
@@ -251,6 +261,17 @@ class RBMRunner(TransformerMixin, BaseEstimator):
         """
         if self.rbm is None:
             raise ValueError("RBM model not trained yet. Call fit first.")
+        if issparse(X):
+            X = X.tocsr()
+            features = np.empty((X.shape[0], self.rbm.num_hidden), dtype=np.float32)
+            with torch.no_grad():
+                for start in range(0, X.shape[0], self.batch_size):
+                    rows = slice(start, start + self.batch_size)
+                    batch = _visible_rows(X, rows, self.device)
+                    joint = self.rbm.get_hidden(batch)
+                    features[rows] = joint[:, self.rbm.num_visible:].cpu().numpy()
+            return features
+
         X_torch = torch.FloatTensor(X).to(self.device)
         with torch.no_grad():
             hidden_output = self.rbm.get_hidden(X_torch)
