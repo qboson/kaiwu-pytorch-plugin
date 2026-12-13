@@ -19,13 +19,41 @@ from utils.loadMNIST import loadMNIST
 
 def flatten_dataloader(dataloader):
     """Convert a DataLoader to flattened numpy arrays."""
-    X_list, y_list = [], []
+    # The normal MNIST loaders have a known sample count. Copy batches into
+    # their final rows right away: NumPy views can alias reusable collate buffers.
+    try:
+        count = len(dataloader.sampler)
+    except (AttributeError, TypeError):
+        count = 0
+    chunks = []
+    used = 0
     for data, labels in dataloader:
-        X_list.append(data.view(data.size(0), -1).numpy())
-        y_list.append(labels.numpy())
-    X = np.vstack(X_list)
-    y = np.concatenate(y_list)
-    return X, y
+        x = data.detach().flatten(start_dim=1).cpu().numpy()
+        y = labels.detach().cpu().numpy()
+        if len(y) != len(x):
+            raise ValueError("Expected one label per input row")
+        if not chunks:
+            capacity = max(count, len(x))
+            chunks.append((np.empty((capacity, x.shape[1]), dtype=x.dtype),
+                           np.empty((capacity, *y.shape[1:]), dtype=y.dtype)))
+        features, targets = chunks[0]
+        end = used + len(x)
+        if (len(chunks) == 1 and end <= len(features)
+                and x.dtype == features.dtype and y.dtype == targets.dtype
+                and x.shape[1:] == features.shape[1:] and y.shape[1:] == targets.shape[1:]):
+            features[used:end] = x
+            targets[used:end] = y
+            used = end
+        else:
+            # Unknown-length streams and samplers yielding more than advertised.
+            chunks.append((x.copy(), y.copy()))
+    if not chunks:
+        raise ValueError("Cannot flatten an empty loader")
+    features, targets = chunks[0]
+    if len(chunks) == 1:
+        return features[:used], targets[:used]
+    chunks[0] = (features[:used], targets[:used])
+    return tuple(np.concatenate(parts) for parts in zip(*chunks))
 
 
 def main():
