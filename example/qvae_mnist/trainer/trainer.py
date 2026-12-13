@@ -171,16 +171,8 @@ class Trainer:
         self._create_model()
         self._setup_tuner()
 
-        # 提取测试集标签（用于能量可视化）
-        y_test = []
-        for _, labels in self.test_loader:
-            y_test.extend(labels.numpy().tolist())
-        y_test = np.array(y_test)
-
-    
-        # 调试信息
-        logger.info(f"Test labels - unique: {np.unique(y_test)}, count: {len(y_test)}")
-        logger.info(f"Test labels distribution: {np.bincount(y_test)}")
+        # Read labels alongside their energies below. Iterating a loader
+        # separately can change the row order and consumes another RNG draw.
 
         tsne_frames = []
 
@@ -222,7 +214,9 @@ class Trainer:
 
         if compute_energy:
             logger.info("Compute BM energy for each sample...")
-            energies = self.compute_energy(self.model, self.test_loader)
+            energies, y_test = self._energy_rows(self.model, self.test_loader)
+            classes, counts = np.unique(y_test, return_counts=True)
+            logger.info(f"Test labels distribution: {dict(zip(classes, counts))}")
             self._save_energy_plot(energies, y_test, output_path=self.output_dir)
 
         logger.info(f"{self.config.type} training completed")
@@ -366,14 +360,21 @@ class Trainer:
 
     def compute_energy(self, model, dataloader):
         """Compute BM energy for each sample in dataloader."""
+        energies, _ = self._energy_rows(model, dataloader, include_labels=False)
+        return energies
+
+    def _energy_rows(self, model, dataloader, include_labels=True):
+        """Collect energy and optional labels from the same loader iteration."""
         model.eval()
-        energies = []
+        energies, labels = [], []
         with torch.no_grad():
-            for x, _ in dataloader:
+            for x, target in dataloader:
                 x = x.to(next(model.parameters()).device)
                 energy = model.energy(x, self.config.loss_type)
-                energies.extend(energy.cpu().numpy().tolist())
-        return energies
+                energies.extend(energy.cpu().tolist())
+                if include_labels:
+                    labels.extend(target.detach().cpu().reshape(-1).tolist())
+        return energies, labels
 
     # def get_classifier_pipeline(self, feature_type='q', **classifier_kwargs):
     #     extractor = FeatureExtractor(self.model, feature_type)
