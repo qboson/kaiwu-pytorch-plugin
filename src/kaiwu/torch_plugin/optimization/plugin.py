@@ -173,6 +173,10 @@ class FeatureSelectionWrapper(nn.Module):
             The masked input tensor.
         """
         resolved_mask = self.mask if mask is None else mask
+        # Backward for a differentiable input needs the original hard mask,
+        # even if update_mask refreshes the registered buffer in the meantime.
+        if mask is None and torch.is_grad_enabled() and input_feature.requires_grad:
+            resolved_mask = resolved_mask.clone()
         return input_feature * self._mask_view(input_feature, resolved_mask)
 
     def forward(self, input_feature: torch.Tensor) -> torch.Tensor:
