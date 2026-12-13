@@ -144,10 +144,11 @@ class EPConv2d(nn.Module):
         """Return the ``(in_features, out_features)`` matrix of :meth:`drive`.
 
         The convolution is linear, so applying it to the identity basis gives
-        its dense matrix.
+        its dense matrix. Retain the parameter precision even under autocast.
         """
         basis = torch.eye(self.in_features, dtype=self.weight.dtype, device=self.weight.device)
-        return self.drive(basis)
+        with torch.autocast(device_type=self.weight.device.type, enabled=False):
+            return self.drive(basis)
 
     def bias_vector(self) -> torch.Tensor:
         """Return the bias of every spin, one value per output position."""
