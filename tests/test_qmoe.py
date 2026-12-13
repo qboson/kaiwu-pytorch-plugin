@@ -1,5 +1,6 @@
 """License-free QMoE objective, routing, sparse execution and gradient tests."""
 
+import importlib
 from contextlib import contextmanager
 from unittest.mock import Mock
 
@@ -12,6 +13,19 @@ import kaiwu.torch_plugin as plugin
 from kaiwu.torch_plugin import IsingMoERouter, QMoEConfig, QMoELayer
 from kaiwu.torch_plugin._kaiwu_compat import qubo_matrix_to_ising_matrix
 from test_qdeq import LocalSearchSampler
+
+
+@pytest.fixture(autouse=True)
+def live_plugin_names():
+    """Rebind the imported plugin names before each test.
+
+    Other test modules delete ``kaiwu.torch_plugin*`` from ``sys.modules`` while
+    they are collected, so names bound when this module is imported can belong
+    to a stale generation once a test runs in the full suite.
+    """
+    global plugin, QMoEConfig, IsingMoERouter, QMoELayer
+    plugin = importlib.import_module("kaiwu.torch_plugin")
+    QMoEConfig, IsingMoERouter, QMoELayer = plugin.QMoEConfig, plugin.IsingMoERouter, plugin.QMoELayer
 
 
 def routing_energy(scores, mask, coupling, cfg):
