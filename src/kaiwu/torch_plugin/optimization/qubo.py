@@ -506,6 +506,38 @@ class QuadraticLinearSolver:
         )
         return self.qubo_matrix_to_ising_matrix(qubo_matrix)
 
+    def solve_with_offset(
+        self,
+        quadratic_matrix: np.ndarray,
+        linear_vector: np.ndarray,
+    ) -> tuple[np.ndarray, float]:
+        """Convert a binary objective while retaining its absolute energy scale.
+
+        Args:
+            quadratic_matrix: Quadratic term ``Q`` used by :meth:`solve`.
+            linear_vector: Linear term ``l`` used by :meth:`solve`.
+
+        Returns:
+            The same positive Ising matrix ``M`` as :meth:`solve` and a scalar
+            ``offset``. For either auxiliary-spin sign and
+            ``x = (s[:-1] * s[-1] + 1) / 2``, the original objective
+            ``0.5 * x.T @ Q @ x + l @ x`` equals ``s.T @ M @ s + offset``.
+            Use the unscaled matrix here, before any solver-specific rescaling.
+
+        Examples:
+            >>> solver = QuadraticLinearSolver()
+            >>> matrix, offset = solver.solve_with_offset(np.zeros((1, 1)), np.array([4.]))
+            >>> spins = np.array([1., 1.])
+            >>> float(spins @ matrix @ spins + offset)
+            4.0
+        """
+        matrix = self.solve(quadratic_matrix, linear_vector)
+        # The all-zero binary assignment has zero objective and maps to
+        # negative variable spins with the auxiliary spin fixed to +1.
+        zero = -np.ones(matrix.shape[0])
+        zero[-1] = 1.0
+        return matrix, -float(zero @ matrix @ zero)
+
 
 def _to_kaiwu_ising_matrix(ising_matrix: np.ndarray) -> np.ndarray:
     """Map the positive spin objective to the SDK's symmetric negative Hamiltonian."""
