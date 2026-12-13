@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import os
 
 
@@ -17,10 +19,12 @@ def _init_kaiwu_license_from_env() -> None:
     import kaiwu.license as license_manager
 
     try:
-        license_manager.init(user_id, sdk_code)
-    except Exception as exc:
+        # SDK output and exception text can contain activation credentials.
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            license_manager.init(user_id, sdk_code)
+    except Exception:
         raise RuntimeError(
             "Kaiwu license initialization failed. Check whether LICENSE_USER_ID "
             "and LICENSE_SDK_CODE are correct, and whether the machine can reach "
             "the Kaiwu license server."
-        ) from exc
+        ) from None
