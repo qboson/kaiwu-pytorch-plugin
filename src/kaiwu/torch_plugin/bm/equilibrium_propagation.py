@@ -149,6 +149,41 @@ class EPConv2d(nn.Module):
         basis = torch.eye(self.in_features, dtype=self.weight.dtype, device=self.weight.device)
         return self.drive(basis)
 
+    def sparse_coupling(self) -> torch.Tensor:
+        """Return the convolution's input-by-output couplings as sparse COO.
+
+        Construct edges directly from receptive fields, omitting padding.
+        Storage scales with actual connections. Zero weights retain their
+        structural edges and gradients. For flattened inputs x, the drive is
+        ``torch.sparse.mm(layer.sparse_coupling().t(), x.t()).t()``.
+        """
+        device = self.weight.device
+        channels, height, width = self.in_shape
+        outputs, out_height, out_width = self.out_shape
+
+        def links(size, out_size, kernel_size):
+            # Each pair of output and kernel positions determines one input.
+            positions = torch.arange(out_size, device=device)
+            offsets = torch.arange(kernel_size, device=device)
+            source = positions[:, None] * self.stride + offsets - self.padding
+            dest, kernel = torch.where((source >= 0) & (source < size))
+            return source[dest, kernel], dest, kernel
+
+        iy, oy, ky = links(height, out_height, self.weight.shape[2])
+        ix, ox, kx = links(width, out_width, self.weight.shape[3])
+        inputs, filters, y, x = torch.meshgrid(
+            torch.arange(channels, device=device), torch.arange(outputs, device=device),
+            torch.arange(len(iy), device=device), torch.arange(len(ix), device=device),
+            indexing="ij",
+        )
+        rows = (inputs * height + iy[y]) * width + ix[x]
+        cols = (filters * out_height + oy[y]) * out_width + ox[x]
+        values = self.weight[filters, inputs, ky[y], kx[x]]
+        indices = torch.stack((rows.flatten(), cols.flatten()))
+        return torch.sparse_coo_tensor(
+            indices, values.flatten(), (self.in_features, self.out_features)
+        ).coalesce()
+
     def bias_vector(self) -> torch.Tensor:
         """Return the bias of every spin, one value per output position."""
         positions = self.out_shape[1] * self.out_shape[2]
