@@ -459,13 +459,27 @@ class QDEQ(nn.Module):
         cfg = self.config
         return _ising_fixed_point_solver(func, z0, self.sampler, cfg, cfg.f_thres, cfg.f_eps)
 
-    def solve_context(self) -> contextlib.AbstractContextManager:
-        """Context entered around the fixed-point solve. Override to switch layer state.
+    @contextlib.contextmanager
+    def solve_context(self):
+        """Use batch statistics without recording intermediate solver probes.
 
-        Returns:
-            contextlib.AbstractContextManager: A no-op context by default.
+        Training BatchNorm layers still normalize each trial using the trial
+        batch. Only the final reattachment updates their running statistics.
+        Override this context for other stateful layers. As with switching
+        training modes, avoid concurrent calls on the same layer instance.
         """
-        return contextlib.nullcontext()
+        tracked = []
+        try:
+            modules = self.layer.modules() if isinstance(self.layer, nn.Module) else ()
+            for module in modules:
+                if (isinstance(module, (nn.BatchNorm1d, nn.BatchNorm2d, nn.BatchNorm3d))
+                        and module.training and module.track_running_stats):
+                    tracked.append(module)
+                    module.track_running_stats = False
+            yield
+        finally:
+            for module in tracked:
+                module.track_running_stats = True
 
     def reattach_context(self) -> contextlib.AbstractContextManager:
         """Context entered around the final layer call. Override to switch layer state.
