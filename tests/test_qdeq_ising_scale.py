@@ -57,6 +57,19 @@ def test_nonfinite_ising_matrix_does_not_reach_sampler(monkeypatch, bad_value):
     assert _sample_coefficients(direction, residual, 1.0, ForbiddenSampler(), config) is None
 
 
+def test_finite_large_inputs_do_not_send_overflowed_coefficients_to_sampler():
+    class ForbiddenSampler:
+        def solve(self, matrix):
+            pytest.fail("overflowed coefficients must not reach the sampler")
+
+    direction = torch.tensor([[1.0]], dtype=torch.float64)
+    residual = torch.tensor([1e155], dtype=torch.float64)
+    config = QDEQConfig(num_basis=1, coeff_bits=1, coeff_range=1.0)
+    with np.errstate(over="ignore", invalid="ignore"):
+        result = _sample_coefficients(direction, residual, 1e155, ForbiddenSampler(), config)
+    assert result is None
+
+
 def test_forward_uses_descent_step_with_quantized_sampler():
     class ConstantLayer(torch.nn.Module):
         def forward(self, state, inputs):
