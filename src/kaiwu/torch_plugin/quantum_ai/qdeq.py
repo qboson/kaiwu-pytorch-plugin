@@ -24,6 +24,7 @@ from __future__ import annotations
 import contextlib
 import math
 import time
+from copy import copy
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -46,7 +47,8 @@ class QDEQConfig:
 
         f_thres: Maximum number of forward solver steps.
 
-        b_thres: Maximum number of backward solver steps.
+        b_thres: Maximum number of backward solver steps. Backward settings
+            are captured when the output is created.
 
         f_eps: Forward stopping tolerance.
 
@@ -416,7 +418,10 @@ class QDEQ(nn.Module):
             new_z: Layer output at the fixed point.
             z_star: Fixed point with ``requires_grad`` set.
         """
-        cfg = self.config
+        # Several outputs may be awaiting backward while the caller tunes
+        # the next solve. Keep this graph's options and diagnostic sink paired.
+        cfg = copy(self.config)
+        pass_stats = self._last_stats
 
         def backward_hook(grad):
             # The solver's vector-Jacobian products start at new_z again.
@@ -430,7 +435,7 @@ class QDEQ(nn.Module):
             solution, stats = _anderson_solver(
                 backward_map, torch.zeros_like(grad), cfg, cfg.b_thres, cfg.b_eps
             )
-            self._last_stats.update({f"backward_{key}": value for key, value in stats.items()})
+            pass_stats.update({f"backward_{key}": value for key, value in stats.items()})
             # Autograd continues from new_z with the solved gradient.
             return solution
 
@@ -501,6 +506,8 @@ class QDEQ(nn.Module):
         Returns:
             dict[str, float]: A copy with ``forward_nstep``, ``forward_residual``
             and ``forward_sampler_time`` (seconds); after
-            ``backward()`` also ``backward_nstep`` and ``backward_residual``.
+            ``backward()`` on that output also ``backward_nstep`` and
+            ``backward_residual``. Gradients of older outputs do not replace
+            the most recent forward's statistics.
         """
         return dict(self._last_stats)
