@@ -56,6 +56,38 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         """Return the visible bias."""
         return self.linear_bias[: self.num_visible]
 
+    @torch.no_grad()
+    def initialize_visible_bias(self, observations: torch.Tensor, pseudocount: float = 0.5) -> None:
+        """Initialize visible log odds from observed feature frequencies.
+
+        Call before training. With zero couplings, the resulting marginal
+        probabilities equal the smoothed feature means. Existing couplings,
+        hidden biases and the optimizer's parameter references are retained.
+
+        Args:
+            observations: Nonempty (samples, num_visible) tensor of bits or
+                probabilities in [0, 1]. Rows contribute equal weight.
+            pseudocount: Positive mass added to both outcomes for each bit,
+                keeping constant features finite.
+        """
+        if (observations.ndim != 2 or observations.shape[1] != self.num_visible
+                or observations.shape[0] == 0):
+            raise ValueError(f"Expected nonempty rows of width {self.num_visible}")
+        if observations.is_complex() or not ((observations >= 0) & (observations <= 1)).all():
+            raise ValueError("Observations must be real probabilities in [0, 1]")
+        pseudocount = float(pseudocount)
+        if not 0 < pseudocount < float("inf"):
+            raise ValueError("pseudocount must be finite and positive")
+
+        # Accumulate both outcomes directly. Computing logit(mean) instead
+        # can round a nearly constant column to an exact zero or one.
+        dtype = torch.float32 if observations.device.type == "mps" else torch.float64
+        values = observations.to(dtype=dtype)
+        log_odds = (values.sum(0) + pseudocount).log() - (
+            (1 - values).sum(0) + pseudocount
+        ).log()
+        self.visible_bias.copy_(log_odds)
+
     def clip_parameters(self, h_range, j_range) -> None:
         """Clip linear and quadratic bias weights in-place.
 
