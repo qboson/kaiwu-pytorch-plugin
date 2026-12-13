@@ -297,7 +297,7 @@ class QVAE(AutoEncoderBase):
 
         return recon_x, posterior, q, zeta
 
-    def loss(self, x, recon_x, posterior):
+    def loss(self, x, recon_x, posterior, *, reduction="mean"):
         """Compute total loss (reconstruction + KL + weight decay).
 
         Store the current batch's unweighted reconstruction and KL terms in
@@ -308,41 +308,37 @@ class QVAE(AutoEncoderBase):
             x (torch.Tensor): Input tensor (batch_size, input_dim).
             recon_x (torch.Tensor): Reconstructed logits (batch_size, input_dim).
             posterior (MixtureGeneric): Posterior distribution object.
-            q (torch.Tensor): Encoder logits (batch_size, latent_dim).
-            zeta (torch.Tensor): Latent sample (batch_size, latent_dim).
+            reduction: "mean" for the scalar batch objective, or "none" for
+                one loss per observation. All rows share the negative-phase
+                estimate and regularizer. For nonnegative sample weights with
+                positive total mass, use ``(rows * weights).sum() / weights.sum()``.
 
         Returns:
-            torch.Tensor: Total loss scalar.
+            torch.Tensor: Scalar or a vector of shape (batch_size,).
 
         Raises:
             ValueError: If loss_type is not supported.
         """
         if self.config.loss_type == "mse":
-            recon_loss = F.mse_loss(
-                recon_x, x.view(-1, self._input_dimension), reduction="sum"
-            ) / x.size(0)
-        elif self.config.loss_type == "bernoulli":  # bernoulli
-            # recon_loss = F.binary_cross_entropy_with_logits(
-            #     recon_x,
-            #     x.view(-1, self._input_dimension),
-            #     reduction='sum'
-            # ) / x.size(0)
+            recon_rows = F.mse_loss(
+                recon_x, x.reshape(-1, self._input_dimension), reduction="none"
+            ).sum(dim=1)
+        elif self.config.loss_type == "bernoulli":
             output_dist = FactorialBernoulliUtil(recon_x)
-            recon_loss = -output_dist.log_prob_per_var(x).sum(dim=1).mean()
+            recon_rows = -output_dist.log_prob_per_var(x).sum(dim=1)
         else:
             raise ValueError(f"Unsupported loss type: {self.config.loss_type}")
 
-        # KL divergence
-        kl_loss = self._kl_dist_from(posterior).mean()
-
-        # Weight decay
+        if reduction not in ("mean", "none"):
+            raise ValueError("reduction must be 'mean' or 'none'")
+        kl_rows = self._kl_dist_from(posterior)
         wd_loss = self._weight_decay_loss()
-
-        # Total loss
-        total_loss = recon_loss + self.kl_beta * kl_loss + wd_loss
+        recon_loss, kl_loss = recon_rows.mean(), kl_rows.mean()
         self.last_recon_loss = recon_loss.detach()
         self.last_kl_loss = kl_loss.detach()
-        return total_loss
+        if reduction == "none":
+            return recon_rows + self.kl_beta * kl_rows + wd_loss
+        return recon_loss + self.kl_beta * kl_loss + wd_loss
 
     def bm_loss(self, q, bm_weight_decay=0.0):
         """Compute BM loss for updating BM parameters separately.
@@ -408,7 +404,7 @@ class QVAE(AutoEncoderBase):
             torch.Tensor: Cross-entropy per sample (batch_size,).
         """
         q_prob = torch.sigmoid(logit_q)
-        positive = self.bm(q_prob).mean()
+        positive = self.bm(q_prob)
         neg_samples = self.bm.sample(self.sampler)
         negative = self.bm(neg_samples).mean()
         return positive - negative
