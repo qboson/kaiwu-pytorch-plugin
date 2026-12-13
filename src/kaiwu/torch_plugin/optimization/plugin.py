@@ -261,8 +261,9 @@ class FeatureSelectionWrapper(nn.Module):
             A tuple containing the mask gradient and Hessian as NumPy arrays.
 
         Raises:
-            ValueError: If ``hessian_mode`` is unsupported, ``data_loader`` yields
-                no batches, or ``loss_fn`` does not return a scalar tensor.
+            ValueError: If ``hessian_mode`` is unsupported, batches have unequal
+                input and target row counts, ``data_loader`` yields no batches,
+                or ``loss_fn`` does not return a scalar tensor.
         """
         if hessian_mode not in {"full", "diagonal"}:
             raise ValueError("hessian_mode must be 'full' or 'diagonal'")
@@ -271,6 +272,11 @@ class FeatureSelectionWrapper(nn.Module):
         target_batches: list[torch.Tensor] = []
         count = 0
         for input_batch, target_batch in data_loader:
+            # Once concatenated, opposite mismatches across batches can cancel
+            # and silently pair an input with a different batch's target.
+            if (not input_batch.ndim or not target_batch.ndim
+                    or len(input_batch) != len(target_batch)):
+                raise ValueError("mask derivatives require matching input and target batch sizes")
             input_batches.append(input_batch)
             target_batches.append(target_batch)
             count += len(input_batch)
