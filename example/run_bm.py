@@ -22,7 +22,7 @@ if __name__ == "__main__":
     x = 1.0 * torch.randint(0, 2, (SAMPLE_SIZE, num_visible))
 
     # Instantiate the model
-    rbm = BoltzmannMachine(num_nodes)
+    rbm = BoltzmannMachine(num_nodes, device=x.device)
 
     # Instantiate the optimizer
     opt_rbm = SGD(rbm.parameters())

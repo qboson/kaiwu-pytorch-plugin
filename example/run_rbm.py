@@ -40,6 +40,7 @@ if __name__ == "__main__":
     rbm = RestrictedBoltzmannMachine(
         num_visible,
         num_nodes - num_visible,
+        device=x.device,
         quadratic_coef=torch.FloatTensor(
             [
                 [2, -3, 0],
