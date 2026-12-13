@@ -376,16 +376,16 @@ class FeatureSelectionWrapper(nn.Module):
             A tuple containing the quadratic matrix and linear vector.
         """
         current_mask = _tensor_to_numpy(self.mask, dtype=float)
-        quadratic_matrix = np.asarray(hessian, dtype=float).copy()
+        quadratic_matrix = np.array(hessian, dtype=float, copy=True)
         linear_vector = (
             np.asarray(gradient, dtype=float)
             - quadratic_matrix @ current_mask
             + self.lambda_reg
         )
         if self.cardinality_k is not None:
-            quadratic_matrix += (
-                2.0 * _CARDINALITY_PENALTY * np.ones_like(quadratic_matrix)
-            )
+            # The cardinality penalty adds the same scalar to every pair.
+            # Broadcast it into the private copy without a dense ones matrix.
+            quadratic_matrix += 2.0 * _CARDINALITY_PENALTY
             linear_vector -= 2.0 * _CARDINALITY_PENALTY * self.cardinality_k
         return quadratic_matrix, linear_vector
 
