@@ -10,14 +10,11 @@ from tqdm import tqdm
 import matplotlib.pyplot as plt
 from matplotlib import colors
 from matplotlib.colors import LogNorm
-import gif
-import imageio
+from functools import wraps
 from PIL import Image
 import torch
 from torch.distributions import Exponential
 from sklearn.manifold import TSNE
-from torchvision import transforms
-from torchmetrics.image.fid import FrechetInceptionDistance
 from typing import Union, Optional
 
 import kaiwu as kw
@@ -234,6 +231,8 @@ def create_tsne_animation(frame_paths, output_path, animation_filename="qvae_tra
             uniform_images.append(img)
             
         animation_path = os.path.join(output_path, animation_filename)
+        import imageio
+
         imageio.mimsave(animation_path, uniform_images, duration=duration)
         logger.info(f"Training evolution animation saved to: {animation_path}")
         logger.info(f"Animation contains {len(uniform_images)} frames, all with shape {target_shape}")
@@ -353,6 +352,8 @@ class FIDImagePreprocessor:
     """预处理图像以适配 InceptionV3（FID 模型）输入要求"""
     
     def __init__(self, target_size: tuple = (299, 299)):
+        from torchvision import transforms
+
         self.target_size = target_size
         self.resize = transforms.Resize(target_size, antialias=True)
     
@@ -371,6 +372,8 @@ class FIDCalculator:
     """FID 计算器，封装内部状态和批次更新逻辑"""
     
     def __init__(self, device: torch.device, feature: int = 64):
+        from torchmetrics.image.fid import FrechetInceptionDistance
+
         self.device = device
         self.fid = FrechetInceptionDistance(feature=feature).to(device)
         self.preprocessor = FIDImagePreprocessor()
@@ -677,7 +680,23 @@ def plot_calo_image_sequence(x_true, x_recon, input_dimension, layer=0, n_sample
         # plt.tight_layout()
         fig.savefig(output.replace(".png","_{0}.png".format(i)))
 
-@gif.frame
+def _gif_frame(function):
+    """Defer GIF support until this particular frame renderer is used."""
+    render = None
+
+    @wraps(function)
+    def frame(*args, **kwargs):
+        nonlocal render
+        if render is None:
+            import gif
+
+            render = gif.frame(function)
+        return render(*args, **kwargs)
+
+    return frame
+
+
+@_gif_frame
 def plot_calo_images(x_true, x_recon, layer=0, n_samples=5, output="./output/testCalo.png", do_gif=False):
     plt.figure(figsize=(10, 4.5))
     axes_rec=[]
@@ -843,7 +862,7 @@ def plot_compare_histories(history_list, name_list, plot_accuracy=True):
     plt.tight_layout()
 
 
-@gif.frame
+@_gif_frame
 def gif_output(x_true, x_recon, epoch=None, max_epochs=None, train_loss=-1,test_loss=-1, outpath="./output/testVAE.gif"):
     #trained with list-like code
     n_samples=5
