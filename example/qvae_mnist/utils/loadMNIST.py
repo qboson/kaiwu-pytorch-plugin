@@ -16,7 +16,9 @@ def loadMNIST(
     batch_size=100, 
     num_evts_train=60000, 
     num_evts_test=10000,
-    use_cuda=False
+    use_cuda=False,
+    *,
+    num_workers=0,
 ):
     """
     Load MNIST dataset with configurable parameters
@@ -28,6 +30,9 @@ def loadMNIST(
         num_evts_train: number of training samples to use
         num_evts_test: number of test samples to use  
         use_cuda: whether to use CUDA (affects DataLoader settings)
+        num_workers: worker processes per loader. Defaults to synchronous
+            loading. Guard the entry point with if __name__ == "__main__"
+            when using worker processes on spawn platforms.
     
     Returns:
         train_loader, test_loader: PyTorch DataLoader objects
@@ -45,8 +50,8 @@ def loadMNIST(
     # Define transform to normalize data
     transform = transforms.Compose([
         transforms.ToTensor(),  # Convert PIL image to Tensor
-        transforms.Lambda(lambda x: x.view(-1))  # Flatten the images
-        # x.reshape(-1) or x.flatten() can also be used for flattening
+        # Use a picklable transform so spawn workers can rebuild the dataset.
+        transforms.Lambda(torch.flatten),
     ])
     
     logger.info(f"Loading MNIST dataset from {data_path}")
@@ -66,7 +71,7 @@ def loadMNIST(
     )
     
     # DataLoader configuration
-    kwargs = {"num_workers": 0, "pin_memory": True} if use_cuda else {"num_workers": 0}
+    kwargs = {"num_workers": num_workers, "pin_memory": use_cuda}
 
     # Limit dataset size if specified
     if num_evts_train < len(train_data):
@@ -102,11 +107,12 @@ def loadMNIST(
 class MNISTDataLoader:
     """Alternative class-based MNIST data loader"""
     
-    def __init__(self, batch_size=100, num_evts_train=60000, num_evts_test=10000, data_path="./data"):
+    def __init__(self, batch_size=100, num_evts_train=60000, num_evts_test=10000, data_path="./data", *, num_workers=0):
         self.batch_size = batch_size
         self.num_evts_train = num_evts_train
         self.num_evts_test = num_evts_test
         self.data_path = data_path
+        self.num_workers = num_workers
         
         self.train_loader = None
         self.test_loader = None
@@ -117,7 +123,8 @@ class MNISTDataLoader:
             batch_size=self.batch_size,
             num_evts_train=self.num_evts_train, 
             num_evts_test=self.num_evts_test,
-            data_path=self.data_path
+            data_path=self.data_path,
+            num_workers=self.num_workers,
         )
         return self.train_loader, self.test_loader
     
