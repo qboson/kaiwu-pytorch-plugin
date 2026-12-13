@@ -257,11 +257,19 @@ def _reconstruction_free_energy_difference(
     y_data: torch.Tensor,
     f: torch.Tensor,
 ) -> float:
-    """One-step Gibbs reconstruction metric used for validation monitoring."""
-    h = crbm.sample_h(crbm.p_h_given_yf(y_data, f))
-    y_reconstructed = crbm.sample_y_from_logits(
-        crbm.p_y_given_hf_logits(h, f)
-    )
+    """One-step Gibbs validation metric with an isolated, fixed RNG stream."""
+    # Compare model states using the same Gibbs draws without consuming the
+    # random stream used by subsequent training updates.
+    devices = [y_data.device.index] if y_data.is_cuda else []
+    with torch.random.fork_rng(devices=devices):
+        torch.random.default_generator.manual_seed(0)
+        if y_data.is_cuda:
+            with torch.cuda.device(y_data.device):
+                torch.cuda.manual_seed(0)
+        h = crbm.sample_h(crbm.p_h_given_yf(y_data, f))
+        y_reconstructed = crbm.sample_y_from_logits(
+            crbm.p_y_given_hf_logits(h, f)
+        )
     return float(
         (crbm.free_energy(y_data, f) - crbm.free_energy(y_reconstructed, f))
         .mean()
