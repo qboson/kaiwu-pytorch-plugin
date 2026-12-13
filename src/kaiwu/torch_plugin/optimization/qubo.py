@@ -757,6 +757,31 @@ def _binary_from_solver_solution(
     return binary.astype(int)
 
 
+def _reject_unused(solver: str, options: dict[str, object]) -> None:
+    """Reject leftover keywords before running a fixed-option backend."""
+    if options:
+        names = ", ".join(sorted(options))
+        raise ValueError(f"Unknown {solver} solver options: {names}")
+
+
+def _cim_options(options: dict[str, object]) -> dict[str, Any]:
+    """Normalize public CIM options and leave defaults to the backend."""
+    parsed: dict[str, Any] = {}
+    for name in ("target_precision", "max_precision", "precision_step", "sample_number"):
+        if name in options:
+            parsed[name] = int(options.pop(name))
+    if "max_bits" in options:
+        value = options.pop("max_bits")
+        parsed["max_bits"] = None if value is None else int(value)
+    if "cleanup_records" in options:
+        parsed["cleanup_records"] = bool(options.pop("cleanup_records"))
+    for name in ("save_dir", "project_no", "task_mode", "interval"):
+        if name in options:
+            parsed[name] = options.pop(name)
+    _reject_unused("kaiwu_cim", options)
+    return parsed
+
+
 def solve_qubo(
     quadratic_matrix: np.ndarray,
     linear_vector: np.ndarray,
@@ -772,7 +797,11 @@ def solve_qubo(
         initial_state: Initial binary state used by local solvers.
         solver: Built-in solver name. Supported values are listed in
             ``AVAILABLE_SOLVERS``.
-        **solver_kwargs: Solver-specific keyword arguments.
+        **solver_kwargs: Local search accepts only ``max_iter``. The CIM backend
+            accepts ``target_precision``, ``max_bits``, ``max_precision``,
+            ``precision_step``, ``sample_number``, ``save_dir``, ``cleanup_records``,
+            ``project_no``, ``task_mode`` and ``interval``. Unknown keys for these
+            backends raise ValueError. SA forwards SDK optimizer options.
 
     Returns:
         Binary state returned by the selected optimization backend.
@@ -796,10 +825,10 @@ def solve_qubo(
             raise ValueError("initial_state must contain only binary 0/1 values")
 
         if solver_name == "local_search":
+            max_iter = int(solver_kwargs.pop("max_iter", 2000))
+            _reject_unused(solver_name, solver_kwargs)
             spin_solutions = _solve_ising_local_search(
-                ising_matrix,
-                initial_binary=initial_state,
-                max_iter=int(solver_kwargs.get("max_iter", 2000)),
+                ising_matrix, initial_binary=initial_state, max_iter=max_iter
             )
         elif solver_name == "sa":
             sa_kwargs = dict(solver_kwargs)
@@ -813,31 +842,8 @@ def solve_qubo(
                 **sa_kwargs,
             )
         elif solver_name == "kaiwu_cim":
-            max_bits = solver_kwargs.get("max_bits", DEFAULT_CIM_MAX_BITS)
-            spin_solutions = _solve_ising_kaiwu_cim(
-                ising_matrix,
-                target_precision=int(
-                    solver_kwargs.get(
-                        "target_precision",
-                        DEFAULT_CIM_TARGET_PRECISION,
-                    )
-                ),
-                max_bits=None if max_bits is None else int(max_bits),
-                max_precision=int(
-                    solver_kwargs.get("max_precision", DEFAULT_CIM_MAX_PRECISION)
-                ),
-                precision_step=int(
-                    solver_kwargs.get("precision_step", DEFAULT_CIM_PRECISION_STEP)
-                ),
-                sample_number=int(
-                    solver_kwargs.get("sample_number", DEFAULT_CIM_SAMPLE_NUMBER)
-                ),
-                save_dir=cast(str | Path | None, solver_kwargs.get("save_dir", None)),
-                cleanup_records=bool(solver_kwargs.get("cleanup_records", True)),
-                project_no=cast(str | None, solver_kwargs.get("project_no", None)),
-                task_mode=solver_kwargs.get("task_mode", DEFAULT_CIM_TASK_MODE),
-                interval=cast(int | None, solver_kwargs.get("interval", None)),
-            )
+            options = _cim_options(solver_kwargs)
+            spin_solutions = _solve_ising_kaiwu_cim(ising_matrix, **options)
         else:
             choices = ", ".join(AVAILABLE_SOLVERS)
             raise ValueError(
