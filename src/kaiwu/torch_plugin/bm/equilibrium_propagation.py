@@ -131,7 +131,15 @@ class EPConv2d(nn.Module):
         self.bias = nn.Parameter(torch.zeros(int(out_channels), dtype=dtype, device=device))
 
     def drive(self, previous: torch.Tensor) -> torch.Tensor:
-        """Convolve rows of shape ``(B, in_features)`` and flatten the result."""
+        """Convolve rows of shape ``(B, in_features)`` and flatten the result.
+
+        Raises:
+            ValueError: If a flattened batch has the wrong number of features.
+        """
+        if previous.ndim == 2 and previous.shape[1] != self.in_features:
+            raise ValueError(
+                f"expected {self.in_features} features per image, got {previous.shape[1]}"
+            )
         images = previous.reshape(-1, *self.in_shape)
         output = F.conv2d(images, self.weight, stride=self.stride, padding=self.padding)
         return output.reshape(images.shape[0], self.out_features)
