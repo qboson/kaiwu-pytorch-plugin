@@ -100,3 +100,27 @@ def test_training_refuses_existing_output(entry, monkeypatch, tmp_path):
     with pytest.raises(FileExistsError):
         entry.main()
     assert marker.read_text() == "original"
+
+
+def test_oversized_training_seed_rejected_before_starting(entry, monkeypatch, tmp_path, capsys):
+    """Reject a seed PyTorch cannot use before creating the run directory."""
+    output = tmp_path / "oversized-seed"
+    monkeypatch.setattr(sys, "argv", [
+        "train_mnist", "--output-dir", str(output), "--seed", str(1 << 64),
+        "--n-val", "2", "--validation-only",
+    ])
+    with pytest.raises(SystemExit):
+        entry.main()
+    assert "--seed must be between 0 and" in capsys.readouterr().err
+    assert not output.exists()
+
+
+def test_split_seed_retains_numpy_range(entry, monkeypatch):
+    """The independently seeded NumPy split can use more than 64 bits."""
+    maximum = (1 << 64) - 1
+    split_seed = 1 << 80
+    monkeypatch.setattr(sys, "argv", [
+        "train_mnist", "--seed", str(maximum), "--split-seed", str(split_seed),
+    ])
+    args = entry._parse_args()
+    assert (args.seed, args.split_seed) == (maximum, split_seed)
