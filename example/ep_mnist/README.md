@@ -43,6 +43,9 @@ Always use a new output directory. Each epoch saves `checkpoint.pt` and
 `summary.json` (`summary_conv.json` for convolution). Evaluation restores model
 configuration and sampler settings, takes the device from the command line,
 and writes `evaluation.json`. Checkpoints support evaluation, not training resume.
+By default evaluation reuses the checkpoint's split and subset limits. Pass
+`--limit-train` and `--limit-eval` to change how many examples are evaluated
+from those same splits. `evaluation.json` includes the evaluated split sizes.
 No new complete convolutional training result is claimed here.
 
 ## Reference results and timing
