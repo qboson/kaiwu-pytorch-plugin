@@ -199,9 +199,13 @@ class Trainer:
                 state_all = self.bm_net.sample(self.worker).detach()
 
                 # 2. 多进程并行正相位采样 (共享存储模式)
-                # 将本批次数据设为共享内存
                 self._sync_gpu_to_cpu()
-                cpu_data = batch_data.cpu().share_memory_()
+                # Share only the current rows. On CPU, .cpu() may return the
+                # caller's own tensor, including the storage behind a view.
+                cpu_data = torch.empty(
+                    batch_data.shape, dtype=batch_data.dtype, device="cpu"
+                ).share_memory_()
+                cpu_data.copy_(batch_data.detach())
 
                 # 按进程数切分数据
                 chunks = torch.chunk(cpu_data, num_processes)
