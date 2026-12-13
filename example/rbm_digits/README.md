@@ -102,7 +102,7 @@ learning_rate    SGD learning rate for the RBM (default: 0.1)
 batch_size       Batch size (default: 100; classifier demo: 32)
 n_iter           Number of training iterations (default: 30; notebook: 5-6)
 use_cim          Use the CIM quantum sampler (requires QPU quota)
-plot_img         Visualize generated samples and weights during training
+plot_img         Show the batch's negative-phase samples and weights without extra solver calls
 random_state     Random seed
 ```
 
