@@ -483,45 +483,33 @@ def evaluate_qvae_fid(trainer, fake_imgs, real_imgs, device, save_path=None, bat
 
 #@title Helper Functions
 def plot_latent_space(zeta, label, output='', dimensions=2):
-    logger.info("Plotting Latent Space")
-    fig = plt.figure()
-    if dimensions==0:
-        i=0
-        j=1
-        # Create plot
-        plt.title('Latent Space Representation for MNIST')
-        lz0=zeta[:,i]
-        lz1=zeta[:,j]
-        ll=label
-        df=pd.DataFrame(list(zip(lz0,lz1,ll)),columns=['z0','z1','label'])
-        for l in range(10):
-            maskeddf=df.loc[df.label==l]
-            plt.scatter(maskeddf['z0'], maskeddf['z1'], alpha=0.5, s=10, label=l, cmap="inferno")
-        plt.xlabel(r"$\zeta_{0}$ ".format(i))
-        plt.ylabel(r"$\zeta_{0}$ ".format(j))
-        plt.legend(loc='upper right', bbox_to_anchor=(1.135,1.))
-    else:
-        plt.title('{0}-dimensional Latent Space Representation for MNIST'.format(dimensions))
-        plt.axis('off')
-        idx=1
-        for i in range(0,dimensions):
-            for j in range(0,dimensions):
-                # Create plot
-                ax = fig.add_subplot(dimensions,dimensions, idx)
-                lz0=zeta[:,i]
-                lz1=zeta[:,j]
-                ll=label
-                df=pd.DataFrame(list(zip(lz0,lz1,ll)),columns=['z0','z1','label'])
-                for l in range(10):
-                    maskeddf=df.loc[df.label==l]
-                    ax.scatter(maskeddf['z0'], maskeddf['z1'], alpha=0.5, s=10, label=l, cmap="inferno")
-                ax.set_xlabel(r"$\zeta_{0}$".format(i))
-                ax.set_ylabel(r"$\zeta_{0}$ ".format(j))
-                if idx==dimensions:
-                    ax.legend(loc='upper right', bbox_to_anchor=(1.3,1.))
-                idx+=1
-    fig = plt.gcf()
-    fig.savefig(output+".pdf")
+    """Save the latent scatter grid, or only dimensions 0 and 1 for dimensions=0."""
+    points = np.asarray(zeta)
+    labels = np.asarray(label).reshape(-1)
+    required = dimensions or 2
+    if dimensions < 0 or points.ndim != 2 or points.shape[1] < required:
+        raise ValueError("Insufficient latent dimensions for this plot")
+    if points.shape[0] != labels.size:
+        raise ValueError("Expected one label per latent sample")
+
+    # Group rows once, then reuse the same groups and colors in every panel.
+    groups = [(str(value), np.flatnonzero(labels == value)) for value in np.unique(labels)]
+    size = dimensions or 1
+    fig, axes = plt.subplots(size, size, squeeze=False)
+    try:
+        prefix = f"{dimensions}-dimensional " if dimensions else ""
+        fig.suptitle(prefix + "Latent Space Representation for MNIST")
+        for (row, col), ax in np.ndenumerate(axes):
+            x, y = (row, col) if dimensions else (0, 1)
+            for name, rows in groups:
+                ax.scatter(points[rows, x], points[rows, y], alpha=0.5, s=10, label=name)
+            ax.set_xlabel(rf"$\zeta_{{{x}}}$")
+            ax.set_ylabel(rf"$\zeta_{{{y}}}$")
+        axes[0, -1].legend(loc="upper left", bbox_to_anchor=(1., 1.))
+        fig.savefig(f"{output}.pdf", bbox_inches="tight")
+    finally:
+        plt.close(fig)
+
 
 def plot_image(image, layer, vmin=None, vmax=None):
     fig = plt.figure(figsize=(20,20))
