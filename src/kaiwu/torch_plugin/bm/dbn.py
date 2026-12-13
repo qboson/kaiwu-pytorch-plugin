@@ -46,14 +46,15 @@ class UnsupervisedDBN(nn.Module):
     def create_rbm_layer(self, input_dim):
         """Creates the layers of RBMs for the DBN.
 
+        If construction fails, the previous layers and training status are retained.
+
         Args:
             input_dim (int): The dimension of the input data (number of visible units).
 
         Returns:
             UnsupervisedDBN: The instance itself with the RBM layers created.
         """
-        self.input_dim = input_dim
-        self.rbm_layers = nn.ModuleList()
+        layers = nn.ModuleList()
 
         current_dim = input_dim
         for n_hidden in self.hidden_layers_structure:
@@ -63,9 +64,11 @@ class UnsupervisedDBN(nn.Module):
             ).to(
                 self.device
             )  # Move model to specified device (CPU/GPU)
-            self.rbm_layers.append(rbm)
+            layers.append(rbm)
             current_dim = n_hidden
 
+        self.rbm_layers = layers
+        self.input_dim = input_dim
         self._is_trained = False
         return self
 
