@@ -42,7 +42,6 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
 
         if self.device is None:
             self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        torch.manual_seed(self.random_state)
 
         self.model = None
         self.classes_ = None
@@ -128,6 +127,22 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
         return val_acc, avg_val_loss
 
     def fit(self, X, y, validation_split=0.2):
+        """Fit with a repeatable CPU/CUDA stream scoped to this call."""
+        if self.random_state is None:
+            return self._fit(X, y, validation_split)
+
+        device = torch.device(self.device)
+        devices = []
+        if device.type == "cuda":
+            devices.append(device.index if device.index is not None else torch.cuda.current_device())
+        with torch.random.fork_rng(devices=devices):
+            torch.random.default_generator.manual_seed(int(self.random_state))
+            if devices:
+                with torch.cuda.device(devices[0]):
+                    torch.cuda.manual_seed(int(self.random_state))
+            return self._fit(X, y, validation_split)
+
+    def _fit(self, X, y, validation_split):
         """训练MLP模型"""
         if self.input_dim is None:
             self.input_dim = X.shape[1]
