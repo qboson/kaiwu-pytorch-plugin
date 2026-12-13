@@ -41,7 +41,7 @@ class ETTh1Windows(Dataset):
         self.values = torch.as_tensor(values, dtype=torch.float32)
         self.seq_len = seq_len
         self.pred_len = pred_len
-        self.starts = list(range(0, len(values) - seq_len - pred_len + 1, stride))
+        self.starts = range(0, len(values) - seq_len - pred_len + 1, stride)
 
     def __len__(self) -> int:
         return len(self.starts)
