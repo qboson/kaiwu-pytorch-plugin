@@ -122,12 +122,16 @@ class ModelTuner(object):
 				logger.debug("ERROR Unknown Model Type")
 				raise NotImplementedError
 
-			train_loss.backward()
-			# total_train_loss += train_loss.item()
-			# self._optimiser.step()
 			if self._use_two_optimisers:
+				# Differentiate through the BM without accumulating its gradients twice.
+				vae_params = [
+					param for group in self._vae_optimiser.param_groups
+					for param in group["params"] if param.requires_grad
+				]
+				train_loss.backward(inputs=vae_params)
 				self._vae_optimiser.step()
 			else:
+				train_loss.backward()
 				self._optimiser.step()
 
 			# 第二阶段：更新 BM 参数（仅在两阶段模式下）
