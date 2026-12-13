@@ -13,7 +13,9 @@ class TestBoltzmannMachine(unittest.TestCase):
     def setUp(self) -> None:
         # 创建测试用的玻尔兹曼机
         self.num_nodes = 4
-        self.bm = BM(self.num_nodes)
+        # The fixtures below are CPU tensors; keep these unit tests independent
+        # of whether the test worker happens to have a CUDA device.
+        self.bm = BM(self.num_nodes, device="cpu")
 
         # 设置测试参数
         dtype = torch.float32
@@ -88,7 +90,7 @@ class TestBoltzmannMachine(unittest.TestCase):
                 # 测试在GPU上的计算
                 test_input = self.ones.to(device)
                 energy = self.bm(test_input)
-                self.assertEqual(energy.device, device)
+                self.assertEqual(energy.device.type, device.type)
 
     def test_gibbs_sample(self):
         """测试gibbs_sample采样功能"""
