@@ -110,6 +110,28 @@ def cim_options(path, target=4, precision=4):
             "max_precision": precision, "max_bits": 32}
 
 
+@pytest.mark.parametrize(
+    "matrix, message",
+    [
+        (np.array([[1.0, np.nan], [np.nan, 1.0]]), "finite"),
+        (np.array([[1.0, np.inf], [np.inf, 1.0]]), "finite"),
+        (np.array([[1.0, 2.0], [0.0, 1.0]]), "symmetric"),
+    ],
+    ids=["nan", "infinity", "asymmetric"],
+)
+def test_precision_split_search_rejects_invalid_ising_matrix_before_preprocessing(
+    monkeypatch, matrix, message
+):
+    explorer = qubo.PrecisionSplitExplorer(max_bits=8)
+
+    def unexpected_evaluation(*_args, **_kwargs):
+        pytest.fail("invalid matrix reached precision preprocessing")
+
+    monkeypatch.setattr(explorer, "_evaluate", unexpected_evaluation)
+    with pytest.raises(ValueError, match=message):
+        explorer.search(matrix)
+
+
 @pytest.mark.parametrize("coefficients, linear", MATH_CASES)
 def test_public_symbolic_conversion_keeps_its_positive_upper_triangular_convention(
     coefficients, linear

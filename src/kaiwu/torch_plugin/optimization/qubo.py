@@ -311,13 +311,19 @@ class PrecisionSplitExplorer:
             The best feasible precision-split plan found by the search.
 
         Raises:
-            ValueError: If the original matrix is not square or already exceeds
-                ``max_bits``.
+            ValueError: If the original matrix is not square, finite, symmetric,
+                or already exceeds ``max_bits``.
             RuntimeError: If no feasible precision is found.
         """
         ising_matrix = np.asarray(ising_matrix)
         if ising_matrix.ndim != 2 or ising_matrix.shape[0] != ising_matrix.shape[1]:
             raise ValueError("ising_matrix must be a square matrix")
+        if not np.issubdtype(ising_matrix.dtype, np.number) or np.iscomplexobj(ising_matrix):
+            raise ValueError("ising_matrix must contain finite real values")
+        if not np.all(np.isfinite(ising_matrix)):
+            raise ValueError("ising_matrix must contain only finite values")
+        if not np.allclose(ising_matrix, ising_matrix.T, rtol=1e-12, atol=1e-12):
+            raise ValueError("ising_matrix must be symmetric")
         if ising_matrix.shape[0] > self.max_bits:
             raise ValueError("The original matrix size cannot be larger than max_bits")
 
