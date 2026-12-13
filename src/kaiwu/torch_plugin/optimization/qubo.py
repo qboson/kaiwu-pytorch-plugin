@@ -87,6 +87,18 @@ class PrecisionSplitPlan:
     precision_info: dict[str, Any]
     history: list[dict[str, Any]]
 
+    def restore_solution(self, solution: np.ndarray, vote: bool = False) -> np.ndarray:
+        """Decode a result with this plan's index mapping.
+
+        Keep the plan returned by ``search`` alongside the submitted matrix
+        when several problems are outstanding. Equal split widths do not
+        imply equal mappings.
+        """
+        row = np.asarray(solution)
+        if row.shape != (self.split_size,):
+            raise ValueError(f"Expected a split solution of length {self.split_size}")
+        return _restore_kaiwu_split_solution(row, self.last_var_idx, vote)
+
 
 class PrecisionSplitExplorer:
     """Find a feasible Kaiwu precision/split plan under a bit-size limit.
@@ -261,7 +273,7 @@ class PrecisionSplitExplorer:
             max_bits=self.max_bits,
             adjusted_matrix=adjusted_matrix,
             split_matrix=split_matrix,
-            last_var_idx=last_var_idx,
+            last_var_idx=np.array(last_var_idx, copy=True),
             split_size=int(split_matrix.shape[0]),
             precision_info=precision_info,
             history=list(self.history),
@@ -377,7 +389,10 @@ class PrecisionSplitExplorer:
         raise RuntimeError(msg)
 
     def restore_solution(self, solution: np.ndarray, vote: bool = False) -> np.ndarray:
-        """Restore a split-problem solution to the original variable space.
+        """Restore a solution using the latest plan.
+
+        To decode an earlier result, call ``restore_solution`` on the plan
+        returned by that problem's ``search`` call.
 
         Args:
             solution: Solution vector for the split problem.
@@ -392,7 +407,7 @@ class PrecisionSplitExplorer:
         """
         if self.plan is None:
             raise ValueError("search or fit must be called before restoring")
-        return _restore_kaiwu_split_solution(solution, self.plan.last_var_idx, vote)
+        return self.plan.restore_solution(solution, vote)
 
 
 def _restore_kaiwu_split_solution(
