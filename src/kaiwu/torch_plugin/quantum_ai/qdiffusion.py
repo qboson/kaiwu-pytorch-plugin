@@ -944,10 +944,17 @@ class QDiffusion(nn.Module):
         else:
             raise NotImplementedError(f"Unknown schedule: {schedule}")
 
+        # Preserve schedule precision even when token scores use a lower dtype.
         cutoff_len = (
-            editable_token_mask.sum(1, keepdim=True).type_as(output_scores) * rate
+            editable_token_mask.sum(1, keepdim=True).to(torch.float64) * rate
         ).long()
-        scores_for_topk = step_scores.masked_fill(~editable_token_mask, 1000.0)
+        scores_for_topk = step_scores.masked_fill(~editable_token_mask, math.inf)
+        # The helper gathers the first score beyond the selected positions.
+        # Append a sentinel so a full-length cutoff is also a valid index.
+        scores_for_topk = torch.cat(
+            (scores_for_topk, scores_for_topk.new_full((step_scores.size(0), 1), math.inf)),
+            dim=1,
+        )
 
         if topk_mode.startswith("stochastic"):
             noise_scale = float(topk_mode.replace("stochastic", ""))
@@ -961,6 +968,12 @@ class QDiffusion(nn.Module):
             lowest_k_mask = topk_masking(scores_for_topk, cutoff_len, stochastic=False)
         else:
             raise NotImplementedError(f"Unknown topk mode: {topk_mode}")
+
+        # Full-row cutoffs include even infinite scores; fixed positions are
+        # excluded regardless of ranking ties or stochastic perturbations.
+        lowest_k_mask = (
+            lowest_k_mask[:, :-1] | (cutoff_len >= step_scores.size(1))
+        ) & editable_token_mask
 
         if condition == "cond":
             keep_masked_from_previous = (
