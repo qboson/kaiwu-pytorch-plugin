@@ -229,21 +229,25 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
         )
         return self
 
-    def predict(self, X):
+    def _predict_batches(self, X, *, probabilities):
+        """Keep activations on the model device for at most one batch."""
         self.model.eval()
-        X_tensor = torch.FloatTensor(X).to(self.device)
+        inputs = torch.as_tensor(X, dtype=torch.float32)
+        results = []
         with torch.no_grad():
-            out = self.model(X_tensor)
-            _, pred = out.max(1)
-        return pred.cpu().numpy()
+            for batch in inputs.split(self.batch_size):
+                logits = self.model(batch.to(self.device))
+                output = torch.softmax(logits, dim=1) if probabilities else logits.argmax(dim=1)
+                results.append(output.cpu())
+        return torch.cat(results).numpy()
+
+    def predict(self, X):
+        """Predict class indices in input order using the configured batch size."""
+        return self._predict_batches(X, probabilities=False)
 
     def predict_proba(self, X):
-        self.model.eval()
-        X_tensor = torch.FloatTensor(X).to(self.device)
-        with torch.no_grad():
-            out = self.model(X_tensor)
-            probs = torch.softmax(out, dim=1)
-        return probs.cpu().numpy()
+        """Predict class probabilities in input order using the configured batch size."""
+        return self._predict_batches(X, probabilities=True)
 
     def score(self, X, y):
         y_pred = self.predict(X)
