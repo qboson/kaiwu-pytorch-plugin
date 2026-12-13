@@ -1,7 +1,9 @@
 #!/bin/bash
 # Example script to run run_pipeline.py with arguments
 
-python run_pipeline.py \
+# Locate the entry point next to this script. Data paths remain caller-relative.
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit 1
+exec python "$script_dir/run_pipeline.py" \
   --model-type QVAE \
   --name mnist \
   --data-path ./data \
@@ -16,7 +18,5 @@ python run_pipeline.py \
   --mlp-output-dim 10 \
   --mlp-lr 8e-5 \
   --mlp-epochs 100 \
-  --compute_energy
-  # --run-tsne \
-  # --output-dir ./outputs_30ep_sa_mse_split_q_rbm8e-4 \
-  # --use-cuda
+  --compute_energy \
+  "$@"
