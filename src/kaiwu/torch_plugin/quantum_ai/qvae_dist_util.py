@@ -258,8 +258,6 @@ class MixtureGeneric(FactorialBernoulliUtil):
         Returns:
             torch.Tensor: Sample result.
         """
-        q = torch.sigmoid(self.logit_mu)
-
         # Sample from Bernoulli distribution
         z = super().reparameterize(is_training=False)
         shape = z.shape
@@ -270,6 +268,14 @@ class MixtureGeneric(FactorialBernoulliUtil):
 
         zeta = torch.where(z == 0.0, zeta, 1.0 - zeta)
 
+        # no_grad does not disable forward-mode AD. Keep the surrogate for
+        # dual inputs and retain the original promotion for double logits.
+        if not torch.is_grad_enabled() and torch.autograd.forward_ad.unpack_dual(
+            self.logit_mu
+        ).tangent is None:
+            return zeta.to(dtype=torch.promote_types(zeta.dtype, self.logit_mu.dtype))
+
+        q = torch.sigmoid(self.logit_mu)
         # Compute PDF and CDF
         pdf_0 = self.smoothing_dist.pdf(zeta)
         pdf_1 = self.smoothing_dist.pdf(1.0 - zeta)
