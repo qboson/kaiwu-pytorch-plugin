@@ -255,7 +255,8 @@ def main() -> None:
         quality = generation_quality_metrics(all_raw, train_smiles) if all_raw else {}
         meta = {
             "protocol_version": 5,
-            "tuning_protocol": "matched_integer_inputs_validity_selection_v1",
+            "tuning_protocol": ("matched_integer_inputs_validity_selection_v1"
+                                if args.lambda_mode == "cim_precision" else None),
             "hardware_adapted_objective": args.lambda_mode == "cim_precision",
             "property": args.prop,
             "solver": args.solver,
@@ -299,7 +300,7 @@ def main() -> None:
                 "spin_encoding": os.environ.get("QC_SPIN_ENCODING", "none"),
                 "candidate_selection_policy": os.environ.get("QC_CANDIDATE_SELECTION", "energy"),
                 "solver_repeats": int(os.environ.get("QC_SOLVER_REPEATS", "1")),
-                "both_solvers_use_14bit_integer_matrix": True,
+                "both_solvers_use_14bit_integer_matrix": args.lambda_mode == "cim_precision",
                 "n_explore": CFG.n_explore,
                 "n_optimize": CFG.n_optimize,
                 "reads": CFG.sa_reads,
