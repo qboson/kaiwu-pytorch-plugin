@@ -203,6 +203,34 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
                 dim=-1,
             )
 
+    def score_matching_loss(self, s_gaussian: torch.Tensor) -> torch.Tensor:
+        """Return the Hyvärinen score matching objective for each Gaussian row.
+
+        Minimize ``model.score_matching_loss(batch).mean()`` to fit continuous
+        observations without sampling a negative phase. The objective can be
+        negative and is not a log likelihood. Supply the Gaussian partition
+        in either model orientation, with the parameters' dtype and device.
+
+        Args:
+            s_gaussian: Observations of shape (batch, num_gaussian).
+
+        Returns:
+            A differentiable vector of shape (batch,).
+        """
+        if s_gaussian.ndim != 2 or s_gaussian.shape[1] != self.num_gaussian:
+            raise ValueError(f"Expected Gaussian rows of width {self.num_gaussian}")
+        precision = self.var.reciprocal()
+        scaled = precision[:, None] * self.quadratic_coef
+        logits = s_gaussian @ scaled + self.linear_bias
+        prob = torch.sigmoid(logits)
+        # Score = gradient of the log density with the binary side summed out.
+        score = (self.mu - s_gaussian) * precision + prob @ scaled.t()
+        # Trace the score Jacobian by columns, without building a Hessian.
+        # sigmoid(-a) keeps the complement accurate for large positive a.
+        curvature = prob * torch.sigmoid(-logits)
+        divergence = curvature @ scaled.square().sum(dim=0) - precision.sum()
+        return 0.5 * score.square().sum(dim=1) + divergence
+
     def _to_ising_matrix(self):
         """Convert the Bernoulli part to Ising format.
 
