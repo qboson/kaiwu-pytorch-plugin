@@ -144,8 +144,10 @@ class Trainer:
 
         # 创建优化器
         if self.config.type in ['QVAE', 'CellQVAE']:
-            vae_params = list(self.model.encoder.parameters()) + list(self.model.decoder.parameters())
-            vae_optimizer = torch.optim.Adam(vae_params, lr=self.config.lr)
+            # The encoder and decoder can share a trainable activation or
+            # tied weights. A single traversal visits each parameter once.
+            vae = torch.nn.ModuleList([self.model.encoder, self.model.decoder])
+            vae_optimizer = torch.optim.Adam(vae.parameters(), lr=self.config.lr)
             bm_optimizer = torch.optim.Adam(self.model.bm.parameters(), lr=self.config.bm_lr)
             self.tuner.register_two_optimisers(vae_optimizer, bm_optimizer)
         else:
