@@ -53,7 +53,7 @@ kpp_qvae/
 默认数据为：
 
 ```text
-../immune_processed.h5ad
+./immune_processed.h5ad
 ```
 
 默认观测字段：
@@ -68,6 +68,9 @@ labels_key = final_annotation
 ```bash
 bash scripts/train.sh
 ```
+
+Shell 脚本的数据和输出路径相对于本示例目录解析，也可从仓库根目录运行
+`bash example/qvae_cell/scripts/train.sh`。
 
 快速检查：
 
@@ -162,7 +165,9 @@ python evaluate_benchmark.py \
   --root-cell-type HSPCs
 ```
 
-`bash scripts/eval.sh` 等价于运行 `--metrics clustering`。结果会保存为对应的 CSV，并汇总到：
+`bash scripts/eval_clustering.sh` 运行 `--metrics clustering`；
+`bash scripts/eval.sh` 运行 clustering、classification、scIB、scGraph 和 DPT。
+结果会保存为对应的 CSV，并汇总到：
 
 ```text
 <output_dir>/X_qvae_benchmark_summary.csv
