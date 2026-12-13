@@ -33,7 +33,7 @@ def test_bad_run_preserves_checkpoint(stage, monkeypatch, tmp_path):
         model.register_forward_hook(lambda _m, _x, y: y * float("nan"))
     if stage == "gradient":
         model.weight.register_hook(lambda grad: torch.full_like(grad, float("inf")))
-    monkeypatch.setattr(entry, "build_loaders", lambda _: loaders)
+    monkeypatch.setattr(entry, "build_loaders", lambda path, **kwargs: loaders)
     monkeypatch.setattr(entry, "DEQForecaster", lambda *_: model)
     monkeypatch.setattr(entry, "evaluate", lambda _, split: {
         "mse": 0.5, "mae": float("nan") if split == stage else 0.2, "steps": 1
