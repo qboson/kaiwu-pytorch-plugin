@@ -36,14 +36,18 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         self.num_hidden = num_hidden
         self.num_nodes = num_visible + num_hidden
         self.quadratic_coef = torch.nn.Parameter(
-            quadratic_coef
-            if quadratic_coef is not None
-            else torch.randn((num_visible, num_hidden)).to(self.device) * 0.01
+            (
+                quadratic_coef
+                if quadratic_coef is not None
+                else torch.randn((num_visible, num_hidden)) * 0.01
+            ).to(self.device)
         )
         self.linear_bias = torch.nn.Parameter(
-            linear_bias
-            if linear_bias is not None
-            else torch.zeros(num_hidden + num_visible).to(self.device)
+            (
+                linear_bias
+                if linear_bias is not None
+                else torch.zeros(num_hidden + num_visible)
+            ).to(self.device)
         )
 
     @property

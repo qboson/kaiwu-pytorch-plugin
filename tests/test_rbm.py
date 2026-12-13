@@ -24,7 +24,9 @@ class TestRestrictedBoltzmannMachine(unittest.TestCase):
         self.sample_1 = torch.vstack([self.ones, self.ones, self.ones, self.pmones])
         self.sample_2 = torch.vstack([self.ones, self.ones, self.ones, self.mpones])
 
-        bm = RBM(self.num_visible, self.num_hidden)
+        # The fixtures below are CPU tensors; keep these unit tests independent
+        # of whether the test worker happens to have a CUDA device.
+        bm = RBM(self.num_visible, self.num_hidden, device="cpu")
         bm.linear_bias.data = torch.FloatTensor([0.0, 1, 2, 3])
         bm.quadratic_coef.data = torch.FloatTensor(
             [
