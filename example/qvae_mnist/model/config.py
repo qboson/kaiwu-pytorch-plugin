@@ -5,6 +5,7 @@ class Config:
     def __init__(self, model_type='QVAE', **kwargs):
         # 基础模型参数
         self.type = model_type
+        self.backend = "legacy"
         self.activation_fct = nn.ReLU()
 
         if model_type == 'QVAE':

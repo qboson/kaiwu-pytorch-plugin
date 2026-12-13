@@ -270,6 +270,11 @@ class QVAE(AutoEncoderBase):
             tuple: Reconstructed logits, posterior distribution, encoder logits,
                 and reparameterized latent sample.
         """
+        posterior, q, zeta = self.guide(x)
+        return self.decode_latent(zeta), posterior, q, zeta
+
+    def guide(self, x):
+        """Infer the posterior, encoder logits and one latent sample from x."""
         x = x.view(-1, self._input_dimension)
 
         # For Bernoulli data, we optionally subtract dataset mean
@@ -289,13 +294,17 @@ class QVAE(AutoEncoderBase):
         q = self.encoder(encoder_x)  # encoder must implement forward
         posterior, zeta = self.posterior(q, self.config.dist_beta)
 
-        recon_x = self.decoder(zeta)  # decoder must implement forward
+        return posterior, q, zeta
+
+    def decode_latent(self, zeta):
+        """Map a latent sample to reconstruction logits, including the data bias."""
+        recon_x = self.decoder(zeta)
 
         # Add Bernoulli bias if needed
         if self.config.loss_type == "bernoulli":
             recon_x = recon_x + self._train_bias
 
-        return recon_x, posterior, q, zeta
+        return recon_x
 
     def loss(self, x, recon_x, posterior):
         """Compute total loss (reconstruction + KL + weight decay).
