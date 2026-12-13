@@ -80,9 +80,14 @@ class DBNTrainer:
         else:
             self.sampler = SimulatedAnnealingOptimizer(alpha=0.999, size_limit=100)
         self.dbn_ref = dbn_ref
+        self.history_ = []
 
     def train(self, dbn, data_in):
         """Pre-trains the DBN model layer by layer.
+
+        Each run replaces history_ with a list of scalar records, one per
+        completed layer epoch. Layer and epoch are one-based. The objective
+        averages batch losses by the number of examples actually trained.
 
         Args:
             dbn (UnsupervisedDBN): An instance of the UnsupervisedDBN model.
@@ -99,6 +104,7 @@ class DBNTrainer:
 
         # Save DBN reference
         self.dbn_ref = dbn
+        self.history_ = []
 
         # Set random seed
         if self.random_state is not None:
@@ -172,19 +178,17 @@ class DBNTrainer:
         if self.verbose:
             print("[DBN] Pre-training start:")
 
-        # Record samples during training
-        training_samples = []
-
         # Training loop
         for epoch in range(self.n_epochs_rbm):
-            total_loss = 0.0  # Total objective value for the current epoch
+            total_loss, seen = 0.0, 0
             for i, (batch_x,) in enumerate(
                 loader
             ):  # Get batch data, batch_x: size=[batch, n_visible]
                 loss = self._train_batch(rbm, optimizer, batch_x)
 
                 # Accumulate objective value
-                total_loss += loss.item()
+                total_loss += loss.item() * len(batch_x)
+                seen += len(batch_x)
 
                 # Print weight and bias statistics every 20 batches
                 if self.verbose and i % 20 == 0:
@@ -194,39 +198,20 @@ class DBNTrainer:
                     if self.plot_img:
                         self._visualize_training_progress(rbm, i, epoch, batch_x)
 
-                    # Record samples
-                    if i % 50 == 0:  # Record every 50 batches
-                        training_samples.append(
-                            {
-                                "batch": i,
-                                "epoch": epoch,
-                                "original": batch_x[:5]
-                                .cpu()
-                                .numpy(),  # Save a few original samples
-                                "weights": rbm.quadratic_coef.detach()
-                                .cpu()
-                                .numpy()
-                                .copy(),
-                            }
-                        )
-
-                # Calculate average objective value for the current epoch
-                avg_loss = total_loss / len(loader)
-
-                # Print epoch average loss every 5 batches
                 if self.verbose and i % 5 == 0:
-                    print(f"Iteration {i+1}, Average Loss: {avg_loss:.6f}")
+                    print(f"Iteration {i+1}, Average Loss: {total_loss / seen:.6f}")
 
-            # Print average loss and data shape for each RBM layer
+            if not seen:
+                raise ValueError("No training samples in this epoch")
+            avg_loss = total_loss / seen
+            self.history_.append({
+                "layer": layer_idx + 1,
+                "epoch": epoch + 1,
+                "samples": seen,
+                "mean_objective": avg_loss,
+            })
             if self.verbose:
                 print(f"Layer {layer_idx+1}, Epoch {epoch+1}: Loss {avg_loss:.6f}")
-                print(f"Output shape after layer {layer_idx+1}: {data_in.shape}")
-
-            # Print average loss for each epoch
-            if self.verbose:
-                print(
-                    f"[RBM] Epoch {epoch+1}/{self.n_epochs_rbm} \tAverage Loss: {avg_loss:.6f}"
-                )
 
             # Reconstruction evaluation at the end of each epoch
             if self.verbose and epoch % 1 == 0:  # Evaluate every epoch
@@ -487,6 +472,7 @@ class DBNPretrainer(BaseEstimator, TransformerMixin):
         """训练模型"""
         self._dbn.create_rbm_layer(X.shape[1])
         self._trainer.train(self._dbn, X)
+        self.history_ = self._trainer.history_
         return self
 
     def transform(self, X):
