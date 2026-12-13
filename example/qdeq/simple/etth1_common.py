@@ -146,39 +146,7 @@ class AndersonDEQ(QDEQ):
             tuple: The iterate with the lowest tracked residual, and a dict with
             ``"nstep"`` and ``"residual"``.
         """
-        cfg = self.config
-        bsz, m = z0.shape[0], max(cfg.anderson_m, 2)
-        x_hist = z0.new_zeros(bsz, m, z0[0].numel())
-        f_hist = torch.zeros_like(x_hist)
-        x_hist[:, 0] = z0.reshape(bsz, -1)
-        f_hist[:, 0] = func(z0).reshape(bsz, -1)
-        x_hist[:, 1] = f_hist[:, 0]
-        f_hist[:, 1] = func(f_hist[:, 0].reshape_as(z0)).reshape(bsz, -1)
-        # Bordered system whose solution gives mixing weights summing to one.
-        h_mat = z0.new_zeros(bsz, m + 1, m + 1)
-        h_mat[:, 0, 1:] = h_mat[:, 1:, 0] = 1
-        rhs = z0.new_zeros(bsz, m + 1, 1)
-        rhs[:, 0] = 1
-
-        best_z, best_res, nstep = z0, float("inf"), 0
-        for k in range(2, max(cfg.f_thres, 3)):
-            n = min(k, m)
-            g_mat = f_hist[:, :n] - x_hist[:, :n]
-            eye = torch.eye(n, dtype=z0.dtype, device=z0.device)[None]
-            h_mat[:, 1 : n + 1, 1 : n + 1] = g_mat @ g_mat.transpose(1, 2) + cfg.anderson_lam * eye
-            alpha = torch.linalg.solve(h_mat[:, : n + 1, : n + 1], rhs[:, : n + 1])[:, 1 : n + 1, 0]
-            x_hist[:, k % m] = (alpha[:, None] @ f_hist[:, :n])[:, 0]
-            f_hist[:, k % m] = func(x_hist[:, k % m].reshape_as(z0)).reshape(bsz, -1)
-
-            nstep = k - 1
-            residual = (f_hist[:, k % m] - x_hist[:, k % m]).norm().item()
-            if cfg.stop_mode == "rel":
-                residual /= f_hist[:, k % m].norm().item() + 1e-9
-            if residual < best_res:
-                best_res, best_z = residual, x_hist[:, k % m].reshape_as(z0).clone()
-            if residual < cfg.f_eps:
-                break
-        return best_z, {"nstep": nstep, "residual": best_res}
+        return self.solve_anderson(func, z0)
 
 
 class DEQForecaster(nn.Module):

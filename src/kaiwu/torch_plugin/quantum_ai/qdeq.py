@@ -125,7 +125,10 @@ def _anderson_solver(
     """
     # Ring buffers of the last m iterates x_i and their images f(x_i), one row
     # per sample; each sample is mixed independently.
-    bsz, m = z0.shape[0], max(config.anderson_m, 2)
+    # A short solve never touches more slots than it has iterates. This
+    # also bounds the quadratic storage of the bordered linear system.
+    iterations = max(threshold, 3)
+    bsz, m = z0.shape[0], min(max(config.anderson_m, 2), iterations)
     x_hist = torch.zeros(bsz, m, z0[0].numel(), dtype=z0.dtype, device=z0.device)
     f_hist = torch.zeros_like(x_hist)
     # Two plain fixed-point steps seed the history.
@@ -141,7 +144,7 @@ def _anderson_solver(
     rhs[:, 0] = 1
 
     best_z, best_res, nstep = z0, float("inf"), 0
-    for k in range(2, max(threshold, 3)):
+    for k in range(2, iterations):
         n = min(k, m)
         # alpha = argmin ||sum_i alpha_i (f(x_i) - x_i)||^2  s.t.  sum_i alpha_i = 1.
         g_mat = f_hist[:, :n] - x_hist[:, :n]
@@ -458,6 +461,25 @@ class QDEQ(nn.Module):
             raise ValueError("QDEQ requires a sampler to solve the fixed point")
         cfg = self.config
         return _ising_fixed_point_solver(func, z0, self.sampler, cfg, cfg.f_thres, cfg.f_eps)
+
+    def solve_anderson(
+        self, func: Callable[[torch.Tensor], torch.Tensor], z0: torch.Tensor
+    ) -> tuple[torch.Tensor, dict[str, float]]:
+        """Solve a forward fixed point with the classical Anderson baseline.
+
+        Subclasses can delegate their ``solve_fixed_point`` implementation
+        here. The mixing algorithm is shared with implicit backward, but
+        this entry point uses the forward budget and stopping tolerance.
+
+        Args:
+            func: Batched fixed-point map preserving the input shape.
+            z0: Initial state with the batch dimension first.
+
+        Returns:
+            The selected state and the step and residual diagnostics.
+        """
+        cfg = self.config
+        return _anderson_solver(func, z0, cfg, cfg.f_thres, cfg.f_eps)
 
     def solve_context(self) -> contextlib.AbstractContextManager:
         """Context entered around the fixed-point solve. Override to switch layer state.
