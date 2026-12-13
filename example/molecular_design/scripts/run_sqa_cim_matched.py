@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ProcessPoolExecutor, wait, FIRST_COMPLETED
 import contextlib
+import csv
 import fcntl
 import hashlib
 import importlib.metadata
@@ -34,6 +35,29 @@ def save(path, data):
     temporary = path.with_suffix(".tmp")
     temporary.write_text(json.dumps(data, indent=2) + "\n")
     temporary.replace(path)
+
+
+def has_complete_csv(path, expected_rows):
+    """Return whether a persisted CSV contains exactly the expected records.
+
+    Parse CSV records rather than counting newlines so quoted fields containing
+    line breaks remain valid. A truncated record or malformed CSV means the
+    condition must be regenerated.
+    """
+    try:
+        with path.open(newline="", encoding="utf-8") as stream:
+            reader = csv.reader(stream, strict=True)
+            header = next(reader, None)
+            if not header or any(not column for column in header):
+                return False
+            count = 0
+            for row in reader:
+                if len(row) != len(header):
+                    return False
+                count += 1
+            return count == expected_rows
+    except (OSError, UnicodeError, csv.Error):
+        return False
 
 
 def worker(condition, scope, n_opt):
@@ -128,7 +152,9 @@ def main():
             expected_reads = sum(r["candidate_reads"] for r in budget["steps"][:steps])
             if (meta["counts"]["raw"] == steps and meta["counts"]["solver_reads"] == expected_reads
                     and meta["checkpoint_sha256"] == manifest["checkpoint_sha256"]
-                    and meta["protocol_version"] == 6):
+                    and meta["protocol_version"] == 6
+                    and has_complete_csv(meta_path.parent / "samples_raw.csv", steps)
+                    and has_complete_csv(meta_path.parent / "solver_reads.csv", expected_reads)):
                 done.append(condition)
                 continue
         pending.append(condition)
