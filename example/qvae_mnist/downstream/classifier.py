@@ -245,6 +245,6 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
             probs = torch.softmax(out, dim=1)
         return probs.cpu().numpy()
 
-    def score(self, X, y):
-        y_pred = self.predict(X)
-        return accuracy_score(y, y_pred)
+    def score(self, X, y, sample_weight=None):
+        """Return accuracy with optional per-example evaluation weights."""
+        return accuracy_score(y, self.predict(X), sample_weight=sample_weight)
