@@ -252,17 +252,15 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
                 n_sample, self.num_nodes, device=self.device, dtype=self.dtype
             )
             s_all[:, : self.num_gaussian] = s_gaussian
-            prob = torch.sigmoid(
-                (s_gaussian / self.var) @ self.quadratic_coef + self.linear_bias
-            )
-            if not binarize:
-                s_all[:, self.num_gaussian :] = prob
-            elif no_random:
-                s_all[:, self.num_gaussian :] = (prob >= 0.5).to(self.dtype)
+            logits = (s_gaussian / self.var) @ self.quadratic_coef + self.linear_bias
+            if binarize and no_random:
+                # A small negative field can round to exactly 0.5 after sigmoid.
+                bernoulli = (logits >= 0).to(self.dtype)
             else:
-                s_all[:, self.num_gaussian :] = (prob > torch.rand_like(prob)).to(
-                    self.dtype
-                )
+                bernoulli = torch.sigmoid(logits)
+                if binarize:
+                    bernoulli = (bernoulli > torch.rand_like(bernoulli)).to(self.dtype)
+            s_all[:, self.num_gaussian :] = bernoulli
             return s_all
 
     def infer_from_bernoulli(
