@@ -148,20 +148,26 @@ class AbstractSupervisedDBN(BaseEstimator, ABC):
     def fit(self, X, y, pre_train=True):
         """训练模型 - 支持两种模式"""
         X, y = check_X_y(X, y)
-        y_encoded = self.label_encoder.fit_transform(y)
-        self.classes_ = self.label_encoder.classes_
+        encoder = LabelEncoder()
+        y_encoded = encoder.fit_transform(y)
+        self.label_encoder = encoder
+        self.classes_ = encoder.classes_
 
-        # 预训练阶段
-        if pre_train:
-            self.pre_train(X)
-
-        # 根据模式选择训练方式
-        if self.fine_tuning:
-            # 微调阶段
-            self._fine_tuning(X, y_encoded)
-        else:
-            # 分类器阶段
-            self._train_classifier(X, y_encoded)
+        # The feature extractor and either head can change in place. A
+        # failed fit cannot safely decode old predictions with new labels.
+        try:
+            if pre_train:
+                self.pre_train(X)
+            if self.fine_tuning:
+                self._fine_tuning(X, y_encoded)
+            else:
+                self._train_classifier(X, y_encoded)
+        except (Exception, KeyboardInterrupt):
+            del self.classes_
+            self.label_encoder = LabelEncoder()
+            self.classifier = None
+            self.fine_tune_network = None
+            raise
         return self
 
     def transform(self, X):
