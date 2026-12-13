@@ -5,6 +5,7 @@ import pytest
 import torch
 
 from kaiwu.torch_plugin.quantum_ai.qdeq import QDEQ, QDEQConfig, _sample_coefficients
+import kaiwu.torch_plugin.quantum_ai.qdeq as qdeq_module
 
 
 class QuantizedSampler:
@@ -39,6 +40,21 @@ def test_zero_ising_matrix_remains_finite():
     _sample_coefficients(direction, torch.ones(1, dtype=torch.float64), 1.0, sampler, config)
 
     np.testing.assert_array_equal(sampler.matrix, np.zeros((2, 2)))
+
+
+@pytest.mark.parametrize("bad_value", [np.inf, -np.inf, np.nan])
+def test_nonfinite_ising_matrix_does_not_reach_sampler(monkeypatch, bad_value):
+    class ForbiddenSampler:
+        def solve(self, matrix):
+            pytest.fail("non-finite coefficients must not reach the sampler")
+
+    matrix = np.array([[0.0, bad_value], [bad_value, 0.0]])
+    monkeypatch.setattr(qdeq_module, "qubo_matrix_to_ising_matrix", lambda _: (matrix, 0))
+    config = QDEQConfig(num_basis=1, coeff_bits=1, coeff_range=1.0)
+    direction = torch.tensor([[1.0]], dtype=torch.float64)
+    residual = torch.ones(1, dtype=torch.float64)
+
+    assert _sample_coefficients(direction, residual, 1.0, ForbiddenSampler(), config) is None
 
 
 def test_forward_uses_descent_step_with_quantized_sampler():

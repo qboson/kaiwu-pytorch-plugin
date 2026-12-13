@@ -289,7 +289,7 @@ def _sample_coefficients(g_mat, residual, residual_norm, sampler, config):
 
     Returns:
         np.ndarray: Coefficients of length ``num_basis``, or ``None`` if
-        ``G`` or ``r`` contains non-finite values.
+        intermediate quadratic, linear, or Ising coefficients are non-finite.
 
     Raises:
         RuntimeError: If ``sampler.solve`` does not return spin rows of the
@@ -315,6 +315,8 @@ def _sample_coefficients(g_mat, residual, residual_norm, sampler, config):
     # Preserve the coefficient ordering and use the sampler's full range even
     # when small residuals produce small but representable Ising coefficients.
     peak = float(np.abs(ising_mat).max())
+    if not np.isfinite(peak):
+        return None
     if peak > 0.0:
         ising_mat = ising_mat / peak
 
