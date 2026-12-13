@@ -29,10 +29,16 @@ def _tensor_to_numpy(
     Returns:
         The tensor values as a NumPy array.
     """
-    array = np.array(tensor.detach().cpu().tolist())
-    if dtype is not None:
-        return array.astype(dtype)
-    return array
+    cpu = tensor.detach().cpu()
+    if cpu.ndim == 2 and dtype is not None and cpu.numel() > 65536:
+        # Avoid expanding a dense Hessian into one Python object per entry
+        # all at once. Transfer to CPU once and bound the temporary lists.
+        output = np.empty(tuple(cpu.shape), dtype=dtype)
+        rows = max(1, 65536 // cpu.shape[1])
+        for start in range(0, cpu.shape[0], rows):
+            output[start : start + rows] = cpu[start : start + rows].tolist()
+        return output
+    return np.asarray(cpu.tolist(), dtype=dtype)
 
 
 class FeatureSelectionWrapper(nn.Module):
@@ -307,11 +313,11 @@ class FeatureSelectionWrapper(nn.Module):
                 continuous_mask,
                 create_graph=True,
             )[0]
-            rows = [
-                self._hessian_row(gradient, continuous_mask, index, hessian_mode)
-                for index in range(self.feature_dim)
-            ]
-            hessian = torch.stack(rows)
+            hessian = gradient.new_empty((self.feature_dim, self.feature_dim))
+            for index in range(self.feature_dim):
+                hessian[index].copy_(
+                    self._hessian_row(gradient, continuous_mask, index, hessian_mode)
+                )
         finally:
             for parameter, requires_grad in zip(
                 self.model.parameters(),
