@@ -230,6 +230,8 @@ class AbstractSupervisedDBN(BaseEstimator, ABC):
 
     def save_parameters(self, file_prefix="dbn_model"):
         """保存模型参数"""
+        import joblib
+
         os.makedirs("data", exist_ok=True)
 
         # 保存预训练参数（两种模式都需要）
@@ -269,11 +271,13 @@ class AbstractSupervisedDBN(BaseEstimator, ABC):
             and hasattr(self, "classifier")
             and self.classifier is not None
         ):
-            import joblib
-
             classifier_path = f"data/{file_prefix}_classifier.pkl"
             joblib.dump(self.classifier, classifier_path)
             print(f"Classifier parameters saved to {classifier_path}")
+
+        # Both supervised heads predict integer indices into the original labels.
+        if hasattr(self.label_encoder, "classes_"):
+            joblib.dump(self.label_encoder, f"data/{file_prefix}_label_encoder.pkl")
 
         print("All parameters saved successfully!")
 
