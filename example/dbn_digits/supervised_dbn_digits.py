@@ -389,41 +389,28 @@ class AbstractSupervisedDBNClassifier(AbstractSupervisedDBN):
         if self.unsupervised_dbn is None or self.unsupervised_dbn._n_layers == 0:
             raise ValueError("No RBM layers found. Please fit the model first.")
 
-        X_data = X.astype(np.float32)
-        all_activations = {}
+        depth = self.unsupervised_dbn._n_layers
+        last = depth - 1 if return_all_layers or layer_index is None else layer_index
+        if last not in range(depth):
+            raise ValueError(f"Layer index {last} out of range. Model has {depth} layers.")
+        if self.batch_size <= 0:
+            raise ValueError("batch_size must be positive")
 
-        # 逐层前向传播计算激活值，直到指定层
-        for i in range(self.unsupervised_dbn._n_layers):
-            rbm = self.unsupervised_dbn.get_rbm_layer(i)
-            with torch.no_grad():
-                X_tensor = torch.FloatTensor(X_data).to(self.unsupervised_dbn.device)
-                hidden_output = rbm.get_hidden(X_tensor)
-
-                # 提取隐藏层激活值（去掉可见层部分）
-                layer_activation = hidden_output[:, rbm.num_visible :].cpu().numpy()
-                all_activations[i] = layer_activation
-
-                # 更新输入数据为当前层输出，用于下一层
-                X_data = layer_activation
-
-            # 如果只需要特定层，且已经到达该层，可以提前终止
-            if layer_index is not None and i == layer_index and not return_all_layers:
-                return layer_activation
-
-        if return_all_layers:
-            return all_activations
-        else:
-            # 返回指定层或最后一层
-            if layer_index is not None:
-                if layer_index in all_activations:
-                    return all_activations[layer_index]
-                else:
-                    raise ValueError(
-                        f"Layer index {layer_index} out of range. Model has {self.unsupervised_dbn._n_layers} layers."
-                    )
-            else:
-                # 返回最后一层
-                return all_activations[self.unsupervised_dbn._n_layers - 1]
+        # 仅为目标层分配连续数组，不保留整批可见层和隐藏层的联合状态。
+        outputs = {}
+        with torch.no_grad():
+            for start in range(0, max(len(X), 1), self.batch_size):
+                rows = X[start:start + self.batch_size].astype(np.float32)
+                current = torch.from_numpy(rows).to(self.unsupervised_dbn.device)
+                for i in range(int(last) + 1):
+                    rbm = self.unsupervised_dbn.get_rbm_layer(i)
+                    current = rbm.get_hidden(current)[:, rbm.num_visible:]
+                    if return_all_layers or i == last:
+                        hidden = current.cpu().numpy()
+                        if start == 0:
+                            outputs[i] = np.empty((len(X), hidden.shape[1]), dtype=hidden.dtype)
+                        outputs[i][start:start + len(rows)] = hidden
+        return outputs if return_all_layers else outputs[last]
 
 
 # =================== 具体的分类DBN实现 =====================
