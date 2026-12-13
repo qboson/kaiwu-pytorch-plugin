@@ -240,6 +240,10 @@ class AbstractSupervisedDBN(BaseEstimator, ABC):
                 h_bias = rbm.linear_bias[rbm.num_visible :].detach().cpu().numpy()
                 np.save(f"data/{file_prefix}_pretrain_layer{i}_weights.npy", weights)
                 np.save(f"data/{file_prefix}_pretrain_layer{i}_bias.npy", h_bias)
+                # The encoder only needs h_bias. Generative reconstruction
+                # and the joint energy also depend on every visible bias.
+                v_bias = rbm.linear_bias[: rbm.num_visible].detach().cpu().numpy()
+                np.save(f"data/{file_prefix}_pretrain_layer{i}_visible_bias.npy", v_bias)
             print(
                 f"Pre-trained parameters saved for {self.unsupervised_dbn._n_layers} layers"
             )
