@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import os
 import numpy as np
-from scipy.ndimage import shift
 import matplotlib.pyplot as plt
 import seaborn as sns
 
@@ -24,18 +23,19 @@ from dbn_trainer import DBNPretrainer
 
 
 def translate_image(image, direction):
-    "图片转换"
+    """Shift a single image or a batch by one pixel without interpolation."""
+    translated = np.zeros_like(image)
     if direction == "up":
-        return shift(image, [-1, 0], mode="constant", cval=0)
+        translated[..., :-1, :] = image[..., 1:, :]
     elif direction == "down":
-        return shift(image, [1, 0], mode="constant", cval=0)
+        translated[..., 1:, :] = image[..., :-1, :]
     elif direction == "left":
-        return shift(image, [0, -1], mode="constant", cval=0)
+        translated[..., :, :-1] = image[..., :, 1:]
     elif direction == "right":
-        return shift(image, [0, 1], mode="constant", cval=0)
+        translated[..., :, 1:] = image[..., :, :-1]
     else:
         raise ValueError("Invalid direction. Use 'up', 'down', 'left', or 'right'.")
-
+    return translated
 
 def load_data(plot_img=False):
     """先划分原始图像，再仅增强训练集，避免平移图像泄漏到测试集。"""
@@ -49,20 +49,12 @@ def load_data(plot_img=False):
     )
 
     # 仅增强训练集，测试集保留未见过的原始图像。
-    expanded_images = []
-    expanded_labels = []
-    for image, label in zip(train_images, train_labels):
-        # 原始图像
-        expanded_images.append(image)
-        expanded_labels.append(label)
-        # 向四个方向平移
-        for direction in ["up", "down", "left", "right"]:
-            translated_image = translate_image(image, direction)
-            expanded_images.append(translated_image)
-            expanded_labels.append(label)
-            # 将列表转换为 NumPy 数组
-    expanded_images = np.array(expanded_images)
-    expanded_labels = np.array(expanded_labels)
+    variants = [train_images] + [
+        translate_image(train_images, direction)
+        for direction in ("up", "down", "left", "right")
+    ]
+    expanded_images = np.stack(variants, axis=1).reshape(-1, *train_images.shape[1:])
+    expanded_labels = np.repeat(train_labels, len(variants))
 
     # 可视化图像数据和标签
     if plot_img:
