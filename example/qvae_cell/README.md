@@ -97,6 +97,10 @@ python train_qvae_cell.py \
 
 ## Outputs
 
+If the training or validation loss is non-finite, training stops with the
+split and epoch in the error. No checkpoint is written for that epoch.
+Any earlier best checkpoint remains on disk.
+
 The training script will generate the following files under `--output-dir`:
 
 ```text
