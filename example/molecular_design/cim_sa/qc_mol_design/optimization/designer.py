@@ -933,6 +933,14 @@ class MolecularDesigner:
                     previous_solutions.pop(0)
                 best_fe = min(best_fe, free_energy)
 
+            solver_repeats = int(os.environ.get("QC_SOLVER_REPEATS", "1"))
+            # Ordinary SA may return fewer candidates than its pool size limit;
+            # it still made one call, rather than zero feasibility batches.
+            feasibility_batches = (
+                1 if prepared is None and forced_bitstring is None
+                and os.environ.get("QC_QUBO_SOLVER") == "kaiwu"
+                else len(samples) // (sa_r * solver_repeats)
+            )
             selected_raw = None
             for rank, (q_energy, _sample, adj, bvec) in enumerate(evaluated):
                 connected = _is_connected(adj)
@@ -978,9 +986,9 @@ class MolecularDesigner:
                     "global_step": global_step,
                     "sample_rank": rank,
                     "candidate_selection_policy": selection_policy,
-                    "solver_repeats": cim_call.get("solver_repeats", int(os.environ.get("QC_SOLVER_REPEATS", "1"))),
+                    "solver_repeats": cim_call.get("solver_repeats", solver_repeats),
                     "solver_returned_reads": len(samples),
-                    "feasibility_batches": cim_call.get("feasibility_batches", len(samples) // (sa_r * int(os.environ.get("QC_SOLVER_REPEATS", "1")))),
+                    "feasibility_batches": cim_call.get("feasibility_batches", feasibility_batches),
                     "selected_for_trajectory": rank == 0,
                     "A_bitstring": "".join(str(int(v)) for v in bvec),
                     "Qc": structural_energy,
