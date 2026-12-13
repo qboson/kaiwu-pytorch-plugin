@@ -42,7 +42,7 @@ def test_training_does_not_fetch_a_discarded_batch(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "argv", ["train", "--max-train-batches", "1", "--epochs", "1",
                                      "--sampler", "anderson", "--checkpoint", str(tmp_path / "c.pt")])
     loaders = {"train": batches(), "val": [], "test": []}
-    monkeypatch.setattr(entry, "build_loaders", lambda path: loaders)
+    monkeypatch.setattr(entry, "build_loaders", lambda path, **kwargs: loaders)
     model = torch.nn.Linear(1, 1)
     model.deq = SimpleNamespace(get_last_stats=lambda: {"forward_nstep": 1, "backward_nstep": 1})
     monkeypatch.setattr(entry, "DEQForecaster", lambda *args: model)
