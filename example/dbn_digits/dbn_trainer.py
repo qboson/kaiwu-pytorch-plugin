@@ -2,6 +2,14 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.utils.validation import check_is_fitted
+
+try:
+    from sklearn.utils.validation import validate_data
+except ImportError:  # scikit-learn before 1.6
+    def validate_data(estimator, X, **kwargs):
+        return estimator._validate_data(X, **kwargs)
+
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -469,6 +477,8 @@ class DBNPretrainer(BaseEstimator, TransformerMixin):
         self.plot_img = plot_img
         self.random_state = random_state
 
+        self.use_cim = use_cim
+
         # 创建模型和训练器
         self._dbn = UnsupervisedDBN(hidden_layers_structure)
         self._trainer = DBNTrainer(
@@ -485,13 +495,28 @@ class DBNPretrainer(BaseEstimator, TransformerMixin):
 
     def fit(self, X, y=None):
         """训练模型"""
+        X = validate_data(self, X, dtype=np.float32, reset=True)
         self._dbn.create_rbm_layer(X.shape[1])
         self._trainer.train(self._dbn, X)
         return self
 
     def transform(self, X):
         """特征变换"""
+        X = validate_data(self, X, dtype=np.float32, reset=False)
         return self._dbn.transform(X)
+
+    def get_feature_names_out(self, input_features=None):
+        """Return one name per learned unit, in final hidden-layer order."""
+        check_is_fitted(self, "n_features_in_")
+        if input_features is not None:
+            supplied = np.asarray(input_features, dtype=object)
+            if supplied.shape != (self.n_features_in_,):
+                raise ValueError("input_features must match the fitted input width")
+            if hasattr(self, "feature_names_in_") and not np.array_equal(
+                supplied, self.feature_names_in_
+            ):
+                raise ValueError("input_features must match feature_names_in_")
+        return np.asarray([f"dbn_hidden_{i}" for i in range(self._dbn.output_dim)], dtype=object)
 
     # 提供访问RBM层的方法
     def get_rbm_layer(self, index):
