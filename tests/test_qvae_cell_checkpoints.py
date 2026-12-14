@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 import torch
 
@@ -113,3 +114,63 @@ def test_training_replaces_both_checkpoints_with_loadable_state(
         for key, value in model.state_dict().items():
             torch.testing.assert_close(saved[key], value)
     assert {path.name for path in tmp_path.iterdir()} == {path.name for path in paths}
+
+
+@torch.random.fork_rng(devices=[])
+def test_periodic_save_failure_preserves_inference_and_allows_retry(
+    trainer_module, monkeypatch, tmp_path
+):
+    torch.random.default_generator.manual_seed(42)
+    args = SimpleNamespace(
+        epochs=1, disable_tqdm=True, checkpoint_every=1, early_stopping_patience=0,
+        latent_dim=2, num_visible=1, num_hidden=1, hidden_dim=4, normalization_method="layer",
+        loss_type="mse", dist_beta=10.0, kl_beta=1e-5, representation="q",
+        lr=0.01, rbm_lr=0.01, bm_weight_decay=0.0,
+    )
+    trainer = trainer_module.Trainer(args, torch.device("cpu"))
+    sampler = SimpleNamespace(solve=lambda matrix: np.ones((1, len(matrix))))
+    monkeypatch.setattr(trainer, "create_sampler", lambda: sampler)
+    loader = [(torch.linspace(0, 1, 12).reshape(4, 3), torch.zeros(4, dtype=torch.long))]
+    model, vae, bm = trainer.create_model(3, loader)
+    best = tmp_path / "immune_kpp_qvae_best.pth"
+    periodic = tmp_path / "model_epoch1.pth"
+
+    def train():
+        trainer.train(model, loader, loader, vae, bm, best)
+
+    def check_inference(path, expected_q, expected_energy):
+        restored, _, _ = trainer.create_model(3, loader, inference=True)
+        restored.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
+        np.testing.assert_allclose(trainer.extract_representation(restored, loader), expected_q)
+        np.testing.assert_allclose(trainer.compute_energy(restored, loader), expected_energy)
+
+    train()
+    original_q = trainer.extract_representation(model, loader)
+    original_energy = trainer.compute_energy(model, loader)
+    real_save = torch.save
+    saves = 0
+
+    def fail_periodic_save(state, destination):
+        nonlocal saves
+        real_save(state, destination)
+        saves += 1
+        if saves == 2:
+            raise OSError("periodic save interrupted after serialization")
+
+    with monkeypatch.context() as patcher:
+        patcher.setattr(torch, "save", fail_periodic_save)
+        with pytest.raises(OSError, match="periodic save interrupted"):
+            train()
+
+    updated_q = trainer.extract_representation(model, loader)
+    assert not np.allclose(updated_q, original_q)
+    check_inference(periodic, original_q, original_energy)
+    check_inference(best, updated_q, trainer.compute_energy(model, loader))
+
+    train()
+    final_q = trainer.extract_representation(model, loader)
+    final_energy = trainer.compute_energy(model, loader)
+    assert not np.allclose(final_q, updated_q)
+    for path in (best, periodic):
+        check_inference(path, final_q, final_energy)
+    assert set(tmp_path.iterdir()) == {best, periodic}
