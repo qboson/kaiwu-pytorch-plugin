@@ -74,7 +74,11 @@ def main() -> None:
         f"(mean forward steps {test['steps']:.1f})"
     )
     args.checkpoint.parent.mkdir(parents=True, exist_ok=True)
-    torch.save({"state_dict": model.state_dict(), "sampler": args.sampler}, args.checkpoint)
+    torch.save({
+        "state_dict": model.state_dict(),
+        "sampler": args.sampler,
+        "normalization": loaders["train"].dataset.normalization,
+    }, args.checkpoint)
     print(f"saved {args.checkpoint}")
 
 
