@@ -19,7 +19,8 @@ def trainer(monkeypatch):
     for name in names:
         monkeypatch.delitem(sys.modules, name, raising=False)
     module = importlib.import_module("trainer")
-    yield module.Trainer(SimpleNamespace(seed=9, val_percentage=0.5, batch_size=4), "cpu")
+    args = SimpleNamespace(seed=9, val_percentage=0.5, batch_size=4, loss_type="mse")
+    yield module.Trainer(args, "cpu")
     for name in names:
         sys.modules.pop(name, None)
 
