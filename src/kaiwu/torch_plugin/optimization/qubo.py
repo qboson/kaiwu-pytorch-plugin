@@ -587,6 +587,25 @@ def _solve_ising_local_search(
     return spins.reshape(1, -1).astype(int)
 
 
+def _solve_ising_with_restarts(matrix, initial, max_iter, restarts, random_state):
+    """Run local search from the caller's state and additional seeded starts."""
+    if not isinstance(restarts, (int, np.integer)) or restarts < 0:
+        raise ValueError("restarts must be a nonnegative integer")
+    best = _solve_ising_local_search(matrix, initial_binary=initial, max_iter=max_iter)
+    if not restarts:
+        return best
+    generator = np.random.default_rng(random_state)
+    weights = np.triu(matrix)
+    best_energy = (best @ weights @ best.T).item()
+    for _ in range(restarts):
+        start = generator.integers(0, 2, size=initial.size)
+        candidate = _solve_ising_local_search(matrix, initial_binary=start, max_iter=max_iter)
+        energy = (candidate @ weights @ candidate.T).item()
+        if energy < best_energy:
+            best, best_energy = candidate, energy
+    return best
+
+
 def _solve_ising_sa(
     ising_matrix: np.ndarray,
     initial_binary: np.ndarray | None = None,
@@ -787,7 +806,8 @@ def solve_qubo(
         initial_state: Initial binary state used by local solvers.
         solver: Built-in solver name. Supported values are listed in
             ``AVAILABLE_SOLVERS``.
-        **solver_kwargs: Solver-specific keyword arguments.
+        **solver_kwargs: Solver-specific keyword arguments. Local search
+            accepts ``restarts`` additional starts and a seed in ``random_state``.
 
     Returns:
         Binary state returned by the selected optimization backend.
@@ -811,10 +831,12 @@ def solve_qubo(
             raise ValueError("initial_state must contain only binary 0/1 values")
 
         if solver_name == "local_search":
-            spin_solutions = _solve_ising_local_search(
+            spin_solutions = _solve_ising_with_restarts(
                 ising_matrix,
-                initial_binary=initial_state,
+                initial=initial_state,
                 max_iter=int(solver_kwargs.get("max_iter", 2000)),
+                restarts=solver_kwargs.get("restarts", 0),
+                random_state=solver_kwargs.get("random_state", 0),
             )
         elif solver_name == "sa":
             sa_kwargs = dict(solver_kwargs)
