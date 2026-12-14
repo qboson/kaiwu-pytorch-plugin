@@ -16,6 +16,19 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
     terms in low precision can reverse the energy ordering of nearby states
     even when every matrix entry is finite. Model parameters keep their dtype.
 
+    A small bias next to a large coupling can still be lost in an FP32
+    matrix. For a solver that accepts FP64, sample from a double-precision
+    copy of the current model. This doubles matrix storage relative to FP32.
+    Refresh the copy after updating the original parameters.
+
+    Example::
+
+        from copy import deepcopy
+
+        precise = deepcopy(model).double()
+        samples = precise.sample(sampler)
+        conditioned = precise.condition_sample(sampler, visible.double())
+
     Args:
         num_nodes (int): Total number of nodes in the model.
 

@@ -1,6 +1,7 @@
 """Check that Ising conversion preserves BM energy differences and minima."""
 
 import itertools
+from copy import deepcopy
 
 import numpy as np
 import pytest
@@ -90,6 +91,36 @@ def test_finite_fp16_column_sum_preserves_the_unique_minimum():
     np.testing.assert_array_equal(np.unique(samples.numpy(), axis=0), [[1, 0, 0]])
     minimum = assert_equivalent_energies(model, matrix)
     assert minimum == -1 / 8192
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+@pytest.mark.parametrize("conditioned", [False, True])
+def test_double_precision_copy_preserves_bias_below_fp32_field_resolution(dtype, conditioned):
+    # A 1/16384 bias breaks the tie between 100 and 000. Even a field
+    # accumulated in FP64 loses that distinction if exported as FP32.
+    offset = int(conditioned)
+    weights = torch.zeros(3 + offset, 3 + offset, dtype=dtype)
+    weights[offset, offset + 1:] = torch.tensor([4096, 1 / 16384], dtype=dtype)
+    bias = torch.tensor([0.0] * offset + [1 / 16384, -8192, -8192], dtype=dtype)
+    if conditioned:
+        weights[0, 1] = bias[1]
+        bias[1] = 0
+    model = BoltzmannMachine(3 + offset, weights, bias, device=torch.device("cpu"))
+    precise = deepcopy(model).double()
+    sampler = RecordingBruteForce()
+    visible = (1.0,) if conditioned else ()
+
+    if conditioned:
+        samples = precise.condition_sample(sampler, torch.tensor([visible]).double())
+    else:
+        samples = precise.sample(sampler)
+
+    (matrix,) = sampler.matrices
+    assert matrix.dtype == np.float64
+    minimum = assert_equivalent_energies(model, matrix, visible)
+    assert minimum == -1 / 16384
+    np.testing.assert_array_equal(np.unique(samples.numpy(), axis=0), [[*visible, 1, 0, 0]])
+    assert model.linear_bias.dtype == model.quadratic_coef.dtype == dtype
 
 
 def test_sampled_negative_phase_preserves_sgd_direction():
