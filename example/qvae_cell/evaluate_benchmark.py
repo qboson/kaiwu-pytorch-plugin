@@ -264,7 +264,29 @@ def evaluate_scgraph(
     return result.reset_index(drop=True)
 
 
-def evaluate_classifier(adata, rep_key, label_key, test_size, random_state, max_iter):
+def _classifier_holdout_scores(x, y, test_size, seed, max_iter):
+    """Score one held-out split using preprocessing fitted on its training rows."""
+    stratify = y if np.min(np.bincount(y)) >= 2 else None
+    x_train, x_test, y_train, y_test = train_test_split(
+        x, y, test_size=test_size, random_state=seed, stratify=stratify,
+    )
+    scaler = StandardScaler()
+    x_train = scaler.fit_transform(x_train)
+    x_test = scaler.transform(x_test)
+    classifier = LogisticRegression(
+        max_iter=max_iter, n_jobs=-1, random_state=seed, class_weight="balanced",
+    )
+    classifier.fit(x_train, y_train)
+    y_pred = classifier.predict(x_test)
+    return {
+        "accuracy": metrics.accuracy_score(y_test, y_pred),
+        "precision_weighted": metrics.precision_score(y_test, y_pred, average="weighted", zero_division=0),
+        "recall_weighted": metrics.recall_score(y_test, y_pred, average="weighted", zero_division=0),
+        "f1_weighted": metrics.f1_score(y_test, y_pred, average="weighted", zero_division=0),
+    }
+
+
+def evaluate_classifier(adata, rep_key, label_key, test_size, random_state, max_iter, *, repeats=1):
     """Train a downstream classifier on the embedding.
 
     This metric group answers: are known cell-type labels linearly recoverable
@@ -281,10 +303,12 @@ def evaluate_classifier(adata, rep_key, label_key, test_size, random_state, max_
         test_size: Fraction of cells held out for testing.
         random_state: Random seed for splitting and classifier fitting.
         max_iter: Maximum iterations for logistic regression.
+        repeats: Number of independently seeded train/test splits.
 
     Returns:
         One-row DataFrame with accuracy, weighted precision, weighted recall,
-        weighted F1, and class count.
+        weighted F1, and class count. Multiple splits report score means
+        and population standard deviations.
     """
     annotations = adata.obs[label_key]
     valid = annotations.notna().to_numpy()
@@ -294,52 +318,30 @@ def evaluate_classifier(adata, rep_key, label_key, test_size, random_state, max_
     labels = annotations[valid].astype(str).to_numpy()
     encoder = LabelEncoder()
     y = encoder.fit_transform(labels)
-
-    stratify = y if np.min(np.bincount(y)) >= 2 else None
-    x_train, x_test, y_train, y_test = train_test_split(
-        x,
-        y,
-        test_size=test_size,
-        random_state=random_state,
-        stratify=stratify,
+    if not isinstance(repeats, (int, np.integer)) or repeats < 1:
+        raise ValueError("classifier repeats must be a positive integer")
+    seeds = [random_state]
+    if repeats > 1:
+        generator = np.random.default_rng(random_state)
+        seeds.extend(generator.integers(0, 2**32, size=repeats - 1).tolist())
+    scores = pd.DataFrame(
+        [_classifier_holdout_scores(x, y, test_size, seed, max_iter) for seed in seeds]
     )
-    scaler = StandardScaler()
-    x_train = scaler.fit_transform(x_train)
-    x_test = scaler.transform(x_test)
-
-    classifier = LogisticRegression(
-        max_iter=max_iter,
-        n_jobs=-1,
-        random_state=random_state,
-        class_weight="balanced",
-    )
-    classifier.fit(x_train, y_train)
-    y_pred = classifier.predict(x_test)
-
-    return pd.DataFrame(
-        [
-            {
-                "metric_group": "classification",
-                "rep_key": rep_key,
-                "label_key": label_key,
-                "classifier": "logistic_regression",
-                "n_labeled_cells": int(valid.sum()),
-                "n_missing_labels": int((~valid).sum()),
-                "test_size": test_size,
-                "accuracy": metrics.accuracy_score(y_test, y_pred),
-                "precision_weighted": metrics.precision_score(
-                    y_test, y_pred, average="weighted", zero_division=0
-                ),
-                "recall_weighted": metrics.recall_score(
-                    y_test, y_pred, average="weighted", zero_division=0
-                ),
-                "f1_weighted": metrics.f1_score(
-                    y_test, y_pred, average="weighted", zero_division=0
-                ),
-                "n_classes": len(encoder.classes_),
-            }
-        ]
-    )
+    row = {
+        "metric_group": "classification",
+        "rep_key": rep_key,
+        "label_key": label_key,
+        "classifier": "logistic_regression",
+        "n_labeled_cells": int(valid.sum()),
+        "n_missing_labels": int((~valid).sum()),
+        "test_size": test_size,
+        **scores.mean().to_dict(),
+        "n_classes": len(encoder.classes_),
+    }
+    if repeats > 1:
+        row["classifier_repeats"] = repeats
+        row.update({f"{name}_std": value for name, value in scores.std(ddof=0).items()})
+    return pd.DataFrame([row])
 
 
 def run_dpt(adata, rep_key, root_cell_type, label_key, n_neighbors, out_key):
@@ -518,6 +520,8 @@ def main():
     parser.add_argument("--root-cell-type", default=None)
     parser.add_argument("--classifier-test-size", type=float, default=0.2)
     parser.add_argument("--classifier-max-iter", type=int, default=1000)
+    parser.add_argument("--classifier-repeats", type=int, default=1,
+                        help="number of independently seeded classification holdouts")
     parser.add_argument("--scib-n-jobs", type=int, default=6)
     parser.add_argument("--scgraph-trim-rate", type=float, default=0.05)
     parser.add_argument("--scgraph-thres-batch", type=int, default=100)
@@ -563,6 +567,7 @@ def main():
             args.classifier_test_size,
             args.random_state,
             args.classifier_max_iter,
+            repeats=args.classifier_repeats,
         )
         save_result(
             classifier_df,
