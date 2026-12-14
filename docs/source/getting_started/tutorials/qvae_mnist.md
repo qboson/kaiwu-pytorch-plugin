@@ -138,6 +138,8 @@ After training the Q-VAE, the encoder's hidden representations can be fed to a d
 :pyobject: MLPClassifier.fit
 ```
 
+`get_full_pipeline(config)` supports scikit-learn cloning, parameter updates and grid search. Use `classifier__lr_mlp` for the MLP learning rate and `qvae__config` to replace the entire QVAE configuration. Clones start unfitted. When `input_dim` and `device` are unspecified, each fit records the inferred values in `input_dim_` and `device_`. The aliases `lr`, `batch_size`, and `epochs` remain available. MLP initialization, shuffling and dropout use the MLP's current `random_state` during fit. Constructing or cloning an estimator leaves the global Torch RNG alone, and this setting does not seed the preceding QVAE stage.
+
 ## Training and Evaluation
 
 - **Training curves**: `plot_training_curves` tracks reconstruction loss, KL divergence, and validation accuracy over epochs.
