@@ -47,6 +47,11 @@ graph TB
 | **2. Negative Phase (SDK)**         | Sample from model distribution, offloaded to SA/CIM | `s = rbm.sample(sampler)`                                             |
 | **3. Objective & Update (PyTorch)** | Compute objective, backpropagate, update parameters | `objective = rbm.objective(h, s)` → `backward()` → `optimizer.step()` |
 
+For a single input vector, `rbm.get_hidden(x)` and `rbm.get_visible(h)` return a
+batch of one row containing both visible and hidden units. Use
+`rbm.get_hidden(x, requires_grad=True)` to track gradients through the visible
+input, including when the surrounding code uses `torch.no_grad()`.
+
 ### Code Entity Mapping
 
 ```{mermaid}
