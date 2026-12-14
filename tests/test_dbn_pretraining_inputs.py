@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 import torch
 
-pytest.importorskip("sklearn")
+sklearn = pytest.importorskip("sklearn")
 pytest.importorskip("matplotlib")
 
 EXAMPLE_DIR = Path(__file__).resolve().parents[1] / "example/dbn_digits"
@@ -113,15 +113,21 @@ def test_finite_data_still_trains_and_transforms(training, dtype):
     np.testing.assert_array_equal(data, original)
 
 
-def test_supervised_pretraining_rejects_invalid_data(training):
-    """The public supervised pre_train entry point shares the same check."""
+@pytest.fixture(name="supervised")
+def load_supervised_module(training):
+    """Import the supervised example with the same CPU trainer and sampler."""
     pytest.importorskip("seaborn")
-    _, sampler = training
     spec = importlib.util.spec_from_file_location(
         "dbn_supervised_pretraining_inputs", EXAMPLE_DIR / "supervised_dbn_digits.py"
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    return module, training[1]
+
+
+def test_supervised_pretraining_rejects_invalid_data(supervised):
+    """The public supervised pre_train entry point shares the same check."""
+    module, sampler = supervised
     model = module.SupervisedDBNClassification(
         hidden_layers_structure=[1], n_epochs_rbm=1, verbose=False
     )
@@ -130,3 +136,74 @@ def test_supervised_pretraining_rejects_invalid_data(training):
         model.pre_train(np.array([[0.1, np.nan], [0.4, 0.7]]))
 
     sampler.solve.assert_not_called()
+
+
+@pytest.mark.parametrize("pre_train", [True, False], ids=["pretrain", "skip-pretrain"])
+def test_failed_first_fit_leaves_classifier_unfitted(supervised, pre_train):
+    """Overflow must be rejected before the classifier publishes its first labels."""
+    module, sampler = supervised
+    model = module.SupervisedDBNClassification(
+        hidden_layers_structure=[2], n_epochs_rbm=1, verbose=False
+    )
+    data = np.array([[0.1, 0.2], [0.4, 1e100]])
+    with np.errstate(over="ignore"), pytest.raises(ValueError, match="infinity|too large"):
+        model.fit(data, ["low", "high"], pre_train=pre_train)
+
+    sampler.solve.assert_not_called()
+    with pytest.raises(sklearn.exceptions.NotFittedError):
+        model.predict(data[:1])
+
+
+def test_supervised_fit_still_rejects_string_features(supervised):
+    """Casting directly to float32 would silently accept numeric strings."""
+    module, sampler = supervised
+    model = module.SupervisedDBNClassification(
+        hidden_layers_structure=[2], n_epochs_rbm=1, verbose=False
+    )
+    with pytest.raises(ValueError, match="numeric"):
+        model.fit(np.array([["0.1"], ["0.4"]]), [0, 1])
+    sampler.solve.assert_not_called()
+
+
+@pytest.mark.parametrize("fine_tuning", [False, True], ids=["logistic", "fine-tuning"])
+@pytest.mark.parametrize("entry", ["pre_train", "fit", "fit-without-pretraining"])
+def test_rejected_refit_preserves_supervised_outputs(supervised, fine_tuning, entry):
+    """Both downstream modes must decode predictions with the original labels."""
+    module, sampler = supervised
+    model = module.SupervisedDBNClassification(
+        hidden_layers_structure=[3, 2], n_epochs_rbm=1, n_iter_backprop=1,
+        fine_tuning=fine_tuning, verbose=False,
+    )
+    data = np.array([[0.1, 0.2], [0.2, 0.1], [0.8, 0.9], [0.9, 0.8]])
+    labels = np.array(["low", "low", "high", "high"])
+    probe = np.array([[0.15, 0.15], [0.85, 0.85]])
+    model.fit(data, labels)
+    features = model.transform(probe).copy()
+    probabilities = model.predict_proba(probe).copy()
+    predictions = model.predict(probe).copy()
+    calls = sampler.solve.call_count
+
+    invalid = data.copy()
+    invalid[-1, -1] = 1e100
+    new_labels = np.array(["cold", "cold", "hot", "hot"])
+    pre_train = entry != "fit-without-pretraining"
+    with np.errstate(over="ignore"), pytest.raises(ValueError, match="infinity|too large"):
+        if entry == "pre_train":
+            model.pre_train(invalid)
+        else:
+            model.fit(invalid, new_labels, pre_train=pre_train)
+
+    assert sampler.solve.call_count == calls
+    np.testing.assert_array_equal(model.transform(probe), features)
+    np.testing.assert_array_equal(model.predict_proba(probe), probabilities)
+    np.testing.assert_array_equal(model.predict(probe), predictions)
+    np.testing.assert_array_equal(model.classes_, np.unique(labels))
+
+    assert model.fit(data, new_labels, pre_train=pre_train) is model
+    if pre_train:
+        assert sampler.solve.call_count > calls
+    else:
+        assert sampler.solve.call_count == calls
+    np.testing.assert_array_equal(model.classes_, np.unique(new_labels))
+    assert np.isin(model.predict(probe), new_labels).all()
+    assert np.isfinite(model.predict_proba(probe)).all()

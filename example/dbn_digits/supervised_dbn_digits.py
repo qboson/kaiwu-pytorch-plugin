@@ -148,6 +148,8 @@ class AbstractSupervisedDBN(BaseEstimator, ABC):
     def fit(self, X, y, pre_train=True):
         """训练模型 - 支持两种模式"""
         X, y = check_X_y(X, y)
+        # Both training modes use float32. Reject overflow before replacing the label mapping.
+        X = check_array(X, dtype=np.float32)
         y_encoded = self.label_encoder.fit_transform(y)
         self.classes_ = self.label_encoder.classes_
 

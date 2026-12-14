@@ -52,6 +52,10 @@ raise `ValueError` before any RBM layers are created or replaced, preserving
 an existing trained model when a refit is rejected. The same validation applies
 to `SupervisedDBNClassification.pre_train`.
 
+`SupervisedDBNClassification.fit` checks the float32 features before updating
+class labels, even when `pre_train=False`. If this check fails, a new classifier
+remains unfitted and a previously fitted classifier keeps its original predictions.
+
 ## Outputs
 
 - **Console**: per-layer pre-training stats, fine-tuning loss/accuracy, and final test accuracy per mode.
