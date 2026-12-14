@@ -122,9 +122,11 @@ class AutoEncoderBase(nn.Module):
             and isinstance(mean_state, torch.Tensor)
             and mean_state.numel() > 0
         ):
-            parameter = next(self.parameters(), None)
-            if parameter is not None:
-                state_dict[extra_key] = mean_state.to(parameter)
+            reference = next(self.parameters(), None)
+            if reference is None:
+                reference = getattr(self, "_train_bias", None)
+            if reference is not None:
+                state_dict[extra_key] = mean_state.to(reference)
         super()._load_from_state_dict(
             state_dict, prefix, local_metadata, strict,
             missing_keys, unexpected_keys, error_msgs,

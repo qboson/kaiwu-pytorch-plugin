@@ -28,6 +28,34 @@ from kaiwu.torch_plugin.qvae import QVAE
 INPUTS = torch.tensor([[0.4, 0.6]])
 
 
+@pytest.mark.parametrize("assign", [False, True])
+def test_parameterless_components_load_mean_with_receiving_buffer_precision(assign):
+    """Ordinary loads follow the destination even without trainable parameters."""
+    config = SimpleNamespace(
+        num_latent_units=2, loss_type="bernoulli", dist_beta=1.0,
+        kl_beta=0.0, weight_decay=0.0,
+    )
+
+    def parameterless_model():
+        return QVAE(
+            2, None, config, encoder=nn.Identity(), decoder=nn.Identity(),
+            bm=nn.Identity(), sampler=object(),
+        ).eval()
+
+    source = parameterless_model().double()
+    source.set_dataset_mean(torch.tensor([0.50000001, 0.5], dtype=torch.float64))
+    target = parameterless_model().float()
+    target.load_state_dict(source.state_dict(), assign=assign)
+    assert target._dataset_mean.dtype == (torch.float64 if assign else torch.float32)
+    target.double()
+    with torch.no_grad():
+        logits = target(torch.tensor([[0.5, 0.5]], dtype=torch.float64))[2]
+    expected_mean = torch.tensor([0.50000001, 0.5], dtype=torch.float64)
+    if not assign:
+        expected_mean = expected_mean.float().double()
+    torch.testing.assert_close(logits, 0.5 - expected_mean.unsqueeze(0), atol=0, rtol=0)
+
+
 def make_model(mean=None):
     """Use recognizable centered logits and nontrivial binary-state energies."""
     encoder, decoder = nn.Linear(2, 2), nn.Linear(2, 2)
