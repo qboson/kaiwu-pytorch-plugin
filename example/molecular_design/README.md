@@ -88,6 +88,9 @@ CIM 与 SQA 的逐步候选数一致；SA 使用更高预算。SQA 预先采用 
 | 通过 SQA 控制器匹配原实验预算 | 上述生成输入，以及 `configs/sqa.json`、`configs/budgets/*.json`（250 条轨迹预算）、`inputs.json`（输入路径与 SHA-256） |
 | 核验原实验结果 | `results/comparison.csv`、`results/selected_steps.csv.gz`、`results/provenance.json` |
 
+SQA 控制器直接使用 `inputs.json` 中通过 SHA-256 核验的数据集、检查点和参考清单路径。
+相对路径以本示例目录为基准。
+
 取得原始结果文件并按上述路径放置后，仅需 Python 3.10+ 即可核验：
 
 ```bash
