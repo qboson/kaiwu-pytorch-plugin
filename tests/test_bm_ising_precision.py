@@ -92,6 +92,33 @@ def test_finite_fp16_column_sum_preserves_the_unique_minimum():
     assert minimum == -1 / 8192
 
 
+def test_sampled_negative_phase_preserves_sgd_direction():
+    """A rounded field can reverse both a bias update and a pair update."""
+    weights = torch.zeros(4, 4, dtype=torch.float16)
+    weights[0, 1] = 1
+    weights[0, 2] = 3 / 8192
+    bias = torch.tensor([1 / 8192, -2, -2, 1], dtype=torch.float16)
+    model = BoltzmannMachine(4, quadratic_coef=weights.clone(), linear_bias=bias.clone(),
+                             device=torch.device("cpu"))
+    optimizer = torch.optim.SGD(model.parameters(), lr=1 / 64)
+    positive = torch.tensor([[1, 1, 0, 1], [0, 0, 0, 1]], dtype=bias.dtype)
+    negative = model.sample(BruteForceOptimizer()).to(bias.dtype)
+
+    model.objective(positive, negative).backward()
+    optimizer.step()
+
+    # The unique minimum is 1001. Gradients are negative-phase moments
+    # minus data moments. Sampling 0001 instead flips both g[0] and g[0,3].
+    bias_grad = torch.tensor([0.5, -0.5, 0, 0], dtype=bias.dtype)
+    pair_grad = torch.zeros_like(weights)
+    pair_grad[0, 1] = pair_grad[1, 3] = -0.5
+    pair_grad[0, 3] = 0.5
+    torch.testing.assert_close(model.linear_bias.grad, bias_grad, rtol=0, atol=0)
+    torch.testing.assert_close(model.quadratic_coef.grad, pair_grad, rtol=0, atol=0)
+    torch.testing.assert_close(model.linear_bias, bias - bias_grad / 64, rtol=0, atol=0)
+    torch.testing.assert_close(model.quadratic_coef, weights - pair_grad / 64, rtol=0, atol=0)
+
+
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32, torch.float64],
                          ids=["fp16", "bf16", "fp32", "fp64"])
 def test_conditional_sampling_preserves_small_energy_gaps(dtype):
