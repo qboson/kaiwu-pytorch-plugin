@@ -259,6 +259,11 @@ class EquilibriumPropagation(nn.Module):
         on ``s``. Columns follow layer order, with each convolutional block
         flattened in channel, height, width order.
 
+        For the built-in linear and convolutional first layers, the input
+        drive is computed with autocast disabled and FP16/BF16 operands
+        promoted to FP32. Rounding the drive before applying the bias and
+        nudging term can reverse the sign of a small local field.
+
         Args:
             inputs: One clamped input of shape ``(n_in,)``.
             target: ``+-1`` output target of shape

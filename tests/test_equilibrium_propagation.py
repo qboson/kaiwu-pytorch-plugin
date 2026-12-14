@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
+from kaiwu.classical import BruteForceOptimizer
 from torch.utils.data import DataLoader, TensorDataset
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../src")))
@@ -94,12 +95,16 @@ def predictions(model, sampler, inputs):
         return (output.drive(states[-2]) + output.bias_vector()).argmax(dim=1), states
 
 
-@pytest.mark.parametrize("kind", ["linear", "conv"])
-@pytest.mark.parametrize(
+FIRST_LAYER_PRECISIONS = pytest.mark.parametrize(
     "dtype,autocast",
     [(torch.float16, False), (torch.bfloat16, False), (torch.float32, True),
      (torch.float32, False), (torch.float64, False)],
+    ids=["fp16", "bf16", "fp32-autocast", "fp32", "fp64"],
 )
+
+
+@pytest.mark.parametrize("kind", ["linear", "conv"])
+@FIRST_LAYER_PRECISIONS
 def test_first_layer_ising_matrix_avoids_low_precision_overflow(kind, dtype, autocast):
     """Finite first-layer fields must reach the solver without low-precision overflow."""
     if kind == "linear":
@@ -130,6 +135,33 @@ def test_first_layer_ising_matrix_avoids_low_precision_overflow(kind, dtype, aut
     torch.testing.assert_close(layer.weight, previous_weight, rtol=0, atol=0)
     torch.testing.assert_close(layer.bias, previous_bias, rtol=0, atol=0)
     assert layer.weight.dtype == dtype
+
+
+@pytest.mark.parametrize("kind", ["linear", "conv"])
+@FIRST_LAYER_PRECISIONS
+def test_first_layer_preserves_spin_choice_across_nudging_threshold(kind, dtype, autocast):
+    """Two finite drives on opposite sides of the threshold must select opposite spins."""
+    with torch.random.fork_rng(devices=[]), torch.no_grad():
+        if kind == "linear":
+            layer = EPLinear(4, 1, dtype=dtype)
+        else:
+            layer = EPConv2d((1, 2, 2), 1, 2, dtype=dtype)
+        layer.weight.flatten().copy_(torch.tensor([0.75, 0.75, 0.5, 3 / 4096], dtype=dtype))
+        layer.bias.fill_(-1 / 4096)
+    model = EquilibriumPropagation([layer])
+    inputs = torch.tensor([[1, 1, 1, 0], [1, 1, 1, 1]], dtype=dtype)
+    targets = -torch.ones((2, 1), dtype=dtype)
+    beta = 2.0
+    # Both drives round to 2 in half precision. After bias and nudging,
+    # the exact fields are -1/4096 and +2/4096, with no tie in either row.
+    with torch.autocast("cpu", dtype=torch.float16, enabled=autocast):
+        (spins,) = model.equilibrate(inputs, BruteForceOptimizer(), targets, beta)
+        matrices = [model.ising_matrix(row, target, beta)
+                    for row, target in zip(inputs, targets, strict=True)]
+
+    torch.testing.assert_close(spins, torch.tensor([[-1.0], [1.0]], dtype=dtype))
+    for matrix, field in zip(matrices, (-1 / 4096, 2 / 4096), strict=True):
+        np.testing.assert_array_equal(matrix, [[0.0, field / 2], [field / 2, 0.0]])
 
 
 @pytest.mark.parametrize("kind", ["linear", "conv"])
