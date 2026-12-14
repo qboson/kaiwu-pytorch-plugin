@@ -11,9 +11,10 @@ from .abstract_boltzmann_machine import AbstractBoltzmannMachine
 class BoltzmannMachine(AbstractBoltzmannMachine):
     """Boltzmann Machine.
 
-    Solver matrix construction bypasses autocast and promotes FP16/BF16
-    operands to FP32 before reductions and products. Low-precision models
-    therefore submit FP32 matrices without changing their parameters.
+    Ising conversion disables autocast and promotes FP16/BF16 operands to
+    FP32 before column sums and visible-to-hidden products. Rounding these
+    terms in low precision can reverse the energy ordering of nearby states
+    even when every matrix entry is finite. Model parameters keep their dtype.
 
     Args:
         num_nodes (int): Total number of nodes in the model.

@@ -1,4 +1,4 @@
-"""Ising conversion must not overflow before submitting finite BM coefficients."""
+"""Check that Ising conversion preserves BM energy differences and minima."""
 
 import itertools
 
@@ -72,6 +72,48 @@ def test_low_precision_conversion_preserves_exact_minimum(dtype, conditioned):
     assert minimum == 0.0
     for key, value in model.state_dict().items():
         torch.testing.assert_close(value, previous[key], rtol=0, atol=0)
+
+
+def test_finite_fp16_column_sum_preserves_the_unique_minimum():
+    # Rounding 1 + 3/8192 to 1 in FP16 reverses the order of 100 and 000.
+    weights = torch.zeros(3, 3, dtype=torch.float16)
+    weights[0, 1:] = torch.tensor([1.0, 3 / 8192], dtype=torch.float16)
+    bias = torch.tensor([1 / 8192, -2.0, -2.0], dtype=torch.float16)
+    model = BoltzmannMachine(3, quadratic_coef=weights, linear_bias=bias,
+                             device=torch.device("cpu"))
+    sampler = RecordingBruteForce()
+
+    samples = model.sample(sampler)
+
+    (matrix,) = sampler.matrices
+    assert np.isfinite(matrix).all()
+    np.testing.assert_array_equal(np.unique(samples.numpy(), axis=0), [[1, 0, 0]])
+    minimum = assert_equivalent_energies(model, matrix)
+    assert minimum == -1 / 8192
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32, torch.float64],
+                         ids=["fp16", "bf16", "fp32", "fp64"])
+def test_conditional_sampling_preserves_small_energy_gaps(dtype):
+    # For visible 11 the stored FP16 coefficients favor hidden 11 over 01
+    # by 1/4096. Rounding the visible contribution before adding bias flips it.
+    weights = torch.zeros(4, 4, dtype=dtype)
+    weights[:2, 2] = torch.tensor([0.59, 0.53], dtype=dtype)
+    weights[2, 3] = 0.49
+    bias = torch.tensor([0.0, 0.0, -1.609, 0.25], dtype=dtype)
+    model = BoltzmannMachine(4, quadratic_coef=weights, linear_bias=bias,
+                             device=torch.device("cpu"))
+    visible = torch.tensor(list(itertools.product((0, 1), repeat=2)), dtype=dtype)
+    sampler = RecordingBruteForce()
+
+    samples = model.condition_sample(sampler, visible, dtype=dtype)
+
+    # A solver can return both gauges for the same binary assignment.
+    expected = [[0, 0, 0, 1], [0, 1, 0, 1], [1, 0, 0, 1], [1, 1, 1, 1]]
+    np.testing.assert_array_equal(np.unique(samples.double().numpy(), axis=0), expected)
+    for matrix, fixed in zip(sampler.matrices, visible.tolist(), strict=True):
+        assert np.isfinite(matrix).all()
+        assert_equivalent_energies(model, matrix, fixed)
 
 
 @pytest.mark.parametrize("dtype,autocast", [(torch.float16, False), (torch.float32, True)])
