@@ -1,13 +1,13 @@
 # BM Generation: Data Generation with a Fully Connected Boltzmann Machine
 
-> This tutorial extends the RBM idea to a fully connected Boltzmann Machine (BM), where all nodes are connected (not just across layers). It demonstrates how to train a BM with a mixed KL-divergence + non-contrastive loss (NCL) objective and generate samples from it. The system architecture and sampling interface are introduced in [Introduction](../introduction.md) and [Quick Start](../quickstart.md); the theoretical background is covered in [Section 4.1: The Classic Boltzmann Machine](../../theoretical-foundations/kpp-theoretical-foundations-bm-overall.md). This tutorial focuses on what changes when moving from an RBM to a BM: the new objective terms and conditional sampling that a fully connected graph requires.
+> This tutorial extends the RBM idea to a fully connected Boltzmann Machine (BM), where all nodes are connected (not just across layers). It demonstrates how to train a BM with a mixed KL-divergence + negative conditional log-likelihood (NCL) objective and generate samples from it. The system architecture and sampling interface are introduced in [Introduction](../introduction.md) and [Quick Start](../quickstart.md); the theoretical background is covered in [Section 4.1: The Classic Boltzmann Machine](../../theoretical-foundations/kpp-theoretical-foundations-bm-overall.md). This tutorial focuses on what changes when moving from an RBM to a BM: the new objective terms and conditional sampling that a fully connected graph requires.
 
 ## Overview
 
 By the end of this tutorial you will be able to:
 
 - Understand the difference between an RBM (bipartite) and a BM (fully connected)
-- Train a BM with a combined KL-divergence and non-contrastive loss (NCL) objective
+- Train a BM with a combined KL-divergence and negative conditional log-likelihood (NCL) objective
 - Implement learning-rate scheduling (cosine with warmup) and multi-process sampling
 - Visualize generated sample distributions
 
@@ -57,7 +57,7 @@ This example is suitable for:
 The training objective combines two terms:
 
 1. **KL divergence**: encourages the model distribution to match the data distribution (unsupervised generation).
-2. **Non-contrastive loss (NCL)**: a conditional-consistency term that does not require the free negative-phase sampling. When part of the visible units are designated as outputs (`num_output`), the model must reconstruct those outputs given the rest.
+2. **Negative conditional log-likelihood (NCL)**: a conditional-consistency term that does not require the free negative-phase sampling. When part of the visible units are designated as outputs (`num_output`), the model must reconstruct those outputs given the rest.
 
 The combined objective is:
 
@@ -79,9 +79,9 @@ The `num_output` parameter designates which visible units are "outputs" (e.g. la
 - **Full conditional**: the entire input batch is fixed as the visible layer, and the corresponding joint state is sampled.
 - **Partial conditional**: only the non-output portion of the input (`data[:, :-num_output]`) is fixed, and the output dimensions are sampled freely.
 
-Together they provide the positive-phase statistics. The KL term contrasts these with the negative-phase free sample (`state_all`). The NCL term instead measures an energy consistency between the two positive-phase states, with the output columns zeroed — it needs no negative-phase sampling.
+Together they provide the positive-phase statistics. The KL term contrasts these with the negative-phase free sample (`state_all`). The conditional term estimates the gradient of $-\log p_\theta(y\mid x)$ using the difference of complete-state energy gradients from $h\mid x,y$ and $y',h\mid x$. Both samples retain all output and hidden units so their bias and coupling gradients are preserved. The logged NCL is the sampled energy difference, not the normalized log-likelihood. When `num_output=0`, the same clamped sample is reused and both the conditional loss and its gradient are zero.
 
-All sampling runs on multiple workers: each batch is split across processes, so the two conditional samplings proceed in parallel. A cosine schedule with linear warmup stabilizes early training. All sampling operations stay inside the PyTorch computation graph, enabling end-to-end backpropagation.
+All sampling runs on multiple workers: each batch is split across processes, so the two conditional samplings proceed in parallel. A cosine schedule with linear warmup stabilizes early training. The sampled states are detached. Gradients flow through the energy parameters evaluated at those states.
 
 The sampler abstraction used here, i.e., swap SA ↔ CIM without touching the rest of the pipeline, is introduced in [Integrating Quantum Samplers into PyTorch](quantum_sampling_pytorch.md).
 
