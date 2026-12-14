@@ -1,15 +1,17 @@
 """Exercise the default single-process BM training route without a license."""
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 import torch
 
 pytest.importorskip("matplotlib")
 
-from example.bm_generation import trainer
-
-
 def test_single_process_uses_the_caller_sampler_without_spawning(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from example.bm_generation import trainer
+
     class LocalSampler:
         def __init__(self):
             self.widths = []
