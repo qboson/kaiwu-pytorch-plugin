@@ -1,5 +1,7 @@
 """Repeated protein sequences need one ESM2 forward regardless of headers."""
 
+from pathlib import Path
+
 import pytest
 import torch
 from torch import nn
@@ -8,7 +10,11 @@ esm = pytest.importorskip("esm")
 pytest.importorskip("omegaconf")
 pytest.importorskip("transformers")
 
-from example.qdiffusion.dplm.workflows.esm2_eval_helpers import embed_sequences
+@pytest.fixture
+def embed_sequences(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from example.qdiffusion.dplm.workflows.esm2_eval_helpers import embed_sequences as embed
+    return embed
 
 
 class CountingEncoder(nn.Module):
@@ -23,7 +29,7 @@ class CountingEncoder(nn.Module):
         return {"representations": {1: tokens.to(torch.float32).unsqueeze(-1)}}
 
 
-def test_duplicates_are_embedded_once_and_keep_every_header():
+def test_duplicates_are_embedded_once_and_keep_every_header(embed_sequences):
     alphabet = esm.Alphabet.from_architecture("ESM-1b")
     model = CountingEncoder().eval()
     records = [("a", "AC"), ("b", "A C"), ("c", "GGG")]
@@ -38,7 +44,7 @@ def test_duplicates_are_embedded_once_and_keep_every_header():
     torch.testing.assert_close(result["b"], result["a"])
 
 
-def test_reference_and_generated_sets_share_cached_representations():
+def test_reference_and_generated_sets_share_cached_representations(embed_sequences):
     alphabet = esm.Alphabet.from_architecture("ESM-1b")
     model = CountingEncoder().eval()
     cache = {}
