@@ -8,6 +8,7 @@ import hashlib
 import importlib.metadata
 import json
 import os
+import pickle
 import platform
 import random
 import sys
@@ -127,6 +128,18 @@ def atomic_csv(rows: List[Dict], path: Path, columns: List[str] | None = None) -
     os.replace(temporary, path)
 
 
+def _load_checkpoint(checkpoint_path: Path, device: str | torch.device) -> dict:
+    """Load model state dictionaries and primitive checkpoint metadata."""
+    try:
+        return torch.load(checkpoint_path, map_location=device, weights_only=True)
+    except pickle.UnpicklingError:
+        raise ValueError(
+            f"Cannot load {checkpoint_path} as a weights-only checkpoint. "
+            "Use a format-v3 checkpoint containing model state dictionaries "
+            "and primitive metadata."
+        ) from None
+
+
 def main() -> None:
     args = parse_args()
     os.environ["QC_QUBO_SOLVER"] = args.solver
@@ -195,7 +208,7 @@ def main() -> None:
     if invalid_bands:
         raise ValueError(f"invalid band indices: {invalid_bands}")
 
-    checkpoint = torch.load(checkpoint_path, map_location=CFG.device, weights_only=False)
+    checkpoint = _load_checkpoint(checkpoint_path, CFG.device)
     checkpoint_version = int(checkpoint.get("format_version", 1))
     if args.require_v2_checkpoint and checkpoint_version < 2:
         raise ValueError(

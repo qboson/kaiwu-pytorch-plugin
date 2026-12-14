@@ -88,6 +88,10 @@ CIM 与 SQA 的逐步候选数一致；SA 使用更高预算。SQA 预先采用 
 | 通过 SQA 控制器匹配原实验预算 | 上述生成输入，以及 `configs/sqa.json`、`configs/budgets/*.json`（250 条轨迹预算）、`inputs.json`（输入路径与 SHA-256） |
 | 核验原实验结果 | `results/comparison.csv`、`results/selected_steps.csv.gz`、`results/provenance.json` |
 
+strict 生成脚本使用 PyTorch 的 weights-only 模式读取 format-v3 检查点。
+检查点应包含 `gcn`、`crbm` 的模型状态字典，以及字符串、数值等基础类型元数据。
+无法以该模式读取时，请从可信的训练流程重新导出符合格式的检查点。
+
 取得原始结果文件并按上述路径放置后，仅需 Python 3.10+ 即可核验：
 
 ```bash
