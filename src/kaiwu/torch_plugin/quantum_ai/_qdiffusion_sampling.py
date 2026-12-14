@@ -82,6 +82,8 @@ def sample_from_categorical(
     """
     if temperature:
         if temperature > 0 and logits.dtype in (torch.float16, torch.bfloat16):
+            # Even finite scaled logits can lose the log(2) correction for two
+            # equal candidates when Categorical normalizes in low precision.
             logits = logits.float()
         dist = torch.distributions.Categorical(logits=logits.div(temperature))
         tokens = dist.sample()
