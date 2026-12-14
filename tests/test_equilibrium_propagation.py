@@ -95,150 +95,6 @@ def predictions(model, sampler, inputs):
         return (output.drive(states[-2]) + output.bias_vector()).argmax(dim=1), states
 
 
-FIRST_LAYER_PRECISIONS = pytest.mark.parametrize(
-    "dtype,autocast",
-    [(torch.float16, False), (torch.bfloat16, False), (torch.float32, True),
-     (torch.float32, False), (torch.float64, False)],
-    ids=["fp16", "bf16", "fp32-autocast", "fp32", "fp64"],
-)
-
-
-@pytest.mark.parametrize("kind", ["linear", "conv"])
-@FIRST_LAYER_PRECISIONS
-def test_first_layer_ising_matrix_avoids_low_precision_overflow(kind, dtype, autocast):
-    """Finite first-layer fields must reach the solver without low-precision overflow."""
-    if kind == "linear":
-        layer = EPLinear(2, 1, dtype=dtype)
-        weight = 40000.0
-    else:
-        layer = EPConv2d((1, 2, 2), 1, 2, dtype=dtype)
-        weight = 20000.0
-    with torch.no_grad():
-        layer.weight.fill_(weight)
-        layer.bias.fill_(-40000.0)
-    model = EquilibriumPropagation([layer])
-    inputs = torch.ones((1, layer.in_features), dtype=dtype)
-    target = -torch.ones((1, 1), dtype=dtype)
-    previous_weight = layer.weight.detach().clone()
-    previous_bias = layer.bias.detach().clone()
-    # The exact field uses the represented weights, including BF16 rounding.
-    field = layer.weight.detach().double().sum().item() + layer.bias.item()
-    expected = np.array([[0.0, (field - 60000.0) / 2],
-                         [(field - 60000.0) / 2, 0.0]])
-    with torch.autocast("cpu", dtype=torch.float16, enabled=autocast):
-        matrix = model.ising_matrix(inputs[0], target[0], beta=60000.0)
-        free = model.equilibrate(inputs, EnumerateSampler())
-        nudged = model.equilibrate(inputs, EnumerateSampler(), target, beta=60000.0)
-    np.testing.assert_array_equal(matrix, expected)
-    torch.testing.assert_close(free[0], torch.ones_like(free[0]))
-    torch.testing.assert_close(nudged[0], -torch.ones_like(nudged[0]))
-    torch.testing.assert_close(layer.weight, previous_weight, rtol=0, atol=0)
-    torch.testing.assert_close(layer.bias, previous_bias, rtol=0, atol=0)
-    assert layer.weight.dtype == dtype
-
-
-@pytest.mark.parametrize("kind", ["linear", "conv"])
-@FIRST_LAYER_PRECISIONS
-def test_first_layer_preserves_spin_choice_across_nudging_threshold(kind, dtype, autocast):
-    """Two finite drives on opposite sides of the threshold must select opposite spins."""
-    with torch.random.fork_rng(devices=[]), torch.no_grad():
-        if kind == "linear":
-            layer = EPLinear(4, 1, dtype=dtype)
-        else:
-            layer = EPConv2d((1, 2, 2), 1, 2, dtype=dtype)
-        layer.weight.flatten().copy_(torch.tensor([0.75, 0.75, 0.5, 3 / 4096], dtype=dtype))
-        layer.bias.fill_(-1 / 4096)
-    model = EquilibriumPropagation([layer])
-    inputs = torch.tensor([[1, 1, 1, 0], [1, 1, 1, 1]], dtype=dtype)
-    targets = -torch.ones((2, 1), dtype=dtype)
-    beta = 2.0
-    # Both drives round to 2 in half precision. After bias and nudging,
-    # the exact fields are -1/4096 and +2/4096, with no tie in either row.
-    with torch.autocast("cpu", dtype=torch.float16, enabled=autocast):
-        (spins,) = model.equilibrate(inputs, BruteForceOptimizer(), targets, beta)
-        matrices = [model.ising_matrix(row, target, beta)
-                    for row, target in zip(inputs, targets, strict=True)]
-
-    torch.testing.assert_close(spins, torch.tensor([[-1.0], [1.0]], dtype=dtype))
-    for matrix, field in zip(matrices, (-1 / 4096, 2 / 4096), strict=True):
-        np.testing.assert_array_equal(matrix, [[0.0, field / 2], [field / 2, 0.0]])
-
-
-@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
-def test_first_layer_precision_preserves_classification_and_ep_update(dtype):
-    """A small input contribution must survive both the readout and the EP update."""
-    with torch.random.fork_rng(devices=[]), torch.no_grad():
-        model = EquilibriumPropagation(layer_sizes=(2, 1, 2), dtype=dtype)
-        hidden, output = model.layers
-        hidden.weight[:, 0] = torch.tensor([1, 3 / 8192], dtype=dtype)
-        hidden.bias.fill_(-1)
-        output.weight[0] = torch.tensor([0.5, -0.5], dtype=dtype)
-        output.bias[0] = -1 / 8192
-
-    inputs = torch.tensor([[1, 0], [1, 1]], dtype=dtype)
-    targets = torch.tensor([[-1, 1], [-1, 1]], dtype=dtype)
-    sampler = BruteForceOptimizer()
-    # Minimizing over the two outputs adds -1/8192 to the free hidden field.
-    # Only the second input makes the hidden spin flip from +1 to -1 under nudging.
-    labels, free = predictions(model, sampler, inputs)
-    nudged = model.equilibrate(inputs, sampler, targets, beta=2.0)
-    model.objective(inputs, free, nudged, beta=2.0).backward()
-    torch.testing.assert_close(hidden.weight.grad, torch.full_like(hidden.weight, 0.5))
-    torch.testing.assert_close(labels, torch.tensor([1, 0]))
-
-    torch.optim.SGD(model.parameters(), lr=0.125).step()
-    updated, _ = predictions(model, sampler, inputs)
-    torch.testing.assert_close(updated, torch.tensor([1, 1]))
-
-
-@pytest.mark.parametrize("kind", ["linear", "conv"])
-def test_first_layer_ising_matrix_respects_overridden_drive(kind):
-    """Custom layer behavior must not be replaced with the native calculation."""
-    class DoubledLinear(EPLinear):
-        def drive(self, previous):
-            return 2 * super().drive(previous)
-
-    class DoubledConv(EPConv2d):
-        def drive(self, previous):
-            return 2 * super().drive(previous)
-
-    layer = DoubledLinear(2, 1) if kind == "linear" else DoubledConv((1, 1, 2), 1, 1)
-    with torch.no_grad():
-        layer.weight.fill_(0.25)
-        layer.bias.zero_()
-    matrix = EquilibriumPropagation([layer]).ising_matrix(torch.ones(2))
-    if kind == "linear":
-        np.testing.assert_array_equal(matrix, [[0.0, 0.5], [0.5, 0.0]])
-    else:
-        np.testing.assert_array_equal(matrix, [[0.0, 0.0, 0.25],
-                                                [0.0, 0.0, 0.25],
-                                                [0.25, 0.25, 0.0]])
-
-
-def test_first_convolution_does_not_expand_dense_coupling(monkeypatch):
-    """First-layer convolution must not allocate a dense input coupling matrix."""
-    layer = EPConv2d((1, 2, 2), 1, 2)
-    def fail_if_called():
-        raise AssertionError("first-layer convolution expanded the dense coupling")
-    monkeypatch.setattr(layer, "coupling", fail_if_called)
-    matrix = EquilibriumPropagation([layer]).ising_matrix(torch.ones(4))
-    assert np.isfinite(matrix).all()
-
-
-def test_first_layer_ising_matrix_respects_class_drive_override(monkeypatch):
-    """Replacing a layer's class method must change the Ising field too."""
-    original_drive = EPLinear.drive
-    def doubled_drive(self, previous):
-        return 2 * original_drive(self, previous)
-    monkeypatch.setattr(EPLinear, "drive", doubled_drive)
-    layer = EPLinear(2, 1)
-    with torch.no_grad():
-        layer.weight.fill_(0.25)
-        layer.bias.zero_()
-    matrix = EquilibriumPropagation([layer]).ising_matrix(torch.ones(2))
-    np.testing.assert_array_equal(matrix, [[0.0, 0.5], [0.5, 0.0]])
-
-
 class TestEquilibriumPropagation(unittest.TestCase):
     """Energy, Ising mapping and the EP objective."""
 
@@ -465,6 +321,150 @@ class TestEquilibriumPropagation(unittest.TestCase):
             exported = getattr(grouped, name)
             self.assertIs(getattr(plugin, name), exported)
             self.assertEqual(exported.__module__, legacy_name)
+
+
+FIRST_LAYER_PRECISIONS = pytest.mark.parametrize(
+    "dtype,autocast",
+    [(torch.float16, False), (torch.bfloat16, False), (torch.float32, True),
+     (torch.float32, False), (torch.float64, False)],
+    ids=["fp16", "bf16", "fp32-autocast", "fp32", "fp64"],
+)
+
+
+@pytest.mark.parametrize("kind", ["linear", "conv"])
+@FIRST_LAYER_PRECISIONS
+def test_first_layer_ising_matrix_avoids_low_precision_overflow(kind, dtype, autocast):
+    """Finite first-layer fields must reach the solver without low-precision overflow."""
+    if kind == "linear":
+        layer = EPLinear(2, 1, dtype=dtype)
+        weight = 40000.0
+    else:
+        layer = EPConv2d((1, 2, 2), 1, 2, dtype=dtype)
+        weight = 20000.0
+    with torch.no_grad():
+        layer.weight.fill_(weight)
+        layer.bias.fill_(-40000.0)
+    model = EquilibriumPropagation([layer])
+    inputs = torch.ones((1, layer.in_features), dtype=dtype)
+    target = -torch.ones((1, 1), dtype=dtype)
+    previous_weight = layer.weight.detach().clone()
+    previous_bias = layer.bias.detach().clone()
+    # The exact field uses the represented weights, including BF16 rounding.
+    field = layer.weight.detach().double().sum().item() + layer.bias.item()
+    expected = np.array([[0.0, (field - 60000.0) / 2],
+                         [(field - 60000.0) / 2, 0.0]])
+    with torch.autocast("cpu", dtype=torch.float16, enabled=autocast):
+        matrix = model.ising_matrix(inputs[0], target[0], beta=60000.0)
+        free = model.equilibrate(inputs, EnumerateSampler())
+        nudged = model.equilibrate(inputs, EnumerateSampler(), target, beta=60000.0)
+    np.testing.assert_array_equal(matrix, expected)
+    torch.testing.assert_close(free[0], torch.ones_like(free[0]))
+    torch.testing.assert_close(nudged[0], -torch.ones_like(nudged[0]))
+    torch.testing.assert_close(layer.weight, previous_weight, rtol=0, atol=0)
+    torch.testing.assert_close(layer.bias, previous_bias, rtol=0, atol=0)
+    assert layer.weight.dtype == dtype
+
+
+@pytest.mark.parametrize("kind", ["linear", "conv"])
+@FIRST_LAYER_PRECISIONS
+def test_first_layer_preserves_spin_choice_across_nudging_threshold(kind, dtype, autocast):
+    """Two finite drives on opposite sides of the threshold must select opposite spins."""
+    with torch.random.fork_rng(devices=[]), torch.no_grad():
+        if kind == "linear":
+            layer = EPLinear(4, 1, dtype=dtype)
+        else:
+            layer = EPConv2d((1, 2, 2), 1, 2, dtype=dtype)
+        layer.weight.flatten().copy_(torch.tensor([0.75, 0.75, 0.5, 3 / 4096], dtype=dtype))
+        layer.bias.fill_(-1 / 4096)
+    model = EquilibriumPropagation([layer])
+    inputs = torch.tensor([[1, 1, 1, 0], [1, 1, 1, 1]], dtype=dtype)
+    targets = -torch.ones((2, 1), dtype=dtype)
+    beta = 2.0
+    # Both drives round to 2 in half precision. After bias and nudging,
+    # the exact fields are -1/4096 and +2/4096, with no tie in either row.
+    with torch.autocast("cpu", dtype=torch.float16, enabled=autocast):
+        (spins,) = model.equilibrate(inputs, BruteForceOptimizer(), targets, beta)
+        matrices = [model.ising_matrix(row, target, beta)
+                    for row, target in zip(inputs, targets, strict=True)]
+
+    torch.testing.assert_close(spins, torch.tensor([[-1.0], [1.0]], dtype=dtype))
+    for matrix, field in zip(matrices, (-1 / 4096, 2 / 4096), strict=True):
+        np.testing.assert_array_equal(matrix, [[0.0, field / 2], [field / 2, 0.0]])
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_first_layer_precision_preserves_classification_and_ep_update(dtype):
+    """A small input contribution must survive both the readout and the EP update."""
+    with torch.random.fork_rng(devices=[]), torch.no_grad():
+        model = EquilibriumPropagation(layer_sizes=(2, 1, 2), dtype=dtype)
+        hidden, output = model.layers
+        hidden.weight[:, 0] = torch.tensor([1, 3 / 8192], dtype=dtype)
+        hidden.bias.fill_(-1)
+        output.weight[0] = torch.tensor([0.5, -0.5], dtype=dtype)
+        output.bias[0] = -1 / 8192
+
+    inputs = torch.tensor([[1, 0], [1, 1]], dtype=dtype)
+    targets = torch.tensor([[-1, 1], [-1, 1]], dtype=dtype)
+    sampler = BruteForceOptimizer()
+    # Minimizing over the two outputs adds -1/8192 to the free hidden field.
+    # Only the second input makes the hidden spin flip from +1 to -1 under nudging.
+    labels, free = predictions(model, sampler, inputs)
+    nudged = model.equilibrate(inputs, sampler, targets, beta=2.0)
+    model.objective(inputs, free, nudged, beta=2.0).backward()
+    torch.testing.assert_close(hidden.weight.grad, torch.full_like(hidden.weight, 0.5))
+    torch.testing.assert_close(labels, torch.tensor([1, 0]))
+
+    torch.optim.SGD(model.parameters(), lr=0.125).step()
+    updated, _ = predictions(model, sampler, inputs)
+    torch.testing.assert_close(updated, torch.tensor([1, 1]))
+
+
+@pytest.mark.parametrize("kind", ["linear", "conv"])
+def test_first_layer_ising_matrix_respects_overridden_drive(kind):
+    """Custom layer behavior must not be replaced with the native calculation."""
+    class DoubledLinear(EPLinear):
+        def drive(self, previous):
+            return 2 * super().drive(previous)
+
+    class DoubledConv(EPConv2d):
+        def drive(self, previous):
+            return 2 * super().drive(previous)
+
+    layer = DoubledLinear(2, 1) if kind == "linear" else DoubledConv((1, 1, 2), 1, 1)
+    with torch.no_grad():
+        layer.weight.fill_(0.25)
+        layer.bias.zero_()
+    matrix = EquilibriumPropagation([layer]).ising_matrix(torch.ones(2))
+    if kind == "linear":
+        np.testing.assert_array_equal(matrix, [[0.0, 0.5], [0.5, 0.0]])
+    else:
+        np.testing.assert_array_equal(matrix, [[0.0, 0.0, 0.25],
+                                                [0.0, 0.0, 0.25],
+                                                [0.25, 0.25, 0.0]])
+
+
+def test_first_convolution_does_not_expand_dense_coupling(monkeypatch):
+    """First-layer convolution must not allocate a dense input coupling matrix."""
+    layer = EPConv2d((1, 2, 2), 1, 2)
+    def fail_if_called():
+        raise AssertionError("first-layer convolution expanded the dense coupling")
+    monkeypatch.setattr(layer, "coupling", fail_if_called)
+    matrix = EquilibriumPropagation([layer]).ising_matrix(torch.ones(4))
+    assert np.isfinite(matrix).all()
+
+
+def test_first_layer_ising_matrix_respects_class_drive_override(monkeypatch):
+    """Replacing a layer's class method must change the Ising field too."""
+    original_drive = EPLinear.drive
+    def doubled_drive(self, previous):
+        return 2 * original_drive(self, previous)
+    monkeypatch.setattr(EPLinear, "drive", doubled_drive)
+    layer = EPLinear(2, 1)
+    with torch.no_grad():
+        layer.weight.fill_(0.25)
+        layer.bias.zero_()
+    matrix = EquilibriumPropagation([layer]).ising_matrix(torch.ones(2))
+    np.testing.assert_array_equal(matrix, [[0.0, 0.5], [0.5, 0.0]])
 
 
 def annealing_traces():
