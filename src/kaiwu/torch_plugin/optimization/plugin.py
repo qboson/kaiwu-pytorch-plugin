@@ -286,7 +286,7 @@ class FeatureSelectionWrapper(nn.Module):
             target_all = target_all[:max_samples]
         input_all = input_all.to(self.mask.device)
         target_all = target_all.to(self.mask.device)
-        was_training = self.training
+        module_modes = [(module, module.training) for module in self.modules()]
         original_requires_grad = [p.requires_grad for p in self.model.parameters()]
         self.eval()
         for parameter in self.model.parameters():
@@ -318,7 +318,14 @@ class FeatureSelectionWrapper(nn.Module):
                 original_requires_grad,
             ):
                 parameter.requires_grad_(requires_grad)
-            self.train(was_training)
+            # Restore each module, including children intentionally kept in eval
+            # mode while the wrapper itself is training.
+            for module, was_training in module_modes:
+                if module.training != was_training:
+                    module.train(was_training)
+            # A shared child may have been reset again by a later parent.
+            for module, was_training in module_modes:
+                module.training = was_training
 
         hessian = 0.5 * (hessian + hessian.T)
         return (
