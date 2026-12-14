@@ -215,7 +215,12 @@ class EquilibriumPropagation(nn.Module):
 
         Returns:
             Energies of shape ``(B,)``.
+
+        Raises:
+            ValueError: If ``len(states)`` does not match the number of layers.
         """
+        if len(states) != len(self.layers):
+            raise ValueError(f"expected {len(self.layers)} layer states, got {len(states)}")
         total = inputs.new_zeros(inputs.shape[0])
         previous = inputs
         for layer, state in zip(self.layers, states):
@@ -248,9 +253,12 @@ class EquilibriumPropagation(nn.Module):
             ``n`` the number of spins.
 
         Raises:
-            ValueError: If ``beta > 0`` and ``target`` is missing.
+            ValueError: If ``beta`` is negative or non-finite, or if
+                ``beta > 0`` and ``target`` is missing.
         """
         beta = float(beta)
+        if not math.isfinite(beta) or beta < 0.0:
+            raise ValueError("beta must be finite and nonnegative")
         if beta > 0.0 and target is None:
             raise ValueError("the nudged phase requires a target")
         widths = self.layer_sizes[1:]
@@ -301,10 +309,29 @@ class EquilibriumPropagation(nn.Module):
             layer, output last.
 
         Raises:
-            ValueError: If ``beta > 0`` and ``target`` is missing.
+            ValueError: If ``beta`` is negative or non-finite, if ``beta > 0``
+                and ``target`` is missing, or if ``target`` batch size does not
+                match ``inputs``.
             RuntimeError: If ``sampler.solve`` does not return spin rows of the
                 Ising matrix size.
         """
+        beta = float(beta)
+        if not math.isfinite(beta) or beta < 0.0:
+            raise ValueError("beta must be finite and nonnegative")
+        if beta > 0.0:
+            if target is None:
+                raise ValueError("the nudged phase requires a target")
+            if target.shape[0] != inputs.shape[0]:
+                raise ValueError(
+                    f"target batch size {target.shape[0]} does not match "
+                    f"inputs batch size {inputs.shape[0]}"
+                )
+        parameter = self.layers[0].weight
+        if inputs.shape[0] == 0:
+            return [
+                torch.empty((0, width), dtype=parameter.dtype, device=parameter.device)
+                for width in self.layer_sizes[1:]
+            ]
         rows: list[np.ndarray] = []
         for index in range(inputs.shape[0]):
             row_target = None if target is None else target[index]
@@ -321,7 +348,6 @@ class EquilibriumPropagation(nn.Module):
             spins = spins * spins[:, -1:]
             hamiltonian = -np.einsum("bi,ij,bj->b", spins, ising_mat, spins)
             rows.append(spins[int(np.argmin(hamiltonian)), :-1])
-        parameter = self.layers[0].weight
         states = torch.as_tensor(np.stack(rows), dtype=parameter.dtype, device=parameter.device)
         return list(torch.split(states, list(self.layer_sizes[1:]), dim=1))
 
@@ -348,10 +374,11 @@ class EquilibriumPropagation(nn.Module):
             Scalar loss.
 
         Raises:
-            ValueError: If ``beta`` is not strictly positive.
+            ValueError: If ``beta`` is not finite and strictly positive.
         """
-        if float(beta) <= 0.0:
-            raise ValueError("objective requires a strictly positive beta")
+        beta = float(beta)
+        if not math.isfinite(beta) or beta <= 0.0:
+            raise ValueError("objective requires a finite strictly positive beta")
         free = [state.detach() for state in free_states]
         nudged = [state.detach() for state in nudged_states]
-        return ((self.energy(inputs, nudged) - self.energy(inputs, free)) / float(beta)).mean()
+        return ((self.energy(inputs, nudged) - self.energy(inputs, free)) / beta).mean()

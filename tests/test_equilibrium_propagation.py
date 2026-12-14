@@ -304,6 +304,70 @@ class TestEquilibriumPropagation(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "sampler must return spin rows"):
             model.equilibrate(inputs, BatchedSampler())
 
+    def test_negative_and_nonfinite_beta_raise(self):
+        """Negative and non-finite beta values fail validation instead of distorting phases."""
+        model = linear_model()
+        inputs = torch.zeros((1, 3), dtype=torch.float64)
+        target = torch.ones((1, 2), dtype=torch.float64)
+        states = [
+            torch.ones((1, 3), dtype=torch.float64),
+            torch.ones((1, 2), dtype=torch.float64),
+        ]
+        for bad_beta in (-0.5, float("nan"), float("inf")):
+            with self.subTest(beta=bad_beta):
+                with self.assertRaises(ValueError):
+                    model.ising_matrix(inputs[0], beta=bad_beta)
+                with self.assertRaises(ValueError):
+                    model.ising_matrix(inputs[0], target[0], beta=bad_beta)
+                with self.assertRaises(ValueError):
+                    model.equilibrate(inputs, EnumerateSampler(), target, beta=bad_beta)
+                with self.assertRaises(ValueError):
+                    model.objective(inputs, states, states, beta=bad_beta)
+
+    def test_energy_rejects_mismatched_state_count(self):
+        """Passing fewer or more layer states than layers must fail explicitly."""
+        model = linear_model()
+        inputs = torch.zeros((1, 3), dtype=torch.float64)
+        states = [
+            torch.ones((1, 3), dtype=torch.float64),
+            torch.ones((1, 2), dtype=torch.float64),
+        ]
+        for bad_states in ([], [states[0]], states + [states[-1]]):
+            with self.subTest(count=len(bad_states)), self.assertRaises(ValueError):
+                model.energy(inputs, bad_states)
+
+    def test_equilibrate_empty_batch_and_target_mismatch(self):
+        """Empty batches return correctly shaped tensors and mismatched targets fail early."""
+        model = linear_model()
+
+        class NeverCalledSampler:
+            """Fails if equilibrate invokes the sampler on an empty batch."""
+
+            def solve(self, ising_mat):
+                """Raise unconditionally."""
+                raise AssertionError(f"unexpected solve call for {ising_mat.shape}")
+
+        empty_inputs = torch.empty((0, 3), dtype=torch.float64)
+        free_empty = model.equilibrate(empty_inputs, NeverCalledSampler())
+        self.assertEqual([tuple(state.shape) for state in free_empty], [(0, 3), (0, 2)])
+        for state in free_empty:
+            self.assertEqual(state.dtype, torch.float64)
+            self.assertEqual(state.device, model.layers[0].weight.device)
+
+        with self.assertRaises(ValueError):
+            model.equilibrate(empty_inputs, NeverCalledSampler(), beta=1.0)
+
+        empty_target = torch.empty((0, 2), dtype=torch.float64)
+        nudged_empty = model.equilibrate(
+            empty_inputs, NeverCalledSampler(), target=empty_target, beta=1.0
+        )
+        self.assertEqual([tuple(state.shape) for state in nudged_empty], [(0, 3), (0, 2)])
+
+        inputs_two = torch.zeros((2, 3), dtype=torch.float64)
+        target_one = torch.ones((1, 2), dtype=torch.float64)
+        with self.assertRaises(ValueError):
+            model.equilibrate(inputs_two, NeverCalledSampler(), target=target_one, beta=1.0)
+
     def test_public_exports(self):
         """The top level and the module aliases expose the same classes."""
         plugin = importlib.import_module("kaiwu.torch_plugin")
