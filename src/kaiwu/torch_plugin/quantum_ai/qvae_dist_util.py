@@ -205,9 +205,14 @@ class FactorialBernoulliUtil(DistUtil):
         Returns:
             torch.Tensor: Entropy value.
         """
-        mu = torch.sigmoid(self.logit_mu)
-        ent = sigmoid_cross_entropy_with_logits(logits=self.logit_mu, labels=mu)
-        return ent
+        # Computing with sigmoid(logit) rounds the probability to one for
+        # large positive logits, losing the entropy and its gradient.  The
+        # equivalent symmetric form only uses the small tail probability.
+        # Pick a differentiable branch at zero so higher derivatives match
+        # the smooth entropy function there as well.
+        abs_logit = torch.where(self.logit_mu >= 0, self.logit_mu, -self.logit_mu)
+        tail_probability = torch.sigmoid(-abs_logit)
+        return F.softplus(-abs_logit) + abs_logit * tail_probability
 
     def log_prob_per_var(self, samples):
         """Compute log probability of samples under the distribution.
