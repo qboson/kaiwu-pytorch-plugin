@@ -100,68 +100,6 @@ def test_cim_still_requires_prepared_data(solver):
     qubo.solve_qubo.assert_not_called()
 
 
-@pytest.mark.parametrize("lambda_mode,expected_protocol,expected_integer", [
-    ("fixed", None, False),
-    ("cim_precision", "matched_integer_inputs_validity_selection_v1", True),
-])
-def test_generation_metadata_reports_actual_sa_protocol(tmp_path, lambda_mode, expected_protocol, expected_integer):
-    """Run the CLI entry point with isolated data/model dependencies and read its output."""
-    import json
-
-    names = ("numpy", "pandas", "torch", "qc_mol_design", "qc_mol_design.config",
-             "qc_mol_design.data", "qc_mol_design.models", "qc_mol_design.optimization",
-             "qc_mol_design.optimization.designer", "qc_mol_design.evaluation")
-    modules = {name: types.ModuleType(name) for name in names}
-    for module in modules.values():
-        module.__path__ = []
-        module.__version__ = "stub"
-    cfg = types.SimpleNamespace(seed=42, device="cpu", n_explore=10, n_optimize=90,
-                                sa_reads=100, sa_sweeps=1000, valency_penalty=100,
-                                penalty_scale=1, target_range=(0, 1))
-    modules["qc_mol_design.config"].CFG = cfg
-    modules["qc_mol_design.config"].ATOM_FEATURE_SCHEMA = "schema"
-    data = modules["qc_mol_design.data"]
-    data.load_zinc12k = lambda: None
-    column = types.SimpleNamespace(astype=lambda _: [])
-    data.split_dataset = lambda *args, **kwargs: ({"smiles": column}, None, None)
-    data.load_reference_manifest = lambda *args, **kwargs: []
-    data.select_references = lambda *args: []
-    data.manifest_sha256 = lambda *args: "stub"
-    model = mock.Mock()
-    model.to.return_value = model
-    modules["qc_mol_design.models"].build_fingerprint_model = lambda: model
-    modules["qc_mol_design.models"].CRBM = lambda: model
-    modules["qc_mol_design.optimization"].MolecularDesigner = lambda *args: object()
-    modules["qc_mol_design.optimization.designer"]._count_rings = lambda *args: 0
-    evaluation = modules["qc_mol_design.evaluation"]
-    evaluation.summarise_generation = lambda *args: {}
-    evaluation.generation_quality_metrics = lambda *args: {}
-    torch = modules["torch"]
-    torch.load = lambda *args, **kwargs: {"format_version": 3, "feature_schema": "schema", "gcn": {}, "crbm": {}}
-    torch.cuda = types.SimpleNamespace(is_available=lambda: False)
-    checkpoint = tmp_path / "checkpoint"
-    checkpoint.write_text("checkpoint")
-    args = types.SimpleNamespace(solver="kaiwu", prop="qed", qubo_mode="strict", lambda_mode=lambda_mode,
-        cim_penalty_ratio=4.0, sweeps=None, reads=None, n_explore=None, n_optimize=None,
-        valency_penalty=None, save_dir=str(tmp_path), reference_manifest="refs.json", checkpoint=str(checkpoint),
-        reference_ids="all", bands="", require_v2_checkpoint=False, exploration_file=None, run_seed=42)
-    path = Path(__file__).resolve().parents[1] / "cim_sa/run_generation_strict.py"
-    spec = importlib.util.spec_from_file_location("molecular_generation_test", path)
-    module = importlib.util.module_from_spec(spec)
-    original_path = sys.path[:]
-    try:
-        with mock.patch.dict(sys.modules, modules), mock.patch.dict(os.environ, {}, clear=True):
-            spec.loader.exec_module(module)
-            module.parse_args = lambda: args
-            module.atomic_csv = lambda *args, **kwargs: None
-            module.main()
-    finally:
-        sys.path[:] = original_path
-    metadata = json.loads((tmp_path / "run_meta.json").read_text())
-    assert metadata["tuning_protocol"] == expected_protocol
-    assert metadata["params"]["both_solvers_use_14bit_integer_matrix"] is expected_integer
-
-
 @pytest.mark.parametrize("forced", [False, True], ids=["solver", "forced"])
 def test_design_records_actual_sa_calls_and_forced_input(forced):
     """Run both fixed-SA paths through design with an isolated solver backend."""

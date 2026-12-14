@@ -129,6 +129,7 @@ def atomic_csv(rows: List[Dict], path: Path, columns: List[str] | None = None) -
 
 def main() -> None:
     args = parse_args()
+    fixed_sa = args.solver == "kaiwu" and args.lambda_mode == "fixed"
     os.environ["QC_QUBO_SOLVER"] = args.solver
 
     from qc_mol_design.config import CFG, ATOM_FEATURE_SCHEMA
@@ -253,7 +254,6 @@ def main() -> None:
         atomic_csv(table2_rows, save_dir / "table2_generation_stats.csv")
 
         quality = generation_quality_metrics(all_raw, train_smiles) if all_raw else {}
-        fixed_sa = args.solver == "kaiwu" and args.lambda_mode == "fixed"
         meta = {
             "protocol_version": 5,
             "tuning_protocol": (None if fixed_sa else "matched_integer_inputs_validity_selection_v1"),
@@ -323,7 +323,7 @@ def main() -> None:
             "counts": {
                 "raw": len(all_raw),
                 "trajectory": len(all_trajectory),
-                "solver_reads": len(all_solver_reads),
+                "solver_reads": sum(condition["solver_reads"] for condition in condition_meta),
                 "valid": len(valid_raw),
                 "unique_global": len(unique_global),
             },
@@ -419,12 +419,18 @@ def main() -> None:
                 ),
                 **ref_stats,
             })
+            # The audit pool repeats the count on every candidate and includes
+            # replayed inputs. Only samples_raw has one selected row per step.
+            solver_reads = (
+                sum(row["solver_returned_reads"] for row in result.samples_raw)
+                if fixed_sa else len(result.solver_reads)
+            )
             condition_meta.append({
                 "reference_id": reference.reference_id,
                 "target_band_index": band_index,
                 "seed": condition_seed,
                 "selected_candidates": len(result.samples_raw),
-                "solver_reads": len(result.solver_reads),
+                "solver_reads": solver_reads,
                 "trajectory_steps": len(result.trajectory),
                 "valid_unique_per_reference": len(result.samples_unique),
             })
