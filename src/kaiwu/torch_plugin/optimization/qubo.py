@@ -612,7 +612,7 @@ def _solve_ising_sa(
             ``kw.classical.SimulatedAnnealingOptimizer``.
 
     Returns:
-        One or more spin solutions encoded as ``-1`` and ``1`` values.
+        A row containing the best returned solution under the input objective.
 
     Raises:
         ValueError: If input shapes or values are invalid.
@@ -642,7 +642,17 @@ def _solve_ising_sa(
 
     if result is None:
         raise RuntimeError("SimulatedAnnealingOptimizer did not return a solution.")
-    return np.asarray(result, dtype=int)
+    spins = np.atleast_2d(np.asarray(result))
+    if spins.ndim != 2 or spins.shape[0] == 0 or spins.shape[1] != matrix.shape[0]:
+        raise RuntimeError("SA must return a nonempty pool with one auxiliary spin per row")
+    if np.iscomplexobj(spins) or not np.all((spins == -1) | (spins == 1)):
+        raise RuntimeError("SA spin rows must contain only -1 and +1")
+    # Rank by the original minimizing objective. The SDK may return an unordered
+    # pool, or may have rounded its copy of the submitted matrix.
+    scaled = matrix / (np.max(np.abs(matrix)) or 1.0)
+    scores = np.einsum("bi,ij,bj->b", spins, scaled, spins)
+    best = int(np.argmin(scores))
+    return spins[best:best + 1]
 
 
 def _solve_ising_kaiwu_cim(
