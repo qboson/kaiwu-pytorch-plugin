@@ -57,11 +57,16 @@ def test_equal_logits_preserve_log_probability_and_gradient_after_a_common_shift
     torch.testing.assert_close(logits.grad, expected, rtol=0, atol=0)
 
 
-@pytest.mark.parametrize("multiple", [False, True])
-def test_noisy_candidate_helpers_share_safe_temperature_scaling(monkeypatch, multiple):
-    # Keep the noise finite so this regression specifically targets the division.
-    monkeypatch.setattr(sampling.torch, "rand_like",
+@pytest.fixture
+def fixed_uniforms(monkeypatch):
+    # Hold the corruption and Gumbel uniforms fixed without replacing categorical draws.
+    monkeypatch.setattr(torch, "rand_like",
                         lambda value, **kwargs: torch.full_like(value, 0.5, **kwargs))
+
+
+@pytest.mark.usefixtures("fixed_uniforms")
+@pytest.mark.parametrize("multiple", [False, True])
+def test_noisy_candidate_helpers_share_safe_temperature_scaling(multiple):
     logits = torch.tensor([40000.0, 40032.0, -torch.inf], dtype=torch.float16).expand(2, 3, 3)
     if multiple:
         tokens, scores = sampling.stochastic_sample_from_categorical_n(
@@ -113,16 +118,12 @@ def test_invalid_categorical_rows_still_raise(values):
         sampling.sample_from_categorical(torch.tensor([values], dtype=torch.float16), 0.5)
 
 
-@pytest.mark.parametrize("values,temperature,noise_scale", [
-    ((40000.0, 40032.0), 0.5, 1.0),
-    ((8.0, 9.0), 0.0001, 0.0),
-])
-def test_public_objective_accepts_finite_half_precision_logits(values, temperature, noise_scale):
+def make_model(values, dtype, temperature, noise_scale, num_candidates=1):
     class Proposal(nn.Module):
         def __init__(self):
             super().__init__()
             self.register_buffer("values", torch.tensor(
-                [0.0, 0.0, 0.0, 0.0, *values], dtype=torch.float16,
+                [0.0, 0.0, 0.0, 0.0, *values], dtype=dtype,
             ))
 
         def forward(self, tokens):
@@ -136,11 +137,19 @@ def test_public_objective_accepts_finite_half_precision_logits(values, temperatu
         def score_conditioned(self, noisy_tokens, candidate_tokens, attention_mask=None):
             return self.weight * candidate_tokens.float().mean(-1, keepdim=True)
 
-    model = QDiffusion(
+    return QDiffusion(
         Proposal(), Energy(), SequenceTokenSpec(mask_id=3, pad_id=0, bos_id=1, eos_id=2),
-        QDiffusionConfig(num_candidates=1, proposal_temperature=temperature,
+        QDiffusionConfig(num_candidates=num_candidates, proposal_temperature=temperature,
                          proposal_noise_scale=noise_scale, disable_resample=True),
     )
+
+
+@pytest.mark.parametrize("values,temperature,noise_scale", [
+    ((40000.0, 40032.0), 0.5, 1.0),
+    ((8.0, 9.0), 0.0001, 0.0),
+])
+def test_public_objective_accepts_finite_half_precision_logits(values, temperature, noise_scale):
+    model = make_model(values, torch.float16, temperature, noise_scale)
     targets = torch.tensor([[1, 4, 5, 2]])
 
     result = model.objective({"targets": targets})
@@ -153,3 +162,41 @@ def test_public_objective_accepts_finite_half_precision_logits(values, temperatu
     result["energy_objective"].mean().backward()
     assert torch.isfinite(model.energy_model.weight.grad)
     torch.testing.assert_close(model.generate(targets, max_steps=1), expected_tokens)
+
+
+@pytest.mark.usefixtures("fixed_uniforms")
+@pytest.mark.parametrize("dtype,values,temperature", [
+    (torch.float16, (15.015625, 15.0234375), 1 / 96),
+    (torch.bfloat16, (15.125, 15.1875), 1 / 12),
+])
+def test_finite_logit_gap_preserves_training_and_generation(dtype, values, temperature):
+    # The scaled logits differ by 0.75 in FP32 but round to a tie in the proposal dtype.
+    targets = torch.tensor([[1, 4, 4, 4, 2, 0], [1, 4, 4, 4, 4, 2]])
+
+    def train_and_generate(proposal_dtype):
+        model = make_model(values, proposal_dtype, temperature, noise_scale=0, num_candidates=3)
+        optimizer = torch.optim.SGD(model.energy_model.parameters(), lr=0.1)
+        weight = model.energy_model.weight
+        initial_weight = weight.detach().clone()
+        updates = []
+        for _ in range(3):
+            optimizer.zero_grad()
+            result = model.objective({"targets": targets})
+            loss = result["energy_objective"].mean()
+            loss.backward()
+            optimizer.step()
+            updates.append(torch.stack((loss.detach(), weight.grad, weight.detach())))
+        assert not torch.equal(weight, initial_weight)
+        state = model.generate(targets, max_steps=3, return_state=True)
+        return torch.stack(updates), state
+
+    with torch.random.fork_rng():
+        reference, expected = train_and_generate(torch.float32)
+    updates, state = train_and_generate(dtype)
+    assert torch.isfinite(updates).all()
+    torch.testing.assert_close(updates, reference, rtol=0, atol=0)
+    # Decoding already converts proposals to FP32 before sampling.
+    assert state["step"] == 3
+    assert not state["output_masks"].any()
+    for key in ("history", "output_tokens", "output_scores"):
+        torch.testing.assert_close(state[key], expected[key], rtol=0, atol=0)
