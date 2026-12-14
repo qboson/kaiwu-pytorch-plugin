@@ -4,6 +4,10 @@
 
 在仓库根目录运行 `python -m pip install .`，即可安装与这份示例配套的 KPP。如果已安装兼容版本，按各示例的说明补装额外依赖即可。
 
+### QPrune
+
+在 scikit-learn 自带的手写数字上，对同一份 MLP 权重分别执行贪心激活剪枝和考虑冗余的 Ising 剪枝。两种方法都实际缩小网络。CPU 基准报告剪枝后和微调后的准确率、参数量、FLOPs 及保留单元间的相关性。[运行命令与实测结果](qprune/README_ZH.md)
+
 ### BoltzmannMachine 与 RestrictedBoltzmannMachine 的使用示例
 
 * `run_bm.py`：演示如何使用 `BoltzmannMachine` 类进行模型实例化、采样、目标函数计算和参数优化。适用于理解玻尔兹曼机（Boltzmann Machine）的基本训练流程，包括采样和梯度反向传播。
