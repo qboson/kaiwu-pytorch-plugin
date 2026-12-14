@@ -1,6 +1,20 @@
 # KPP QVAE Single-Cell Representation Learning
 
+[简体中文](README_ZH.md)
+
 This directory provides an implementation of QVAE-based single-cell representation learning using `kaiwu-pytorch-plugin`. The workflow includes reading a single-cell expression matrix, training a QVAE, extracting low-dimensional representations, computing UMAP, analyzing the energy distribution, and evaluating clustering quality using cell-type labels.
+
+## Published single-cell benchmarks
+
+The study used a CIM to sample the Boltzmann prior for QBM-VAE and evaluated the model on six datasets totaling over one million cells. The authors report a 20–30% improvement in scGraph on five datasets. This score measures how well the embedding preserves biological topology. The immune cell dataset was the exception.
+
+![scGraph scores for QBM-VAE and comparison methods across six datasets, from Figure 3e](scgraph-benchmark.png)
+
+On the immune cell dataset, the erythroid trajectory conservation scores were 0.995 for QBM-VAE and 0.993 for scVI. The top row below shows pseudotime, the middle row shows cell type, and the bottom row shows batch.
+
+![Erythroid differentiation before integration and after integration with scVI or QBM-VAE, from Figure 4d](erythroid-trajectory.png)
+
+Source: *Quantum-Boosted High-Fidelity Deep Learning*, Figures 3e and 4d. [Paper](https://arxiv.org/pdf/2508.11190)
 
 ## Data
 

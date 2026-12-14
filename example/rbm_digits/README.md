@@ -1,5 +1,7 @@
 # KPP RBM Handwritten Digit Recognition
 
+[中文说明](README_ZH.md)
+
 This directory provides an RBM-based feature-learning and classification
 example on the scikit-learn Digits dataset (8x8 handwritten digits) using
 `kaiwu-pytorch-plugin`. A Restricted Boltzmann Machine (RBM) is trained in an
@@ -37,9 +39,7 @@ rbm_digits/
 ## Data
 
 The example uses `sklearn.datasets.load_digits` (8x8 images, 10 classes).
-Each image is expanded by shifting it up / down / left / right (5x total
-samples), normalized with `MinMaxScaler`, and split into 80% train / 20%
-test (`random_state=42`).
+Original images are split into 80% train and 20% test (`random_state=42`). Only training images are augmented with four one-pixel shifts. MinMaxScaler is fitted on the augmented training set and applied to both sets.
 
 ## Training
 

@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1220" height="740" viewBox="0 0 1220 740">
+  <defs>
+    <style>
+      .title { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif; font-size: 18px; font-weight: 700; fill: #0F172A; }
+      .subtitle { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif; font-size: 12px; fill: #64748B; }
+      .cls-stereo { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif; font-size: 10.5px; fill: #E2E8F0; font-style: italic; }
+      .cls-name { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif; font-size: 13.5px; font-weight: 700; fill: #FFFFFF; }
+      .cls-item { font-family: 'Consolas', 'SFMono-Regular', Menlo, Monaco, monospace; font-size: 11.5px; fill: #1E293B; }
+      .rel-label { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif; font-size: 11px; fill: #334155; font-weight: 600; }
+      .seq-actor { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif; font-size: 12.5px; font-weight: 700; fill: #FFFFFF; }
+      .seq-sub { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif; font-size: 10.5px; fill: #E2E8F0; }
+      .seq-msg { font-family: 'Consolas', 'SFMono-Regular', Menlo, Monaco, monospace; font-size: 11.2px; fill: #0F172A; }
+      .frag-tag { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif; font-size: 11px; font-weight: 700; fill: #0F172A; }
+      .frag-cond { font-family: 'Consolas', 'SFMono-Regular', Menlo, Monaco, monospace; font-size: 11px; fill: #334155; }
+      .legend { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif; font-size: 11px; fill: #475569; }
+    </style>
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0F172A" flood-opacity="0.07"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9.2 5 L 0 8.8 z" fill="#334155"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9.2 5 L 0 8.8 z" fill="#0F766E"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9.2 5 L 0 8.8 z" fill="#0F4C81"/>
+    </marker>
+    <marker id="open-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5" fill="none" stroke="#64748B" stroke-width="1.6"/>
+    </marker>
+    <marker id="inherit" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto">
+      <path d="M 1 1.5 L 11 6 L 1 10.5 z" fill="#FFFFFF" stroke="#475569" stroke-width="1.5"/>
+    </marker>
+    <marker id="compose" viewBox="0 0 14 10" refX="1" refY="5" markerWidth="11" markerHeight="8" orient="auto">
+      <path d="M 1 5 L 7 1.2 L 13 5 L 7 8.8 z" fill="#334155"/>
+    </marker>
+    <marker id="aggregate" viewBox="0 0 14 10" refX="1" refY="5" markerWidth="11" markerHeight="8" orient="auto">
+      <path d="M 1 5 L 7 1.2 L 13 5 L 7 8.8 z" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.4"/>
+    </marker>
+  </defs>
+  <rect x="0.75" y="0.75" width="1218.5" height="738.5" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="26" y="34" class="title">Feature Selection (MAIFS / AIFS) — Training &amp; Mask-Update Sequence</text>
+  <text x="26" y="53" class="subtitle">Alternating weight optimization and QUBO/Ising binary mask updates</text>
+  <rect x="36" y="150" width="1152" height="520" rx="6" fill="#F8FAFC" fill-opacity="0.55" stroke="#94A3B8" stroke-width="1.2"/>
+  <path d="M 36 156 Q 36 150 42 150 L 82 150 L 82 166 L 74 172 L 36 172 Z" fill="#E2E8F0"/>
+  <text x="46" y="165" class="frag-tag">loop</text>
+  <text x="92" y="165" class="frag-cond">[epoch in 1..train_epochs]</text>
+  <rect x="260" y="294" width="914" height="362" rx="6" fill="#F0FDFA" fill-opacity="0.55" stroke="#5EEAD4" stroke-width="1.2"/>
+  <path d="M 260 300 Q 260 294 266 294 L 306 294 L 306 310 L 298 316 L 260 316 Z" fill="#CCFBF1"/>
+  <text x="270" y="309" class="frag-tag">opt</text>
+  <text x="316" y="309" class="frag-cond">[epoch % mask_update_epochs == 0]  update_mask()</text>
+  <rect x="745" y="464" width="415" height="118" rx="6" fill="#FFFFFF" fill-opacity="0.55" stroke="#94A3B8" stroke-width="1.2"/>
+  <path d="M 745 470 Q 745 464 751 464 L 791 464 L 791 480 L 783 486 L 745 486 Z" fill="#E2E8F0"/>
+  <text x="755" y="479" class="frag-tag">alt</text>
+  <text x="801" y="479" class="frag-cond">[solver in (&#x27;split_sa&#x27;, &#x27;kaiwu_cim&#x27;)]</text>
+  <line x1="120" y1="118" x2="120" y2="716" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="5,4"/>
+  <g filter="url(#shadow)"><rect x="32.5" y="74" width="175" height="44" rx="6" fill="#1E293B"/><text x="120" y="93" text-anchor="middle" class="seq-actor">Example Script</text><text x="120" y="109" text-anchor="middle" class="seq-sub">linear / neural</text></g>
+  <line x1="375" y1="118" x2="375" y2="716" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="5,4"/>
+  <g filter="url(#shadow)"><rect x="270.0" y="74" width="210" height="44" rx="6" fill="#0F4C81"/><text x="375" y="93" text-anchor="middle" class="seq-actor">FeatureSelectionWrapper</text><text x="375" y="109" text-anchor="middle" class="seq-sub">plugin.py</text></g>
+  <line x1="630" y1="118" x2="630" y2="716" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="5,4"/>
+  <g filter="url(#shadow)"><rect x="540.0" y="74" width="180" height="44" rx="6" fill="#1E293B"/><text x="630" y="93" text-anchor="middle" class="seq-actor">Wrapped Model</text><text x="630" y="109" text-anchor="middle" class="seq-sub">Linear / CNN / RNN</text></g>
+  <line x1="860" y1="118" x2="860" y2="716" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="5,4"/>
+  <g filter="url(#shadow)"><rect x="772.5" y="74" width="175" height="44" rx="6" fill="#0F4C81"/><text x="860" y="93" text-anchor="middle" class="seq-actor">QUBO / Ising</text><text x="860" y="109" text-anchor="middle" class="seq-sub">qubo.py</text></g>
+  <line x1="1100" y1="118" x2="1100" y2="716" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="5,4"/>
+  <g filter="url(#shadow)"><rect x="1002.5" y="74" width="195" height="44" rx="6" fill="#0F766E"/><text x="1100" y="93" text-anchor="middle" class="seq-actor">Solver Backend</text><text x="1100" y="109" text-anchor="middle" class="seq-sub">local / SA / split_sa / CIM</text></g>
+  <line x1="120" y1="138" x2="375" y2="138" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="124.0" y="120.5" width="421.8" height="14.5" rx="3" fill="#FFFFFF" opacity="0.9"/>
+  <text x="128.0" y="131.5" text-anchor="start" class="seq-msg">fit_weights(loader, loss_fn, optimizer, epochs, hessian_mode)</text>
+  <line x1="375" y1="196" x2="630" y2="196" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="342.2" y="178.5" width="320.5" height="14.5" rx="3" fill="#FFFFFF" opacity="0.9"/>
+  <text x="502.5" y="189.5" text-anchor="middle" class="seq-msg">forward(apply_mask(x))  [x*m or x*m + (1-m)*v]</text>
+  <line x1="630" y1="232" x2="375" y2="232" stroke="#334155" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#open-arrow)"/>
+  <rect x="332.1" y="214.5" width="340.8" height="14.5" rx="3" fill="#FFFFFF" opacity="0.9"/>
+  <text x="502.5" y="225.5" text-anchor="middle" class="seq-msg">predictions -&gt; loss.backward() &amp; optimizer.step()</text>
+  <polyline points="375,250 403,250 403,270 377,270" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="407.0" y="252.5" width="145.0" height="15" rx="3" fill="#FFFFFF" opacity="0.92"/>
+  <text x="411" y="264.0" class="seq-msg">_trained_epochs += 1</text>
+  <polyline points="375,330 403,330 403,352 377,352" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="407.0" y="333.5" width="502.8" height="15" rx="3" fill="#FFFFFF" opacity="0.92"/>
+  <text x="411" y="345.0" class="seq-msg">freeze parameters; compute_mask_derivatives() [chunked VJP / first_order]</text>
+  <polyline points="375,370 403,370 403,392 377,392" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="407.0" y="373.5" width="550.0" height="15" rx="3" fill="#FFFFFF" opacity="0.92"/>
+  <text x="411" y="385.0" class="seq-msg">optional _apply_derivative_ema(ema_decay) -&gt; _build_qubo(lambda_reg, k, penalty)</text>
+  <line x1="375" y1="420" x2="860" y2="420" stroke="#0F766E" stroke-width="1.5" marker-end="url(#arrow-teal)"/>
+  <rect x="426.9" y="402.5" width="381.2" height="14.5" rx="3" fill="#FFFFFF" opacity="0.9"/>
+  <text x="617.5" y="413.5" text-anchor="middle" class="seq-msg">solve_qubo(Q, c, current_mask, solver, **solver_kwargs)</text>
+  <polyline points="860,430 884,430 884,450 862,450" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="888.0" y="432.5" width="232.8" height="15" rx="3" fill="#FFFFFF" opacity="0.92"/>
+  <text x="892" y="444.0" class="seq-msg">QuadraticLinearSolver.solve(Q, c)</text>
+  <line x1="860" y1="512" x2="1100" y2="512" stroke="#0F766E" stroke-width="1.5" marker-end="url(#arrow-teal)"/>
+  <rect x="823.1" y="494.5" width="313.8" height="14.5" rx="3" fill="#FFFFFF" opacity="0.9"/>
+  <text x="980.0" y="505.5" text-anchor="middle" class="seq-msg">PrecisionSplitExplorer -&gt; solve(split_matrix)</text>
+  <line x1="1100" y1="542" x2="860" y2="542" stroke="#334155" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#open-arrow)"/>
+  <rect x="826.5" y="524.5" width="307.0" height="14.5" rx="3" fill="#FFFFFF" opacity="0.9"/>
+  <text x="980.0" y="535.5" text-anchor="middle" class="seq-msg">split spins -&gt; restore_solution(vote) &amp; rank</text>
+  <line x1="745" y1="554" x2="1160" y2="554" stroke="#94A3B8" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="756" y="570" class="frag-cond">[else: local_search / sa] solve(ising) directly -> spins</text>
+  <line x1="860" y1="606" x2="375" y2="606" stroke="#334155" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#open-arrow)"/>
+  <rect x="541.6" y="588.5" width="151.8" height="14.5" rx="3" fill="#FFFFFF" opacity="0.9"/>
+  <text x="617.5" y="599.5" text-anchor="middle" class="seq-msg">binary candidate_mask</text>
+  <polyline points="375,618 403,618 403,640 377,640" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="407.0" y="621.5" width="489.2" height="15" rx="3" fill="#FFFFFF" opacity="0.92"/>
+  <text x="411" y="633.0" class="seq-msg">optional _limit_support_changes(cap) -&gt; _project_count() -&gt; copy_(mask)</text>
+  <line x1="120" y1="700" x2="375" y2="700" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="124.0" y="682.5" width="327.2" height="14.5" rx="3" fill="#FFFFFF" opacity="0.9"/>
+  <text x="128.0" y="693.5" text-anchor="start" class="seq-msg">selected_indices() -&gt; recovered feature indices</text>
+</svg>
