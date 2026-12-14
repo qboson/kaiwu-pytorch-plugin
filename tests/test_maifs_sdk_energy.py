@@ -20,6 +20,12 @@ MATH_CASES = [
 ]
 
 
+@pytest.mark.parametrize("penalty", [float("nan"), float("inf"), -0.25])
+def test_invalid_regularization_penalty_is_rejected_at_construction(penalty):
+    with pytest.raises(ValueError, match="lambda_reg"):
+        FeatureSelectionWrapper(torch.nn.Linear(2, 1), 2, lambda_reg=penalty)
+
+
 def binary_states(size):
     return np.array(list(product((0, 1), repeat=size)))
 

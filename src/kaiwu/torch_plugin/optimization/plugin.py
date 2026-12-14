@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from math import ceil
+from math import ceil, isfinite
 
 import numpy as np
 import torch
@@ -41,7 +41,7 @@ class FeatureSelectionWrapper(nn.Module):
     Args:
         model: PyTorch model that receives masked inputs.
         feature_dim: Number of input features controlled by the mask.
-        lambda_reg: Linear penalty applied to selected features.
+        lambda_reg: Finite non-negative linear penalty applied to selected features.
         cardinality_k: Optional target number of selected features.
         min_selected_features: Optional lower bound for selected features.
         max_selected_features: Optional upper bound for selected features.
@@ -111,6 +111,8 @@ class FeatureSelectionWrapper(nn.Module):
         self.model = model
         self.feature_dim = feature_dim
         self.lambda_reg = float(lambda_reg)
+        if not isfinite(self.lambda_reg) or self.lambda_reg < 0.0:
+            raise ValueError("lambda_reg must be finite and non-negative")
         self.cardinality_k = cardinality_k
         self.min_selected_features = min_selected_features
         self.max_selected_features = max_selected_features
