@@ -49,7 +49,7 @@ def loadMNIST(
         # x.reshape(-1) or x.flatten() can also be used for flattening
     ])
     
-    logger.info(f"Loading MNIST dataset from {data_path}")
+    logger.info("Loading %s dataset from %s", name, data_path)
     
     # Download and load training data
     train_data = dataset_class(
