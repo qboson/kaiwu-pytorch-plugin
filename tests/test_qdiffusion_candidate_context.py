@@ -60,6 +60,67 @@ def make_generator(**config_kwargs):
     return generator, proposal, energy
 
 
+@pytest.mark.parametrize("weighting", ["quadratic", []])
+def test_objective_rejects_unknown_weighting_before_sampling(weighting):
+    generator, proposal, energy = make_generator()
+    targets = torch.tensor([[1, 6, 2, 0]])
+    rng_state = torch.random.get_rng_state()
+
+    with pytest.raises(ValueError, match="weighting.*constant.*linear"):
+        generator.objective({"targets": targets}, weighting=weighting)
+
+    torch.testing.assert_close(torch.random.get_rng_state(), rng_state)
+    assert not proposal.inputs
+    assert not energy.calls
+
+
+@pytest.mark.parametrize("device", ["cpu", pytest.param(
+    "cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA unavailable"),
+)])
+def test_decode_temperature_overrides_config_for_generate_and_step(device):
+    generator, proposal, _ = make_generator(proposal_noise_scale=0.0)
+    generator.to(device)
+    proposal.logits[6] = 199.0
+    targets = torch.tensor([[1, 6, 2, 0]], device=device).repeat(32, 1)
+    devices = [torch.cuda.current_device()] if device == "cuda" else []
+    seed = torch.cuda.manual_seed if devices else torch.default_generator.manual_seed
+
+    with torch.random.fork_rng(devices=devices):
+        seed(19)
+        greedy = generator.generate(targets, max_steps=1)
+        seed(19)
+        sampled = generator.generate(targets, max_steps=1, temperature=5.0)
+        seed(19)
+        decoded = generator.step(
+            generator.initialize_state(targets, max_steps=1, temperature=5.0)
+        )["output_tokens"]
+
+        generator.config.proposal_temperature = 5.0
+        seed(19)
+        configured = generator.generate(targets, max_steps=1)
+        seed(19)
+        greedy_override = generator.generate(targets, max_steps=1, temperature=0.0)
+
+    assert greedy[:, 1].eq(5).all()
+    assert sampled[:, 1].eq(6).any()
+    torch.testing.assert_close(sampled[:, [0, 2, 3]], targets[:, [0, 2, 3]])
+    torch.testing.assert_close(sampled, decoded)
+    torch.testing.assert_close(sampled, configured)
+    torch.testing.assert_close(greedy, greedy_override)
+
+
+@pytest.mark.parametrize("temperature", [-1.0, float("inf"), float("nan"), "warm"])
+def test_generate_rejects_invalid_decode_temperature(temperature):
+    generator, proposal, energy = make_generator()
+    targets = torch.tensor([[1, 6, 2, 0]])
+
+    with pytest.raises(ValueError, match="temperature.*finite.*non-negative"):
+        generator.generate(targets, max_steps=0, temperature=temperature)
+
+    assert not proposal.inputs
+    assert not energy.calls
+
+
 @pytest.mark.parametrize("coupled", [False, True])
 @pytest.mark.parametrize("num_candidates", [1, 3])
 def test_objective_scores_structurally_valid_negatives_and_gradients(coupled, num_candidates):
