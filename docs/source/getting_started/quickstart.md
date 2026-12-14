@@ -93,6 +93,44 @@ graph TB
 
 ## Code Examples
 
+### Check the model on CPU without a solver
+
+After [installation](installation.md), use fixed binary states to check the energy
+and gradient calculation for both models. This example does not call a sampler
+or require SDK activation. The fixed states illustrate the objective only.
+Use samples from the model for training.
+
+```python
+import torch
+from kaiwu.torch_plugin import BoltzmannMachine, RestrictedBoltzmannMachine
+
+positive = torch.tensor([[1., 0., 1.], [0., 1., 1.]])
+negative = torch.tensor([[0., 0., 0.]])
+for model in (BoltzmannMachine(3, device="cpu"),
+              RestrictedBoltzmannMachine(2, 1, device="cpu")):
+    loss = model.objective(positive, negative)
+    loss.backward()
+    assert torch.isfinite(loss)
+    assert torch.isfinite(model.linear_bias.grad).all()
+    print(type(model).__name__, loss.item())
+```
+
+### Run the training examples
+
+Both training examples below require an activated Kaiwu SDK license, including
+when using simulated annealing. From the repository root, run the following
+commands in a terminal. The scripts call `ensure_license()` before creating a
+sampler and reuse a valid cached license.
+
+```bash
+python example/license_activate.py
+python example/run_rbm.py
+python example/run_bm.py
+```
+
+For non-interactive runs, follow the [environment variable instructions](installation.md).
+Keep credentials out of notebooks and logs.
+
 ### Restricted Boltzmann Machine (RBM)
 
 The following example demonstrates how to use the `RestrictedBoltzmannMachine` class for basic model training. You can define the number of visible and hidden nodes, and customize the initialization of quadratic terms and linear biases.
@@ -107,12 +145,7 @@ from kaiwu.cim import CIMOptimizer
 from kaiwu.torch_plugin._kaiwu_compat import PrecisionReducer
 from torch.optim import SGD
 
-# Add license authentication
-# print("User ID:", os.getenv("USER_ID"), "SDK Code:", os.getenv("SDK_CODE"))
-# kw.license.init(os.getenv("USER_ID"), os.getenv("SDK_CODE"))
-
 if __name__ == "__main__":
-    USE_QPU = False
     USE_CIM = False
     NUM_READS = 1
     SAMPLE_SIZE = 1
@@ -172,14 +205,10 @@ from torch.optim import SGD
 from kaiwu.classical import SimulatedAnnealingOptimizer
 from kaiwu.torch_plugin import BoltzmannMachine
 
-# Add license authentication here
-
 if __name__ == "__main__":
-    USE_QPU = False
     SAMPLE_SIZE = 5
 
     sampler = SimulatedAnnealingOptimizer(alpha=0.99, size_limit=5)
-    sample_kwargs = {}
     num_nodes = 5
     num_visible = 2
     x = 1.0 * torch.randint(0, 2, (SAMPLE_SIZE, num_visible))
