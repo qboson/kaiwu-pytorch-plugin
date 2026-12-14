@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any
 
 
@@ -21,11 +21,17 @@ def default_outputs_root() -> Path:
     return CASE_ROOT / "outputs"
 
 
+def _json_path(value: Any) -> str:
+    if isinstance(value, PurePath):
+        return str(value)
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
+
 def save_json(path: Path, payload: Any) -> None:
-    """Writes stable JSON to disk."""
+    """Writes stable JSON, serializing path values as strings."""
+    encoded = json.dumps(payload, indent=2, default=_json_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as handle:
-        json.dump(payload, handle, indent=2)
+    path.write_text(encoded, encoding="utf-8")
 
 
 def save_markdown(path: Path, lines: list[str]) -> None:
