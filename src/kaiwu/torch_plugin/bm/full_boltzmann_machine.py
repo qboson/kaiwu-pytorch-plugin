@@ -162,6 +162,15 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
             if s_visible is None and num_sample is None:
                 raise ValueError("Either s_visible or num_sample must be provided.")
             if s_visible is not None:
+                if s_visible.ndim == 1:
+                    s_visible = s_visible.unsqueeze(0)
+                elif s_visible.ndim != 2:
+                    raise ValueError("s_visible must be a 1D or 2D tensor")
+                if s_visible.size(1) > self.num_nodes:
+                    raise ValueError(
+                        f"s_visible feature size ({s_visible.size(1)}) cannot exceed "
+                        f"num_nodes ({self.num_nodes})"
+                    )
                 # Initialize all units (visible + hidden) with Bernoulli(0.5)
                 s_all = torch.bernoulli(
                     torch.full(
