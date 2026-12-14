@@ -119,7 +119,7 @@ Key assembly details:
 
 `build_qdiffusion` returns the core `kaiwu.torch_plugin.QDiffusion` wrapper. Its constructor wires the four parts:
 
-```{literalinclude} ../../../../src/kaiwu/torch_plugin/qdiffusion.py
+```{literalinclude} ../../../../src/kaiwu/torch_plugin/quantum_ai/qdiffusion.py
 :pyobject: QDiffusion.__init__
 ```
 
@@ -158,7 +158,7 @@ The Quick Start passes `num_candidates=4`, overriding the default of 1. The rema
 
 The energy side is the `kaiwu.torch_plugin.EnergyModel` interface. Its scoring chain turns token candidates into BM-space energies:
 
-```{literalinclude} ../../../../src/kaiwu/torch_plugin/qdiffusion.py
+```{literalinclude} ../../../../src/kaiwu/torch_plugin/quantum_ai/qdiffusion.py
 :pyobject: EnergyModel.score_visible_logits
 ```
 
