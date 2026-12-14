@@ -19,6 +19,7 @@ def test_retraining_returns_independent_histories(tmp_path):
         from types import ModuleType
 
         import numpy as np
+        import pytest
         import torch
         import matplotlib
         matplotlib.use("Agg")
@@ -27,6 +28,7 @@ def test_retraining_returns_independent_histories(tmp_path):
         root, output = Path(sys.argv[1]), Path(sys.argv[2])
         sys.path.insert(0, str(root / "example/qvae_mnist"))
         torch.set_num_threads(1)
+        torch.manual_seed(17)
 
         # These optional imports are unused by the custom-data training path.
         def stub(name, **attrs):
@@ -63,29 +65,74 @@ def test_retraining_returns_independent_histories(tmp_path):
         plt.show = lambda: None
         config = Config(num_epochs=10, output_dir=str(output), batch_size=16,
                         encoder_hidden_nodes=[4], decoder_hidden_nodes=[4],
+                        classifier_kwargs={"hidden_dims": [8]},
                         num_latent_units=2, dist_beta=.5, kl_beta=.01, use_cuda=False)
         rng = np.random.default_rng(17)
         train = (rng.uniform(.1, .9, (40, 784)).astype(np.float32), np.arange(40) % 2)
         test = (rng.uniform(.1, .9, (10, 784)).astype(np.float32), np.arange(10) % 2)
         trainer = Trainer(config, custom_train_data=train, custom_test_data=test)
+
+        def read_results():
+            trainer.save_results()
+            return json.loads((output / "results.json").read_text())
+
+        def check_artifacts(model, train_losses, test_losses):
+            assert (output / "qvae_training_curve.png").stat().st_size > 0
+            train_line, test_line = plt.gca().get_lines()
+            np.testing.assert_array_equal(train_line.get_ydata(), train_losses)
+            np.testing.assert_array_equal(test_line.get_ydata(), test_losses)
+            plt.close("all")
+            weights = torch.load(output / "model_final_QVAE.pt", map_location="cpu",
+                                 weights_only=True)
+            torch.testing.assert_close(weights, model.state_dict(), rtol=0, atol=0)
+
+        # Before training, save_results still uses the caller's current settings.
+        config.num_epochs = 11
+        initial = read_results()
+        assert initial["config"]["num_epochs"] == 11
+        assert initial["train_losses"] == initial["test_losses"] == []
+        config.num_epochs = 10
         first_model, first_train, first_test = trainer.train()
+        check_artifacts(first_model, first_train, first_test)
         snapshot = (list(first_train), list(first_test))
+        first = read_results()
+        assert (first["train_losses"], first["test_losses"]) == snapshot
+        assert first["config"]["activation_fct"] == "ReLU"
+        assert first["config"]["num_epochs"] == 10
+
+        # Editing the next run in place must not relabel the previous losses.
+        config.name = "fashion-mnist"
+        config.num_epochs = 12
+        config.encoder_hidden_nodes[0] = 6
+        config.classifier_kwargs["hidden_dims"][0] = 16
+        config.activation_fct = torch.nn.Tanh()
+        assert read_results() == first
+
+        config.lr = -0.001
+        with pytest.raises(ValueError, match="learning rate"):
+            trainer.train()
+        assert read_results() == first
+
+        config.lr = 0.001
         second_model, second_train, second_test = trainer.train()
-        trainer.save_results()
-        saved = json.loads((output / "results.json").read_text())
+        check_artifacts(second_model, second_train, second_test)
+        config.num_epochs = 20
+        saved = read_results()
 
         assert first_model is not second_model
         assert len(first_train) == len(first_test) == 10
-        assert len(second_train) == len(second_test) == 10
+        assert len(second_train) == len(second_test) == 12
         assert first_train is not second_train and first_test is not second_test
         assert (first_train, first_test) == snapshot
-        assert saved["config"]["num_epochs"] == 10
+        assert saved["config"]["name"] == "fashion-mnist"
+        assert saved["config"]["num_epochs"] == 12
+        assert saved["config"]["lr"] == 0.001
+        assert saved["config"]["encoder_hidden_nodes"] == [6]
+        assert saved["config"]["classifier_kwargs"]["hidden_dims"] == [16]
+        assert saved["config"]["activation_fct"] == "Tanh"
         assert saved["train_losses"] == second_train
         assert saved["test_losses"] == second_test
         assert np.isfinite(second_train + second_test).all()
-        assert (output / "qvae_training_curve.png").is_file()
-        assert (output / "model_final_QVAE.pt").is_file()
-        plt.close("all")
         """
     )
     env = {**os.environ, "MPLBACKEND": "Agg"}

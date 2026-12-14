@@ -127,9 +127,12 @@ python run_pipeline.py \
 
 `bash run_pipeline.sh` is equivalent to the command above.
 
-Each call to `Trainer.train()` creates a new model and returns the loss history
-for that run. Reusing a trainer does not append to histories returned by earlier
-calls; `save_results()` writes the most recent run's history.
+When you reuse a `Trainer`, each call to `train()` starts a new model and loss
+history. Earlier calls keep their own loss lists. Once setup succeeds, the
+trainer records the settings for that run alongside its losses. Editing the
+config for a later run or failing to initialize its optimizer leaves the
+previous run's `save_results()` output unchanged. Before the first run,
+`save_results()` writes the current settings and empty loss lists.
 
 ## Outputs
 

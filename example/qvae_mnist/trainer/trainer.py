@@ -70,6 +70,7 @@ class Trainer:
         self.dataset_mean = None
 
         # 训练历史
+        self._run_config = None
         self.train_losses = []
         self.test_losses = []
 
@@ -171,8 +172,6 @@ class Trainer:
         self._setup_data()
         self._create_model()
         self._setup_tuner()
-        self.train_losses = []
-        self.test_losses = []
 
         # 提取测试集标签（用于能量可视化）
         y_test = []
@@ -188,6 +187,10 @@ class Trainer:
         tsne_frames = []
 
         epoch_pbar = tqdm(range(1, self.config.num_epochs + 1), desc="Training Progress")
+        # Keep the previous run's results until setup succeeds, including nested settings.
+        self._run_config = deepcopy(self._result_config())
+        self.train_losses = []
+        self.test_losses = []
         for epoch in epoch_pbar:
             train_loss = self.tuner.train(epoch)
             if hasattr(train_loss, 'item'):
@@ -342,22 +345,20 @@ class Trainer:
         )
         return frame_path
 
+    def _result_config(self):
+        """Return the public settings recorded in results.json."""
+        return {
+            key: type(value).__name__ if key == 'activation_fct' else value
+            for key, value in vars(self.config).items()
+            if not key.startswith('_')
+        }
+
     def save_results(self):
         """保存训练损失到文件（可选）"""
-        config_dict = {}
-        for k, v in self.config.__dict__.items():
-            if k.startswith('_'):
-                continue
-            if k == 'activation_fct':
-                # Convert torch.nn module to string name
-                config_dict[k] = v.__class__.__name__ if hasattr(v, '__class__') else str(v)
-            else:
-                config_dict[k] = v
-
         results = {
             'train_losses': self.train_losses,
             'test_losses': self.test_losses,
-            'config': config_dict
+            'config': self._run_config if self._run_config is not None else self._result_config()
         }
         with open(os.path.join(self.output_dir, 'results.json'), 'w') as f:
             json.dump(results, f, indent=2)
