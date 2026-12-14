@@ -164,6 +164,33 @@ def test_first_layer_preserves_spin_choice_across_nudging_threshold(kind, dtype,
         np.testing.assert_array_equal(matrix, [[0.0, field / 2], [field / 2, 0.0]])
 
 
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_first_layer_precision_preserves_classification_and_ep_update(dtype):
+    """A small input contribution must survive both the readout and the EP update."""
+    with torch.random.fork_rng(devices=[]), torch.no_grad():
+        model = EquilibriumPropagation(layer_sizes=(2, 1, 2), dtype=dtype)
+        hidden, output = model.layers
+        hidden.weight[:, 0] = torch.tensor([1, 3 / 8192], dtype=dtype)
+        hidden.bias.fill_(-1)
+        output.weight[0] = torch.tensor([0.5, -0.5], dtype=dtype)
+        output.bias[0] = -1 / 8192
+
+    inputs = torch.tensor([[1, 0], [1, 1]], dtype=dtype)
+    targets = torch.tensor([[-1, 1], [-1, 1]], dtype=dtype)
+    sampler = BruteForceOptimizer()
+    # Minimizing over the two outputs adds -1/8192 to the free hidden field.
+    # Only the second input makes the hidden spin flip from +1 to -1 under nudging.
+    labels, free = predictions(model, sampler, inputs)
+    nudged = model.equilibrate(inputs, sampler, targets, beta=2.0)
+    model.objective(inputs, free, nudged, beta=2.0).backward()
+    torch.testing.assert_close(hidden.weight.grad, torch.full_like(hidden.weight, 0.5))
+    torch.testing.assert_close(labels, torch.tensor([1, 0]))
+
+    torch.optim.SGD(model.parameters(), lr=0.125).step()
+    updated, _ = predictions(model, sampler, inputs)
+    torch.testing.assert_close(updated, torch.tensor([1, 1]))
+
+
 @pytest.mark.parametrize("kind", ["linear", "conv"])
 def test_first_layer_ising_matrix_respects_overridden_drive(kind):
     """Custom layer behavior must not be replaced with the native calculation."""
