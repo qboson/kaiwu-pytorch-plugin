@@ -46,6 +46,21 @@ class DummySampler:
         return np.zeros((2, ising_matrix.shape[0]), dtype=np.float32)
 
 
+class DummyBM(torch.nn.Module):
+    """Return zero energies without depending on a device-specific RBM."""
+
+    def __init__(self, latent_dim):
+        super().__init__()
+        self.latent_dim = latent_dim
+
+    def forward(self, states):
+        return torch.zeros(states.size(0), dtype=states.dtype, device=states.device)
+
+    def sample(self, sampler):
+        del sampler
+        return torch.zeros((2, self.latent_dim))
+
+
 class DummyQVAE(QVAE):
     """QVAE test subclass using the supplied components."""
 
@@ -149,6 +164,57 @@ class TestQVAE(unittest.TestCase):
         self.assertTrue(torch.equal(recon_x, torch.zeros_like(recon_x)))
         torch.testing.assert_close(self.encoder.inputs[-1], x)
         self.assertGreater(self.qvae.loss(x, recon_x, posterior).item(), 0.0)
+
+    def test_mse_loss_promotes_fp16_sum_to_float32(self):
+        """Large identical FP16 batches do not overflow the summed MSE."""
+        self.config.loss_type = "mse"
+        input_dim = 1024
+        batch_size = 1024
+        self.qvae = DummyQVAE(
+            input_dimension=input_dim,
+            activation_fct=None,
+            config=self.config,
+            encoder=DummyEncoder(self.latent_dim),
+            decoder=DummyDecoder(input_dim),
+            bm=DummyBM(self.latent_dim),
+            sampler=self.sampler,
+        )
+        x = torch.ones((batch_size, input_dim), dtype=torch.float16)
+        recon_x, posterior, _, _ = self.qvae(x)
+
+        loss = self.qvae.loss(x, recon_x, posterior)
+
+        self.assertTrue(torch.isfinite(loss))
+        self.assertEqual(self.qvae.last_recon_loss.item(), float(input_dim))
+
+    def test_bernoulli_loss_promotes_fp16_sum_and_preserves_gradients(self):
+        """Wide FP16 Bernoulli sums stay finite and backpropagate correctly."""
+        input_dim = 100000
+        self.qvae = DummyQVAE(
+            input_dimension=input_dim,
+            activation_fct=None,
+            config=self.config,
+            encoder=DummyEncoder(self.latent_dim),
+            decoder=DummyDecoder(input_dim),
+            bm=DummyBM(self.latent_dim),
+            sampler=self.sampler,
+        )
+        x = torch.zeros((1, input_dim), dtype=torch.float16)
+        _, posterior, _, _ = self.qvae(x)
+        recon_x = torch.zeros((1, input_dim), dtype=torch.float16, requires_grad=True)
+
+        loss = self.qvae.loss(x, recon_x, posterior)
+
+        self.assertTrue(torch.isfinite(loss))
+        self.assertAlmostEqual(
+            self.qvae.last_recon_loss.item(), input_dim * np.log(2.0), delta=0.05
+        )
+        loss.backward()
+        self.assertIsNotNone(recon_x.grad)
+        self.assertTrue(torch.isfinite(recon_x.grad).all())
+        torch.testing.assert_close(
+            recon_x.grad, torch.full_like(recon_x, 0.5), rtol=1e-3, atol=0
+        )
 
     def test_unsupported_loss_type_is_rejected(self):
         """Unsupported loss types fail at the public computation boundary."""
