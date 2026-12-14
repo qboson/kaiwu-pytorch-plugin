@@ -125,6 +125,42 @@ class TestGaussianBernoulliRestrictedBoltzmannMachine(unittest.TestCase):
 
         self.assertFalse(actual.requires_grad)
 
+    def test_positive_phase_gradient_includes_sigmoid_derivative(self):
+        """Gradient w.r.t. W and b must include the sigmoid derivative term.
+
+        Regression: prob_bernoulli used to be computed inside
+        infer_from_gaussian under torch.no_grad(), which detached it and
+        dropped the p(1-p) * dlogit/dtheta term from the parameter gradients
+        while leaving the energy values unchanged.
+        """
+        s_gaussian = torch.tensor([[3.0, 0.0], [1.0, -2.0]], dtype=torch.float64)
+
+        # Reference: the same expectation with a differentiable sigmoid.
+        prob = torch.sigmoid(
+            (s_gaussian / self.bm.var) @ self.bm.quadratic_coef + self.bm.linear_bias
+        )
+        expected_energy = (
+            0.5 * torch.sum((s_gaussian - self.bm.mu).square() / self.bm.var, dim=-1)
+            - torch.sum(
+                (s_gaussian / self.bm.var) @ self.bm.quadratic_coef * prob, dim=-1
+            )
+            - prob @ self.bm.linear_bias
+        )
+        expected_energy.sum().backward()
+        expected_w_grad = self.bm.quadratic_coef.grad.clone()
+        expected_b_grad = self.bm.linear_bias.grad.clone()
+
+        self.bm.zero_grad()
+        actual_energy = self.bm.positive_phase_energy_expectation(
+            s_gaussian, enable_grad=True
+        )
+        actual_energy.sum().backward()
+
+        # Energy values are unchanged by the fix; gradients must now be complete.
+        torch.testing.assert_close(actual_energy, expected_energy.detach())
+        torch.testing.assert_close(self.bm.quadratic_coef.grad, expected_w_grad)
+        torch.testing.assert_close(self.bm.linear_bias.grad, expected_b_grad)
+
     def test_get_ising_matrix_returns_bernoulli_side_matrix(self):
         """Ising matrix should cover only Bernoulli nodes plus gauge spin."""
         ising_mat = self.bm.get_ising_matrix()
