@@ -15,6 +15,8 @@ python example/ep_mnist/train_mnist.py --device cuda --threads 1 --epochs 3 --se
 默认 CPU、训练一轮；`--device cuda:N` 可选择 GPU，需要安装对应的 CUDA PyTorch。
 参数先在 CPU 初始化后迁移，关闭 TF32。复现实验时设置 OMP_NUM_THREADS=1、MKL_NUM_THREADS=1。
 快速检查可增加 `--limit-train 20 --limit-eval 20`；调参使用 `--validation-only`，不加载测试集。
+使用 `--eval-every N` 每 N 轮评估一次训练集和验证集准确率，最后一轮也会评估。
+每轮仍记录训练目标值和耗时，并保存检查点。
 
 MNIST 像素除以 255；官方 60000 张训练图划出 5000 张验证图，留下 55000 张训练。
 10000 张测试图仅在最后一轮完成后评估。`--split-seed` 与训练用的 `--seed` 分开控制。

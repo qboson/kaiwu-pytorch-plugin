@@ -22,6 +22,9 @@ training images for validation, leaving 55000 for training; 10000 test images
 are evaluated after the final epoch. `--split-seed` controls the split separately
 from `--seed`. For a quick check, add `--limit-train 20 --limit-eval 20`.
 Use `--validation-only` for tuning without loading or evaluating the test set.
+Use `--eval-every N` to compute train and validation accuracy every N epochs
+and after the final epoch. The summary retains objectives and training timings
+for every epoch. Checkpoints are still written after each epoch.
 
 ## Model and outputs
 
