@@ -47,6 +47,15 @@ No new complete convolutional training result is claimed here.
 
 ## Reference results and timing
 
+To summarize independent seeds from new runs with the same model, data split,
+and training configuration, pass their summaries to the command below. It
+reports mean accuracy and sample standard deviation for the final validation
+pass and, when available for the entire cohort, the held-out test set.
+
+```sh
+python example/ep_mnist/summarize_replicates.py runs/ep-seed0/summary.json runs/ep-seed1/summary.json
+```
+
 | Execution | Test accuracy | Total (min) | SA (min) | Non-SA (min) |
 | --- | ---: | ---: | ---: | ---: |
 | CPU EP | 90.30% | 353.004 | 341.725 | 11.279 |
