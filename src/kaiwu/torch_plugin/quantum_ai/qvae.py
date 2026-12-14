@@ -259,6 +259,16 @@ class QVAE(AutoEncoderBase):
         clipped_mean = torch.clamp(mean.reshape(-1), 0.001, 0.999).detach()
         self._train_bias.copy_(-torch.log(1 / clipped_mean - 1))
 
+    def encode_logits(self, x):
+        """Return encoder logits without drawing or decoding latent variables."""
+        x = x.view(-1, self._input_dimension)
+        if self.config.loss_type == "bernoulli":
+            if self._dataset_mean is not None:
+                x = x - torch.as_tensor(self._dataset_mean, dtype=x.dtype, device=x.device)
+        elif self.config.loss_type != "mse":
+            raise ValueError(f"Unsupported loss type: {self.config.loss_type}")
+        return self.encoder(x)
+
     def forward(self, x):
         """
         Forward pass through the QVAE.
@@ -270,23 +280,7 @@ class QVAE(AutoEncoderBase):
             tuple: Reconstructed logits, posterior distribution, encoder logits,
                 and reparameterized latent sample.
         """
-        x = x.view(-1, self._input_dimension)
-
-        # For Bernoulli data, we optionally subtract dataset mean
-        if self.config.loss_type == "bernoulli":
-            encoder_x = x
-            if self._dataset_mean is not None:
-                encoder_x = encoder_x - torch.as_tensor(
-                    self._dataset_mean,
-                    dtype=x.dtype,
-                    device=x.device,
-                )
-        elif self.config.loss_type == "mse":
-            encoder_x = x
-        else:
-            raise ValueError(f"Unsupported loss type: {self.config.loss_type}")
-
-        q = self.encoder(encoder_x)  # encoder must implement forward
+        q = self.encode_logits(x)
         posterior, zeta = self.posterior(q, self.config.dist_beta)
 
         recon_x = self.decoder(zeta)  # decoder must implement forward
