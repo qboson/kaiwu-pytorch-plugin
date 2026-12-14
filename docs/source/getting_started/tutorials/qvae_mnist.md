@@ -138,6 +138,8 @@ After training the Q-VAE, the encoder's hidden representations can be fed to a d
 :pyobject: MLPClassifier.fit
 ```
 
+Reconstruction plots are saved every `max(1, num_epochs // 10)` epochs and on the final epoch. Runs of one to nine epochs therefore save a plot each epoch. Each plot uses up to five available pairs from the final test batch, including a single pair. At the end of training the trainer also saves `model_final_QVAE.pt` and the loss curves.
+
 ## Training and Evaluation
 
 - **Training curves**: `plot_training_curves` tracks reconstruction loss, KL divergence, and validation accuracy over epochs.
