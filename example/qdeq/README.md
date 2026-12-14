@@ -63,6 +63,11 @@ python example/qdeq/simple/simple_forecast_example.py --sampler sa
 - `anderson`: classical baseline, `AndersonDEQ` in `etth1_common.py`, which
   subclasses `QDEQ` and overrides `solve_fixed_point` with Anderson acceleration
 
+Use `--train-stride`, `--eval-stride`, and `--batch-size` to control the
+number and packing of windows in the simple example. Forecast evaluation
+supports `--eval-stride` and `--batch-size`. The defaults are 4 hours for
+training, 8 hours for evaluation, and 32 windows per batch.
+
 ## Simple
 
 `simple/` is a minimal runnable example on ETTh1 (96-step look-back, 96-step horizon):

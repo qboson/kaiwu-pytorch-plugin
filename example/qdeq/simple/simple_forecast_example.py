@@ -30,13 +30,22 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
     parser.add_argument("--sampler", choices=["sa", "anderson", "cim"], default="sa")
     parser.add_argument("--seed", type=int, default=0)
-    return parser.parse_args()
+    parser.add_argument("--eval-stride", type=int, help="hours between test window starts")
+    parser.add_argument("--batch-size", type=int, help="windows per batch")
+    args = parser.parse_args()
+    for name in ("eval_stride", "batch_size"):
+        value = getattr(args, name)
+        if value is not None and value < 1:
+            parser.error(f"--{name.replace('_', '-')} must be positive")
+    return args
 
 
 def main() -> None:
     """Runs the example."""
     args = parse_args()
-    loaders = build_loaders(args.data_path)
+    loader_options = {name: getattr(args, name) for name in ("eval_stride", "batch_size")
+                      if getattr(args, name) is not None}
+    loaders = build_loaders(args.data_path, **loader_options)
     sampler = build_sampler(args.sampler, args.seed)
     model = DEQForecaster(96, 96, sampler, build_config())
     model.load_state_dict(torch.load(args.checkpoint)["state_dict"])
