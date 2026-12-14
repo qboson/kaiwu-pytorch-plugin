@@ -1,5 +1,7 @@
 """A failed compact checkpoint write must leave the published file intact."""
 
+from pathlib import Path
+
 from types import SimpleNamespace
 
 import pytest
@@ -9,7 +11,11 @@ from torch import nn
 pytest.importorskip("omegaconf")
 pytest.importorskip("transformers")
 
-from example.qdiffusion.dplm.utils.runtime import load_trained_energy_weights, save_checkpoint
+@pytest.fixture
+def runtime(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from example.qdiffusion.dplm.utils import runtime as checkpoint_io
+    return checkpoint_io
 
 
 def make_generator():
@@ -23,7 +29,7 @@ def make_generator():
 
 
 @pytest.mark.parametrize("existing", [False, True])
-def test_partial_save_preserves_destination_and_removes_temporary_file(tmp_path, monkeypatch, existing):
+def test_partial_save_preserves_destination_and_removes_temporary_file(tmp_path, monkeypatch, existing, runtime):
     final_path = tmp_path / "权重.pt"
     original = b"previous checkpoint"
     if existing:
@@ -38,7 +44,7 @@ def test_partial_save_preserves_destination_and_removes_temporary_file(tmp_path,
 
     monkeypatch.setattr(torch, "save", incomplete_save)
     with pytest.raises(OSError, match="simulated write failure"):
-        save_checkpoint(tmp_path, final_path.name, generator=make_generator(), epoch=1, metric=1.0)
+        runtime.save_checkpoint(tmp_path, final_path.name, generator=make_generator(), epoch=1, metric=1.0)
 
     if existing:
         assert final_path.read_bytes() == original
@@ -47,15 +53,15 @@ def test_partial_save_preserves_destination_and_removes_temporary_file(tmp_path,
         assert list(tmp_path.iterdir()) == []
 
 
-def test_successful_save_replaces_existing_file_and_round_trips(tmp_path):
+def test_successful_save_replaces_existing_file_and_round_trips(tmp_path, runtime):
     final_path = tmp_path / "best.pt"
     final_path.write_bytes(b"old checkpoint")
     source, restored = make_generator(), make_generator()
-    result = save_checkpoint(tmp_path, final_path.name, generator=source, epoch=2, metric=0.25)
+    result = runtime.save_checkpoint(tmp_path, final_path.name, generator=source, epoch=2, metric=0.25)
 
     assert result == final_path
     assert list(tmp_path.iterdir()) == [final_path]
-    assert load_trained_energy_weights(restored, str(result), "cpu") == {
+    assert runtime.load_trained_energy_weights(restored, str(result), "cpu") == {
         "bm_sampler_type": "sa", "bm_sampler_kwargs": {"rand_seed": 42},
     }
     torch.testing.assert_close(restored.energy_model.energy_bm.weight, source.energy_model.energy_bm.weight)
