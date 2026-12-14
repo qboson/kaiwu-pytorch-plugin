@@ -165,3 +165,15 @@ leidenalg
 scib_metrics
 scgraph
 ```
+
+---
+
+### Representation Learning: Q-VAE on UCI Iris
+
+`example/qvae_iris/` trains a compact MLP + `RestrictedBoltzmannMachine` `QVAE` on scikit-learn's bundled UCI Iris dataset (`load_iris`, 150 samples, 4 features, 3 classes) with a leakage-free stratified split (`90/30/30`) and `StandardScaler` fit strictly on the training fold. It runs completely offline on CPU within ~1.2s using an exact Boltzmann Ising sampler by default (`--sampler exact`), supports Kaiwu simulated annealing via `--sampler sa`, and reports reconstruction MSE, RBM prior sampling, KMeans ARI, and downstream linear-probe accuracy against classical PCA and `LogisticRegression` baselines. Run via `python example/qvae_iris/train_iris.py`. See [example/qvae_iris/README.md](qvae_iris/README.md) for details.
+
+**Dependencies**
+
+```
+scikit-learn
+```

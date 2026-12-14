@@ -151,3 +151,15 @@ pandas
 ```
 torchvision
 ```
+
+---
+
+### 表征学习：基于 QVAE 的 UCI Iris 表格表征学习
+
+`example/qvae_iris/` 在 `scikit-learn` 内置的 UCI Iris 数据集（`load_iris`，150 个样本、4 个特征、3 个类别）上训练紧凑型 MLP + `RestrictedBoltzmannMachine` 的 `QVAE` 模型，采用无数据泄漏的分层划分（`90/30/30`）和仅在训练集拟合的 `StandardScaler`。默认通过精确玻尔兹曼 Ising 采样器（`--sampler exact`）在纯 CPU 上约 1.2 秒离线跑通，也支持通过 `--sampler sa` 切换 Kaiwu 模拟退火，并报告重建 MSE、RBM 先验采样统计、KMeans ARI 及下游线性探针准确率（对比经典 PCA 与 `LogisticRegression`）。通过 `python example/qvae_iris/train_iris.py` 运行，详细说明与命令见 [example/qvae_iris/README_ZH.md](qvae_iris/README_ZH.md)。
+
+**依赖项**
+
+```
+scikit-learn
+```
