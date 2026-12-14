@@ -157,10 +157,14 @@ def top_k_top_p_filtering(
 
     Returns:
         torch.Tensor: A tensor with the same shape as ``logits`` where filtered entries are
-        replaced by ``filter_value``.
+        replaced by ``filter_value``. The input tensor is not modified.
     """
     original_shape = logits.shape
-    flat_logits = logits.reshape(-1, original_shape[-1])
+    # Clone before filtering: reshape() may return a view of the caller's
+    # tensor, and the top-k branch writes filter_value in place. Without the
+    # clone, whether the caller's logits are destroyed depends on the input
+    # layout (contiguous inputs are mutated, copied reshapes are not).
+    flat_logits = logits.reshape(-1, original_shape[-1]).clone()
     assert flat_logits.dim() == 2
 
     top_k = min(top_k, flat_logits.size(-1))
