@@ -345,8 +345,10 @@ class EquilibriumPropagation(nn.Module):
             beta: Strictly positive nudging coefficient.
 
         Returns:
-            Scalar loss. FP16 and BF16 energies are promoted to FP32 before
-            subtraction and division, so their loss is returned in FP32.
+            Scalar loss. Each FP16 or BF16 energy is promoted to FP32 before
+            subtraction. If either energy is FP64, the loss remains FP64.
+            This promotion cannot recover precision already lost in either
+            phase's energy calculation.
 
         Raises:
             ValueError: If ``beta`` is not strictly positive.
@@ -359,5 +361,6 @@ class EquilibriumPropagation(nn.Module):
         nudged_energy = self.energy(inputs, nudged)
         if free_energy.dtype in (torch.float16, torch.bfloat16):
             free_energy = free_energy.float()
+        if nudged_energy.dtype in (torch.float16, torch.bfloat16):
             nudged_energy = nudged_energy.float()
         return ((nudged_energy - free_energy) / float(beta)).mean()
