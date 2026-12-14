@@ -272,14 +272,30 @@ def build_config() -> QDEQConfig:
 
 
 @torch.no_grad()
-def evaluate(model: DEQForecaster, loader: DataLoader) -> dict[str, float]:
-    """Returns scaled-space MSE and MAE plus the mean forward solver steps."""
+def evaluate(model: DEQForecaster, loader: DataLoader, *, by_horizon: bool = False) -> dict:
+    """Measure scaled-space errors, optionally retaining one row per forecast lead."""
     model.eval()
     squared, absolute, count, steps = 0.0, 0.0, 0, []
+    lead_squared = lead_absolute = None
+    lead_count = 0
     for history, target in loader:
-        forecast = model(history)
-        squared += torch.sum((forecast - target) ** 2).item()
-        absolute += torch.sum(torch.abs(forecast - target)).item()
+        residual = model(history) - target
+        squared += residual.square().sum().item()
+        absolute += residual.abs().sum().item()
         count += target.numel()
         steps.append(model.deq.get_last_stats()["forward_nstep"])
-    return {"mse": squared / count, "mae": absolute / count, "steps": float(np.mean(steps))}
+        if by_horizon:
+            squared_batch = residual.square().sum(dim=(0, 2), dtype=torch.float64).cpu()
+            absolute_batch = residual.abs().sum(dim=(0, 2), dtype=torch.float64).cpu()
+            lead_squared = squared_batch if lead_squared is None else lead_squared + squared_batch
+            lead_absolute = absolute_batch if lead_absolute is None else lead_absolute + absolute_batch
+            lead_count += target.shape[0] * target.shape[2]
+    if not count:
+        raise ValueError("Cannot evaluate an empty forecast dataset")
+    result = {"mse": squared / count, "mae": absolute / count, "steps": float(np.mean(steps))}
+    if lead_squared is not None and lead_absolute is not None:
+        result["by_horizon"] = [
+            {"lead_hour": lead, "mse": mse / lead_count, "mae": mae / lead_count}
+            for lead, (mse, mae) in enumerate(zip(lead_squared.tolist(), lead_absolute.tolist()), 1)
+        ]
+    return result
