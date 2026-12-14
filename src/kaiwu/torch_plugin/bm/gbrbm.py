@@ -227,6 +227,29 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         ising_mat[-1, :num_nodes] = ising_linear
         return ising_mat.detach().cpu().numpy()
 
+    def _bernoulli_probabilities(self, gaussian):
+        return torch.sigmoid((gaussian / self.var) @ self.quadratic_coef + self.linear_bias)
+
+    def _gaussian_mean(self, bernoulli):
+        return bernoulli @ self.quadratic_coef.t() + self.mu
+
+    def visible_conditional_moments(
+        self, hidden: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return the conditional mean and variance of every visible unit.
+
+        The last axis of ``hidden`` contains the hidden state, in the model's
+        dtype and device. The result has the same leading axes and one value
+        per visible unit. This method computes moments without drawing samples.
+        """
+        if hidden.ndim == 0 or hidden.shape[-1] != self.num_hidden:
+            raise ValueError(f"expected hidden axis of size {self.num_hidden}")
+        if self.is_visible_gaussian:
+            mean = self._gaussian_mean(hidden)
+            return mean, self.var.expand_as(mean)
+        mean = self._bernoulli_probabilities(hidden)
+        return mean, mean * (1 - mean)
+
     def infer_from_gaussian(
         self,
         s_gaussian: torch.Tensor,
@@ -252,9 +275,7 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
                 n_sample, self.num_nodes, device=self.device, dtype=self.dtype
             )
             s_all[:, : self.num_gaussian] = s_gaussian
-            prob = torch.sigmoid(
-                (s_gaussian / self.var) @ self.quadratic_coef + self.linear_bias
-            )
+            prob = self._bernoulli_probabilities(s_gaussian)
             if not binarize:
                 s_all[:, self.num_gaussian :] = prob
             elif no_random:
@@ -287,7 +308,7 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
                 n_sample, self.num_nodes, device=self.device, dtype=self.dtype
             )
             s_all[:, self.num_gaussian :] = s_bernoulli
-            mu = s_bernoulli @ self.quadratic_coef.t() + self.mu
+            mu = self._gaussian_mean(s_bernoulli)
             if no_random:
                 s_all[:, : self.num_gaussian] = mu
             else:
