@@ -2,6 +2,25 @@
 
 This directory provides a complete Deep Belief Network (DBN) implementation for handwritten digit recognition on the Digits dataset using `kaiwu-pytorch-plugin`. Multiple RBMs are stacked and pre-trained layer-wise (unsupervised), then the network is used for classification via two strategies: **fine-tuning** (end-to-end backpropagation through a network initialized with the pre-trained weights) and **classifier mode** (traditional ML classifiers trained on DBN-extracted features).
 
+## License Activation
+
+The notebooks (and any run scripts) gate on a Kaiwu SDK license
+automatically: a valid cached license is reused and reported as
+`[license] OK (cached)`; when no cache is found, the notebook prompts
+for the credential pair inside the cell and a script prompts in the
+terminal, both reported as `[license] OK (activated)`. Non-interactive
+runs (CI, piped stdin) stop with activation instructions instead of a
+raw SDK error. One-time interactive activation from the repository root
+also works:
+
+```bash
+python example/license_activate.py
+```
+
+or export `USER_ID` / `SDK_CODE` before running (see
+`docs/source/getting_started/installation.md`, section "Kaiwu SDK
+Configuration & License").
+
 ## File Structure
 
 ```text

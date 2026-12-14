@@ -23,6 +23,25 @@ python -m pip install -r requirements/requirements_example.txt "torch==2.7.0"
 
 For a custom CPU or CUDA build, install the matching TorchVision build from the same PyTorch index first. PyTorch 2.6.0 pairs with TorchVision 0.21.0.
 
+## License Activation
+
+The notebooks (and any run scripts) gate on a Kaiwu SDK license
+automatically: a valid cached license is reused and reported as
+`[license] OK (cached)`; when no cache is found, the notebook prompts
+for the credential pair inside the cell and a script prompts in the
+terminal, both reported as `[license] OK (activated)`. Non-interactive
+runs (CI, piped stdin) stop with activation instructions instead of a
+raw SDK error. One-time interactive activation from the repository root
+also works:
+
+```bash
+python example/license_activate.py
+```
+
+or export `USER_ID` / `SDK_CODE` before running (see
+`docs/source/getting_started/installation.md`, section "Kaiwu SDK
+Configuration & License").
+
 ## File Structure
 
 ```text
