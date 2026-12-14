@@ -1,5 +1,7 @@
 """Reject invalid DPLM training objectives before updating parameters."""
 
+from pathlib import Path
+
 import pytest
 import torch
 from torch import nn
@@ -7,7 +9,11 @@ from torch import nn
 pytest.importorskip("omegaconf")
 pytest.importorskip("transformers")
 
-from example.qdiffusion.dplm.workflows.workflow_helpers import run_epoch
+@pytest.fixture
+def run_epoch(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from example.qdiffusion.dplm.workflows.workflow_helpers import run_epoch as run
+    return run
 
 
 class ScalarObjective(nn.Module):
@@ -23,7 +29,7 @@ class ScalarObjective(nn.Module):
 
 @pytest.mark.parametrize("nonfinite", [float("nan"), float("inf")])
 @pytest.mark.parametrize("training", [False, True])
-def test_epoch_rejects_nonfinite_objective(nonfinite, training):
+def test_epoch_rejects_nonfinite_objective(nonfinite, training, run_epoch):
     generator = ScalarObjective()
     optimizer = torch.optim.AdamW(generator.parameters()) if training else None
 
@@ -39,7 +45,7 @@ def test_epoch_rejects_nonfinite_objective(nonfinite, training):
         assert not optimizer.state
 
 
-def test_epoch_keeps_sample_weighted_finite_validation_metric():
+def test_epoch_keeps_sample_weighted_finite_validation_metric(run_epoch):
     result = run_epoch(
         ScalarObjective(), [{"targets": torch.tensor([1., 3.])}, {"targets": torch.tensor([8.])}],
         optimizer=None, grad_clip_norm=0, description="validation",
