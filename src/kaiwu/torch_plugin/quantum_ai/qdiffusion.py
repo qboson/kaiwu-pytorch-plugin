@@ -155,7 +155,10 @@ class EnergyModel(nn.Module):
             )
             batched_states.append(sampled_states)
             split_sizes.append(sampled_states.size(0))
-        return torch.cat(batched_states, dim=0), torch.tensor(
+        # Keep the conditional samples in the visible state's dtype across rows.
+        with torch.autocast(visible_state.device.type, enabled=False):
+            full_states = torch.cat(batched_states, dim=0)
+        return full_states, torch.tensor(
             split_sizes,
             device=visible_state.device,
             dtype=torch.long,

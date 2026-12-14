@@ -8,7 +8,7 @@ import pytest
 import torch
 
 from kaiwu.classical import BruteForceOptimizer
-from kaiwu.torch_plugin import BoltzmannMachine
+from kaiwu.torch_plugin import BoltzmannMachine, EnergyModel
 
 
 class RecordingBruteForce:
@@ -172,6 +172,55 @@ def test_conditional_sampling_preserves_small_energy_gaps(dtype):
     for matrix, fixed in zip(sampler.matrices, visible.tolist(), strict=True):
         assert np.isfinite(matrix).all()
         assert_equivalent_energies(model, matrix, fixed)
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+@pytest.mark.parametrize("autocast_dtype", [torch.float16, torch.bfloat16])
+@pytest.mark.parametrize("output_dtype", [None, torch.float16, torch.bfloat16])
+def test_conditional_batch_preserves_visible_bits_under_autocast(dtype, autocast_dtype, output_dtype):
+    # The hidden bit has bias -0.5 and coupling 1, so it must match the visible bit.
+    weights = torch.tensor([[0, 1], [0, 0]], dtype=dtype)
+    model = BoltzmannMachine(2, weights, torch.tensor([0, -0.5], dtype=dtype),
+                             device=torch.device("cpu"))
+    visible = torch.tensor([[0], [1]], dtype=dtype)
+
+    class Sampler(RecordingBruteForce):
+        def solve(self, matrix):
+            assert torch.is_autocast_enabled("cpu")
+            assert torch.get_autocast_dtype("cpu") == autocast_dtype
+            return super().solve(matrix)
+
+    sampler = Sampler()
+    kwargs = {} if output_dtype is None else {"dtype": output_dtype}
+    with torch.autocast("cpu", dtype=autocast_dtype):
+        samples = model.condition_sample(sampler, visible, **kwargs)
+        assert torch.is_autocast_enabled("cpu")
+
+    assert len(sampler.matrices) == 2
+    assert all(matrix.dtype == np.float32 for matrix in sampler.matrices)
+    assert samples.dtype == torch.promote_types(dtype, output_dtype or torch.float32)
+    np.testing.assert_array_equal(np.unique(samples.double().numpy(), axis=0), [[0, 0], [1, 1]])
+
+
+@pytest.mark.parametrize("dtype,autocast_dtype", [(torch.float16, torch.bfloat16),
+                                                (torch.bfloat16, torch.float16)])
+def test_energy_model_batches_conditional_states_under_autocast(dtype, autocast_dtype):
+    with torch.random.fork_rng(devices=[]):
+        model = EnergyModel(1, 1, RecordingBruteForce()).to(device="cpu", dtype=dtype)
+    with torch.no_grad():
+        model.energy_bm.quadratic_coef[0, 1] = 1
+        model.energy_bm.linear_bias[1] = -0.5
+    visible = torch.tensor([[0.25], [0.75]], dtype=dtype, requires_grad=True)
+
+    with torch.autocast("cpu", dtype=autocast_dtype):
+        states, sizes = model.sample_hidden_state(visible)
+
+    assert states.dtype == dtype
+    assert sizes.shape == (2,) and sizes.gt(0).all()
+    expected = torch.tensor([[0.25, 0], [0.75, 1]], dtype=dtype)
+    torch.testing.assert_close(states, expected.repeat_interleave(sizes, dim=0))
+    states[:, 0].sum().backward()
+    torch.testing.assert_close(visible.grad[:, 0], sizes.to(dtype))
 
 
 @pytest.mark.parametrize("dtype,autocast", [(torch.float16, False), (torch.float32, True)])

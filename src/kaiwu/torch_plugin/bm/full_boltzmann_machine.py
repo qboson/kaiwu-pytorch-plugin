@@ -245,11 +245,14 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
 
             solution = (solution[:, :-1] * solution[:, [-1]] + 1) / 2
             solution = torch.tensor(solution, dtype=dtype, device=self.device)
-            solution = torch.cat(
-                [s_visible[i].unsqueeze(0).expand(solution.shape[0], -1), solution],
-                dim=-1,
-            )
+            # Autocast can reject FP16 states in a BF16 region and vice versa.
+            # Use normal dtype promotion for both concatenations, outside the solver.
+            with torch.autocast(solution.device.type, enabled=False):
+                solution = torch.cat(
+                    [s_visible[i].unsqueeze(0).expand(solution.shape[0], -1), solution],
+                    dim=-1,
+                )
             solutions.append(solution)
 
-        solutions = torch.cat(solutions, dim=0)
-        return solutions
+        with torch.autocast(s_visible.device.type, enabled=False):
+            return torch.cat(solutions, dim=0)
