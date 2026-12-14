@@ -42,7 +42,9 @@ python example/ep_mnist/train_mnist.py --device cpu --data-dir data --evaluate r
 Always use a new output directory. Each epoch saves `checkpoint.pt` and
 `summary.json` (`summary_conv.json` for convolution). Evaluation restores model
 configuration and sampler settings, takes the device from the command line,
-and writes `evaluation.json`. Checkpoints support evaluation, not training resume.
+and writes `evaluation.json`. Pass `--init-from` with a checkpoint and the
+matching model shape to start a new run from the saved weights. The new run
+uses the learning rate, seed, and dataset split supplied on the command line.
 No new complete convolutional training result is claimed here.
 
 ## Reference results and timing

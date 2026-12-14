@@ -149,7 +149,10 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--split-seed", type=int, default=0)
     parser.add_argument("--validation-only", action="store_true", help="skip the MNIST test set")
-    parser.add_argument("--evaluate", type=Path, help="evaluate a saved checkpoint")
+    checkpoint_mode = parser.add_mutually_exclusive_group()
+    checkpoint_mode.add_argument("--evaluate", type=Path, help="evaluate a saved checkpoint")
+    checkpoint_mode.add_argument("--init-from", type=Path,
+                                 help="start a new training run from checkpoint weights")
     parser.add_argument("--output-dir", type=Path, help="new directory for this run")
     parser.add_argument("--device", default="cpu", help="cpu, cuda, or cuda:N; SA remains on CPU")
     parser.add_argument("--threads", type=_positive_int, default=1)
@@ -265,11 +268,12 @@ def _evaluate(args, checkpoint, output_dir):
     print(json.dumps(result), flush=True)
 
 
-def _train(args, output_dir):
+def _train(args, output_dir, model=None):
     """Train the model, saving a checkpoint and metrics after each epoch."""
     train, val, test = _loaders(args, args.data_dir, not args.validation_only)
     torch.manual_seed(args.seed)
-    model = _build_model(args)
+    if model is None:
+        model = _build_model(args)
     settings = _sampler_config(args.sa_iterations, args.seed)
     eval_settings = _sampler_config(args.sa_iterations, 0)
     sampler = SamplerTimer(SimulatedAnnealingOptimizer(**settings))
@@ -278,7 +282,7 @@ def _train(args, output_dir):
     rng = np.random.default_rng(args.seed)
     batches = DataLoader(train.dataset, batch_size=args.batch_size, sampler=order)
     config = {key: value for key, value in vars(args).items()
-              if key not in ("data_dir", "output_dir", "evaluate")}
+              if key not in ("data_dir", "output_dir", "evaluate", "init_from")}
     summary = {
         **config,
         "execution": {"torch": torch.__version__, "cuda_runtime": torch.version.cuda,
@@ -293,6 +297,8 @@ def _train(args, output_dir):
         "eval_sampler": eval_settings,
         "history": [],
     }
+    if args.init_from is not None:
+        summary["initialized_from"] = str(args.init_from)
     summary_path = output_dir / ("summary_conv.json" if args.conv else "summary.json")
     for epoch in range(1, args.epochs + 1):
         rng.shuffle(order)
@@ -340,8 +346,16 @@ def main() -> None:
     torch.backends.cudnn.benchmark = False
     torch.backends.cudnn.deterministic = True
     checkpoint = None
+    model = None
     if args.evaluate is not None:
         checkpoint = torch.load(args.evaluate, map_location="cpu", weights_only=True)
+    elif args.init_from is not None:
+        saved = torch.load(args.init_from, map_location="cpu", weights_only=True)
+        if not isinstance(saved, dict) or "state_dict" not in saved:
+            raise ValueError("--init-from expects an EP MNIST checkpoint with a state_dict")
+        torch.manual_seed(args.seed)
+        model = _build_model(args)
+        model.load_state_dict(saved["state_dict"])
     if checkpoint is not None:
         default_name = "evaluation"
     else:
@@ -349,7 +363,7 @@ def main() -> None:
     output_dir = args.output_dir or Path(__file__).resolve().parent / "results" / default_name
     output_dir.mkdir(parents=True, exist_ok=False)
     if checkpoint is None:
-        _train(args, output_dir)
+        _train(args, output_dir, model=model)
     else:
         _evaluate(args, checkpoint, output_dir)
 
