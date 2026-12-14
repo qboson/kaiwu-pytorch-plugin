@@ -58,9 +58,10 @@ def quantize_ising(matrix, bit_width):
     if not 2 <= bit_width <= 16:
         raise ValueError("unsupported coefficient bit width")
     limit = 2 ** (bit_width - 1) - 1
-    magnitude = float(np.abs(matrix).max())
+    symmetric = 0.5 * (matrix + matrix.T)
+    magnitude = float(np.abs(symmetric).max())
     scale = limit / magnitude if magnitude else 1.0
-    quantized = np.rint(matrix * scale).astype(np.int64)
+    quantized = np.rint(symmetric * scale).astype(np.int64)
     error = quantized / scale - matrix
     nonzero = matrix != 0
     stats = {
