@@ -151,3 +151,15 @@ pandas
 ```
 torchvision
 ```
+
+---
+
+### 均衡传播：UCI Wine 表格分类
+
+`example/ep_wine/` 在 `scikit-learn` 内置的 UCI Wine 数据集（`load_wine`，178 个样本、13 个化学特征、3 个类别）上训练紧凑型 13-8-3 `EquilibriumPropagation` 分类器，采用无数据泄漏的分层划分和仅在训练集拟合的 `StandardScaler`。默认通过精确 Ising 求解器（`--sampler exact`）在纯 CPU 上数秒离线跑通，也支持通过 `--sampler sa` 切换 Kaiwu 模拟退火，并在同一划分上对比经典 `LogisticRegression` 基线。通过 `python example/ep_wine/train_wine.py` 运行，详细说明与命令见 [example/ep_wine/README_ZH.md](ep_wine/README_ZH.md)。
+
+**依赖项**
+
+```
+scikit-learn
+```
