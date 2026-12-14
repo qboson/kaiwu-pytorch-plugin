@@ -134,6 +134,7 @@ class AbstractSupervisedDBN(BaseEstimator, ABC):
             hidden_layers_structure=self.hidden_layers_structure,
             learning_rate_rbm=self.learning_rate_rbm,
             n_epochs_rbm=self.n_epochs_rbm,
+            batch_size=self.batch_size,
             verbose=self.verbose,
             plot_img=self.plot_img,
             random_state=self.random_state,
