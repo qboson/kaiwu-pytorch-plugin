@@ -14,6 +14,15 @@ Beta is 2, initialization scale 2, batch size 20, learning rate 0.05 and SA
 iterations per temperature 50. `--validation-only` excludes the test set.
 `--evaluate` restores a checkpoint for evaluation, not training resume.
 
+## Mixed precision
+
+For a built-in `EquilibriumPropagation` model composed of `EPLinear` or
+`EPConv2d` layers with FP32 parameters, inputs and spins, `objective()`
+disables autocast locally. This keeps small differences between the two
+phase gradients from disappearing when the loss itself looks correct.
+The solver and direct calls to `energy()` keep the caller's precision
+settings, as do custom layers and mixed-dtype inputs.
+
 ## Reference observations
 
 | Execution | Test accuracy | Total (min) | SA (min) | Non-SA (min) |
