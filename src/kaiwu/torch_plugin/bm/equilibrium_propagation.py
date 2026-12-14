@@ -19,6 +19,7 @@ a caller-supplied Kaiwu optimizer, as the Boltzmann machines do.
 from __future__ import annotations
 
 import math
+import operator
 from collections.abc import Sequence
 from typing import Any
 
@@ -29,6 +30,20 @@ from torch import nn
 from torch.nn import functional as F
 
 from ..usage_stats import kpp_caller_context
+
+
+def _dimension(value: int, name: str, minimum: int = 1) -> int:
+    """Reject silent truncation of spin counts and spatial settings."""
+    message = f"{name} must be an integer >= {minimum}"
+    if isinstance(value, (bool, np.bool_)):
+        raise ValueError(message)
+    try:
+        size = operator.index(value)
+    except TypeError as error:
+        raise ValueError(message) from error
+    if size < minimum:
+        raise ValueError(message)
+    return size
 
 
 class EPLinear(nn.Module):
@@ -49,8 +64,8 @@ class EPLinear(nn.Module):
         dtype: torch.dtype = torch.float32,
     ) -> None:
         super().__init__()
-        self.in_features = int(in_features)
-        self.out_features = int(out_features)
+        self.in_features = _dimension(in_features, "in_features")
+        self.out_features = _dimension(out_features, "out_features")
         limit = 1.0 / math.sqrt(self.in_features)
         self.weight = nn.Parameter(
             torch.empty(self.in_features, self.out_features, dtype=dtype, device=device)
@@ -106,29 +121,31 @@ class EPConv2d(nn.Module):
         dtype: torch.dtype = torch.float32,
     ) -> None:
         super().__init__()
-        self.in_shape = tuple(int(size) for size in in_shape)
-        self.stride = int(stride)
-        self.padding = int(padding)
+        self.in_shape = tuple(_dimension(size, "in_shape") for size in in_shape)
+        out_channels = _dimension(out_channels, "out_channels")
+        kernel_size = _dimension(kernel_size, "kernel_size")
+        self.stride = _dimension(stride, "stride")
+        self.padding = _dimension(padding, "padding", minimum=0)
         channels, height, width = self.in_shape
-        out_height = (height + 2 * self.padding - int(kernel_size)) // self.stride + 1
-        out_width = (width + 2 * self.padding - int(kernel_size)) // self.stride + 1
+        out_height = (height + 2 * self.padding - kernel_size) // self.stride + 1
+        out_width = (width + 2 * self.padding - kernel_size) // self.stride + 1
         if out_height <= 0 or out_width <= 0:
             raise ValueError(f"kernel {kernel_size} does not fit input {self.in_shape}")
-        self.out_shape = (int(out_channels), out_height, out_width)
+        self.out_shape = (out_channels, out_height, out_width)
         self.in_features = channels * height * width
-        self.out_features = int(out_channels) * out_height * out_width
-        limit = 1.0 / math.sqrt(channels * int(kernel_size) ** 2)
+        self.out_features = out_channels * out_height * out_width
+        limit = 1.0 / math.sqrt(channels * kernel_size ** 2)
         self.weight = nn.Parameter(
             torch.empty(
-                int(out_channels),
+                out_channels,
                 channels,
-                int(kernel_size),
-                int(kernel_size),
+                kernel_size,
+                kernel_size,
                 dtype=dtype,
                 device=device,
             ).uniform_(-limit, limit)
         )
-        self.bias = nn.Parameter(torch.zeros(int(out_channels), dtype=dtype, device=device))
+        self.bias = nn.Parameter(torch.zeros(out_channels, dtype=dtype, device=device))
 
     def drive(self, previous: torch.Tensor) -> torch.Tensor:
         """Convolve rows of shape ``(B, in_features)`` and flatten the result."""
@@ -185,8 +202,8 @@ class EquilibriumPropagation(nn.Module):
         if (layers is None) == (layer_sizes is None):
             raise ValueError("pass exactly one of layers and layer_sizes")
         if layers is None:
-            sizes = tuple(int(size) for size in layer_sizes)
-            if len(sizes) < 2 or any(size <= 0 for size in sizes):
+            sizes = tuple(_dimension(size, "layer_sizes") for size in layer_sizes)
+            if len(sizes) < 2:
                 raise ValueError(f"layer_sizes needs at least two positive widths, got {sizes}")
             layers = [
                 EPLinear(fan_in, fan_out, device=device, dtype=dtype)
