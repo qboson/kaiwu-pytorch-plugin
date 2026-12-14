@@ -89,6 +89,33 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
             s_all.matmul(self.symmetrized_quadratic_coef()) * s_all, dim=-1
         )
 
+    @torch.no_grad()
+    def exact_log_partition(self, *, max_nodes: int = 20, chunk_size: int = 4096) -> torch.Tensor:
+        """Return the log partition function by enumerating small binary models.
+
+        This diagnostic uses the same binary Hamiltonian as ``forward``. Its
+        work grows exponentially with node count. The node limit rejects
+        oversized models before allocating states, and the chunk size bounds
+        the number of states evaluated at once.
+        """
+        if not 0 <= self.num_nodes <= min(max_nodes, 62):
+            raise ValueError("Exact partition enumeration exceeds the node limit")
+        if chunk_size < 1:
+            raise ValueError("chunk_size must be positive")
+        device = self.linear_bias.device
+        dtype = torch.float32 if device.type == "mps" else torch.float64
+        bias = self.linear_bias.to(dtype)
+        coupling = self.symmetrized_quadratic_coef().to(dtype)
+        bit_offsets = torch.arange(self.num_nodes, device=device)
+        total = 1 << self.num_nodes
+        log_z = torch.full((), -torch.inf, device=device, dtype=dtype)
+        for start in range(0, total, chunk_size):
+            integers = torch.arange(start, min(start + chunk_size, total), device=device)
+            states = ((integers[:, None] >> bit_offsets) & 1).to(dtype)
+            scores = states @ bias + .5 * ((states @ coupling) * states).sum(dim=-1)
+            log_z = torch.logaddexp(log_z, torch.logsumexp(scores, dim=0))
+        return log_z
+
     def _to_ising_matrix(self):
         """Convert Boltzmann Machine to Ising matrix."""
         with torch.no_grad():
