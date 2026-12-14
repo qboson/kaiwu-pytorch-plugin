@@ -22,6 +22,10 @@ class UnsupervisedDBN(nn.Module):
     """A general unsupervised Deep Belief Network (DBN) architecture.
 
     This model is a stack of Restricted Boltzmann Machines (RBMs).
+    After building the same RBM layers, a ``state_dict`` checkpoint restores
+    both their parameters and the training marker. Older checkpoints have no
+    marker, so callers should invoke ``mark_as_trained()`` after loading one
+    if its parameters are trained.
 
     Args:
         hidden_layers_structure (list, optional): A list of integers
@@ -142,6 +146,27 @@ class UnsupervisedDBN(nn.Module):
         """
         self._is_trained = True
         return self
+
+    def get_extra_state(self):
+        """Include the training marker in PyTorch checkpoints."""
+        return {"is_trained": self._is_trained}
+
+    def set_extra_state(self, state):
+        """Restore the training marker from a PyTorch checkpoint."""
+        self._is_trained = state["is_trained"]
+
+    def _load_from_state_dict(
+        self, state_dict, prefix, local_metadata, strict,
+        missing_keys, unexpected_keys, error_msgs,
+    ):
+        # Checkpoints predating the marker retain the target's current state.
+        extra_key = prefix + "_extra_state"
+        if extra_key not in state_dict:
+            state_dict[extra_key] = self.get_extra_state()
+        super()._load_from_state_dict(
+            state_dict, prefix, local_metadata, strict,
+            missing_keys, unexpected_keys, error_msgs,
+        )
 
     def get_rbm_layer(self, index):
         """Gets the RBM layer at the specified index.
