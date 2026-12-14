@@ -83,12 +83,51 @@ def cli(monkeypatch):
     return module
 
 
+@pytest.mark.parametrize("option,value", [
+    ("--reads", "0"), ("--reads", "-1"), ("--sweeps", "0"), ("--sweeps", "-1"),
+])
+def test_invalid_fixed_sa_budget_stops_before_loading_data(cli, tmp_path, monkeypatch, option, value):
+    output = tmp_path / "output"
+    config = sys.modules["qc_mol_design.config"].CFG
+    original = (config.sa_reads, config.sa_sweeps)
+    monkeypatch.setenv("QC_QUBO_SOLVER", "neal")
+    monkeypatch.setattr(sys, "argv", [
+        "run_generation_strict.py", "--solver", "kaiwu", "--save-dir", str(output), option, value,
+    ])
+    with pytest.raises(ValueError, match=option):
+        cli.main()
+    assert (config.sa_reads, config.sa_sweeps) == original
+    assert os.environ["QC_QUBO_SOLVER"] == "neal"
+    sys.modules["qc_mol_design.data"].load_zinc12k.assert_not_called()
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("key,value", [
+    ("QC_SOLVER_REPEATS", "3"), ("QC_SPIN_ENCODING", "gauge"), ("QC_MAX_FEASIBILITY_BATCHES", "2"),
+])
+def test_replay_cannot_bypass_fixed_sa_options(cli, tmp_path, monkeypatch, key, value):
+    output = tmp_path / "output"
+    replay = tmp_path / "replay.json"
+    replay.write_text(json.dumps({"qed:0:R00": ["0"]}), encoding="utf-8")
+    monkeypatch.setenv(key, value)
+    monkeypatch.setattr(sys, "argv", [
+        "run_generation_strict.py", "--solver", "kaiwu", "--save-dir", str(output),
+        "--bands", "0", "--exploration-file", str(replay), "--n-explore", "1", "--n-optimize", "0",
+    ])
+    with pytest.raises(ValueError, match="cim_precision"):
+        cli.main()
+    sys.modules["qc_mol_design.data"].load_zinc12k.assert_not_called()
+    assert not output.exists()
+
+
 @pytest.mark.parametrize("options,reads,sweeps,matched", [
     ([], 100, 10000, False),
     (["--reads", "7", "--sweeps", "321"], 7, 321, False),
     (["--lambda-mode", "cim_precision", "--reads", "10"], 10, 10000, True),
 ], ids=["default", "custom-budget", "matched"])
 def test_cli_counts_each_returned_pool_once(cli, tmp_path, monkeypatch, options, reads, sweeps, matched):
+    if matched:
+        monkeypatch.setenv("QC_SPIN_ENCODING", "gauge")
     checkpoint = tmp_path / "checkpoint"
     checkpoint.write_bytes(b"test")
     replay = tmp_path / "replay.json"
@@ -103,6 +142,7 @@ def test_cli_counts_each_returned_pool_once(cli, tmp_path, monkeypatch, options,
     meta = json.loads((tmp_path / "run_meta.json").read_text(encoding="utf-8"))
     assert meta["params"]["reads"] == reads
     assert meta["params"]["sweeps"] == sweeps
+    assert meta["params"]["spin_encoding"] == ("gauge" if matched else "none")
     assert meta["params"]["both_solvers_use_14bit_integer_matrix"] is matched
     assert meta["tuning_protocol"] == ("matched_integer_inputs_validity_selection_v1" if matched else None)
     assert meta["counts"]["raw"] == 4

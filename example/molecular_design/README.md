@@ -135,7 +135,7 @@ python cim_sa/run_generation_strict.py \
   --run-seed 42 --save-dir results/new_sa/qed_b0_R00_s42
 ```
 
-Kaiwu SA 的固定 λ 模式使用 `--lambda-mode fixed`（默认），读取次数可通过 `--reads` 设置。上例中的多次采样、gauge 编码和自适应采样选项需要 `--lambda-mode cim_precision`；固定模式不支持这些匹配采样选项。
+Kaiwu SA 默认使用固定 λ 模式（`--lambda-mode fixed`）。`--reads` 和 `--sweeps` 必须为正整数。上例中的多次采样、gauge 编码和自适应采样选项需要 `--lambda-mode cim_precision`。即使所有输入都通过 `--exploration-file` 回放，固定模式也会在加载数据前检查这些设置。
 
 在固定 λ 的 Kaiwu SA 模式下，`--reads` 指定每步保留的候选数上限。`run_meta.json` 中的 `conditions[].solver_reads` 和 `counts.solver_reads` 分别按条件和整次运行统计求解器实际返回的候选数。通过 `--exploration-file` 回放的输入会保留在 `solver_reads.csv` 中，每次回放计为 0。例如，回放 1 条输入后求解器返回 2 个候选，CSV 有 3 行明细，实际返回数为 2。
 

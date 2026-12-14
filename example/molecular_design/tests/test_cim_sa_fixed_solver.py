@@ -14,14 +14,13 @@ import pytest
 def solver():
     """Load the real solver with unrelated scientific and SDK imports isolated."""
     names = (
-        "numpy", "qc_mol_design", "qc_mol_design.config",
+        "numpy", "torch", "qc_mol_design",
         "qc_mol_design.optimization", "qc_mol_design.optimization.cim_hardware",
         "qc_mol_design.optimization.qubo", "qc_mol_design.optimization.spin_encoding",
     )
     modules = {name: types.ModuleType(name) for name in names}
     for module in modules.values():
         module.__path__ = []
-    modules["qc_mol_design.config"].CFG = types.SimpleNamespace(seed=42)
     qubo = modules["qc_mol_design.optimization.qubo"]
     qubo.solve_qubo = mock.Mock(return_value=[{"result": 1}])
     qubo._decode_cim_pool = mock.Mock()
@@ -32,12 +31,23 @@ def solver():
     spec = importlib.util.spec_from_file_location("qc_mol_design.optimization.tuning_solver", path)
     module = importlib.util.module_from_spec(spec)
     with mock.patch.dict(sys.modules, modules):
+        config = importlib.util.spec_from_file_location("qc_mol_design.config", path.parents[1] / "config.py")
+        sys.modules[config.name] = importlib.util.module_from_spec(config)
+        config.loader.exec_module(sys.modules[config.name])
         spec.loader.exec_module(module)
     with mock.patch.dict(os.environ, {"QC_QUBO_SOLVER": "kaiwu"}, clear=True):
         yield module, qubo, spin
 
 
-@pytest.mark.parametrize("reads", [10, 100])
+@pytest.mark.parametrize("reads,sweeps", [(0, 1), (-1, 1), (1, 0), (1, -1)])
+def test_fixed_sa_rejects_nonpositive_budgets_before_dispatch(solver, reads, sweeps):
+    module, qubo, _ = solver
+    with pytest.raises(ValueError, match="positive"):
+        module.solve_tuning(object(), reads, sweeps)
+    qubo.solve_qubo.assert_not_called()
+
+
+@pytest.mark.parametrize("reads", [1, 10, 100])
 def test_fixed_lambda_dispatches_to_sa_with_requested_budget(solver, reads):
     module, qubo, _ = solver
     matrix = object()
@@ -113,6 +123,7 @@ def test_design_records_actual_sa_calls_and_forced_input(forced):
 import os
 import sys
 from unittest import mock
+import pytest
 from qc_mol_design.config import CFG
 from qc_mol_design.optimization.designer import MolecularDesigner
 from qc_mol_design.optimization.qubo import MoleculeQUBO
@@ -128,6 +139,14 @@ backend = mock.Mock(side_effect=lambda Q, *args, **kwargs: [{i: 0 for i in range
 with mock.patch.dict(os.environ, {"QC_QUBO_SOLVER": "kaiwu"}, clear=True), \\
      mock.patch.object(tuning_solver, "solve_qubo", backend), mock.patch.object(CFG, "lambda_mode", "fixed"):
     forced = sys.argv[1] == "forced"
+    if forced:
+        replay = dict(n_explore=1, n_optimize=0, exploration_bitstrings=["0" * num_vars])
+        with pytest.raises(ValueError, match="--reads"):
+            model.design("CC", sa_reads=0, **replay)
+        with mock.patch.dict(os.environ, {"QC_SPIN_ENCODING": "gauge"}):
+            with pytest.raises(ValueError, match="cim_precision"):
+                model.design("CC", **replay)
+        backend.assert_not_called()
     result = model.design("CC", n_explore=1, n_optimize=0, sa_reads=100,
                           exploration_bitstrings=["0" * num_vars] if forced else None)
     assert len(result.solver_reads) == 1

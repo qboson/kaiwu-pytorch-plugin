@@ -4,6 +4,7 @@ Global configuration for QC-assisted molecular design reproduction.
 Reference: Ajagekar & You, npj Computational Materials 9, 143 (2023).
 """
 from __future__ import annotations
+import os
 from dataclasses import dataclass, field
 from typing import Dict, List, Tuple
 import torch
@@ -148,6 +149,26 @@ class Config:
             self.n_optimize = 5
             self.sa_reads  = 10
             self.sa_sweeps = 200
+
+
+def sampling_options() -> Tuple[int, str, int]:
+    """Return the repeat count, spin encoding and feasibility batch limit."""
+    return (
+        int(os.environ.get("QC_SOLVER_REPEATS", "1")),
+        os.environ.get("QC_SPIN_ENCODING", "none"),
+        int(os.environ.get("QC_MAX_FEASIBILITY_BATCHES", "1")),
+    )
+
+
+def validate_unprepared_sa(reads: int, sweeps: int, lambda_mode: str) -> None:
+    """Check ordinary Kaiwu SA settings even when replay bypasses the solver."""
+    if lambda_mode == "fixed":
+        if reads <= 0:
+            raise ValueError("--reads must be positive for fixed-lambda Kaiwu SA")
+        if sweeps <= 0:
+            raise ValueError("--sweeps must be positive for fixed-lambda Kaiwu SA")
+    if sampling_options() != (1, "none", 1):
+        raise ValueError("Matched sampling options require --lambda-mode cim_precision")
 
 
 # Singleton default configuration

@@ -130,9 +130,16 @@ def atomic_csv(rows: List[Dict], path: Path, columns: List[str] | None = None) -
 def main() -> None:
     args = parse_args()
     fixed_sa = args.solver == "kaiwu" and args.lambda_mode == "fixed"
-    os.environ["QC_QUBO_SOLVER"] = args.solver
+    from qc_mol_design.config import CFG, ATOM_FEATURE_SCHEMA, validate_unprepared_sa
 
-    from qc_mol_design.config import CFG, ATOM_FEATURE_SCHEMA
+    if fixed_sa:
+        validate_unprepared_sa(
+            CFG.sa_reads if args.reads is None else args.reads,
+            CFG.sa_sweeps if args.sweeps is None else args.sweeps,
+            args.lambda_mode,
+        )
+
+    os.environ["QC_QUBO_SOLVER"] = args.solver
     from qc_mol_design.data import (
         load_zinc12k, split_dataset, load_reference_manifest,
         select_references, manifest_sha256,

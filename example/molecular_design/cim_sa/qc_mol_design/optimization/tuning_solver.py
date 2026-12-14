@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from qc_mol_design.config import CFG
+from qc_mol_design.config import CFG, sampling_options, validate_unprepared_sa
 from . import cim_hardware
 from .qubo import solve_qubo, _decode_cim_pool
 from .spin_encoding import encode_prepared, physical_matrix
@@ -73,13 +73,10 @@ def previous_batch(Q, prepared, context, repeats, encoding, seed):
 def solve_tuning(Q, num_reads=10, num_sweeps=1000, initial_states=None, cim_prepared=None,
                  valid_sample=None):
     backend = os.environ["QC_QUBO_SOLVER"]
-    repeats = int(os.environ.get("QC_SOLVER_REPEATS", "1"))
-    encoding = os.environ.get("QC_SPIN_ENCODING", "none")
-    max_batches = int(os.environ.get("QC_MAX_FEASIBILITY_BATCHES", "1"))
     if backend == "kaiwu" and cim_prepared is None:
-        if repeats != 1 or encoding != "none" or max_batches != 1:
-            raise ValueError("Matched sampling options require --lambda-mode cim_precision")
+        validate_unprepared_sa(num_reads, num_sweeps, CFG.lambda_mode)
         return solve_qubo(Q, num_reads, num_sweeps, initial_states=initial_states)
+    repeats, encoding, max_batches = sampling_options()
     if backend not in ("kaiwu", "kaiwu_cim") or repeats not in (1, 3, 5):
         raise ValueError("Tuning supports SA/CIM with 1, 3 or 5 repeats")
     if num_reads != 10 or cim_prepared is None:

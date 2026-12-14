@@ -39,7 +39,7 @@ import torch
 import torch.nn.functional as F
 from sklearn.linear_model import LinearRegression
 
-from qc_mol_design.config import CFG, ATOM_VALENCY, PROP_BINS, N_BINS_PER_PROP
+from qc_mol_design.config import CFG, ATOM_VALENCY, PROP_BINS, N_BINS_PER_PROP, validate_unprepared_sa
 from qc_mol_design.data.featurizer import graph_from_atoms_adj, mol_to_graph
 from qc_mol_design.data.loader import discretize
 from qc_mol_design.models.crbm import CRBM
@@ -709,6 +709,8 @@ class MolecularDesigner:
         n_opt = CFG.n_optimize if n_optimize is None else int(n_optimize)
         sa_r = CFG.sa_reads if sa_reads is None else int(sa_reads)
         sa_s = CFG.sa_sweeps if sa_sweeps is None else int(sa_sweeps)
+        if os.environ.get("QC_QUBO_SOLVER") == "kaiwu" and CFG.lambda_mode == "fixed":
+            validate_unprepared_sa(sa_r, sa_s, CFG.lambda_mode)
 
         mol = Chem.MolFromSmiles(ref_smiles)
         if mol is None:
