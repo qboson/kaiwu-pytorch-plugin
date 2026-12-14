@@ -544,7 +544,7 @@ def _solve_ising_local_search(
     if initial_binary is None:
         spins = np.ones(matrix.shape[0], dtype=int)
     else:
-        binary = np.asarray(initial_binary, dtype=int)
+        binary = np.asarray(initial_binary)
         if binary.ndim != 1 or binary.shape[0] != matrix.shape[0] - 1:
             raise ValueError("initial_binary must match the QUBO variable size")
         if not np.all((binary == 0) | (binary == 1)):
@@ -627,7 +627,7 @@ def _solve_ising_sa(
         raise ValueError("ising_matrix must contain only finite values")
 
     if initial_binary is not None:
-        binary = np.asarray(initial_binary, dtype=int)
+        binary = np.asarray(initial_binary)
         if binary.ndim != 1 or binary.shape[0] != matrix.shape[0] - 1:
             raise ValueError("initial_binary must match the QUBO variable size")
         if not np.all((binary == 0) | (binary == 1)):
@@ -797,7 +797,7 @@ def solve_qubo(
         ImportError: If ``solver="kaiwu_cim"`` is requested without Kaiwu.
         RuntimeError: If solver execution fails or returns an invalid solution.
     """
-    initial_state = np.asarray(initial_state, dtype=int)
+    initial_state = np.asarray(initial_state)
     solver_name = str(solver)
 
     try:
@@ -809,6 +809,7 @@ def solve_qubo(
             raise ValueError("initial_state must match the QUBO variable size")
         if not np.all((initial_state == 0) | (initial_state == 1)):
             raise ValueError("initial_state must contain only binary 0/1 values")
+        initial_state = initial_state.astype(int)
 
         if solver_name == "local_search":
             spin_solutions = _solve_ising_local_search(
