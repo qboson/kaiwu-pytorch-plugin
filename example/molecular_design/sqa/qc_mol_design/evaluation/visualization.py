@@ -51,11 +51,21 @@ def plot_tsne(
     from sklearn.manifold import TSNE
 
     # Sub-sample for speed
+    latent_train = np.asarray(latent_train)
+    latent_generated = np.asarray(latent_generated)
+    gen_props = np.asarray(gen_props)
+    if len(gen_props) != len(latent_generated):
+        raise ValueError(
+            f"gen_props length ({len(gen_props)}) must match "
+            f"latent_generated length ({len(latent_generated)})"
+        )
     n_tr  = min(max_points, len(latent_train))
     n_gen = min(max_points // 2, len(latent_generated))
-    lat_tr  = latent_train[np.random.choice(len(latent_train), n_tr, replace=False)]
-    lat_gen = latent_generated[np.random.choice(len(latent_generated), n_gen, replace=False)]
-    gen_col = gen_props[:n_gen] if len(gen_props) >= n_gen else gen_props
+    tr_idx  = np.random.choice(len(latent_train), n_tr, replace=False)
+    gen_idx = np.random.choice(len(latent_generated), n_gen, replace=False)
+    lat_tr  = latent_train[tr_idx]
+    lat_gen = latent_generated[gen_idx]
+    gen_col = gen_props[gen_idx]
 
     combined = np.vstack([lat_tr, lat_gen])
     labels   = np.array([0] * n_tr + [1] * n_gen)
