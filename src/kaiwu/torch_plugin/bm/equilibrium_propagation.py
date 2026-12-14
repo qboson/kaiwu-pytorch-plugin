@@ -248,7 +248,8 @@ class EquilibriumPropagation(nn.Module):
             ``n`` the number of spins.
 
         Raises:
-            ValueError: If ``beta > 0`` and ``target`` is missing.
+            ValueError: If ``beta > 0`` and ``target`` is missing, or if the
+                assembled coupling matrix contains a non-finite coefficient.
         """
         beta = float(beta)
         if beta > 0.0 and target is None:
@@ -277,7 +278,10 @@ class EquilibriumPropagation(nn.Module):
                 half_field = 0.5 * field.cpu()
                 matrix[cols, size] = half_field
                 matrix[size, cols] = half_field
-        return matrix.numpy()
+        result = matrix.numpy()
+        if not np.isfinite(result).all():
+            raise ValueError("EP Ising matrix contains non-finite coefficients")
+        return result
 
     def equilibrate(
         self,
