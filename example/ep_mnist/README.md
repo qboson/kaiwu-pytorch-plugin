@@ -45,6 +45,16 @@ configuration and sampler settings, takes the device from the command line,
 and writes `evaluation.json`. Checkpoints support evaluation, not training resume.
 No new complete convolutional training result is claimed here.
 
+### Per-digit checkpoint errors
+
+Add `--class-report` to the `--evaluate` command with a fresh output directory
+to produce `class_report.json` instead of the usual report. This skips the
+training split and solves once per held-out image. Validation-only settings
+still exclude the official test split. Matrix rows are true digits and columns
+are predictions, both in order 0 through 9. Each split includes accuracy,
+support and recall by digit. Absent digits have null recall and are excluded
+from balanced accuracy, the mean recall of observed digits.
+
 ## Reference results and timing
 
 | Execution | Test accuracy | Total (min) | SA (min) | Non-SA (min) |
