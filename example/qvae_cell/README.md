@@ -134,7 +134,7 @@ The unified evaluation entry point is `evaluate_benchmark.py`. Use `--metrics` t
 
 | Evaluation Method | Purpose                                                                                                                                                                 |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| clustering        | Leiden clustering metrics: ARI, AMI, NMI, Homogeneity, FMI. Higher is better.                                                                                           |
+| clustering        | Leiden clustering metrics: ARI, AMI, NMI, Homogeneity, FMI. `n_cells_scored` counts rows with both a reference label and a cluster assignment.                            |
 | classification    | Downstream cell-type classification using Logistic Regression.                                                                                                          |
 | scib              | scIB biological conservation and batch-correction metrics, assessing whether the representation preserves cell-type structure while removing unnecessary batch effects. |
 | scgraph           | scGraph graph-structure evaluation.                                                                                                                                     |
