@@ -4,6 +4,14 @@
 
 在仓库根目录运行 `python -m pip install .`，即可安装与这份示例配套的 KPP。如果已安装兼容版本，按各示例的说明补装额外依赖即可。
 
+### 用 QUBO 选择兼容性冒烟测试作业
+
+在仓库根目录运行 `python example/ci_matrix_cover.py`。示例采用 [KPP 兼容性矩阵的一份快照](https://github.com/qboson/kaiwu-pytorch-plugin/blob/6a73e442ac56e20d4bf963f58fbd0d50f64ce360/.github/compatibility-matrix.json) 中的四个固定 Linux 作业，要求入选作业合计覆盖 Python 3.10、3.12 和 PyTorch 2.6.0、2.7.0 这四个版本。作业耗时采用演示值，单位是 runner 分钟。运行仅需本地 CPU 和已安装的 KPP。
+
+对每个必测版本，选中且覆盖它的作业数量等于一加上非负的覆盖余量。示例将余量编码成二进制变量，把覆盖约束写成二次惩罚项。惩罚系数取四个作业的总耗时加一，再把所得二次项和线性项传给 KPP 的 `solve_qubo`，由 `local_search` 求解。
+
+脚本从两组初值分别求解，并用原始作业记录逐项核对覆盖情况。独立枚举全部 16 个作业子集可得到最低耗时 8 runner 分钟，对应 Python 3.10 配 PyTorch 2.6.0、Python 3.12 配 PyTorch 2.7.0。输出会给出启发式解与该基准的耗时差。
+
 ### BoltzmannMachine 与 RestrictedBoltzmannMachine 的使用示例
 
 * `run_bm.py`：演示如何使用 `BoltzmannMachine` 类进行模型实例化、采样、目标函数计算和参数优化。适用于理解玻尔兹曼机（Boltzmann Machine）的基本训练流程，包括采样和梯度反向传播。
