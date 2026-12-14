@@ -27,7 +27,7 @@ def test_positive_temperature_uses_float32_scores_and_gradients(dtype, values):
     tokens, scores = sampling.sample_from_categorical(logits, temperature=0.5)
 
     reference = logits.detach().float().requires_grad_()
-    expected = torch.distributions.Categorical(logits=reference / 0.5).log_prob(tokens)
+    expected = (reference / 0.5).log_softmax(-1).gather(-1, tokens.unsqueeze(-1)).squeeze(-1)
     assert scores.dtype == torch.float32
     assert tokens.ne(2).all()
     assert torch.isfinite(scores).all()
@@ -39,22 +39,32 @@ def test_positive_temperature_uses_float32_scores_and_gradients(dtype, values):
 
 
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
-def test_equal_logits_preserve_log_probability_and_gradient_after_a_common_shift(dtype):
-    temperature = 0.01
-    logits = torch.tensor([[shift, shift, -torch.inf] for shift in (-16.0, 0.0, 16.0)],
+@pytest.mark.parametrize("offset,temperature", [(16.0, 0.01), (10000.0, 0.001)])
+def test_equal_logits_preserve_log_probability_and_gradient_after_a_common_shift(
+    dtype, offset, temperature,
+):
+    logits = torch.tensor([[shift, shift, -torch.inf] for shift in (-offset, 0.0, offset)],
                           dtype=dtype, requires_grad=True)
 
     tokens, scores = sampling.sample_from_categorical(logits, temperature)
 
     assert tokens.ne(2).all()
-    # Allow FP32 rounding of the log normalizer at scaled logits of +/-1600.
-    torch.testing.assert_close(scores.float(), torch.full((3,), -math.log(2)), rtol=0, atol=1e-4)
+    torch.testing.assert_close(scores, torch.full((3,), -math.log(2)), rtol=0, atol=1e-7)
     scores.sum().backward()
     # The derivative is (one_hot(token) - probability) / temperature.
     expected = torch.full_like(logits, -0.5 / temperature)
     expected[:, 2] = 0
     expected.scatter_(1, tokens.unsqueeze(1), 0.5 / temperature)
     torch.testing.assert_close(logits.grad, expected, rtol=0, atol=0)
+
+
+def test_high_temperature_preserves_opposite_bfloat16_extremes():
+    # Subtracting in FP32 before dividing would turn the smaller logit into -inf.
+    limit = torch.finfo(torch.bfloat16).max
+    logits = torch.tensor([[limit, -limit]], dtype=torch.bfloat16)
+    tokens, scores = sampling.sample_from_categorical(logits, temperature=limit)
+    expected = torch.tensor([1., -1.]).log_softmax(dim=0)
+    torch.testing.assert_close(scores, expected[tokens])
 
 
 @pytest.fixture
@@ -111,11 +121,12 @@ def test_existing_precision_paths_preserve_tokens_scores_gradients_and_rng(dtype
     torch.testing.assert_close(logits.grad, reference.grad, rtol=0, atol=0)
 
 
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
 @pytest.mark.parametrize("values", [(-torch.inf, -torch.inf), (torch.nan, 1.0),
                                     (torch.inf, 1.0)])
-def test_invalid_categorical_rows_still_raise(values):
+def test_invalid_categorical_rows_still_raise(values, dtype):
     with pytest.raises(ValueError):
-        sampling.sample_from_categorical(torch.tensor([values], dtype=torch.float16), 0.5)
+        sampling.sample_from_categorical(torch.tensor([values], dtype=dtype), 0.5)
 
 
 def make_model(values, dtype, temperature, noise_scale, num_candidates=1):
@@ -162,6 +173,25 @@ def test_public_objective_accepts_finite_half_precision_logits(values, temperatu
     result["energy_objective"].mean().backward()
     assert torch.isfinite(model.energy_model.weight.grad)
     torch.testing.assert_close(model.generate(targets, max_steps=1), expected_tokens)
+
+
+@pytest.mark.usefixtures("fixed_uniforms")
+def test_public_objective_is_invariant_to_extreme_bfloat16_offset():
+    targets = torch.tensor([[1, 4, 5, 2]])
+
+    def objective(offset):
+        model = make_model((offset, offset), torch.bfloat16, 0.5, noise_scale=0, num_candidates=3)
+        result = model.objective({"targets": targets})
+        assert result["logits"].dtype == torch.bfloat16
+        loss = result["energy_objective"].mean()
+        loss.backward()
+        return torch.stack((result["negative_energy_mean"], loss, model.energy_model.weight.grad))
+
+    with torch.random.fork_rng():
+        reference = objective(0.0)
+    actual = objective(torch.finfo(torch.bfloat16).max)
+    assert torch.isfinite(actual).all()
+    torch.testing.assert_close(actual, reference, rtol=0, atol=0)
 
 
 @pytest.mark.usefixtures("fixed_uniforms")
