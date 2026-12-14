@@ -43,7 +43,7 @@ remain visible with `-rs`.
 
 Each job uploads JUnit and environment metadata even when tests fail. The result
 checker requires both real solver test IDs to pass in every licensed job and all
-nine EP MNIST test IDs to pass in the example baseline. Missing, skipped,
+EP MNIST test IDs listed in the checker to pass in the example baseline. Missing, skipped,
 duplicated, failed and errored acceptance cases fail verification. Solver energy
 and trajectory assertions are unchanged. Artifact metadata records the tested
 SHA, versions and validation mode, never secret values.
