@@ -54,6 +54,16 @@ kpp_qvae/
 └── README.md
 ```
 
+## Input preprocessing
+
+`Trainer.adata_to_array` converts `AnnData.X` to a raw float32 matrix. Pass this
+matrix to `Trainer.make_loaders`, which first splits the cell indices. With
+`--loss-type bernoulli`, min-max scaling is fitted only on training cells if
+that training range extends outside `[0, 1]`. The same transformation is used
+for training, validation and full-data evaluation, with values clipped to
+`[0, 1]`. Validation extrema therefore do not affect training inputs or the
+training bias. The default `mse` mode does not rescale expression values.
+
 ## Training
 
 The default data file is:
@@ -98,6 +108,11 @@ python train_qvae_cell.py \
 Pass `--input-layer log1p` to use `adata.layers["log1p"]` for both training and
 inference. Use the same source when loading weights. The exported H5AD records
 the expression source in `adata.uns["qvae_input"]` and retains the input matrices.
+
+Use `--load-weights` with the matching model arguments, dataset and output directory
+to export representations and energies from `immune_kpp_qvae_best.pth`. This mode
+runs on the requested PyTorch device without creating a sampler or requiring a CIM
+license.
 
 ## Outputs
 
