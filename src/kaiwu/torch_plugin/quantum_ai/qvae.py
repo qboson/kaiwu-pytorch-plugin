@@ -297,7 +297,7 @@ class QVAE(AutoEncoderBase):
 
         return recon_x, posterior, q, zeta
 
-    def loss(self, x, recon_x, posterior):
+    def loss(self, x, recon_x, posterior, *, negative_states=None):
         """Compute total loss (reconstruction + KL + weight decay).
 
         Store the current batch's unweighted reconstruction and KL terms in
@@ -308,8 +308,8 @@ class QVAE(AutoEncoderBase):
             x (torch.Tensor): Input tensor (batch_size, input_dim).
             recon_x (torch.Tensor): Reconstructed logits (batch_size, input_dim).
             posterior (MixtureGeneric): Posterior distribution object.
-            q (torch.Tensor): Encoder logits (batch_size, latent_dim).
-            zeta (torch.Tensor): Latent sample (batch_size, latent_dim).
+            negative_states (torch.Tensor, optional): Precomputed BM samples.
+                Use samples from the current BM parameters. If omitted, draw fresh samples.
 
         Returns:
             torch.Tensor: Total loss scalar.
@@ -333,7 +333,7 @@ class QVAE(AutoEncoderBase):
             raise ValueError(f"Unsupported loss type: {self.config.loss_type}")
 
         # KL divergence
-        kl_loss = self._kl_dist_from(posterior).mean()
+        kl_loss = self._kl_dist_from(posterior, negative_states).mean()
 
         # Weight decay
         wd_loss = self._weight_decay_loss()
@@ -344,7 +344,7 @@ class QVAE(AutoEncoderBase):
         self.last_kl_loss = kl_loss.detach()
         return total_loss
 
-    def bm_loss(self, q, bm_weight_decay=0.0):
+    def bm_loss(self, q, bm_weight_decay=0.0, *, negative_states=None):
         """Compute BM loss for updating BM parameters separately.
 
         Args:
@@ -352,6 +352,8 @@ class QVAE(AutoEncoderBase):
                 Must be detached to prevent gradients flowing to encoder.
 
             bm_weight_decay (float, optional): L2 regularization coefficient for BM parameters.
+            negative_states (torch.Tensor, optional): Precomputed BM samples.
+                Use samples from the current BM parameters. If omitted, draw fresh samples.
 
         Returns:
             torch.Tensor: BM loss scalar.
@@ -360,9 +362,9 @@ class QVAE(AutoEncoderBase):
         # positive_state = (q.detach() > 0).float()
         # loss = self.bm.objective(positive_state, self.bm.sample(self.sampler))
         # Alternatively, use the probabilities from sigmoid(q) for a softer loss signal to BM
-        loss = self.bm.objective(
-            torch.sigmoid(q.detach()), self.bm.sample(self.sampler)
-        )
+        if negative_states is None:
+            negative_states = self.bm.sample(self.sampler)
+        loss = self.bm.objective(torch.sigmoid(q.detach()), negative_states.detach())
         if bm_weight_decay > 0:
             if hasattr(self.bm, "quadratic_coef"):
                 loss += bm_weight_decay * torch.sum(self.bm.quadratic_coef**2)
@@ -384,33 +386,36 @@ class QVAE(AutoEncoderBase):
         zeta = posterior_dist.reparameterize(self.training)
         return posterior_dist, zeta
 
-    def _kl_dist_from(self, posterior):
+    def _kl_dist_from(self, posterior, negative_states=None):
         """Compute KL divergence: cross_entropy - entropy.
 
         Args:
             posterior (MixtureGeneric): Posterior distribution.
+            negative_states (torch.Tensor, optional): Precomputed BM samples.
 
         Returns:
             torch.Tensor: KL divergence per sample (batch_size,).
         """
         entropy = torch.sum(posterior.entropy(), dim=1)
         logit_q = posterior.logit_mu
-        cross_entropy = self._cross_entropy(logit_q)
+        cross_entropy = self._cross_entropy(logit_q, negative_states)
         return cross_entropy - entropy
 
-    def _cross_entropy(self, logit_q):
+    def _cross_entropy(self, logit_q, negative_states=None):
         """Compute cross-entropy term for KL divergence.
 
         Args:
             logit_q (torch.Tensor): Logits from encoder (batch_size, latent_dim).
+            negative_states (torch.Tensor, optional): Precomputed BM samples.
 
         Returns:
             torch.Tensor: Cross-entropy per sample (batch_size,).
         """
         q_prob = torch.sigmoid(logit_q)
         positive = self.bm(q_prob).mean()
-        neg_samples = self.bm.sample(self.sampler)
-        negative = self.bm(neg_samples).mean()
+        if negative_states is None:
+            negative_states = self.bm.sample(self.sampler)
+        negative = self.bm(negative_states.detach()).mean()
         return positive - negative
 
     def _weight_decay_loss(self):

@@ -39,6 +39,7 @@ class Config:
         self.num_epochs = kwargs.get('num_epochs', 50)
         self.lr = kwargs.get('lr', 8e-4)
         self.bm_lr = kwargs.get('bm_lr', 8e-4)
+        self.reuse_negative_states = kwargs.get('reuse_negative_states', False)
         self.use_cuda = kwargs.get('use_cuda', False)
         self.feature_type = kwargs.get('feature_type', 'q')
         self.run_tsne = kwargs.get('run_tsne', False)

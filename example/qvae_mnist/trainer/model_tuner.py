@@ -100,6 +100,17 @@ class ModelTuner(object):
 		# set pytorch train mode
 		self._model.train()
 		device = next(self._model.parameters()).device
+		reuse_negative_states = self._use_two_optimisers and getattr(
+			self._config, "reuse_negative_states", False
+		)
+		if reuse_negative_states:
+			bm_parameter_ids = {id(parameter) for parameter in self._model.bm.parameters()}
+			if any(
+				id(parameter) in bm_parameter_ids
+				for group in self._vae_optimiser.param_groups
+				for parameter in group["params"]
+			):
+				raise RuntimeError("Reusing negative states requires a VAE optimizer without BM parameters")
 
 		total_train_loss = 0
 		for batch_idx, (inputData, label) in enumerate(self.train_loader):
@@ -113,11 +124,14 @@ class ModelTuner(object):
 			else:
 				self._optimiser.zero_grad()
 
+			loss_kwargs = {}
 			if self._config.type == "QVAE":
 				# 注意：forward 返回: output_logits, posterior_dist, q_logits, zeta
 				output_logits, posterior, q, zeta = self._model(inputData)
-				# 直接使用 forward 返回的 logits 和 posterior 计算损失
-				train_loss = self._model.loss(inputData, output_logits, posterior)
+				if reuse_negative_states:
+					# VAE optimizer updates only the encoder and decoder.
+					loss_kwargs["negative_states"] = self._model.bm.sample(self._model.sampler)
+				train_loss = self._model.loss(inputData, output_logits, posterior, **loss_kwargs)
 			else:
 				logger.debug("ERROR Unknown Model Type")
 				raise NotImplementedError
@@ -135,7 +149,7 @@ class ModelTuner(object):
 				self._bm_optimiser.zero_grad()
 				# 使用提取的 q 计算 BM 损失（注意 q 应已 detach，但为安全再次 detach）
 				bm_loss = self._model.bm_loss(
-					q.detach(), getattr(self._config, "weight_decay", 0.0)
+					q.detach(), getattr(self._config, "weight_decay", 0.0), **loss_kwargs
 				)
 				bm_loss.backward()
 				self._bm_optimiser.step()

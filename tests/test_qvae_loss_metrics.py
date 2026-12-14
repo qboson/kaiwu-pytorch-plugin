@@ -1,9 +1,11 @@
 """Loss-component metrics used by QVAE training and validation logs."""
 
 import importlib.util
-from itertools import product
+from copy import deepcopy
+from itertools import chain, product
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -24,7 +26,12 @@ class EnumeratingSampler:
 @pytest.fixture(params=["core", "cell"])
 def model(request):
     """Use the real core loss, including its single-cell subclass inheritance."""
-    if request.param == "cell":
+    return make_model(request.param)
+
+
+def make_model(model_type):
+    """Build a tiny QVAE with deterministic parameters and an offline sampler."""
+    if model_type == "cell":
         path = Path(__file__).resolve().parents[1] / "example/qvae_cell/models.py"
         spec = importlib.util.spec_from_file_location("loss_metric_cell_models", path)
         module = importlib.util.module_from_spec(spec)
@@ -140,3 +147,75 @@ def test_each_loss_call_refreshes_the_metrics_in_training_and_validation(model, 
     assert model.last_kl_loss is not first_kl
     assert model.last_recon_loss.item() != first_reconstruction.item()
     assert model.last_kl_loss.item() != first_kl.item()
+
+
+def test_two_stage_trainer_can_reuse_one_solver_result(monkeypatch):
+    """A deterministic solver gives equivalent two-stage updates with one call per batch."""
+    example = Path(__file__).resolve().parents[1] / "example/qvae_mnist"
+    monkeypatch.syspath_prepend(str(example))
+    spec = importlib.util.spec_from_file_location(
+        "negative_state_model_tuner", example / "trainer/model_tuner.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    model = make_model("core")
+    x = torch.tensor([[0.1, 0.9], [0.4, 0.2], [0.8, 0.3], [0.5, 0.7]])
+    data_loader = torch.utils.data.DataLoader(
+        torch.utils.data.TensorDataset(x, torch.zeros(len(x))), batch_size=2
+    )
+
+    def run(reuse, *, update_bm_in_vae_step=False):
+        trained = deepcopy(model)
+        trained.sampler.solve = Mock(wraps=trained.sampler.solve)
+        tuner = module.ModelTuner(SimpleNamespace(
+            type="QVAE", reuse_negative_states=reuse, weight_decay=0.02,
+        ))
+        tuner.register_model(trained)
+        tuner.register_dataLoaders(data_loader, data_loader)
+        vae_parameters = list(chain(trained.encoder.parameters(), trained.decoder.parameters()))
+        if update_bm_in_vae_step:
+            vae_parameters.extend(trained.bm.parameters())
+        tuner.register_two_optimisers(
+            torch.optim.SGD(vae_parameters, lr=0.1),
+            torch.optim.SGD(trained.bm.parameters(), lr=0.1),
+        )
+        with torch.random.fork_rng(devices=[]):
+            torch.manual_seed(7)
+            loss = tuner.train(epoch=0)
+        return loss, trained
+
+    baseline_loss, baseline = run(False)
+    reused_loss, reused = run(True)
+    assert baseline.sampler.solve.call_count == 2 * len(data_loader)
+    assert reused.sampler.solve.call_count == len(data_loader)
+    for first, second, shared in zip(
+        baseline.sampler.solve.call_args_list[::2],
+        baseline.sampler.solve.call_args_list[1::2],
+        reused.sampler.solve.call_args_list,
+    ):
+        np.testing.assert_allclose(first.args[0], second.args[0])
+        np.testing.assert_allclose(first.args[0], shared.args[0])
+    assert reused_loss == pytest.approx(baseline_loss)
+    for original, actual in zip(baseline.parameters(), reused.parameters()):
+        torch.testing.assert_close(actual, original)
+        torch.testing.assert_close(actual.grad, original.grad)
+    with pytest.raises(RuntimeError, match="VAE optimizer without BM parameters"):
+        run(True, update_bm_in_vae_step=True)
+
+
+def test_explicit_negative_states_are_constants_in_both_losses(model):
+    """Supplied states bypass the solver and receive no gradient from either phase."""
+    x = torch.tensor([[0.1, 0.9], [0.4, 0.2]])
+    if hasattr(model, "n_batches"):
+        output, posterior, logits, _ = model(x, torch.zeros(len(x), dtype=torch.long))
+    else:
+        output, posterior, logits, _ = model(x)
+    states = model.bm.sample(model.sampler).requires_grad_()
+    model.sampler.solve = Mock(side_effect=AssertionError("unexpected solver call"))
+    vae_loss = model.loss(x, output, posterior, negative_states=states)
+    bm_loss = model.bm_loss(logits, negative_states=states)
+    for loss in (vae_loss, bm_loss):
+        grads = torch.autograd.grad(loss, (states, model.bm.linear_bias), allow_unused=True)
+        assert grads[0] is None
+        assert torch.isfinite(grads[1]).all()
