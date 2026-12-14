@@ -4,6 +4,7 @@ All SDK interactions are mocked: no real credentials, network, or
 license cache is needed to run this module in CI.
 """
 import importlib
+import io
 import re
 import sys
 from pathlib import Path
@@ -73,6 +74,24 @@ def test_env_alias_kaiwu_prefix_accepted(
     assert mock_init == [("u-2", "c-2")]
 
 
+def test_env_credentials_strip_surrounding_whitespace(
+        monkeypatch, mock_init, no_env, no_cached_license):
+    monkeypatch.setenv("USER_ID", "  u-space \r\n")
+    monkeypatch.setenv("SDK_CODE", "\t c-space  ")
+    license_activate.ensure_license()
+    assert mock_init == [("u-space", "c-space")]
+
+
+def test_whitespace_only_primary_env_falls_back_to_stripped_alias(
+        monkeypatch, mock_init, no_env, no_cached_license):
+    monkeypatch.setenv("USER_ID", "   ")
+    monkeypatch.setenv("KAIWU_USER_ID", " u-alias ")
+    monkeypatch.setenv("SDK_CODE", "\t")
+    monkeypatch.setenv("KAIWU_SDK_CODE", " c-alias\n")
+    license_activate.ensure_license()
+    assert mock_init == [("u-alias", "c-alias")]
+
+
 def test_interactive_tty_prompts_and_activates(
         monkeypatch, mock_init, no_env, no_cached_license):
     monkeypatch.setattr(sys, "stdin", _FakeStdin(tty=True))
@@ -85,6 +104,28 @@ def test_interactive_tty_prompts_and_activates(
 def test_non_interactive_fails_fast_with_guidance(
         monkeypatch, no_env, no_cached_license):
     monkeypatch.setattr(sys, "stdin", _FakeStdin(tty=False))
+    with pytest.raises(SystemExit) as exc:
+        license_activate.ensure_license()
+    message = str(exc.value)
+    assert "license_activate.py" in message
+    assert "USER_ID" in message and "SDK_CODE" in message
+
+
+def test_missing_stdin_fails_fast_with_guidance(
+        monkeypatch, no_env, no_cached_license):
+    monkeypatch.setattr(sys, "stdin", None)
+    with pytest.raises(SystemExit) as exc:
+        license_activate.ensure_license()
+    message = str(exc.value)
+    assert "license_activate.py" in message
+    assert "USER_ID" in message and "SDK_CODE" in message
+
+
+def test_closed_stdin_fails_fast_with_guidance(
+        monkeypatch, no_env, no_cached_license):
+    closed = io.StringIO()
+    closed.close()
+    monkeypatch.setattr(sys, "stdin", closed)
     with pytest.raises(SystemExit) as exc:
         license_activate.ensure_license()
     message = str(exc.value)
