@@ -131,6 +131,14 @@ After training, `RBMRunner.transform()` extracts hidden-layer features, which ar
 :pyobject: train_classifier
 ```
 
+`RBMRunner.plot_images(images, labels)` reconstructs each supplied digit by thresholding it at 0.5 and feeding its hidden probabilities into `get_visible`. This deterministic mean-field approximation preserves input order, works for one image, and does not call the negative-phase sampler. Training and prior generation retain their sampling behavior.
+
+```python
+import torch
+
+runner.plot_images(torch.tensor(X_test[:5], dtype=torch.float32), y_test[:5])
+```
+
 ## Training and Evaluation
 
 - **Weight visualization**: `RBMRunner.plot_weights()` renders each hidden unit's filter as an 8×8 image, showing the digit-like features the RBM has learned.
