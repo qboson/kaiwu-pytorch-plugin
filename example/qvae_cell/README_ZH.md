@@ -48,6 +48,14 @@ kpp_qvae/
 └── README.md
 ```
 
+## 输入预处理
+
+`Trainer.adata_to_array` 将 `AnnData.X` 转成原始 float32 矩阵，再将该矩阵传给
+`Trainer.make_loaders`，后者先划分细胞索引。使用 `--loss-type bernoulli` 时，
+若训练集范围超出 `[0, 1]`，只使用训练细胞拟合 min-max 归一化范围。
+训练、验证和全量评估使用同一变换，并将结果裁剪到 `[0, 1]`。
+因此，验证集极值不会影响训练输入或训练偏置。默认的 `mse` 模式不缩放表达值。
+
 ## 训练
 
 默认数据为：
@@ -91,6 +99,10 @@ python train_qvae_cell.py \
 
 如果 `adata.obs` 使用 `donor` 和 `cell_type` 保存批次及细胞类型，可通过
 `--batch-key donor --label-key cell_type` 指定这两列。
+
+使用与训练一致的模型参数、数据集和输出目录，添加 `--load-weights` 即可加载
+`immune_kpp_qvae_best.pth`，导出细胞表征和能量。此模式使用指定的 PyTorch
+设备，无需初始化采样器或取得 CIM 授权。
 
 ## 输出
 
