@@ -534,4 +534,4 @@ class FeatureSelectionWrapper(nn.Module):
         Returns:
             Number of selected features in the current mask.
         """
-        return int(self.mask.detach().sum())
+        return int(torch.count_nonzero(self.mask))

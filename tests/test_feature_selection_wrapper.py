@@ -4,6 +4,7 @@ import os
 import sys
 
 import numpy as np
+import pytest
 import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
@@ -27,6 +28,24 @@ if hasattr(kaiwu, "torch_plugin"):
 
 from kaiwu.torch_plugin import FeatureSelectionWrapper
 from kaiwu.torch_plugin.maifs import plugin
+
+
+@pytest.mark.parametrize(
+    ("dtype", "selected"),
+    [(torch.bfloat16, 257), (torch.float16, 2049), (torch.float16, 65536)],
+)
+def test_num_selected_is_exact_for_low_precision_masks(
+    dtype: torch.dtype, selected: int
+) -> None:
+    """Counts must stay exact past the mask dtype's rounding and overflow limits."""
+    selector = FeatureSelectionWrapper(nn.Identity(), feature_dim=selected + 1).to(dtype=dtype)
+    selector.mask[0] = 0
+
+    count = selector.num_selected()
+    assert isinstance(count, int)
+    assert count == selected
+    assert count == np.count_nonzero(selector.get_support())
+    assert count == selector.selected_indices().size
 
 
 def test_wrapper_applies_mask_before_base_model() -> None:
