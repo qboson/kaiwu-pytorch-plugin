@@ -144,6 +144,8 @@ The `SupervisedDBNClassification` class provides three training modes: unsupervi
 :pyobject: SupervisedDBNClassification
 ```
 
+The scikit-learn parameter interface works with both `SupervisedDBNClassification` and `DBNPretrainer`. For example, call `model.set_params(hidden_layers_structure=[64, 32], batch_size=16, n_epochs_rbm=5)` before `fit`. Lists and tuples are accepted. `sklearn.base.clone(model)` preserves the configuration and discards fitted state. A normal fit rebuilds the RBMs using the current settings; in the supervised estimator the batch size applies to pretraining and fine-tuning. Calling `pre_train` explicitly applies the current pretraining settings, while `fit(..., pre_train=False)` reuses the prepared RBMs.
+
 ## Training and Evaluation
 
 - **Pretraining progress**: each RBM layer reports its objective loss; `RBMVisualizer` renders the learned weight filters at each layer and monitors weight gradients during training.
