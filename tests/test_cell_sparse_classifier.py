@@ -1,5 +1,7 @@
 """The cell-type benchmark supports sparse as well as dense embeddings."""
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -8,10 +10,14 @@ from scipy import sparse
 anndata = pytest.importorskip("anndata")
 pytest.importorskip("scanpy")
 
-from example.qvae_cell.evaluate_benchmark import evaluate_classifier
+@pytest.fixture
+def evaluate_classifier(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from example.qvae_cell.evaluate_benchmark import evaluate_classifier as evaluate
+    return evaluate
 
 
-def test_sparse_embedding_produces_the_same_heldout_metrics_as_dense():
+def test_sparse_embedding_produces_the_same_heldout_metrics_as_dense(evaluate_classifier):
     labels = np.repeat(["early", "late"], 12)
     embedding = np.repeat(np.eye(2), 12, axis=0)
     cells = anndata.AnnData(
