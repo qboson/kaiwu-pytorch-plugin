@@ -131,9 +131,15 @@ def split_dataset(
     Randomly shuffle and split into train / valid / test.
     Uses CFG defaults when sizes are not specified.
     """
-    n_tr = n_train or CFG.n_train
-    n_vl = n_valid or CFG.n_valid
-    n_te = n_test  or CFG.n_test
+    n_tr = CFG.n_train if n_train is None else n_train
+    n_vl = CFG.n_valid if n_valid is None else n_valid
+    n_te = CFG.n_test if n_test is None else n_test
+
+    if n_tr < 0 or n_vl < 0 or n_te < 0:
+        raise ValueError(
+            f"Split sizes must be non-negative, got n_train={n_tr}, "
+            f"n_valid={n_vl}, n_test={n_te}."
+        )
 
     total = n_tr + n_vl + n_te
     if len(data) < total:
