@@ -35,6 +35,7 @@ class Config:
         # ---- 训练管道参数（原 PiplineTransformer.__init__ 中的参数） ----
         self.name = kwargs.get('name', 'mnist')
         self.data_path = kwargs.get('data_path', './data')
+        self.dataset_mirror = kwargs.get('dataset_mirror', None)
         self.batch_size = kwargs.get('batch_size', 256)
         self.num_epochs = kwargs.get('num_epochs', 50)
         self.lr = kwargs.get('lr', 8e-4)
