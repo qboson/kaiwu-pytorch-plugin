@@ -153,6 +153,57 @@ class TestGaussianBernoulliRestrictedBoltzmannMachine(unittest.TestCase):
         torch.testing.assert_close(s_all[:, :2], expected_gaussian)
         torch.testing.assert_close(s_all[:, 2:], s_bernoulli)
 
+    def test_autocast_preserves_gaussian_mean_after_solver_decoding(self):
+        """Fixed spins isolate reconstruction from the Ising matrix calculation."""
+        model = GaussianBernoulliRestrictedBoltzmannMachine(
+            1, 2, device="cpu",
+            quadratic_coef=torch.tensor([[1 + 2**-11, -1.0]])
+        )
+        with torch.no_grad():
+            model.mu.fill_(0.25)
+        states = torch.tensor([[1.0, 0.0], [1.0, 1.0]])
+        expected = torch.tensor([[1.25 + 2**-11, 1.0, 0.0], [0.25 + 2**-11, 1.0, 1.0]])
+        for dtype in (torch.bfloat16, torch.float16):
+            with self.subTest(dtype=dtype), torch.autocast("cpu", dtype=dtype):
+                decoded = model.sample(DummySampler())
+                direct = model.infer_from_bernoulli(states, no_random=True)
+                self.assertTrue(torch.is_autocast_enabled("cpu"))
+                torch.testing.assert_close(decoded, expected)
+                torch.testing.assert_close(direct, expected)
+
+    def test_autocast_preserves_gaussian_noise_and_first_gibbs_update(self):
+        """The same noise must be added to the FP32 mean in both sampling paths."""
+        model = GaussianBernoulliRestrictedBoltzmannMachine(
+            2, 1, is_visible_gaussian=False, device="cpu",
+            quadratic_coef=torch.tensor([[1 + 2**-8, -1.0]])
+        )
+        with torch.no_grad():
+            model.mu.zero_()
+            model.log_var.fill_(np.log(1e-8))
+        states = torch.ones(8, 2)
+        with torch.random.fork_rng(devices=[]):
+            rng = torch.get_rng_state()
+            expected = 2**-8 + torch.randn(8, 1) * model.std.detach()
+            with torch.autocast("cpu", dtype=torch.bfloat16):
+                torch.set_rng_state(rng)
+                samples = model.infer_from_bernoulli(states)
+                torch.set_rng_state(rng)
+                chain = model.gibbs_sample(1, s_bernoulli=states)
+        torch.testing.assert_close(samples[:, :1], expected)
+        torch.testing.assert_close(chain[:, :1], expected)
+
+    def test_autocast_still_accepts_mixed_bernoulli_inputs(self):
+        """BF16 states and FP32 weights need the caller's autocast policy."""
+        model = GaussianBernoulliRestrictedBoltzmannMachine(
+            1, 1, device="cpu",
+            quadratic_coef=torch.ones(1, 1)
+        )
+        with torch.no_grad():
+            model.mu.zero_()
+        with torch.autocast("cpu", dtype=torch.bfloat16):
+            result = model.infer_from_bernoulli(torch.ones(1, 1, dtype=torch.bfloat16), True)
+        torch.testing.assert_close(result, torch.ones(1, 2))
+
     def test_sample_uses_abstract_sampler_contract(self):
         """sample(sampler) should rebuild full states from Bernoulli samples."""
         sampler = DummySampler()

@@ -27,6 +27,12 @@ Right now, KPP provides four main model families, each building on the previous 
 - **Restricted Boltzmann Machine (RBM)**: bipartite graph, visible units only connect to hidden units, no visible-visible or hidden-hidden connections. This enables parallel sampling within layers.
 - **Gaussian-Bernoulli RBM (GBRBM)**: extends RBM to continuous-valued inputs, one partition is Gaussian (with learned mean/variance) and the other stays Bernoulli; `is_visible_gaussian` picks which side is Gaussian (default: visible).
 
+When both the GBRBM parameters and Bernoulli states are FP32,
+`infer_from_bernoulli()` computes the Gaussian conditional mean in FP32
+even under autocast. This also applies to Gaussian updates in `gibbs_sample()`
+and reconstruction from solver states in `sample()`. It does not change the
+precision used to construct the Ising matrix.
+
 **Main classes**: `BoltzmannMachine`, `RestrictedBoltzmannMachine`, `GaussianBernoulliRestrictedBoltzmannMachine`
 
 **Typical use**: unsupervised feature learning, generative modeling.

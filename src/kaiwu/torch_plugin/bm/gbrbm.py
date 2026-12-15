@@ -6,6 +6,8 @@ This module implements a restricted Boltzmann machine with one Gaussian
 partition and one Bernoulli partition.
 """
 
+from contextlib import nullcontext
+
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -287,7 +289,18 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
                 n_sample, self.num_nodes, device=self.device, dtype=self.dtype
             )
             s_all[:, self.num_gaussian :] = s_bernoulli
-            mu = s_bernoulli @ self.quadratic_coef.t() + self.mu
+            # Rounding the conditional mean can shift a narrow Gaussian by
+            # many standard deviations, even when the output buffer is FP32.
+            device_type = s_bernoulli.device.type
+            precision = nullcontext()
+            if (
+                s_bernoulli.dtype == self.quadratic_coef.dtype == self.mu.dtype == torch.float32
+                and torch.amp.autocast_mode.is_autocast_available(device_type)
+                and torch.is_autocast_enabled(device_type)
+            ):
+                precision = torch.autocast(device_type, enabled=False)
+            with precision:
+                mu = s_bernoulli @ self.quadratic_coef.t() + self.mu
             if no_random:
                 s_all[:, : self.num_gaussian] = mu
             else:
