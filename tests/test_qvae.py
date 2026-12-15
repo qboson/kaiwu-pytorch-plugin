@@ -82,7 +82,9 @@ class TestQVAE(unittest.TestCase):
         )
         self.encoder = DummyEncoder(self.latent_dim)
         self.decoder = DummyDecoder(self.input_dim)
-        self.rbm = RestrictedBoltzmannMachine(self.num_visible, self.num_hidden)
+        self.rbm = RestrictedBoltzmannMachine(
+            self.num_visible, self.num_hidden, device="cpu"
+        )
         self.sampler = DummySampler()
         self.qvae = DummyQVAE(
             input_dimension=self.input_dim,
