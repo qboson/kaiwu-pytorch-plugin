@@ -309,7 +309,6 @@ def evaluate_classifier(adata, rep_key, label_key, test_size, random_state, max_
 
     classifier = LogisticRegression(
         max_iter=max_iter,
-        n_jobs=-1,
         random_state=random_state,
         class_weight="balanced",
     )
