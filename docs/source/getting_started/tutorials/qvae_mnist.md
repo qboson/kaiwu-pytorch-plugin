@@ -50,6 +50,12 @@ The three components are:
 - **QBM prior**: models the latent distribution $p_\theta(\mathbf{z})$ using a quantum Boltzmann machine instead of a Gaussian.
 - **Decoder**: maps the latent sample $\mathbf{z}$ back to data space, reconstructing the input as a Bernoulli distribution.
 
+For Bernoulli reconstruction, pass the original feature means to
+`set_train_bias()`. With FP16 or BF16 model buffers, the method clips
+the means to [0.001, 0.999] and computes the logits in FP32 before storing
+them in the model dtype. If an older checkpoint contains infinite biases,
+call `set_train_bias()` again with the training means after loading it.
+
 The training objective is the quantum evidence lower bound (Q-ELBO):
 
 $$

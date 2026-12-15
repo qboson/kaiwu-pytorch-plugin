@@ -245,11 +245,12 @@ class QVAE(AutoEncoderBase):
     # -------- Public methods --------
     def set_train_bias(self, mean):
         """Compute train bias from dataset mean for Bernoulli reconstruction."""
-        mean = torch.as_tensor(
-            mean,
-            dtype=self._train_bias.dtype,
-            device=self._train_bias.device,
-        )
+        # BF16 rounds the upper clip bound (0.999) to 1, yielding an infinite
+        # logit. Round only when copying the result into the model buffer.
+        dtype = self._train_bias.dtype
+        if dtype in (torch.float16, torch.bfloat16):
+            dtype = torch.float32
+        mean = torch.as_tensor(mean, dtype=dtype, device=self._train_bias.device)
         if mean.numel() == 1:
             mean = mean.expand(self._input_dimension)
         elif mean.numel() != self._input_dimension:
