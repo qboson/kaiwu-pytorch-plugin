@@ -308,7 +308,9 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         Args:
             n_step (int): Number of Gibbs sampling steps to perform.
             n_burnin (int, optional): Number of initial steps to discard.
-                Defaults to 0.
+                Defaults to 0. Must satisfy ``0 <= n_burnin <= n_step``;
+                when it equals ``n_step`` an empty tensor with shape
+                ``(0, num_nodes)`` is returned.
             s_gaussian (torch.tensor, optional): Initial Gaussian states.
             s_bernoulli (torch.tensor, optional): Initial Bernoulli states.
             sampler (optional): External sampler used to initialize Bernoulli states.
@@ -317,7 +319,13 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         Returns:
             torch.tensor: Samples generated through Gibbs sampling.
         """
-        n_burnin_ = n_burnin - 1
+        if n_step <= 0:
+            raise ValueError(f"n_step must be positive, got {n_step}.")
+        if not 0 <= n_burnin <= n_step:
+            raise ValueError(
+                f"n_burnin must be between 0 and n_step ({n_step}), "
+                f"got {n_burnin}."
+            )
         with torch.no_grad():
             if s_gaussian is not None:
                 n_sample = s_gaussian.shape[0]
@@ -365,8 +373,12 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
                     s_all = self.infer_from_bernoulli(s_bernoulli)
                     s_gaussian = s_all[:, : self.num_gaussian]
                     s_all = self.infer_from_gaussian(s_gaussian)
-                if no_step >= n_burnin_:
+                if no_step >= n_burnin:
                     samples.append(s_all)
+            if not samples:
+                return torch.zeros(
+                    0, self.num_nodes, device=self.device, dtype=self.dtype
+                )
             return torch.concat(samples)
 
     def sample(self, sampler) -> torch.Tensor:
