@@ -27,18 +27,35 @@ variable splitting, so splitting penalties retain their intended sign.
 Precision settings still control quantization; the conversion does not make a
 heuristic solver exact.
 
-## MAIFS simulated annealing seeds
+## MAIFS CIM Checkpoint Records
 
-For `solve_qubo(..., solver="sa")` and `FeatureSelectionWrapper(solver="sa")`,
-`random_state` defaults to `0` and is passed to the SDK optimizer as `rand_seed`.
-For example, use `solver_kwargs={"random_state": 17}` on the wrapper to seed its
-SA calls. MAIFS does not reseed NumPy's global RNG. With SDK 1.3.1 and the default
-`process_num=1`, an integer seed selects a local optimizer RNG, preserving the
-caller’s NumPy random stream on both successful and failed solver calls.
+`FeatureSelectionWrapper` accepts CIM checkpoint options through
+`solver_kwargs`; the same options are accepted by `maifs.qubo.solve_qubo`.
+For example, retain the records of a feature-selection job with:
 
-An explicit SDK `rand_seed` takes precedence over `random_state`; other SDK
-optimizer options also keep their supplied values. This includes
-`rand_seed=None`, which asks SDK 1.3.1 to choose a seed from NumPy's global RNG.
-SDK multi-process execution may also reseed that global RNG. These explicitly
-requested SDK behaviors are preserved, so the random-stream guarantee applies
-to single-process calls with an integer seed.
+```python
+from torch import nn
+from kaiwu.torch_plugin import FeatureSelectionWrapper
+
+selector = FeatureSelectionWrapper(
+    nn.Linear(4, 1),
+    feature_dim=4,
+    solver="kaiwu_cim",
+    solver_kwargs={"save_dir": "checkpoints", "cleanup_records": False},
+)
+```
+
+`save_dir` is a base directory. Each invocation writes its records to a unique
+child directory, so existing files and records from other jobs remain intact.
+When `save_dir` is omitted, the base is the current SDK checkpoint directory,
+or `feature_selection_kaiwu_cim` in the system temporary directory if the SDK
+has no checkpoint directory configured.
+
+With the default `cleanup_records=True`, a successful solve, restoration and
+spin validation remove only the current job directory. Set
+`cleanup_records=False` to retain that directory. If optimizer construction,
+solving, restoration or validation fails, including a restored solution with
+invalid spins, the job's records remain available for inspection under either
+setting. The prior SDK `CheckpointManager.save_dir` setting is restored after
+success or failure. MAIFS CIM calls in the same process serialize SDK optimizer
+execution to keep this process-wide directory setting scoped to the current job.
