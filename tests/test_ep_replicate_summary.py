@@ -29,7 +29,8 @@ def run(*paths):
 
 def test_reports_sample_variation_without_using_the_seed_order(tmp_path):
     first = summary(tmp_path / "first.json", seed=5)
-    second = summary(tmp_path / "second.json", seed=1, test_accuracy=.8)
+    second = summary(tmp_path / "second.json", seed=1, test_accuracy=.8,
+                     stratified_split=False, microbatch_size=40)
     result = run(first, second)
     assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout)
@@ -42,6 +43,8 @@ def test_reports_sample_variation_without_using_the_seed_order(tmp_path):
 @pytest.mark.parametrize(("changes", "message"), [
     ({"seed": 0}, "distinct nonnegative seed"),
     ({"seed": 1, "split_seed": 2}, "differs in split_seed"),
+    ({"seed": 1, "stratified_split": True}, "differs in stratified_split"),
+    ({"seed": 1, "microbatch_size": 4}, "differs in microbatch_size"),
     ({"seed": 1, "history": [{"epoch": 2, "val_accuracy": .8}]}, "missing the final epoch"),
 ])
 def test_rejects_runs_that_cannot_estimate_repeat_variation(tmp_path, changes, message):

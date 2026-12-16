@@ -12,7 +12,10 @@ SHARED_FIELDS = (
     "input_scale", "sa_iterations", "n_train", "n_val", "n_test", "device",
     "validation_only",
 )
-OPTIONAL_CONFIG = {"nudging": "one-sided", "limit_train_eval": None, "initialized_from": None}
+OPTIONAL_CONFIG = {
+    "nudging": "one-sided", "limit_train_eval": None, "initialized_from": None,
+    "stratified_split": False,
+}
 
 
 def _accuracy(value, name, path):
@@ -29,6 +32,9 @@ def summarize(paths):
         data = json.loads(path.read_text(encoding="utf-8"))
         settings = {key: data[key] for key in SHARED_FIELDS}
         settings.update({key: data.get(key, default) for key, default in OPTIONAL_CONFIG.items()})
+        microbatch_size = data.get("microbatch_size")
+        settings["microbatch_size"] = (data["batch_size"] if microbatch_size is None
+                                       else min(microbatch_size, data["batch_size"]))
         if shared is None:
             shared = settings
         else:
