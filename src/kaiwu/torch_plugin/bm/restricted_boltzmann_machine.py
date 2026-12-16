@@ -5,6 +5,7 @@
 """Restricted Boltzmann Machine"""
 import torch
 from .abstract_boltzmann_machine import AbstractBoltzmannMachine
+from .full_boltzmann_machine import BoltzmannMachine
 
 
 class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
@@ -128,6 +129,20 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         tmp = s_all[:, : self.num_visible].matmul(self.quadratic_coef)
         return -s_all @ self.linear_bias - torch.sum(
             tmp * s_all[:, self.num_visible :], dim=-1
+        )
+
+    @torch.no_grad()
+    def to_boltzmann_machine(self):
+        """Copy this RBM into a full model for conditioned sampling or fine-tuning.
+
+        State order remains visible then hidden. The initial energy agrees for
+        every binary assignment, with zero within-layer couplings. The returned
+        model owns its parameters.
+        """
+        weights = self.quadratic_coef.new_zeros(self.num_nodes, self.num_nodes)
+        weights[:self.num_visible, self.num_visible:] = self.quadratic_coef
+        return BoltzmannMachine(
+            self.num_nodes, weights, self.linear_bias.detach().clone(), device=weights.device
         )
 
     def _to_ising_matrix(self):
