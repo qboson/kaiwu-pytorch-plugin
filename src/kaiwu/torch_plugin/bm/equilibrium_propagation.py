@@ -155,6 +155,37 @@ class EPConv2d(nn.Module):
         return self.bias.repeat_interleave(positions)
 
 
+def _solve_spin_pool(matrix, sampler):
+    """Return the lowest-energy gauge-decoded row in an optimizer pool."""
+    with kpp_caller_context():
+        solution = sampler.solve(matrix)
+    spins = np.atleast_2d(np.asarray(solution, dtype=np.float64))
+    if spins.ndim != 2 or spins.shape[0] == 0 or spins.shape[1] != matrix.shape[0]:
+        raise RuntimeError(
+            f"sampler must return spin rows of length {matrix.shape[0]}, got shape {spins.shape}"
+        )
+    energy = -np.einsum("bi,ij,bj->b", spins, matrix, spins)
+    best = spins[int(np.argmin(energy))]
+    return best[:-1] * best[-1]
+
+
+def _solve_clamped(matrix, sampler, fixed):
+    """Fold couplings to observed spins into the remaining Ising fields."""
+    if fixed is None or not np.any(fixed):
+        return _solve_spin_pool(matrix, sampler)
+    result = fixed.copy()
+    free = np.flatnonzero(fixed == 0)
+    if free.size:
+        observed = np.flatnonzero(fixed)
+        indices = np.append(free, len(fixed))
+        reduced = matrix[np.ix_(indices, indices)]
+        shifts = matrix[np.ix_(free, observed)] @ fixed[observed]
+        reduced[:-1, -1] += shifts
+        reduced[-1, :-1] += shifts
+        result[free] = _solve_spin_pool(reduced, sampler)
+    return result
+
+
 class EquilibriumPropagation(nn.Module):
     """Equilibrium-propagation network built from a stack of layers.
 
@@ -285,6 +316,8 @@ class EquilibriumPropagation(nn.Module):
         sampler: Any,
         target: torch.Tensor | None = None,
         beta: float = 0.0,
+        *,
+        fixed_spins: torch.Tensor | None = None,
     ) -> list[torch.Tensor]:
         """Relax each row with ``sampler`` and return the lowest-energy spins.
 
@@ -295,6 +328,9 @@ class EquilibriumPropagation(nn.Module):
             target: ``+-1`` targets of shape
                 ``(B, n_out)``. Required when ``beta > 0``.
             beta: Nudging coefficient.
+            fixed_spins: Optional (batch, total spins) tensor in layer order.
+                Entries -1 or +1 fix a spin; zero leaves it free. Observed
+                spins are removed from the sampler problem.
 
         Returns:
             One ``(B, n_l)`` tensor of ``+-1`` spins per
@@ -305,22 +341,19 @@ class EquilibriumPropagation(nn.Module):
             RuntimeError: If ``sampler.solve`` does not return spin rows of the
                 Ising matrix size.
         """
+        fixed = None
+        if fixed_spins is not None:
+            if fixed_spins.shape != (inputs.shape[0], sum(self.layer_sizes[1:])):
+                raise ValueError("fixed_spins must contain one row of all layer spins per input")
+            fixed = fixed_spins.detach().to(device="cpu", dtype=torch.float64).numpy()
+            if not np.isin(fixed, (-1, 0, 1)).all():
+                raise ValueError("fixed_spins must contain only -1, 0, or 1")
         rows: list[np.ndarray] = []
         for index in range(inputs.shape[0]):
             row_target = None if target is None else target[index]
             ising_mat = self.ising_matrix(inputs[index], row_target, beta)
-            with kpp_caller_context():
-                solution = sampler.solve(ising_mat)
-            spins = np.atleast_2d(np.asarray(solution, dtype=np.float64))
-            if spins.ndim != 2 or spins.shape[0] == 0 or spins.shape[1] != ising_mat.shape[0]:
-                raise RuntimeError(
-                    f"sampler must return spin rows of length {ising_mat.shape[0]}, "
-                    f"got shape {spins.shape}"
-                )
-            # Kaiwu returns an unordered pool. Fix the reference spin before decoding.
-            spins = spins * spins[:, -1:]
-            hamiltonian = -np.einsum("bi,ij,bj->b", spins, ising_mat, spins)
-            rows.append(spins[int(np.argmin(hamiltonian)), :-1])
+            observed = None if fixed is None else fixed[index]
+            rows.append(_solve_clamped(ising_mat, sampler, observed))
         parameter = self.layers[0].weight
         states = torch.as_tensor(np.stack(rows), dtype=parameter.dtype, device=parameter.device)
         return list(torch.split(states, list(self.layer_sizes[1:]), dim=1))

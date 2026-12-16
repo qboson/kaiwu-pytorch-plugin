@@ -14,6 +14,14 @@ Beta is 2, initialization scale 2, batch size 20, learning rate 0.05 and SA
 iterations per temperature 50. `--validation-only` excludes the test set.
 `--evaluate` restores a checkpoint for evaluation, not training resume.
 
+## Equilibria with observed internal spins
+
+Pass `fixed_spins` to `model.equilibrate(inputs, sampler, fixed_spins=fixed_spins)`
+when some hidden or output spins are observed. Each row lists the non-input
+spins in layer order. Use `-1` or `+1` for observed values and `0` for free
+spins. Each sampler problem includes only the free spins and the auxiliary
+spin. A fully observed row returns the supplied values directly.
+
 ## Reference observations
 
 | Execution | Test accuracy | Total (min) | SA (min) | Non-SA (min) |
