@@ -40,8 +40,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
-    if args.horizon_report is not None and args.horizon_report.resolve() == args.checkpoint.resolve():
-        parser.error("--horizon-report must differ from the checkpoint path")
+    report = args.horizon_report
+    if report is not None and any(
+        report.resolve() == path.resolve()
+        or (report.exists() and path.exists() and report.samefile(path))
+        for path in (args.checkpoint, args.data_path)
+    ):
+        parser.error("--horizon-report must differ from the checkpoint and input data paths")
     return args
 
 
