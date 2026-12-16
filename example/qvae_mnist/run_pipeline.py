@@ -55,6 +55,9 @@ def main():
     parser.add_argument("--run-tsne", action="store_true")
     parser.add_argument("--compute_energy", action="store_true")
 
+    parser.add_argument("--calibration-report", action="store_true",
+                        help="include held-out Brier score and reliability bins in results.json")
+
     # Output
     parser.add_argument("--output-dir", type=str, default=None)
 
@@ -129,12 +132,25 @@ def main():
     pipeline.fit(X_train_raw, y_train_raw)
 
     # Evaluate
-    accuracy = pipeline.score(X_test_raw, y_test_raw)
+    results = {}
+    if args.calibration_report:
+        from calibration import calibration_report
+
+        probabilities = pipeline.predict_proba(X_test_raw)
+        classes = pipeline.classes_
+        if len(classes) != probabilities.shape[1]:
+            # The legacy MNIST head uses digit IDs as columns, including unused IDs.
+            classes = np.arange(probabilities.shape[1])
+        report = calibration_report(y_test_raw, probabilities, classes)
+        results["calibration"] = report
+        accuracy = report["accuracy"]
+    else:
+        accuracy = pipeline.score(X_test_raw, y_test_raw)
     print(f"Test accuracy: {accuracy * 100:.2f}%")
 
     # Optional: save results
     if config.output_dir:
-        results = {"test_accuracy": accuracy}
+        results["test_accuracy"] = accuracy
         with open(os.path.join(config.output_dir, "results.json"), "w") as f:
             json.dump(results, f, indent=2)
         print(f"Results saved to {config.output_dir}")
