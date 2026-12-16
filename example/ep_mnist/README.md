@@ -32,6 +32,11 @@ nudged phases; PyTorch differentiates their energy difference. Prediction uses
 the last layer's fields from the free-phase state. The sampler's reference spin
 is decoded and the lowest-energy returned candidate is selected.
 
+Use `--microbatch-size 4 --batch-size 20` to hold at most four images' phase
+states and energy graphs on the model device at once. Gradients are weighted by
+image count before one SGD update per logical batch. A short final batch keeps
+its own normalization. Stochastic solver trajectories may differ with grouping.
+
 `--conv` replaces the first layer with EPConv2d (4 channels, kernel 7, stride 3).
 
 ```sh

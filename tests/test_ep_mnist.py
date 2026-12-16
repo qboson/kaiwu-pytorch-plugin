@@ -49,6 +49,35 @@ def entry(monkeypatch):
     return module
 
 
+def test_microbatch_updates_match_unsplit_sgd(entry):
+    from copy import deepcopy
+    from types import SimpleNamespace
+    from torch.utils.data import DataLoader, TensorDataset
+
+    torch.manual_seed(22)
+    model = entry._build_model(SimpleNamespace(conv=False, hidden=3, input_scale=2))
+    split_model = deepcopy(model)
+    data = TensorDataset(torch.rand(7, 784), torch.arange(7))
+    loader = DataLoader(data, batch_size=5)
+
+    def train(net, micro):
+        optimizer = torch.optim.SGD(net.parameters(), lr=0.01)
+        return entry._train_epoch(net, CandidateSampler(), optimizer, loader, 2, micro)
+
+    def equilibrate(inputs, sampler, targets=None, beta=None):
+        hidden = inputs.new_full((len(inputs), 3), 1 if targets is None else -1)
+        output = inputs.new_ones((len(inputs), 10)) if targets is None else targets
+        return [hidden, output]
+
+    model.equilibrate = equilibrate
+    split_model.equilibrate = equilibrate
+    before = model.layers[0].weight.detach().clone()
+    assert train(model, None) == pytest.approx(train(split_model, 2), abs=1e-5)
+    assert not torch.equal(before, model.layers[0].weight)
+    for actual, expected in zip(split_model.parameters(), model.parameters()):
+        torch.testing.assert_close(actual, expected)
+
+
 @pytest.mark.parametrize("conv", [False, True])
 def test_training_and_checkpoint_evaluation(entry, monkeypatch, tmp_path, conv):
     """Restore saved configuration and metrics, even with conflicting CLI options."""
