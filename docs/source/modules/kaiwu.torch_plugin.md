@@ -27,19 +27,35 @@ variable splitting, so splitting penalties retain their intended sign.
 Precision settings still control quantization; the conversion does not make a
 heuristic solver exact.
 
-## QVAE Posterior Sample Precision
+## MAIFS CIM Checkpoint Records
 
-For floating-point logits, `FactorialBernoulliUtil.reparameterize(False)`
-returns binary samples with the logits' dtype and device.
-`MixtureGeneric.reparameterize` likewise returns latent samples with the
-floating-point logits' dtype and device, so converting a QVAE with
-PyTorch's `half()`, `bfloat16()` or `double()` keeps its encoder output,
-posterior samples and decoder input compatible.
+`FeatureSelectionWrapper` accepts CIM checkpoint options through
+`solver_kwargs`; the same options are accepted by `maifs.qubo.solve_qubo`.
+For example, retain the records of a feature-selection job with:
 
-The existing float32 Exponential smoothing draws and component PDF/CDF
-calculations are retained. The final mixture sample is converted to the
-probability tensor's dtype after constructing its implicit-gradient expression, preserving
-the gradient path to the encoder. Float32 and float64 sampling values,
-random-number consumption and implicit-gradient behavior remain unchanged.
-Integer and Boolean logits retain floating-point sampling outputs with the
-computed sigmoid probability's dtype, avoiding truncation of mixture samples.
+```python
+from torch import nn
+from kaiwu.torch_plugin import FeatureSelectionWrapper
+
+selector = FeatureSelectionWrapper(
+    nn.Linear(4, 1),
+    feature_dim=4,
+    solver="kaiwu_cim",
+    solver_kwargs={"save_dir": "checkpoints", "cleanup_records": False},
+)
+```
+
+`save_dir` is a base directory. Each invocation writes its records to a unique
+child directory, so existing files and records from other jobs remain intact.
+When `save_dir` is omitted, the base is the current SDK checkpoint directory,
+or `feature_selection_kaiwu_cim` in the system temporary directory if the SDK
+has no checkpoint directory configured.
+
+With the default `cleanup_records=True`, a successful solve, restoration and
+spin validation remove only the current job directory. Set
+`cleanup_records=False` to retain that directory. If optimizer construction,
+solving, restoration or validation fails, including a restored solution with
+invalid spins, the job's records remain available for inspection under either
+setting. The prior SDK `CheckpointManager.save_dir` setting is restored after
+success or failure. MAIFS CIM calls in the same process serialize SDK optimizer
+execution to keep this process-wide directory setting scoped to the current job.
