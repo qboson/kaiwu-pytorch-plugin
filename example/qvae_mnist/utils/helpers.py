@@ -299,6 +299,15 @@ def _apply_train_bias(model, generated_x: torch.Tensor) -> torch.Tensor:
     return generated_x
 
 
+def _decode_generated_images(model, zeta: torch.Tensor) -> torch.Tensor:
+    generated_x = model.decoder(zeta)
+    if model.config.loss_type == "mse":
+        return generated_x
+    if model.config.loss_type == "bernoulli":
+        return torch.sigmoid(_apply_train_bias(model, generated_x))
+    raise ValueError(f"Unsupported loss type: {model.config.loss_type}")
+
+
 def _require_positive_integer(value, name):
     """Reject invalid counts before constructing a sampler or decoding images."""
     if isinstance(value, bool) or not isinstance(value, Integral) or value <= 0:
@@ -353,9 +362,7 @@ def generate_qvae_samples(model, dist_beta, n_images=10000, batch_size=64):
             for latent_batch in z.split(batch_size):
                 noise = smoothing_dist.sample(latent_batch.shape).to(latent_batch)
                 zeta = torch.where(latent_batch == 0.0, noise, 1.0 - noise)
-                generated_x = model.decoder(zeta)
-                generated_x = _apply_train_bias(model, generated_x)
-                imgs.append(torch.sigmoid(generated_x))
+                imgs.append(_decode_generated_images(model, zeta))
                 generated_count += latent_batch.shape[0]
                 progress.update(latent_batch.shape[0])
     return torch.cat(imgs, dim=0)

@@ -127,14 +127,16 @@ def test_both_binary_states_follow_independent_truncated_exponential_cdf(
 
 
 @pytest.mark.parametrize("loss_type", ["bernoulli", "mse"])
-def test_samples_keep_sigmoid_bias_semantics_with_real_decoder(actual_example, monkeypatch, loss_type):
+def test_samples_respect_decoder_loss_with_real_decoder(actual_example, monkeypatch, loss_type):
     helpers, model = actual_example
-    model.loss_type = loss_type
+    model.config.loss_type = loss_type
     model.set_train_bias(torch.full((784,), .6))
     monkeypatch.setattr(helpers, "init_qvae_sampler", lambda unused: SpinSampler())
     _, decoded, _ = capture_decoder(model)
     images = helpers.generate_qvae_samples(model, .5, n_images=64, batch_size=64)
-    expected = torch.sigmoid(torch.cat(decoded) + model._train_bias)
+    expected = torch.cat(decoded)
+    if loss_type == "bernoulli":
+        expected = torch.sigmoid(expected + model._train_bias)
     torch.testing.assert_close(images, expected, atol=0, rtol=0)
 
 
