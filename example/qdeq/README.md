@@ -136,6 +136,11 @@ follow-up.
 
 ## How the Ising solver works
 
+For smooth nonlinear layers, `QDEQConfig(fd_scheme="central")` estimates each
+directional derivative from residuals at `z + fd_eps * v` and `z - fd_eps * v`.
+It uses two layer evaluations per search direction and has second-order
+truncation error. The default forward stencil uses one probe per direction.
+
 Each forward step:
 
 1. computes the residual `r = layer(z, x) - z`
