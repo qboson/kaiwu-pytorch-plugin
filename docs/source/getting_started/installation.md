@@ -24,6 +24,13 @@ These are installation constraints. The SDK and other dependencies can
 narrow the available versions. For instance, Kaiwu 1.4.3 pins NumPy to 2.2.6
 and its published wheels require Python 3.10.
 
+For the standard PyPI install, [Kaiwu SDK 1.4.4 wheels](https://pypi.org/project/kaiwu/1.4.4/#files)
+cover Linux x86-64, Windows x86-64, and macOS on Intel or Apple silicon.
+PyPI does not provide Kaiwu 1.4.4 wheels for Linux ARM64 or RISC-V. On these
+platforms, check the [manual SDK installation steps](#option-b-install-from-official-wheel)
+for a vendor wheel that matches your Python version and architecture. For the
+older RISC-V setup with Python 3.10, see the [RISC-V release notes](../about/release_notes.md).
+
 ### Kaiwu SDK compatibility
 
 On Python 3.10, install a specific SDK version in the same command as the plugin:
