@@ -164,6 +164,9 @@ class EquilibriumPropagation(nn.Module):
         layer_sizes: Widths from the input through the
             output. Builds one :class:`EPLinear` per pair when ``layers`` is not
             given.
+        output_penalty: Nonnegative weight for the squared one-hot output
+            penalty ``output_penalty * (sum(s^L) + n_out - 2)^2``. Defaults to
+            ``0.0`` (disabled).
         device: Device of layers built from
             ``layer_sizes``.
         dtype: Dtype of layers built from ``layer_sizes``.
@@ -178,10 +181,12 @@ class EquilibriumPropagation(nn.Module):
         layers: Sequence[nn.Module] | None = None,
         *,
         layer_sizes: Sequence[int] | None = None,
+        output_penalty: float = 0.0,
         device: torch.device | str | None = None,
         dtype: torch.dtype = torch.float32,
     ) -> None:
         super().__init__()
+        self.output_penalty = float(output_penalty)
         if (layers is None) == (layer_sizes is None):
             raise ValueError("pass exactly one of layers and layer_sizes")
         if layers is None:
@@ -221,11 +226,26 @@ class EquilibriumPropagation(nn.Module):
         for layer, state in zip(self.layers, states):
             total = total - (state * (layer.drive(previous) + layer.bias_vector())).sum(-1)
             previous = state
+        if self.output_penalty > 0.0:
+            residual = states[-1].sum(dim=-1) + (self.layer_sizes[-1] - 2)
+            total = total + self.output_penalty * residual.square()
         return total
 
     def forward(self, inputs: torch.Tensor, states: Sequence[torch.Tensor]) -> torch.Tensor:
         """Compute the free energy. Same as :meth:`energy`."""
         return self.energy(inputs, states)
+
+    def _apply_output_penalty(self, matrix: torch.Tensor) -> None:
+        """Add the squared one-hot output penalty to an Ising matrix in place."""
+        classes = self.layer_sizes[-1]
+        size = matrix.shape[0] - 1
+        out = slice(size - classes, size)
+        matrix[out, out] -= self.output_penalty * (
+            1.0 - torch.eye(classes, dtype=torch.float64)
+        )
+        bias_term = self.output_penalty * (classes - 2)
+        matrix[out, size] -= bias_term
+        matrix[size, out] -= bias_term
 
     def ising_matrix(
         self, inputs: torch.Tensor, target: torch.Tensor | None = None, beta: float = 0.0
@@ -277,7 +297,97 @@ class EquilibriumPropagation(nn.Module):
                 half_field = 0.5 * field.cpu()
                 matrix[cols, size] = half_field
                 matrix[size, cols] = half_field
+            if self.output_penalty > 0.0:
+                self._apply_output_penalty(matrix)
         return matrix.numpy()
+
+    def _batch_ising_components(
+        self, inputs: torch.Tensor, target: torch.Tensor | None, beta: float
+    ) -> tuple[np.ndarray, torch.Tensor, np.ndarray]:
+        """Build the shared coupling matrix once and compute all batch fields on device."""
+        beta = float(beta)
+        if beta > 0.0 and target is None:
+            raise ValueError("the nudged phase requires a target")
+        widths = self.layer_sizes[1:]
+        starts = np.cumsum((0,) + widths).tolist()
+        size = starts[-1]
+        parameter = self.layers[0].weight
+        device, dtype = parameter.device, parameter.dtype
+        with torch.no_grad():
+            template = np.zeros((size + 1, size + 1), dtype=np.float64)
+            for index in range(1, len(self.layers)):
+                block = 0.5 * self.layers[index].coupling().detach().to(torch.float64).cpu().numpy()
+                rows = slice(starts[index - 1], starts[index])
+                cols = slice(starts[index], starts[index + 1])
+                template[rows, cols] = block
+                template[cols, rows] = block.T
+            if self.output_penalty > 0.0:
+                classes = self.layer_sizes[-1]
+                out = slice(size - classes, size)
+                template[out, out] -= self.output_penalty * (1.0 - np.eye(classes, dtype=np.float64))
+
+            base_bias = torch.cat([layer.bias_vector().detach() for layer in self.layers]).to(
+                device=device, dtype=dtype
+            )
+            fields = (0.5 * base_bias).unsqueeze(0).expand(inputs.shape[0], -1).clone()
+            first = self.layers[0]
+            drives = first.drive(inputs.to(device=device, dtype=dtype)).detach()
+            fields[:, : first.out_features].add_(drives, alpha=0.5)
+            if self.output_penalty > 0.0:
+                classes = self.layer_sizes[-1]
+                fields[:, -classes:].sub_(self.output_penalty * (classes - 2))
+            if beta > 0.0:
+                classes = self.layer_sizes[-1]
+                target_tensor = (
+                    target.detach().to(device=device, dtype=dtype).reshape(inputs.shape[0], -1)
+                )
+                fields[:, -classes:].add_(target_tensor, alpha=0.5 * beta)
+            fields_cpu = fields.to(torch.float64).cpu().numpy()
+        return template, fields, fields_cpu
+
+    def _select_best_candidates(
+        self,
+        raw: np.ndarray | Sequence[np.ndarray],
+        fields: torch.Tensor,
+        counts: list[int] | None = None,
+    ) -> torch.Tensor:
+        """Decode the auxiliary gauge and rank batch candidate pools on device."""
+        with torch.no_grad():
+            if counts is None:
+                raw_tensor = torch.as_tensor(raw, dtype=torch.int8, device=fields.device)
+                candidates = (raw_tensor[..., :-1] * raw_tensor[..., -1:]).to(fields.dtype)
+                batch, k, width = candidates.shape
+                if k == 1:
+                    return candidates.squeeze(1)
+                scores = (2.0 * (candidates * fields.unsqueeze(1)).sum(dim=-1)).reshape(-1)
+                flat = candidates.reshape(batch * k, width)
+            else:
+                all_raw = np.concatenate(raw, axis=0)
+                raw_tensor = torch.as_tensor(all_raw, dtype=torch.int8, device=fields.device)
+                flat = (raw_tensor[:, :-1] * raw_tensor[:, -1:]).to(fields.dtype)
+                row_idx = torch.as_tensor(
+                    np.repeat(np.arange(len(counts)), counts), device=fields.device
+                )
+                scores = 2.0 * (flat * fields.index_select(0, row_idx)).sum(dim=1)
+            layer_states = torch.split(flat, list(self.layer_sizes[1:]), dim=1)
+            for index in range(1, len(self.layers)):
+                scores.add_(
+                    (self.layers[index].drive(layer_states[index - 1]) * layer_states[index]).sum(
+                        dim=1
+                    )
+                )
+            if self.output_penalty > 0.0:
+                scores.sub_(self.output_penalty * layer_states[-1].sum(dim=1).square())
+            if counts is None:
+                best = scores.view(batch, k).argmax(dim=1)
+                return candidates[torch.arange(batch, device=fields.device), best]
+            starts = np.cumsum([0] + counts[:-1])
+            scores_cpu = scores.cpu().numpy()
+            best_idx = [
+                int(start + np.argmax(scores_cpu[start : start + count]))
+                for start, count in zip(starts, counts)
+            ]
+            return flat.index_select(0, torch.as_tensor(best_idx, device=fields.device))
 
     def equilibrate(
         self,
@@ -305,8 +415,43 @@ class EquilibriumPropagation(nn.Module):
             RuntimeError: If ``sampler.solve`` does not return spin rows of the
                 Ising matrix size.
         """
+        batch_size = inputs.shape[0]
+        shared = type(self).ising_matrix is EquilibriumPropagation.ising_matrix and batch_size > 0
+        if shared:
+            template, fields, fields_cpu = self._batch_ising_components(inputs, target, beta)
+            width = template.shape[0]
+            ising_mat = template.copy()
+            buffer: np.ndarray | None = None
+            pools: list[np.ndarray] | None = None
+            for index in range(batch_size):
+                ising_mat[:-1, -1] = fields_cpu[index]
+                ising_mat[-1, :-1] = fields_cpu[index]
+                with kpp_caller_context():
+                    solution = sampler.solve(ising_mat)
+                spins = np.atleast_2d(np.asarray(solution, dtype=np.int8))
+                if spins.ndim != 2 or spins.shape[0] == 0 or spins.shape[1] != width:
+                    raise RuntimeError(
+                        f"sampler must return spin rows of length {width}, "
+                        f"got shape {spins.shape}"
+                    )
+                if pools is not None:
+                    pools.append(spins)
+                elif buffer is None:
+                    buffer = np.empty((batch_size, spins.shape[0], width), dtype=np.int8)
+                    buffer[0] = spins
+                elif spins.shape[0] == buffer.shape[1]:
+                    buffer[index] = spins
+                else:
+                    pools = [buffer[j] for j in range(index)]
+                    pools.append(spins)
+            if pools is None:
+                states = self._select_best_candidates(buffer, fields)
+            else:
+                states = self._select_best_candidates(pools, fields, [len(p) for p in pools])
+            return list(torch.split(states, list(self.layer_sizes[1:]), dim=1))
+
         rows: list[np.ndarray] = []
-        for index in range(inputs.shape[0]):
+        for index in range(batch_size):
             row_target = None if target is None else target[index]
             ising_mat = self.ising_matrix(inputs[index], row_target, beta)
             with kpp_caller_context():
