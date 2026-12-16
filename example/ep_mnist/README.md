@@ -45,6 +45,20 @@ configuration and sampler settings, takes the device from the command line,
 and writes `evaluation.json`. Checkpoints support evaluation, not training resume.
 No new complete convolutional training result is claimed here.
 
+## Predict local digit images
+
+Save each centered digit as a 28×28 image with light strokes on a dark
+background, matching MNIST. Run the following command after training:
+
+```sh
+python example/ep_mnist/predict_images.py runs/ep-cpu/checkpoint.pt digit1.png digit2.png
+```
+
+The command uses the checkpoint's network and evaluation sampler and accepts
+`--device cuda` for the model. It reads one image at a time, converts it to
+grayscale, divides pixel values by 255, and prints a JSON record per input.
+A local SDK license is required for the simulated annealing solver.
+
 ## Reference results and timing
 
 | Execution | Test accuracy | Total (min) | SA (min) | Non-SA (min) |
