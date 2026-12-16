@@ -32,7 +32,15 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--sampler", choices=["sa", "anderson", "cim"], default="sa")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--horizon-metrics", type=Path, help="Write scaled MSE and MAE per lead to CSV")
-    return parser.parse_args()
+    args = parser.parse_args()
+    report = args.horizon_metrics
+    if report is not None and any(
+        report.resolve() == path.resolve()
+        or (report.exists() and path.exists() and report.samefile(path))
+        for path in (args.checkpoint, args.data_path)
+    ):
+        parser.error("--horizon-metrics must differ from the checkpoint and input data paths")
+    return args
 
 
 def main() -> None:
