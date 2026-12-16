@@ -59,6 +59,11 @@ The DBN pretraining uses `UnsupervisedDBN` from `kaiwu.torch_plugin.dbn` with a 
 
 ## Evaluation
 
+After supervised fine-tuning, `model.transform_fine_tuned(X)` returns the
+activations consumed by the trained output layer with dropout disabled.
+Use these features to compare supervised embeddings with the pretrained
+RBM features returned by `model.transform(X)`.
+
 Each mode reports test accuracy / `score()` on the held-out set; the notebook also supports per-layer activation inspection (`get_layer_activations`), feature importance (`get_feature_importance`, classifier mode), and reconstruction-error analysis (`RBMVisualizer.plot_reconstructed_images`).
 
 ## Key Parameters
