@@ -113,7 +113,9 @@ used here will be added in a follow-up.
 
 Checkpoints from the simple training script store the column order and
 standardization fitted on training data. Pass `--history-csv` to forecast from
-the most recent 96 hourly observations in a separate CSV. The CSV can contain
+the most recent hourly observations in a separate CSV. The saved embedding
+and projection weights determine the required history and forecast lengths
+(both 96 for the default model). The CSV can contain
 an optional `date` column and must use the same feature names as the training
 data. The script prints a JSON forecast in the original feature units.
 

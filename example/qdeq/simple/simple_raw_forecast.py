@@ -11,18 +11,14 @@ import torch
 from etth1_common import DEFAULT_CHECKPOINT, DEQForecaster, build_config, build_sampler
 
 
-LOOKBACK = 96
-HORIZON = 96
-
-
 def _raw_history(path, normalization, lookback):
     """Read raw observations in model order and apply the training scale."""
     if not isinstance(normalization, dict):
         raise ValueError("Raw forecasting requires a checkpoint with training normalization")
     columns = normalization.get("columns")
     mean = np.asarray(normalization.get("mean"), dtype=np.float32)
-    scale = np.asarray(normalization.get("scale"), dtype=np.float32)
-    if (not isinstance(columns, list) or not columns
+    scale = np.asarray(normalization.get("std", normalization.get("scale")), dtype=np.float32)
+    if (not isinstance(columns, (tuple, list)) or not columns
             or not all(isinstance(column, str) for column in columns)
             or len(set(columns)) != len(columns) or mean.shape != (len(columns),)
             or scale.shape != mean.shape or not np.isfinite(mean).all()
@@ -33,7 +29,7 @@ def _raw_history(path, normalization, lookback):
         raise ValueError(f"History columns must match {columns}")
     if len(frame) < lookback:
         raise ValueError(f"History CSV must contain at least {lookback} hourly rows")
-    inputs = frame.loc[:, columns].tail(lookback).to_numpy(dtype=np.float32)
+    inputs = frame.loc[:, list(columns)].tail(lookback).to_numpy(dtype=np.float32)
     scaled = (inputs - mean) / scale
     if not np.isfinite(scaled).all():
         raise ValueError("The last history window contains nonfinite values")
@@ -50,10 +46,13 @@ def main():
     args = parser.parse_args()
 
     checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
-    history, columns, mean, scale = _raw_history(args.history_csv, checkpoint.get("normalization"), LOOKBACK)
+    state = checkpoint["state_dict"]
+    lookback, horizon = state["embed.weight"].size(1), state["head.weight"].size(0)
+    scaling = checkpoint.get("scaling", checkpoint.get("normalization"))
+    history, columns, mean, scale = _raw_history(args.history_csv, scaling, lookback)
     sampler = build_sampler(args.sampler or checkpoint.get("sampler", "sa"), args.seed)
-    model = DEQForecaster(LOOKBACK, HORIZON, sampler, build_config())
-    model.load_state_dict(checkpoint["state_dict"])
+    model = DEQForecaster(lookback, horizon, sampler, build_config())
+    model.load_state_dict(state)
     model.eval()
     with torch.no_grad():
         forecast = model(history)[0].cpu().numpy()

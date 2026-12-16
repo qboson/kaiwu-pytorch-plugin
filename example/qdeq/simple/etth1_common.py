@@ -42,7 +42,7 @@ class ETTh1Windows(Dataset):
         self.seq_len = seq_len
         self.pred_len = pred_len
         self.starts = list(range(0, len(values) - seq_len - pred_len + 1, stride))
-        self.normalization = None
+        self.scaling = None
 
     def __len__(self) -> int:
         return len(self.starts)
@@ -74,10 +74,10 @@ def build_loaders(
     train = values[:TRAIN_ROWS]
     mean, std = train.mean(axis=0), train.std(axis=0) + 1e-8
     scaled = (values - mean) / std
-    normalization = {
-        "columns": series.columns.tolist(),
-        "mean": mean.tolist(),
-        "scale": std.tolist(),
+    scaling = {
+        "columns": tuple(series.columns),
+        "mean": torch.from_numpy(mean),
+        "std": torch.from_numpy(std),
     }
 
     # Validation and test windows start seq_len rows early so their first
@@ -91,7 +91,7 @@ def build_loaders(
     for split, (begin, end) in bounds.items():
         stride = train_stride if split == "train" else eval_stride
         windows = ETTh1Windows(scaled[begin:end], seq_len, pred_len, stride)
-        windows.normalization = normalization
+        windows.scaling = scaling
         loaders[split] = DataLoader(windows, batch_size=batch_size, shuffle=split == "train")
     return loaders
 

@@ -77,7 +77,7 @@ def main() -> None:
     torch.save({
         "state_dict": model.state_dict(),
         "sampler": args.sampler,
-        "normalization": loaders["train"].dataset.normalization,
+        "scaling": loaders["train"].dataset.scaling,
     }, args.checkpoint)
     print(f"saved {args.checkpoint}")
 

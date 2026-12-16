@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 import sys
 
-import numpy as np
 import pytest
 import torch
 
@@ -30,8 +29,10 @@ def test_loaders_expose_only_the_training_statistics(tmp_path, monkeypatch):
     path = tmp_path / "series.csv"
     path.write_text("date,a,b\n" + "\n".join(f"{i},{i},{2 * i}" for i in range(16)), encoding="utf-8")
     train = common.build_loaders(path, seq_len=3, pred_len=2, eval_stride=1)["train"].dataset
-    assert train.normalization["columns"] == ["a", "b"]
-    np.testing.assert_allclose(train.normalization["mean"], [3.5, 7.])
+    assert train.scaling["columns"] == ("a", "b")
+    torch.testing.assert_close(train.scaling["mean"], torch.tensor([3.5, 7.]))
+    expected_std = torch.arange(8, dtype=torch.float32).std(unbiased=False)
+    torch.testing.assert_close(train.scaling["std"], torch.stack((expected_std, 2 * expected_std)))
 
 
 def test_cli_forecasts_in_original_units_with_reordered_columns(tmp_path, monkeypatch, capsys):
@@ -39,20 +40,17 @@ def test_cli_forecasts_in_original_units_with_reordered_columns(tmp_path, monkey
     history = tmp_path / "recent.csv"
     history.write_text("date,b,a\n" + "hour,26,5\n" * 96, encoding="utf-8")
     checkpoint = tmp_path / "portable.pt"
-    torch.save({"state_dict": {}, "normalization": {
+    model = entry.DEQForecaster(96, 96, None, entry.build_config())
+    torch.save({"state_dict": model.state_dict(), "normalization": {
         "columns": ["a", "b"], "mean": [3., 20.], "scale": [2., 3.],
     }}, checkpoint)
 
-    class Forecaster(torch.nn.Module):
-        def __init__(self, *_args):
-            super().__init__()
+    def forward(self, inputs):
+        assert not self.training
+        torch.testing.assert_close(inputs[0, 0], torch.tensor([1., 2.]))
+        return inputs + 1
 
-        def forward(self, inputs):
-            assert not self.training
-            torch.testing.assert_close(inputs[0, 0], torch.tensor([1., 2.]))
-            return inputs + 1
-
-    monkeypatch.setattr(entry, "DEQForecaster", Forecaster)
+    monkeypatch.setattr(entry.DEQForecaster, "forward", forward)
     monkeypatch.setattr(entry, "build_sampler", lambda *_: None)
     monkeypatch.setattr(sys, "argv", [
         "forecast", "--history-csv", str(history), "--checkpoint", str(checkpoint),
@@ -70,3 +68,31 @@ def test_raw_history_explains_missing_checkpoint_metadata(tmp_path, monkeypatch)
     entry = load_example("simple_raw_forecast", monkeypatch)
     with pytest.raises(ValueError, match="checkpoint with training normalization"):
         entry._raw_history(tmp_path / "unneeded.csv", None, 96)
+
+
+@pytest.mark.parametrize("schema", ["scaling", "normalization"])
+def test_nonstandard_checkpoint_dimensions(tmp_path, monkeypatch, capsys, schema):
+    entry = load_example("simple_raw_forecast", monkeypatch)
+    model = entry.DEQForecaster(5, 3, None, entry.build_config()).eval()
+    checkpoint = tmp_path / "short.pt"
+    scale = torch.tensor([2.0, 3.0])
+    mean = torch.tensor([3.0, 20.0])
+    if schema == "scaling":
+        metadata = {"columns": ("a", "b"), "mean": mean, "std": scale}
+    else:
+        metadata = {"columns": ["a", "b"], "mean": mean.tolist(), "scale": scale.tolist()}
+    torch.save({"state_dict": model.state_dict(), "sampler": "anderson",
+                schema: metadata}, checkpoint)
+    values = torch.arange(10, dtype=torch.float32).view(5, 2)
+    history = tmp_path / "recent.csv"
+    rows = ["b,a", "-999,-999", *(f"{b},{a}" for a, b in values.tolist())]
+    history.write_text("\n".join(rows), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["forecast", "--checkpoint", str(checkpoint),
+                                      "--history-csv", str(history)])
+    entry.main()
+    report = json.loads(capsys.readouterr().out)
+    with torch.no_grad():
+        expected = model(((values - mean) / scale).unsqueeze(0))[0] * scale + mean
+    assert report["columns"] == ["a", "b"]
+    assert expected.shape == (3, 2)
+    torch.testing.assert_close(torch.tensor(report["forecast"]), expected)
