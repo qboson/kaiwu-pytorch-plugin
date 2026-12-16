@@ -81,4 +81,6 @@ activation_function       sigmoid or relu (default: sigmoid)
 dropout_p                 Dropout probability (default: 0.0)
 use_cim                   Use the CIM quantum sampler (requires QPU quota)
 classifier_type           logistic / svm / random_forest (classifier mode)
+class_weight              None or "balanced". Balancing weights each class by
+                          inverse training frequency in either supervised mode.
 ```
