@@ -22,6 +22,10 @@ training images for validation, leaving 55000 for training; 10000 test images
 are evaluated after the final epoch. `--split-seed` controls the split separately
 from `--seed`. For a quick check, add `--limit-train 20 --limit-eval 20`.
 Use `--validation-only` for tuning without loading or evaluating the test set.
+For small validation sets, `--stratified-split` allocates the requested
+number of rows proportionally across digit classes. The largest fractional
+remainders receive the leftover slots (ties follow digit order). The split
+seed selects rows within each class. Checkpoint evaluation reuses this choice.
 
 ## Model and outputs
 
