@@ -35,7 +35,9 @@ class PropertyMLP(nn.Module):
 
     def __init__(self, in_dim: int = None) -> None:
         super().__init__()
-        d = in_dim or CFG.n_hidden
+        d = CFG.n_hidden if in_dim is None else in_dim
+        if isinstance(d, bool) or not isinstance(d, int) or d <= 0:
+            raise ValueError("in_dim must be a positive integer")
         self.net = nn.Linear(d, 1)
 
     def forward(self, h: torch.Tensor) -> torch.Tensor:  # (B,)
