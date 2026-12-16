@@ -10,13 +10,37 @@ from torchvision.datasets import MNIST, FashionMNIST, KMNIST
 import logging
 logger = logging.getLogger(__name__)
 
+def _limited_subset(dataset, size, strategy):
+    """Sample without replacement, optionally preserving class proportions."""
+    if size < 0:
+        raise ValueError("Subset size must be nonnegative")
+    if size == 0:
+        return Subset(dataset, [])
+    if size >= len(dataset):
+        return dataset
+    order = torch.randperm(len(dataset))
+    if strategy == "random":
+        return Subset(dataset, order[:size])
+    labels = torch.as_tensor(dataset.targets)[order]
+    classes, counts = labels.unique(return_counts=True)
+    numerators = counts * size
+    quotas = numerators // len(dataset)
+    # Randomize ties between equal fractional remainders.
+    tie_order = torch.randperm(len(classes))
+    ranking = tie_order[(numerators[tie_order] % len(dataset)).argsort(descending=True, stable=True)]
+    quotas[ranking[:size - int(quotas.sum())]] += 1
+    chosen = torch.cat([order[labels == label][:int(quota)] for label, quota in zip(classes, quotas)])
+    return Subset(dataset, chosen[torch.randperm(size)])
+
+
 def loadMNIST(
     name="mnist", 
     data_path="./data", 
     batch_size=100, 
     num_evts_train=60000, 
     num_evts_test=10000,
-    use_cuda=False
+    use_cuda=False,
+    subset_strategy="random",
 ):
     """
     Load MNIST dataset with configurable parameters
@@ -38,6 +62,9 @@ def loadMNIST(
         "fashion-mnist": FashionMNIST,
         "kmnist": KMNIST,
     }
+
+    if subset_strategy not in ("random", "stratified"):
+        raise ValueError("subset_strategy must be 'random' or 'stratified'")
 
     # Select dataset class
     dataset_class = dataset_map[name]
@@ -68,16 +95,8 @@ def loadMNIST(
     # DataLoader configuration
     kwargs = {"num_workers": 0, "pin_memory": True} if use_cuda else {"num_workers": 0}
 
-    # Limit dataset size if specified
-    if num_evts_train < len(train_data):
-        indices = torch.randperm(len(train_data))[:num_evts_train]
-        train_data = Subset(train_data, indices)
-        logger.info(f"Using subset of {num_evts_train} training samples")
-    
-    if num_evts_test < len(test_data):
-        indices = torch.randperm(len(test_data))[:num_evts_test]  
-        test_data = Subset(test_data, indices)
-        logger.info(f"Using subset of {num_evts_test} test samples")
+    train_data = _limited_subset(train_data, num_evts_train, subset_strategy)
+    test_data = _limited_subset(test_data, num_evts_test, subset_strategy)
     
     # Create data loaders
     train_loader = DataLoader(
@@ -102,7 +121,9 @@ def loadMNIST(
 class MNISTDataLoader:
     """Alternative class-based MNIST data loader"""
     
-    def __init__(self, batch_size=100, num_evts_train=60000, num_evts_test=10000, data_path="./data"):
+    def __init__(self, batch_size=100, num_evts_train=60000, num_evts_test=10000,
+                 data_path="./data", subset_strategy="random"):
+        self.subset_strategy = subset_strategy
         self.batch_size = batch_size
         self.num_evts_train = num_evts_train
         self.num_evts_test = num_evts_test
@@ -117,7 +138,8 @@ class MNISTDataLoader:
             batch_size=self.batch_size,
             num_evts_train=self.num_evts_train, 
             num_evts_test=self.num_evts_test,
-            data_path=self.data_path
+            data_path=self.data_path,
+            subset_strategy=self.subset_strategy,
         )
         return self.train_loader, self.test_loader
     

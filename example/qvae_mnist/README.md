@@ -78,6 +78,11 @@ qvae_mnist/
 
 ## Datasets
 
+For limited training or test sets, `run_pipeline.py --subset-strategy stratified`
+allocates each split's requested number of examples proportional to its own
+class frequencies. Samples are drawn without replacement. The default
+`random` strategy uses a uniform subset.
+
 `name` supports `mnist` (default), `fashion-mnist`, and `kmnist`; the data
 is downloaded automatically to `data_path` on first use.
 
