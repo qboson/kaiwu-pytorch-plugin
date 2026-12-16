@@ -74,6 +74,11 @@ def test_raw_history_explains_missing_checkpoint_metadata(tmp_path, monkeypatch)
 def test_nonstandard_checkpoint_dimensions(tmp_path, monkeypatch, capsys, schema):
     entry = load_example("simple_raw_forecast", monkeypatch)
     model = entry.DEQForecaster(5, 3, None, entry.build_config()).eval()
+    # A zero output projection maps every lead to the selected window's mean.
+    # This makes the expected raw-unit forecast independent of solver rounding.
+    with torch.no_grad():
+        model.head.weight.zero_()
+        model.head.bias.zero_()
     checkpoint = tmp_path / "short.pt"
     scale = torch.tensor([2.0, 3.0])
     mean = torch.tensor([3.0, 20.0])
@@ -91,8 +96,6 @@ def test_nonstandard_checkpoint_dimensions(tmp_path, monkeypatch, capsys, schema
                                       "--history-csv", str(history)])
     entry.main()
     report = json.loads(capsys.readouterr().out)
-    with torch.no_grad():
-        expected = model(((values - mean) / scale).unsqueeze(0))[0] * scale + mean
+    expected = values.mean(dim=0).expand(3, -1)
     assert report["columns"] == ["a", "b"]
-    assert expected.shape == (3, 2)
     torch.testing.assert_close(torch.tensor(report["forecast"]), expected)
