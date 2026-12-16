@@ -163,7 +163,7 @@ class SamplerConfig:
 
 @dataclass
 class TrainConfig:
-    """Training-only knobs."""
+    """Training settings. At least one epoch is required for the final checkpoint."""
 
     epochs: int = 20
     min_epochs: int = 3
@@ -177,6 +177,11 @@ class TrainConfig:
     scheduler_patience: int = 1
     early_stop_patience: int = 4
     require_cuda: bool = True
+
+    def __post_init__(self) -> None:
+        """Reject an empty training schedule before workflow setup."""
+        if self.epochs < 1:
+            raise ValueError(f"epochs must be at least 1, got {self.epochs}")
 
 
 @dataclass
@@ -309,6 +314,26 @@ def main() -> None:
     )
     save_json(output_dir / "validation_summary.json", validation_summary)
 
+    train_history, best_checkpoint_path = train_and_checkpoint(
+        config, device, output_dir, train_records, val_records
+    )
+    _evaluate_and_report(
+        config, device, output_dir, test_records, validation_summary,
+        train_history, best_checkpoint_path,
+        selected_count=len(selected_records),
+        train_count=len(train_records),
+        val_count=len(val_records),
+    )
+
+
+def train_and_checkpoint(
+    config: WorkflowConfig,
+    device: str,
+    output_dir: Path,
+    train_records: list[tuple[str, str]],
+    val_records: list[tuple[str, str]],
+) -> tuple[list[dict[str, Any]], Path | None]:
+    """Train for the configured epochs and checkpoint the last completed epoch."""
     # Stage 3: build the actual trainable generator and dataloaders. In the
     # default setup, proposal weights stay frozen and the energy side is tuned.
     train_generator = build_generator_from_config(
@@ -439,6 +464,23 @@ def main() -> None:
     print(f"Best checkpoint: {best_checkpoint_path}")
     print(f"Final checkpoint: {final_checkpoint_path}")
 
+    return train_history, best_checkpoint_path
+
+
+def _evaluate_and_report(
+    config: WorkflowConfig,
+    device: str,
+    output_dir: Path,
+    test_records: list[tuple[str, str]],
+    validation_summary: dict[str, Any],
+    train_history: list[dict[str, Any]],
+    best_checkpoint_path: Path | None,
+    *,
+    selected_count: int,
+    train_count: int,
+    val_count: int,
+) -> None:
+    """Evaluate the selected checkpoint and report the completed epochs."""
     # Stage 5: compare a proposal-only baseline against a guided generator that
     # reloads the best learned energy weights from training.
     baseline_generator = build_generator_from_config(
@@ -506,9 +548,9 @@ def main() -> None:
         baseline_quality=baseline_quality,
         guided_quality=guided_quality,
         comparison_summary=comparison_summary,
-        selected_count=len(selected_records),
-        train_count=len(train_records),
-        val_count=len(val_records),
+        selected_count=selected_count,
+        train_count=train_count,
+        val_count=val_count,
         test_count=len(test_records),
         best_checkpoint_path=best_checkpoint_path,
     )
