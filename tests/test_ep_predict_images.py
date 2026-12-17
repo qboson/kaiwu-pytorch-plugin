@@ -31,6 +31,29 @@ def test_grayscale_row_major_and_shape(script, tmp_path):
         script.load_image(path)
 
 
+def test_local_image_replays_checkpoint_preprocessing(script, monkeypatch, tmp_path):
+    from PIL import Image
+
+    config = {"conv": False, "hidden": 4, "input_scale": 2, "crop": True, "normalize": True}
+    model = script._build_model(argparse.Namespace(**config))
+    ckpt = tmp_path / "crop.pt"
+    torch.save({"config": config, "state_dict": model.state_dict(), "eval_sampler": {}}, ckpt)
+    raw = torch.zeros((28, 28), dtype=torch.uint8)
+    raw[8:16, 17:20] = 128
+    path = tmp_path / "sample.png"
+    Image.fromarray(raw.numpy()).save(path)
+    expected = torch.from_numpy(script._prepare_features(raw.unsqueeze(0), crop=True, normalize=True))
+    seen = []
+    def check(net, inputs, _sampler):
+        torch.testing.assert_close(inputs, expected)
+        seen.append(True)
+        return [torch.ones(1, 4), torch.ones(1, 10)]
+    monkeypatch.setattr(type(model), "equilibrate", check)
+    monkeypatch.setattr(script, "SimulatedAnnealingOptimizer", lambda: object())
+    list(script.predict(ckpt, [path], "cpu"))
+    assert seen == [True]
+
+
 def test_checkpoint_cli_emits_predictions_in_input_order(script, tmp_path, monkeypatch, capsys):
     import json
     from PIL import Image

@@ -8,16 +8,17 @@ import numpy as np
 from PIL import Image
 import torch
 
-from train_mnist import _build_model, _readout, select_device, SimulatedAnnealingOptimizer
+from train_mnist import _build_model, _prepare_features, _readout, select_device, SimulatedAnnealingOptimizer
 
 
-def load_image(path):
-    """Use MNIST's row-major flattening and [0, 1] grayscale scale."""
+def load_image(path, *, crop=False, normalize=False):
+    """Apply the same grayscale preprocessing as the MNIST training loader."""
     with Image.open(path) as image:
         if image.size != (28, 28):
             raise ValueError(f"{path}: expected a 28x28 digit image, got {image.size}")
-        pixels = np.array(image.convert("L"), dtype=np.float32)
-    return torch.from_numpy(pixels.reshape(-1)).div_(255)
+        pixels = torch.from_numpy(np.array(image.convert("L"), dtype=np.uint8))
+    features = _prepare_features(pixels.unsqueeze(0), crop=crop, normalize=normalize)
+    return torch.from_numpy(features[0])
 
 
 @torch.no_grad()
@@ -30,7 +31,8 @@ def predict(checkpoint_path, images, device):
     model.eval()
     sampler = SimulatedAnnealingOptimizer(**checkpoint["eval_sampler"])
     for path in images:
-        inputs = load_image(path).unsqueeze(0).to(device)
+        inputs = load_image(path, crop=getattr(config, "crop", False),
+                            normalize=getattr(config, "normalize", False)).unsqueeze(0).to(device)
         states = model.equilibrate(inputs, sampler)
         yield {"path": str(path), "digit": int(_readout(model, states).item())}
 
