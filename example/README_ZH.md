@@ -1,5 +1,9 @@
 **语言版本**：[中文](README_ZH.md) | [English](README.md)
 
+### 环境准备
+
+在仓库根目录运行 `python -m pip install .`，即可安装与这份示例配套的 KPP。如果已安装兼容版本，按各示例的说明补装额外依赖即可。
+
 ### BoltzmannMachine 与 RestrictedBoltzmannMachine 的使用示例
 
 * `run_bm.py`：演示如何使用 `BoltzmannMachine` 类进行模型实例化、采样、目标函数计算和参数优化。适用于理解玻尔兹曼机（Boltzmann Machine）的基本训练流程，包括采样和梯度反向传播。
@@ -21,7 +25,7 @@
 
 详细说明请参见 `example/qdiffusion/README_ZH.md`。
 
----
+* `run_exact_likelihood.py`：通过 CPU 穷举双节点玻尔兹曼机的全部四种状态，验证 `BoltzmannMachine` 的精确似然梯度；这是对 `objective` 契约的数值检查，不是训练示例。
 
 ### 分类任务：手写数字识别
 
@@ -75,7 +79,7 @@ scipy
 通过`example/bm_generation/train_bm.ipynb`运行训练代码，通过`example/bm_generation/sample_bm.ipynb`运行测试代码
 **依赖**
 ```
-kaiwu==1.3.0
+kaiwu
 pandas
 matplotlib
 ```
@@ -93,14 +97,7 @@ matplotlib
 
 请通过 `example/qvae_mnist/train_qvae.ipynb` 运行该示例。
 
-详细说明请参见 `example/qvae_mnist/README.md`。
-
-**依赖项**
-
-```
-torchvision==0.22.0
-torchmetrics[image]
-```
+安装步骤见 [MNIST 示例](qvae_mnist/README.md#dependencies)。
 
 ---
 
@@ -115,13 +112,7 @@ torchmetrics[image]
 
 请通过 `example/qvae_mnist/train_qvae_classifier.ipynb` 运行该示例。
 
-详细说明请参见 `example/qvae_mnist/README.md`。
-
-**依赖项**
-
-```
-torchvision==0.22.0
-```
+安装步骤见 [MNIST 示例](qvae_mnist/README.md#dependencies)。
 ---
 
 ### 表征学习：基于 QVAE 的单细胞数据
@@ -153,4 +144,14 @@ scgraph
 
 ```
 pandas
+```
+
+### 均衡传播：MNIST 分类
+
+`example/ep_mnist/` 在 MNIST 上训练 ±1 自旋的均衡传播网络（支持 `EPConv2d` 卷积和 `EPLinear` 全连接两种结构），由 Kaiwu 模拟退火求解 Ising 矩阵，支持平方 one-hot 输出惩罚（`--output-penalty`）、裁剪标准化（`--crop --normalize`）、Adam 优化器及整批 GPU 加速。快速验证可使用 `--limit-train 20 --limit-eval 20`，并用 `--output-dir` 指定独立输出目录。命令与参考结果（测试准确率 >90%）见 [example/ep_mnist/README_ZH.md](ep_mnist/README_ZH.md)。
+
+**依赖项**
+
+```
+torchvision
 ```

@@ -1,5 +1,9 @@
 **Language Versions**: [中文](README_ZH.md) | [English](README.md)
 
+### Setup
+
+From the repository root, run `python -m pip install .` to use the KPP version that ships with these examples. If you already have a compatible KPP version, keep it and follow the individual example’s instructions for any extra dependencies.
+
 ### Examples of BoltzmannMachine and RestrictedBoltzmannMachine
 
 * `run_bm.py`: Demonstrates how to use the `BoltzmannMachine` class for model instantiation, sampling, objective function calculation, and parameter optimization. This is suitable for understanding the basic training workflow of a Boltzmann Machine, including sampling and gradient backpropagation.
@@ -7,13 +11,13 @@
 
 Both scripts showcase the complete steps of model initialization, sampling, objective function calculation, gradient descent, and parameter updating. They can serve as quick-start references for working with Boltzmann Machine-related models.
 
+* `run_exact_likelihood.py`: Verifies the exact likelihood gradient of `BoltzmannMachine` by CPU enumeration over all four states of a two-node model. It is a numerical check of the `objective` contract, not a training example.
+
 Run `python example/rbm_bars_and_stripes.py --seed 42` from the repository
 root after installing the plugin. This CPU example trains an RBM on synthetic
 binary bars and stripes using an enumerating sampler. It reports the exact
 probability mass on valid images and the mean negative log probability before
 and after training. Use `--side 3` for the larger pattern set.
-
----
 
 ### Q-Diffusion
 
@@ -33,6 +37,23 @@ simulated annealing, CIM or the Anderson baseline. See
 
 ```
 pandas
+```
+
+### Equilibrium Propagation
+
+`example/ep_mnist/` trains ±1-spin equilibrium-propagation networks (`EPConv2d`
+convolutional or `EPLinear` fully connected) on MNIST with Kaiwu simulated
+annealing, including squared one-hot output penalty (`--output-penalty`),
+preprocessing (`--crop --normalize`), Adam (`--optimizer adam`), and batched
+GPU acceleration. For a quick check, use `--limit-train 20 --limit-eval 20`
+with a separate `--output-dir`. See
+[example/ep_mnist/README.md](ep_mnist/README.md) for commands and reference
+results (>90% test accuracy).
+
+**Dependencies**
+
+```
+torchvision
 ```
 
 ---
@@ -98,7 +119,7 @@ Run the training script via `example/bm_generation/train_bm.ipynb`, and execute 
 
 **Dependencies**:
 ```text
-kaiwu==1.3.0
+kaiwu
 pandas
 matplotlib
 ```
@@ -116,14 +137,7 @@ This example demonstrates how to train and evaluate a Quantum Variational Autoen
 
 Run the example via `example/qvae_mnist/train_qvae.ipynb`.
 
-For details, see `example/qvae_mnist/README.md`.
-
-**Dependencies**
-
-```
-torchvision==0.22.0
-torchmetrics[image]
-```
+See the [MNIST example](qvae_mnist/README.md#dependencies) for installation.
 
 ---
 
@@ -138,12 +152,7 @@ This extended example demonstrates how pre-trained Q-VAE representations can be 
 
 Run the example via `example/qvae_mnist/train_qvae_classifier.ipynb`.
 
-For details, see `example/qvae_mnist/README.md`.
-
-**Dependencies**
-```
-torchvision==0.22.0
-```
+See the [MNIST example](qvae_mnist/README.md#dependencies) for installation.
 
 ---
 
