@@ -18,7 +18,7 @@ from sklearn.datasets import load_digits
 @pytest.fixture(params=["rbm", "dbn"])
 def digits_loader(request, monkeypatch):
     """Load the actual example entry points without training or sampling."""
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     if request.param == "rbm":
         path = root / "example/rbm_digits/rbm_digits.py"
     else:

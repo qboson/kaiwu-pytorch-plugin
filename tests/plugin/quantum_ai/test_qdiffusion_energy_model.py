@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 import torch
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../src")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../src")))
 
 from kaiwu.torch_plugin import EnergyModel
 
@@ -87,6 +87,28 @@ class TestEnergyModel(unittest.TestCase):
         )
         self.assertIsNotNone(visible_logits.grad)
         self.assertTrue(torch.all(visible_logits.grad > 0))
+
+
+    def test_base_scorer_reports_missing_implementation_or_bm(self):
+        """测试 EnergyModel.forward、score_visible_logits 和 sample_hidden_state 的错误分支。
+
+        测试方式:
+            创建裸 EnergyModel，分别用两枚 token 调评分入口，用零 logits 调 BM 相关入口。
+
+        预期结果:
+            未实现 score_conditioned 时抛出 NotImplementedError。
+            没有可见节点配置时，score_visible_logits 抛出包含 bm_num_visible 的 RuntimeError。
+            BM 和采样器均未配置时，sample_hidden_state 抛出包含 sampler 的 RuntimeError。
+        """
+        model = EnergyModel()
+        tokens = torch.tensor([[1, 2]])
+        with self.assertRaisesRegex(NotImplementedError, "score_conditioned"):
+            model(tokens, tokens, torch.ones_like(tokens, dtype=torch.bool))
+        logits = torch.zeros(1, 2)
+        with self.assertRaisesRegex(RuntimeError, "bm_num_visible"):
+            model.score_visible_logits(logits)
+        with self.assertRaisesRegex(RuntimeError, "sampler"):
+            model.sample_hidden_state(logits)
 
 
 if __name__ == "__main__":

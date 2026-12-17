@@ -6,8 +6,9 @@ import numpy as np
 import pytest
 import torch
 
-ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("ep_reference_tests", ROOT / "tests/test_equilibrium_propagation.py")
+spec = importlib.util.spec_from_file_location(
+    "ep_reference_tests", Path(__file__).with_name("test_equilibrium_propagation.py")
+)
 reference = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(reference)
 

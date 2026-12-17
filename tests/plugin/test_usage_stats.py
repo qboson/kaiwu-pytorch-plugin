@@ -11,8 +11,12 @@ Test focus:
 import os
 import sys
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'src'))
 
 
 def _get_us():
@@ -149,6 +153,31 @@ class TestStatsSwitch(unittest.TestCase):
             us = _get_us()
             us._ENV_STATS_CACHE = None
             self.assertFalse(us.is_usage_stats_enabled(), f"Failed for value: {val}")
+
+
+def test_context_restores_previous_source_after_nested_failure():
+    """测试 kpp_caller_context 在嵌套异常后是否恢复调用来源。
+
+    测试方式:
+        将初始来源设为 existing，依次进入 outer 和 inner 两层，然后在内层抛出 RuntimeError。
+
+    预期结果:
+        内层生效时来源为 inner；处理内层异常后恢复为 outer；离开外层后恢复为 existing。
+    """
+    usage_stats = _get_us()
+    context = SimpleNamespace(source="existing")
+    with (
+        patch.object(usage_stats, "_kpp_caller_context", context),
+        patch.object(usage_stats, "_is_stats_enabled", return_value=True),
+    ):
+        with usage_stats.kpp_caller_context("outer"):
+            # 内层失败后先恢复外层标记；退出外层后再恢复调用前的标记。
+            with pytest.raises(RuntimeError, match="solver failed"):
+                with usage_stats.kpp_caller_context("inner"):
+                    assert context.source == "inner"
+                    raise RuntimeError("solver failed")
+            assert context.source == "outer"
+        assert context.source == "existing"
 
 
 if __name__ == "__main__":

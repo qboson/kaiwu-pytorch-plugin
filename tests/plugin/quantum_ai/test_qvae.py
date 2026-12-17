@@ -9,10 +9,11 @@ import torch
 import sys
 import os
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../src")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../src")))
 
 from kaiwu.torch_plugin import RestrictedBoltzmannMachine
 from kaiwu.torch_plugin.qvae import QVAE
+from kaiwu.torch_plugin.qvae_dist_util import MixtureGeneric
 
 
 class DummyEncoder(torch.nn.Module):
@@ -158,6 +159,30 @@ class TestQVAE(unittest.TestCase):
             self.qvae(x)
         with self.assertRaises(ValueError):
             self.qvae.energy(x)
+
+
+def test_smoothed_posterior_density_and_log_ratio():
+    """测试 MixtureGeneric.log_prob_per_var 和 log_ratio。
+
+    测试方式:
+        将平滑系数设为 2，给定三组 logits 和样本位置，用截断指数分布的解析式独立计算密度。
+
+    预期结果:
+        逐变量对数概率等于混合密度的自然对数，对数密度比等于 2 × (2 × 样本值 - 1)。
+    """
+    logits = torch.tensor([[0., 1., -2.]])
+    samples = torch.tensor([[.1, .5, .8]])
+    beta = 2.
+    distribution = MixtureGeneric(logits, beta)
+    weight = logits.sigmoid()
+    # 两项分别对应原始和翻转后的截断指数分布，按伯努利概率加权。
+    normalization = beta / (1. - np.exp(-beta))
+    expected_density = normalization * (
+        (1. - weight) * torch.exp(-beta * samples)
+        + weight * torch.exp(-beta * (1. - samples))
+    )
+    torch.testing.assert_close(distribution.log_prob_per_var(samples), expected_density.log())
+    torch.testing.assert_close(distribution.log_ratio(samples), beta * (2. * samples - 1.))
 
 
 if __name__ == "__main__":

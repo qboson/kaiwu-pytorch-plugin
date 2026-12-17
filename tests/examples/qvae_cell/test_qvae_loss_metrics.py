@@ -25,7 +25,7 @@ class EnumeratingSampler:
 def model(request):
     """Use the real core loss, including its single-cell subclass inheritance."""
     if request.param == "cell":
-        path = Path(__file__).resolve().parents[1] / "example/qvae_cell/models.py"
+        path = Path(__file__).resolve().parents[3] / "example/qvae_cell/models.py"
         spec = importlib.util.spec_from_file_location("loss_metric_cell_models", path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)

@@ -3,7 +3,9 @@ import importlib.util
 from pathlib import Path
 import pytest
 
-spec = importlib.util.spec_from_file_location('ep_timing', Path(__file__).resolve().parents[1] / 'example/ep_mnist/device_timing.py')
+spec = importlib.util.spec_from_file_location(
+    'ep_timing', Path(__file__).resolve().parents[3] / 'example/ep_mnist/device_timing.py'
+)
 timing = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(timing)
 

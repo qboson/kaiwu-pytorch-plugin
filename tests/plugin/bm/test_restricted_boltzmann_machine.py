@@ -5,7 +5,7 @@ import numpy as np
 import sys
 import os
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../src")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../src")))
 from kaiwu.torch_plugin import RestrictedBoltzmannMachine as RBM
 
 
@@ -120,6 +120,37 @@ class TestRestrictedBoltzmannMachine(unittest.TestCase):
         s_hidden_grad = torch.rand(3, self.num_hidden, requires_grad=True)
         s_all_nograd = self.bm.get_visible(s_hidden_grad)
         self.assertFalse(s_all_nograd.requires_grad)
+
+
+    def test_clipped_biases_control_bernoulli_propagation(self):
+        """测试 RestrictedBoltzmannMachine.clip_parameters、get_hidden 和 get_visible。
+
+        测试方式:
+            构造 2 个可见节点和 2 个隐藏节点的 RBM。将耦合裁为 0、偏置裁到 [-100, 100]，
+            固定 CPU 随机种子后，在两个方向分别用全零状态做伯努利采样。
+
+        预期结果:
+            可见偏置为 [-100, 100]，隐藏偏置为 [100, -100]。
+            get_hidden 返回 [[0, 0, 1, 0]]，get_visible 返回 [[0, 1, 0, 0]]。
+        """
+        model = RBM(
+            2, 2, quadratic_coef=torch.full((2, 2), 2.),
+            linear_bias=torch.tensor([-200., 200., 200., -200.]), device="cpu",
+        )
+        model.clip_parameters((-100., 100.), (0., 0.))
+        torch.testing.assert_close(model.visible_bias, torch.tensor([-100., 100.]))
+        torch.testing.assert_close(model.hidden_bias, torch.tensor([100., -100.]))
+        # 裁剪后只剩正负偏置决定激活；采样也不应改变后续测试的随机状态。
+        with torch.random.fork_rng(devices=[]):
+            torch.random.default_generator.manual_seed(19)
+            torch.testing.assert_close(
+                model.get_hidden(torch.zeros(1, 2), bernoulli=True),
+                torch.tensor([[0., 0., 1., 0.]]),
+            )
+            torch.testing.assert_close(
+                model.get_visible(torch.zeros(1, 2), bernoulli=True),
+                torch.tensor([[0., 1., 0., 0.]]),
+            )
 
 
 if __name__ == "__main__":

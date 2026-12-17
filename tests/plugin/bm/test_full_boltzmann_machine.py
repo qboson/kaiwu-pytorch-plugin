@@ -5,7 +5,7 @@ import numpy as np
 import sys
 import os
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../src")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../src")))
 from kaiwu.torch_plugin import BoltzmannMachine as BM
 
 
@@ -199,6 +199,24 @@ class TestBoltzmannMachine(unittest.TestCase):
                 (self.bm(s) - self.bm(s2)).item(),
                 (-x @ ising_mat @ x.T - (-x2 @ ising_mat @ x2.T)).item(),
             )
+
+
+    def test_clip_parameters_and_split_bias(self):
+        """测试 BoltzmannMachine.clip_parameters、visible_bias 和 hidden_bias。
+
+        测试方式:
+            给 4 个节点设置偏置 [0, 1, 2, 3] 和固定耦合矩阵，再用两套范围裁剪。
+
+        预期结果:
+            偏置范围为 [-0.5, 1.5]，前两个偏置仍是 [0, 1]，后两个变为 [1.5, 1.5]。
+            耦合范围为 [-2, 2]，矩阵第一行从 [0, -1, -2, -3] 变为 [0, -1, -2, -2]。
+        """
+        self.bm.clip_parameters((-0.5, 1.5), (-2.0, 2.0))
+        torch.testing.assert_close(self.bm.visible_bias(2), torch.tensor([0., 1.]))
+        torch.testing.assert_close(self.bm.hidden_bias(2), torch.tensor([1.5, 1.5]))
+        torch.testing.assert_close(
+            self.bm.quadratic_coef[0], torch.tensor([0., -1., -2., -2.])
+        )
 
 
 if __name__ == "__main__":

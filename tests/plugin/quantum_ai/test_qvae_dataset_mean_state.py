@@ -9,7 +9,7 @@ import pytest
 import torch
 from torch import nn
 
-src_root = Path(__file__).resolve().parents[1] / "src"
+src_root = Path(__file__).resolve().parents[3] / "src"
 sys.path.insert(0, str(src_root))
 
 import kaiwu

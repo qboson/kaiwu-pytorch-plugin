@@ -226,7 +226,7 @@ sampler_sa = SimulatedAnnealingOptimizer()
 
 Congratulations on completing the quick start! For the next step:
 
-- **Beginner Course:** Check out the [KPP Tutorials](tutorials/index.md) for more practical application examples. Start with `tests/test_rbm.py` for basic execution, then follow `example/rbm_digits/rbm_digits.ipynb` for a full RBM training walkthrough.
+- **Beginner Course:** Check out the [KPP Tutorials](tutorials/index.md) for more practical application examples. Start with `tests/plugin/bm/test_restricted_boltzmann_machine.py` for basic execution, then follow `example/rbm_digits/rbm_digits.ipynb` for a full RBM training walkthrough.
 - **Intermediate Tutorial:** Explore generative modeling with fully connected Boltzmann Machines in `example/bm_generation/` (e.g., RNA sequence data augmentation), and learn feature learning & classification with RBM/DBN stacks.
 - **Advanced Case Study:** Dive into the Q-VAE (Quantum Variational Autoencoder) training pipeline and Q-Diffusion for discrete sequence generation, where a Boltzmann Machine serves as a learnable prior or energy-guided sampler.
 
@@ -234,7 +234,7 @@ Congratulations on completing the quick start! For the next step:
 
 | Level            | Resources                                                             | Description                       |
 | ---------------- | --------------------------------------------------------------------- | --------------------------------- |
-| **Beginner**     | `tests/test_rbm.py`, basic execution                                  | Basic RBM execution               |
+| **Beginner**     | `tests/plugin/bm/test_restricted_boltzmann_machine.py`, basic execution | Basic RBM execution               |
 |                  | `example/rbm_digits/rbm_digits.ipynb`, full RBM walkthrough           | Complete RBM training      |
 | **Intermediate** | `example/bm_generation/`, generative modeling with BMs (RNA sequence) | Generative modeling               |
 |                  | RBM & DBN: feature learning & classification                          | Feature learning & classification |
