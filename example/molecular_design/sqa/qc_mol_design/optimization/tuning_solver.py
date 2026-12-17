@@ -35,9 +35,9 @@ def reuse_exploration(Q, prepared, context):
     if len(matches) != 1:
         raise RuntimeError("Expected exactly one recorded exploration hardware pool")
     path, meta = matches[0]
-    saved = np.load(path.with_name("input.npz"))
-    np.testing.assert_array_equal(saved["qubo"], Q)
-    np.testing.assert_array_equal(saved["ising"], prepared["ising"])
+    with np.load(path.with_name("input.npz"), allow_pickle=False) as saved:
+        np.testing.assert_array_equal(saved["qubo"], Q)
+        np.testing.assert_array_equal(saved["ising"], prepared["ising"])
     raw = np.load(path.with_name("spins.npy"), allow_pickle=False)
     samples = _decode_cim_pool(raw, Q, len(Q), len(Q)+1)
     meta = {**meta, "cache_reused": True, "reused_from": str(path)}
@@ -49,25 +49,36 @@ def previous_batch(Q, prepared, context, repeats, encoding, seed):
     root = os.environ.get("QC_FIRST_BATCH_REUSE_DIR")
     if not root:
         return None
-    records = {}
-    for path in (Path(root) / "calls").glob("*/metadata.json"):
+    by_run = {}
+    for path in sorted((Path(root) / "calls").glob("*/metadata.json")):
         meta = json.loads(path.read_text())
-        records[meta["context"]] = (path, meta)
-    namespaces = set()
-    for repeat in range(repeats):
-        key = context + f"_rep{repeat}"
-        if key not in records:
-            return None
-        path, meta = records[key]
-        old = np.load(path.with_name("input.npz"))
-        encoded = encode_prepared(prepared, encoding, seed + repeat * 100000)
-        if not (np.array_equal(old["qubo"], Q) and
-                np.array_equal(old["ising"], physical_matrix(encoded["ising"], encoded))):
-            return None
-        namespaces.add(meta["run_id"])
-    if len(namespaces) != 1:
-        raise RuntimeError("Mixed run IDs in reusable batch")
-    return root, namespaces.pop()
+        run_id = meta.get("run_id")
+        if run_id is None:
+            continue
+        by_run.setdefault(run_id, {})[meta["context"]] = (path, meta)
+    matching_runs = []
+    for run_id in sorted(by_run):
+        records = by_run[run_id]
+        matched = True
+        for repeat in range(repeats):
+            key = context + f"_rep{repeat}"
+            if key not in records:
+                matched = False
+                break
+            path, _meta = records[key]
+            encoded = encode_prepared(prepared, encoding, seed + repeat * 100000)
+            with np.load(path.with_name("input.npz"), allow_pickle=False) as old:
+                if not (np.array_equal(old["qubo"], Q) and
+                        np.array_equal(old["ising"], physical_matrix(encoded["ising"], encoded))):
+                    matched = False
+                    break
+        if matched:
+            matching_runs.append(run_id)
+    if not matching_runs:
+        return None
+    if len(matching_runs) > 1:
+        raise RuntimeError("Multiple matching run IDs in reusable batch")
+    return root, matching_runs[0]
 
 
 def solve_tuning(Q, num_reads=10, num_sweeps=1000, initial_states=None, cim_prepared=None,
