@@ -81,7 +81,7 @@ The `num_output` parameter designates which visible units are "outputs" (e.g. la
 
 Together they provide the positive-phase statistics. The KL term contrasts these with the negative-phase free sample (`state_all`). The NCL term instead measures an energy consistency between the two positive-phase states, with the output columns zeroed — it needs no negative-phase sampling.
 
-All sampling runs on multiple workers: each batch is split across processes, so the two conditional samplings proceed in parallel. A cosine schedule with linear warmup stabilizes early training. All sampling operations stay inside the PyTorch computation graph, enabling end-to-end backpropagation.
+All sampling runs on multiple workers: each batch is split across processes, so the two conditional samplings proceed in parallel. A cosine schedule with linear warmup stabilizes early training. Sampling is a surrogate objective rather than a differentiable operation: positive- and negative-phase samples are drawn under ``torch.no_grad()`` and detached, then enter the objective as constant inputs. Gradients flow through the energy/objective to the model parameters (e.g., ``quadratic_coef`` and ``linear_bias``); the sampler itself does not participate in backpropagation.
 
 The sampler abstraction used here, i.e., swap SA ↔ CIM without touching the rest of the pipeline, is introduced in [Integrating Quantum Samplers into PyTorch](quantum_sampling_pytorch.md).
 

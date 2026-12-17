@@ -14,7 +14,8 @@ SHARED_FIELDS = (
 )
 OPTIONAL_CONFIG = {
     "nudging": "one-sided", "limit_train_eval": None, "initialized_from": None,
-    "stratified_split": False,
+    "stratified_split": False, "optimizer": "sgd", "output_penalty": 0.0,
+    "normalize": False, "crop": False, "sa_t0": 10.0, "sa_alpha": 0.9, "sa_size_limit": 4,
 }
 
 
