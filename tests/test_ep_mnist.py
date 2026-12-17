@@ -82,6 +82,8 @@ def test_training_and_checkpoint_evaluation(entry, monkeypatch, tmp_path, conv):
 @pytest.mark.parametrize("flag,value", [
     ("--epochs", "0"), ("--batch-size", "-1"), ("--beta", "nan"),
     ("--lr", "inf"), ("--input-scale", "0"), ("--split-seed", "-1"),
+    ("--sa-t0", "0.01"), ("--sa-t0", "-3"), ("--sa-t0", "nan"), ("--sa-t0", "inf"),
+    ("--sa-alpha", "0"), ("--sa-alpha", "1"), ("--sa-alpha", "1.01"), ("--sa-alpha", "nan"),
 ])
 def test_invalid_arguments_create_no_output(entry, monkeypatch, tmp_path, flag, value):
     """Reject invalid inputs before creating output or loading data."""
