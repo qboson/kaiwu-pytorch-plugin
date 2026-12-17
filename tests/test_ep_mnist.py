@@ -107,7 +107,8 @@ def test_init_from_uses_saved_weights_and_a_fresh_run(entry, monkeypatch, tmp_pa
     output = tmp_path / "warm"
     flags = ["train_mnist", "--output-dir", str(output), "--init-from", str(checkpoint),
              "--n-val", "2", "--limit-train", "4", "--hidden", "2", "--validation-only",
-             "--seed", "11"]
+             "--seed", "11", "--sa-t0", "21", "--sa-alpha", "0.83",
+             "--sa-size-limit", "7", "--optimizer", "adam"]
     monkeypatch.setattr(sys, "argv", flags)
     original = entry._build_model(entry._parse_args())
     with torch.no_grad():
@@ -126,6 +127,11 @@ def test_init_from_uses_saved_weights_and_a_fresh_run(entry, monkeypatch, tmp_pa
     summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
     assert saved["epoch"] == 1
     assert saved["config"]["seed"] == 11
+    assert saved["config"]["optimizer"] == "adam"
+    for key in ("train_sampler", "eval_sampler"):
+        assert saved[key]["initial_temperature"] == 21
+        assert saved[key]["alpha"] == 0.83
+        assert saved[key]["size_limit"] == 7
     assert summary["initialized_from"] == str(checkpoint)
 
 
@@ -145,3 +151,33 @@ def test_incompatible_initial_weights_leave_the_output_path_available(entry, mon
     with pytest.raises(RuntimeError, match="state_dict"):
         entry.main()
     assert not output.exists()
+
+
+def test_conv_penalty_crop_normalize_adam_round_trip(entry, monkeypatch, tmp_path):
+    """Exercise the convolutional one-hot penalty, preprocessing and Adam options."""
+    output = tmp_path / "train_conv"
+    options = [
+        "train_mnist", "--output-dir", str(output), "--validation-only",
+        "--n-val", "2", "--limit-train", "4", "--limit-eval", "2",
+        "--conv", "--channels", "1", "--output-penalty", "1.0",
+        "--crop", "--normalize", "--optimizer", "adam", "--lr", "0.001",
+        "--sa-t0", "20", "--sa-alpha", "0.9", "--sa-iterations", "2",
+        "--sa-size-limit", "6", "--epochs", "1", "--batch-size", "2",
+    ]
+    monkeypatch.setattr(sys, "argv", options)
+    entry.main()
+    summary = json.loads((output / "summary_conv.json").read_text())
+    assert summary["output_penalty"] == 1.0
+    assert summary["crop"] is True
+    assert summary["normalize"] is True
+    assert summary["optimizer"] == "adam"
+    assert summary["train_sampler"]["initial_temperature"] == 20.0
+    assert summary["train_sampler"]["size_limit"] == 6
+    evaluation = tmp_path / "eval_conv"
+    monkeypatch.setattr(
+        sys, "argv", ["train_mnist", "--evaluate", str(output / "checkpoint.pt"),
+                      "--output-dir", str(evaluation)]
+    )
+    entry.main()
+    restored = json.loads((evaluation / "evaluation.json").read_text())
+    assert restored["val_accuracy"] == summary["history"][-1]["val_accuracy"]
