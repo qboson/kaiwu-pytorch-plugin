@@ -13,6 +13,8 @@ python example/ep_mnist/train_mnist.py --device cuda --threads 1 --epochs 3 --se
 ```
 
 Use `--device cuda:N` to select a GPU and install the matching PyTorch CUDA wheel.
+The index must identify a visible GPU and survive parsing unchanged. An invalid
+index stops the run before creating its output directory.
 The default device is CPU and the default epoch count is one. Parameters are
 initialized on CPU before migration; TF32 is disabled. Set OMP_NUM_THREADS=1
 and MKL_NUM_THREADS=1 to reproduce the recorded thread configuration.

@@ -30,3 +30,14 @@ def test_cuda_request_never_silently_falls_back(monkeypatch):
     with pytest.raises(ValueError, match='unavailable'):
         timing.select_device('cuda')
     assert str(timing.select_device('cpu')) == 'cpu'
+
+
+def test_explicit_cuda_device_keeps_the_requested_index(monkeypatch):
+    """An invalid ordinal must never alias a different visible GPU."""
+    monkeypatch.setattr(timing.torch.cuda, 'is_available', lambda: True)
+    monkeypatch.setattr(timing.torch.cuda, 'device_count', lambda: 2)
+    assert str(timing.select_device('cuda')) == 'cuda'
+    assert str(timing.select_device('cuda:1')) == 'cuda:1'
+    for index in (2, 128, 255, 256, 257):
+        with pytest.raises(ValueError, match='index'):
+            timing.select_device(f'cuda:{index}')

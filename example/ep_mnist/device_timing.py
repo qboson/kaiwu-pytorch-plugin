@@ -25,6 +25,10 @@ def select_device(value):
     if device.type not in ('cpu', 'cuda'):
         raise ValueError('device must be cpu, cuda, or cuda:N')
     if device.type == 'cuda':
+        # Some PyTorch versions narrow the ordinal (cuda:256 becomes
+        # cuda:0, and cuda:255 loses its index). Never train on an alias.
+        if isinstance(value, str) and ':' in value and str(device) != value:
+            raise ValueError('CUDA device index is unavailable')
         if not torch.cuda.is_available():
             raise ValueError('CUDA requested but unavailable')
         if device.index is not None and device.index >= torch.cuda.device_count():
