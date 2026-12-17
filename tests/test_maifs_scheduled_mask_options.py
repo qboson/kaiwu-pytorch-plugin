@@ -6,7 +6,7 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
-from kaiwu.torch_plugin.maifs import FeatureSelectionWrapper, plugin
+from kaiwu.torch_plugin.aifs import FeatureSelectionWrapper, plugin
 
 
 def test_periodic_update_uses_diagonal_curvature_and_the_requested_sample_cap(monkeypatch):
