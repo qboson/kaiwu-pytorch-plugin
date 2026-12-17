@@ -648,7 +648,6 @@ def _solve_ising_sa(
 
 def _solve_ising_split_sa(
     ising_matrix: np.ndarray,
-    initial_binary: np.ndarray | None = None,
     target_precision: int = DEFAULT_CIM_TARGET_PRECISION,
     max_bits: int | None = DEFAULT_CIM_MAX_BITS,
     max_precision: int = DEFAULT_CIM_MAX_PRECISION,
@@ -657,18 +656,28 @@ def _solve_ising_split_sa(
     random_state: int = 0,
     **optimizer_kwargs: object,
 ) -> np.ndarray:
-    """Split Ising precision and solve locally with Kaiwu simulated annealing."""
-    matrix = np.asarray(ising_matrix, dtype=float)
-    if matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1]:
-        raise ValueError("ising_matrix must be a square matrix")
-    if not np.all(np.isfinite(matrix)):
+    """Split an Ising problem and solve it with Kaiwu simulated annealing.
+
+    Args:
+        ising_matrix: Square Ising objective with one auxiliary spin.
+        target_precision: Target precision after variable splitting.
+        max_bits: Maximum number of variables after splitting.
+        max_precision: Maximum source precision to try.
+        precision_step: Step size for the coarse precision search.
+        vote: Whether to use voting when restoring split variables.
+        random_state: Seed applied to NumPy before invoking the solver.
+        **optimizer_kwargs: Keyword arguments for the Kaiwu optimizer.
+
+    Returns:
+        The lowest-energy restored spin solution as a single-row array.
+
+    Raises:
+        ValueError: If the Ising objective contains non-finite values or the
+            precision settings are invalid.
+        RuntimeError: If no feasible split or solver solution is found.
+    """
+    if not np.all(np.isfinite(ising_matrix)):
         raise ValueError("ising_matrix must contain only finite values")
-    if initial_binary is not None:
-        binary = np.asarray(initial_binary, dtype=int)
-        if binary.ndim != 1 or binary.shape[0] != matrix.shape[0] - 1:
-            raise ValueError("initial_binary must match the QUBO variable size")
-        if not np.all((binary == 0) | (binary == 1)):
-            raise ValueError("initial_binary must contain only 0/1 values")
 
     explorer = PrecisionSplitExplorer(
         target_precision=target_precision,
@@ -676,7 +685,7 @@ def _solve_ising_split_sa(
         max_precision=max_precision,
         precision_step=precision_step,
     )
-    plan = explorer.search(_to_kaiwu_ising_matrix(matrix))
+    plan = explorer.search(_to_kaiwu_ising_matrix(ising_matrix))
     submit_matrix = np.asarray(np.round(plan.split_matrix), dtype=int)
 
     resolved_kwargs = {"size_limit": 1}
@@ -697,7 +706,7 @@ def _solve_ising_split_sa(
         np.asarray(explorer.restore_solution(row, vote=vote), dtype=int)
         for row in solutions
     ]
-    best = min(restored, key=lambda spins: float(spins @ matrix @ spins))
+    best = min(restored, key=lambda spins: float(spins @ ising_matrix @ spins))
     return best.reshape(1, -1)
 
 
@@ -840,7 +849,7 @@ def solve_qubo(
     Args:
         quadratic_matrix: QUBO quadratic term.
         linear_vector: QUBO linear term.
-        initial_state: Initial binary state used by local solvers.
+        initial_state: Binary state used as the starting point for local search.
         solver: Built-in solver name. Supported values are listed in
             ``AVAILABLE_SOLVERS``.
         **solver_kwargs: Solver-specific keyword arguments.
@@ -888,7 +897,6 @@ def solve_qubo(
             max_bits = split_kwargs.pop("max_bits", DEFAULT_CIM_MAX_BITS)
             spin_solutions = _solve_ising_split_sa(
                 ising_matrix,
-                initial_binary=initial_state,
                 target_precision=int(
                     split_kwargs.pop("target_precision", DEFAULT_CIM_TARGET_PRECISION)
                 ),
