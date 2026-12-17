@@ -19,6 +19,7 @@ def energy_model(matrix):
     import dimod
     matrix = np.asarray(matrix)
     if not (matrix.ndim == 2 and matrix.shape[0] == matrix.shape[1]
+            and matrix.shape[0] > 0
             and np.array_equal(matrix, matrix.T)
             and np.all(np.diag(matrix) == 0)
             and np.all(matrix == np.rint(matrix)) and abs(matrix).max() <= 8191):
@@ -96,12 +97,21 @@ def solve_budgeted(Q, num_reads, num_sweeps, cim_prepared):
             cached = cache.exists() and metadata.exists()
             if cached:
                 saved_meta = json.loads(metadata.read_text())
-                if saved_meta["seed"] != seed or saved_meta["sweeps"] != num_sweeps:
+                if (saved_meta.get("seed") != seed
+                        or saved_meta.get("sweeps") != num_sweeps
+                        or saved_meta.get("reads") != num_reads):
                     raise RuntimeError("Cached SQA parameters changed")
                 with np.load(cache, allow_pickle=False) as saved:
                     np.testing.assert_array_equal(saved["qubo"], Q)
                     np.testing.assert_array_equal(saved["physical_ising"], matrix)
-                    spins = saved["spins"].copy()
+                    if ("spin_gauge" not in saved
+                            or "spin_permutation" not in saved
+                            or not np.array_equal(saved["spin_gauge"], prepared["spin_gauge"])
+                            or not np.array_equal(saved["spin_permutation"], prepared["spin_permutation"])):
+                        raise RuntimeError("Cached SQA spin encoding changed")
+                    spins = np.asarray(saved["spins"]).copy()
+                if spins.shape != (num_reads, len(Q) + 1) or not np.isin(spins, (-1, 1)).all():
+                    raise RuntimeError("Cached SQA spin pool is malformed")
             else:
                 spins, hp, hd = sample_physical(matrix, num_reads, num_sweeps, seed)
                 temporary = cache.with_suffix(".tmp")
