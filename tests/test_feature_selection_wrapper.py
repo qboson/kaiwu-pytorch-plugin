@@ -4,6 +4,7 @@ import os
 import sys
 
 import numpy as np
+import pytest
 import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
@@ -27,6 +28,39 @@ if hasattr(kaiwu, "torch_plugin"):
 
 from kaiwu.torch_plugin import FeatureSelectionWrapper
 from kaiwu.torch_plugin.maifs import plugin
+
+
+@pytest.mark.parametrize("max_samples", [None, 2])
+@pytest.mark.parametrize("device", [
+    "cpu",
+    pytest.param("cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")),
+])
+def test_mask_update_with_reused_batch_storage(device, max_samples):
+    """Reusing a staging buffer must preserve every observed feature and target."""
+    def batches():
+        inputs = torch.zeros(2, 2, device=device)
+        targets = torch.zeros(2, 1, device=device)
+        inputs[0, 0], targets[0, 0] = 2, 3
+        yield inputs[:1], targets[:1]
+        inputs.zero_()
+        inputs[0, 1], targets[0, 0] = 1, 2
+        yield inputs, targets
+
+    layer = nn.Linear(2, 1, bias=False, device=device)
+    nn.init.ones_(layer.weight)
+    selector = FeatureSelectionWrapper(
+        layer, feature_dim=2, max_selected_features=1, lambda_reg=0.1
+    ).to(device)
+    loss = nn.MSELoss()
+    grad, hessian = selector.compute_mask_derivatives(batches(), loss, max_samples=max_samples)
+
+    # Only (2, 0) -> 3 and (0, 1) -> 2 contribute to the squared error.
+    count = 3 if max_samples is None else 2
+    np.testing.assert_allclose(grad, np.array([-4, -2]) / count)
+    np.testing.assert_allclose(hessian, np.diag([8, 2]) / count)
+    selected = selector.update_mask(batches(), loss, max_samples=max_samples)
+    np.testing.assert_array_equal(selected, [1, 0])
+    assert selector.selected_indices().tolist() == [0]
 
 
 def test_wrapper_applies_mask_before_base_model() -> None:
