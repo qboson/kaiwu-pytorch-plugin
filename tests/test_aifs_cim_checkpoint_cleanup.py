@@ -1,4 +1,4 @@
-"""Exercise CIM checkpoint ownership offline through public MAIFS calls."""
+"""Exercise CIM checkpoint ownership offline through public AIFS calls."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Event
@@ -10,7 +10,7 @@ import pytest
 import torch
 from torch import nn
 
-from kaiwu.torch_plugin.maifs import FeatureSelectionWrapper, qubo
+from kaiwu.torch_plugin.aifs import FeatureSelectionWrapper, qubo
 
 REAL_PRECISION_EXPLORER = qubo.PrecisionSplitExplorer
 

@@ -7,8 +7,8 @@ import pytest
 import torch
 from torch import nn
 
-from kaiwu.torch_plugin.maifs import FeatureSelectionWrapper
-from kaiwu.torch_plugin.maifs.qubo import solve_qubo
+from kaiwu.torch_plugin.aifs import FeatureSelectionWrapper
+from kaiwu.torch_plugin.aifs.qubo import solve_qubo
 
 
 def test_update_mask_accepts_a_binary_solver_with_options():
