@@ -43,6 +43,10 @@ free = model.equilibrate(inputs, sampler)
 nudged = model.equilibrate(inputs, sampler, targets, beta=2.0)
 ```
 
+A custom sampler can return a different number of candidates for each row.
+Every returned row must contain the model spins followed by its auxiliary
+spin. The sampler may reuse its NumPy output buffer on subsequent calls.
+
 ## Quick start (Kaiwu SA)
 
 Initialize your Kaiwu SDK license locally before running simulated annealing.
