@@ -55,6 +55,14 @@ warnings.filterwarnings("ignore")
 # Molecule helpers
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _trapezoid_integrate(y: np.ndarray, x: np.ndarray) -> float:
+    """Integrate y over x across NumPy 1.x (trapz) and NumPy 2.x (trapezoid)."""
+    integrate = getattr(np, "trapezoid", None)
+    if integrate is None:
+        integrate = getattr(np, "trapz")
+    return float(integrate(y, x))
+
+
 def _is_connected(adj: np.ndarray) -> bool:
     """Check if adjacency matrix represents a connected graph via BFS."""
     n = adj.shape[0]
@@ -1079,9 +1087,8 @@ class MolecularDesigner:
                 normalized_regret = (best_curve - final_fe) / (start_fe - final_fe)
             else:
                 normalized_regret = np.zeros_like(best_curve)
-            integrate = getattr(np, "trapezoid", np.trapz)
-            auc_best_fe = float(integrate(best_curve, time_axis))
-            auc_normalized_regret = float(integrate(normalized_regret, time_axis))
+            auc_best_fe = _trapezoid_integrate(best_curve, time_axis)
+            auc_normalized_regret = _trapezoid_integrate(normalized_regret, time_axis)
             for row, regret in zip(trajectory, normalized_regret):
                 row["normalized_best_fe_regret"] = float(regret)
                 row["best_free_energy"] = final_fe
