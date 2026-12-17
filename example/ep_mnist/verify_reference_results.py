@@ -1,4 +1,4 @@
-"""Check retained MNIST result hashes and the published CPU error curve."""
+"""Check retained MNIST result hashes and published training curves."""
 
 import argparse
 import csv
@@ -15,11 +15,31 @@ ARCHIVED_FILES = (
     "ep-full-cuda/device_report.json",
     "bp-full-cpu/summary.json",
 )
-CURVE_COLUMNS = ["model", "epoch", "train_error", "val_error"]
+CPU_COLUMNS = ["model", "epoch", "train_error", "val_error"]
+CONV_COLUMNS = ["model", "epoch", "train_accuracy", "test_accuracy"]
 
 
 def _read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _expected_curve(reference_dir, columns):
+    if columns == CONV_COLUMNS:
+        runs = _read_json(reference_dir / "ep-conv-sa/summary.json")["runs"]
+        return {
+            (run["name"], str(row["epoch"])): (row["train_accuracy"], row["test_accuracy"])
+            for run in runs for row in run["history"]
+        }
+    if columns != CPU_COLUMNS:
+        raise ValueError("curve file has unexpected columns")
+    expected = {}
+    for model, folder in (("CPU EP", "ep-full-cpu"), ("CPU BP", "bp-full-cpu")):
+        summary = _read_json(reference_dir / folder / "summary.json")
+        for epoch in summary["history"]:
+            expected[model, str(epoch["epoch"])] = (
+                1 - epoch["train_accuracy"], 1 - epoch["val_accuracy"]
+            )
+    return expected
 
 
 def verify_reference_results(reference_dir, curve_path):
@@ -32,24 +52,15 @@ def verify_reference_results(reference_dir, curve_path):
         if digest != manifest[filename]["sha256"]:
             raise ValueError(f"SHA-256 mismatch for {filename}")
 
-    expected = {}
-    for model, folder in (("CPU EP", "ep-full-cpu"), ("CPU BP", "bp-full-cpu")):
-        summary = _read_json(reference_dir / folder / "summary.json")
-        for epoch in summary["history"]:
-            expected[model, str(epoch["epoch"])] = (
-                1 - epoch["train_accuracy"], 1 - epoch["val_accuracy"]
-            )
-
     seen = set()
     with curve_path.open(encoding="utf-8", newline="") as stream:
         rows = csv.DictReader(stream)
-        if rows.fieldnames != CURVE_COLUMNS:
-            raise ValueError(f"{curve_path.name} has unexpected columns")
+        expected = _expected_curve(reference_dir, rows.fieldnames)
         for row in rows:
             key = row["model"], row["epoch"]
             if None in row or key not in expected or key in seen:
                 raise ValueError(f"unexpected or duplicate curve row: {key}")
-            for column, value in zip(CURVE_COLUMNS[2:], expected[key]):
+            for column, value in zip(rows.fieldnames[2:], expected[key]):
                 if row[column] is None or not math.isclose(
                     float(row[column]), value, rel_tol=0, abs_tol=1e-12
                 ):

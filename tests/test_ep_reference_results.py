@@ -19,7 +19,7 @@ def verify(*args):
 def test_committed_reference_data_passes():
     result = verify()
     assert result.returncode == 0, result.stderr
-    assert "5 archive hashes and 6 curve rows" in result.stdout
+    assert "5 archive hashes and 42 curve rows" in result.stdout
 
 
 def test_changed_summary_fails_hash_check(tmp_path):
@@ -34,8 +34,9 @@ def test_changed_summary_fails_hash_check(tmp_path):
 def test_changed_error_fails_curve_check(tmp_path):
     curves = tmp_path / "curve.csv"
     rows = CURVES.read_text(encoding="utf-8").splitlines()
-    rows[1] = "CPU EP,1,0.01,0.12"
+    model, epoch, _, accuracy = rows[1].split(",")
+    rows[1] = ",".join((model, epoch, "0.01", accuracy))
     curves.write_text("\n".join(rows), encoding="utf-8")
     result = verify("--curves", curves)
     assert result.returncode == 1
-    assert "train_error differs" in result.stderr
+    assert "train_accuracy differs" in result.stderr
