@@ -1,4 +1,4 @@
-"""Check the exact MAIFS reference against an independent enumeration."""
+"""Check the exact AIFS reference against an independent enumeration."""
 
 from itertools import product
 
@@ -8,7 +8,7 @@ import torch
 from torch import nn
 
 from kaiwu.torch_plugin import FeatureSelectionWrapper
-from kaiwu.torch_plugin.maifs.qubo import solve_qubo
+from kaiwu.torch_plugin.aifs.qubo import solve_qubo
 
 
 @pytest.mark.parametrize("size", [3, 6, 11])
