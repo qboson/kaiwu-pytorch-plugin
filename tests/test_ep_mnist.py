@@ -102,12 +102,15 @@ def test_stratified_setting_is_restored_for_evaluation(entry, monkeypatch, tmp_p
     monkeypatch.setattr(entry, "_split_indices", record)
     run = tmp_path / "training"
     monkeypatch.setattr(sys, "argv", ["train", "--output-dir", str(run), "--validation-only",
-                                      "--n-val", "3", "--hidden", "2", "--stratified-split"])
+                                      "--n-val", "3", "--hidden", "2", "--stratified-split",
+                                      "--crop", "--normalize"])
     entry.main()
     monkeypatch.setattr(sys, "argv", ["eval", "--evaluate", str(run / "checkpoint.pt"),
                                       "--output-dir", str(tmp_path / "eval")])
     entry.main()
     assert seen == [True, True]
+    saved = torch.load(run / "checkpoint.pt", weights_only=True)["config"]
+    assert saved["stratified_split"] and saved["crop"] and saved["normalize"]
 
 
 @pytest.mark.parametrize("flag,value", [
@@ -131,3 +134,33 @@ def test_training_refuses_existing_output(entry, monkeypatch, tmp_path):
     with pytest.raises(FileExistsError):
         entry.main()
     assert marker.read_text() == "original"
+
+
+def test_conv_penalty_crop_normalize_adam_round_trip(entry, monkeypatch, tmp_path):
+    """Exercise the convolutional one-hot penalty, preprocessing and Adam options."""
+    output = tmp_path / "train_conv"
+    options = [
+        "train_mnist", "--output-dir", str(output), "--validation-only",
+        "--n-val", "2", "--limit-train", "4", "--limit-eval", "2",
+        "--conv", "--channels", "1", "--output-penalty", "1.0",
+        "--crop", "--normalize", "--optimizer", "adam", "--lr", "0.001",
+        "--sa-t0", "20", "--sa-alpha", "0.9", "--sa-iterations", "2",
+        "--sa-size-limit", "6", "--epochs", "1", "--batch-size", "2",
+    ]
+    monkeypatch.setattr(sys, "argv", options)
+    entry.main()
+    summary = json.loads((output / "summary_conv.json").read_text())
+    assert summary["output_penalty"] == 1.0
+    assert summary["crop"] is True
+    assert summary["normalize"] is True
+    assert summary["optimizer"] == "adam"
+    assert summary["train_sampler"]["initial_temperature"] == 20.0
+    assert summary["train_sampler"]["size_limit"] == 6
+    evaluation = tmp_path / "eval_conv"
+    monkeypatch.setattr(
+        sys, "argv", ["train_mnist", "--evaluate", str(output / "checkpoint.pt"),
+                      "--output-dir", str(evaluation)]
+    )
+    entry.main()
+    restored = json.loads((evaluation / "evaluation.json").read_text())
+    assert restored["val_accuracy"] == summary["history"][-1]["val_accuracy"]
