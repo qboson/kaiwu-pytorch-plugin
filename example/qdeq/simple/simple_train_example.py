@@ -40,6 +40,24 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def _train_epoch(model, loader, optimizer, max_batches: int) -> float:
+    """Train on the selected batches and report MSE over their target elements."""
+    squared_error, elements = 0.0, 0
+    for batch, (history, target) in enumerate(loader):
+        if batch >= max_batches:
+            break
+        loss = torch.nn.functional.mse_loss(model(history), target)
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+        # The final ETTh1 batch can be as small as a single window.
+        squared_error += loss.item() * target.numel()
+        elements += target.numel()
+    if not elements:
+        raise ValueError("No training batches processed. Check the data and --max-train-batches.")
+    return squared_error / elements
+
+
 def main() -> None:
     """Runs the example."""
     args = parse_args()
@@ -51,19 +69,12 @@ def main() -> None:
 
     for epoch in range(1, args.epochs + 1):
         model.train()
-        start, losses = time.perf_counter(), []
-        for batch, (history, target) in enumerate(loaders["train"]):
-            if batch >= args.max_train_batches:
-                break
-            loss = torch.nn.functional.mse_loss(model(history), target)
-            optimizer.zero_grad()
-            loss.backward()
-            optimizer.step()
-            losses.append(loss.item())
+        start = time.perf_counter()
+        train_mse = _train_epoch(model, loaders["train"], optimizer, args.max_train_batches)
         stats = model.deq.get_last_stats()
         val = evaluate(model, loaders["val"])
         print(
-            f"epoch {epoch}: train mse {sum(losses) / len(losses):.4f} | val mse {val['mse']:.4f} "
+            f"epoch {epoch}: train mse {train_mse:.4f} | val mse {val['mse']:.4f} "
             f"mae {val['mae']:.4f} | forward steps {stats['forward_nstep']} "
             f"backward steps {stats['backward_nstep']} | {time.perf_counter() - start:.0f}s"
         )
