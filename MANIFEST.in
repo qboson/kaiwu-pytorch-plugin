@@ -12,6 +12,7 @@ include pylintrc
 
 recursive-include kaiwu *.py
 recursive-include tests *.py
+recursive-include docs/source *.md
 recursive-include example *.py *.ipynb
 
 global-exclude *.pyc
