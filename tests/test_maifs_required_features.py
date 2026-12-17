@@ -1,4 +1,4 @@
-"""Required MAIFS features affect the reduced objective and remain selected."""
+"""Required AIFS features affect the reduced objective and remain selected."""
 
 from itertools import product
 
@@ -8,7 +8,7 @@ import torch
 from torch import nn
 
 from kaiwu.torch_plugin import FeatureSelectionWrapper
-from kaiwu.torch_plugin.maifs import plugin
+from kaiwu.torch_plugin.aifs import plugin
 
 
 def test_required_feature_is_substituted_into_solver_objective(monkeypatch):
