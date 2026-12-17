@@ -3,6 +3,8 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 """Restricted Boltzmann Machine"""
+from contextlib import nullcontext
+
 import torch
 from .abstract_boltzmann_machine import AbstractBoltzmannMachine
 
@@ -86,9 +88,23 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
                 device=self.device,
             )
             s_all[:, : self.num_visible] = s_visible
-            prob = torch.sigmoid(
-                s_visible @ self.quadratic_coef + self.linear_bias[self.num_visible :]
-            )
+            # A later objective in the same autocast region needs a
+            # differentiable cast of the shared weight and input.
+            device_type = s_visible.device.type
+            cast_context = nullcontext()
+            if (
+                not requires_grad
+                and torch.amp.autocast_mode.is_autocast_available(device_type)
+                and torch.is_autocast_enabled(device_type)
+                and torch.is_autocast_cache_enabled()
+            ):
+                cast_context = torch.autocast(
+                    device_type, dtype=torch.get_autocast_dtype(device_type), cache_enabled=False
+                )
+            with cast_context:
+                prob = torch.sigmoid(
+                    s_visible @ self.quadratic_coef + self.linear_bias[self.num_visible :]
+                )
             if bernoulli:
                 s_all[:, self.num_visible :] = (prob > torch.rand_like(prob)).float()
             else:
