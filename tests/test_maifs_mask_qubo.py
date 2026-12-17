@@ -1,11 +1,11 @@
-"""Inspect the same objective that MAIFS sends to its configured solver."""
+"""Inspect the same objective that AIFS sends to its configured solver."""
 
 import numpy as np
 import torch
 from torch import nn
 
 from kaiwu.torch_plugin import FeatureSelectionWrapper
-from kaiwu.torch_plugin.maifs import plugin
+from kaiwu.torch_plugin.aifs import plugin
 
 
 def test_build_mask_qubo_returns_the_actual_objective_without_solving(monkeypatch):
