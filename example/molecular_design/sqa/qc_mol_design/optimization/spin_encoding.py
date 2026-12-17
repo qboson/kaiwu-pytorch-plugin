@@ -20,6 +20,17 @@ def physical_matrix(logical, prepared):
     return np.asarray(logical)[np.ix_(permutation, permutation)] * np.outer(gauge, gauge)
 
 
+def physical_spins(logical, prepared):
+    logical = np.asarray(logical)
+    was_1d = logical.ndim == 1
+    logical_2d = np.atleast_2d(logical)
+    n = logical_2d.shape[1]
+    permutation = prepared.get("spin_permutation", np.arange(n))
+    gauge = prepared.get("spin_gauge", np.ones(n, dtype=int))
+    physical = logical_2d[:, permutation] * gauge
+    return physical[0] if was_1d else physical
+
+
 def logical_spins(physical, prepared):
     physical = np.atleast_2d(physical)
     n = physical.shape[1]
