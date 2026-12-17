@@ -78,11 +78,22 @@ Kaiwu SA 在 MNIST 官方 10,000 张测试图像上的结果如下。
 | `EPConv2d`（8 通道，512-10，Kaiwu SA） | 522 | `output_penalty=1.0`、裁剪+标准化、Adam（`lr=0.001`）、20k 训练、20 轮 | **90.21%** |
 | `EPLinear`（784-128-10，Kaiwu SA） | 138 | SGD（`lr=0.05`）、55k 训练、3 轮 | **90.30%** |
 
+表中三组卷积实验均使用 `beta=2.0`，每个温度下的迭代次数依次为 30、25 和 20。12 通道模型的降温系数为 0.92。
+
 [EPIC-CIM 论文](https://arxiv.org/html/2607.16271v1)表 1 和第 3.2 节报告，使用全部 60,000 张 MNIST 训练图像时，测试准确率为 **92.32% ± 0.37%**。第 3.3 节的 14 位精度真机实验使用 1,000 张训练图像和 100 张测试图像，准确率为 **91%**。真机实验与上表 SA 实验的测试集规模不同，准确率不宜直接比较。
 
 `EquilibriumPropagation.equilibrate` 内部采用整批局域场构造、`int8` 候选自旋传输及设备端参考自旋解码与按层稀疏评分。
 
+不计求解时间，RTX 3060 相对单线程 CPU 在 12 通道模型上的加速比为 **1.20 倍**，在两个三层模型（`Conv16-512-10` 和 `Linear 784-512-256-10`）上为 **1.35～1.97 倍**。
+测试共使用 2,048 个样本，每批 64 个，每个样本取 1 个候选解。
+
 ![Kaiwu SA 在 MNIST 上的卷积 EP 测试准确率收敛曲线](../../docs/_static/ep-mnist/training_curves.png)
 
 [逐轮 CSV](../../docs/_static/ep-mnist/training_curves.csv) ·
-[参考结果与来源](reference_results/README.md) · [验证说明](../../tests/README.validation.md)
+[参考结果与来源](reference_results/)
+
+在仓库根目录运行以下命令，可根据[卷积实验记录](reference_results/ep-conv-sa/summary.json)重新生成曲线图和 CSV 文件。
+
+```sh
+python example/ep_mnist/plot_reference_results.py --output-dir docs/_static/ep-mnist
+```

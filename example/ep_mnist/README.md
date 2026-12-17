@@ -92,6 +92,9 @@ Kaiwu SA results on the official 10,000-image MNIST test set:
 | `EPConv2d` (8 ch, 512-10, Kaiwu SA) | 522 | `output_penalty=1.0`, crop + normalize, Adam (`lr=0.001`), 20k train, 20 epochs | **90.21%** |
 | `EPLinear` (784-128-10, Kaiwu SA) | 138 | SGD (`lr=0.05`), 55k train, 3 epochs | **90.30%** |
 
+The three convolutional runs used `beta=2.0` and 30, 25, and 20 iterations
+per temperature, respectively. The 12-channel run used `--sa-alpha 0.92`.
+
 [EPIC-CIM](https://arxiv.org/html/2607.16271v1) reports **92.32% ± 0.37%**
 test accuracy with all 60,000 MNIST training images (Table 1 and Section 3.2).
 The separate 14-bit hardware experiment used 1,000 training images and 100
@@ -102,8 +105,19 @@ official 10,000-image test set, so the hardware result is not directly comparabl
 transfers candidate spins as `int8`, and performs gauge decoding and layerwise
 candidate scoring on the model device.
 
+Excluding solver time, the RTX 3060 achieved a **1.20×** speedup over a
+single CPU thread on the 12-channel model and **1.35×–1.97×** on the
+three-layer models (`Conv16-512-10` and `Linear 784-512-256-10`).
+The benchmark used 2,048 samples, a batch size of 64 and one candidate per sample.
+
 ![Kaiwu SA convolutional EP test accuracy on MNIST](../../docs/_static/ep-mnist/training_curves.png)
 
 [Per-epoch CSV](../../docs/_static/ep-mnist/training_curves.csv) ·
-[Reference summaries and provenance](reference_results/README.md) ·
-[Validation](../../tests/README.validation.md)
+[Reference summaries and provenance](reference_results/)
+
+Run the following command from the repository root to regenerate the plot
+and CSV from the [convolutional results](reference_results/ep-conv-sa/summary.json).
+
+```sh
+python example/ep_mnist/plot_reference_results.py --output-dir docs/_static/ep-mnist
+```

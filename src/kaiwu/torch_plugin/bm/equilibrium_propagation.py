@@ -53,10 +53,13 @@ class EPLinear(nn.Module):
         self.out_features = int(out_features)
         limit = 1.0 / math.sqrt(self.in_features)
         self.weight = nn.Parameter(
-            torch.empty(self.in_features, self.out_features, dtype=dtype, device=device)
-            .uniform_(-limit, limit)
+            torch.empty(
+                self.in_features, self.out_features, dtype=dtype, device=device
+            ).uniform_(-limit, limit)
         )
-        self.bias = nn.Parameter(torch.zeros(self.out_features, dtype=dtype, device=device))
+        self.bias = nn.Parameter(
+            torch.zeros(self.out_features, dtype=dtype, device=device)
+        )
 
     def drive(self, previous: torch.Tensor) -> torch.Tensor:
         """Return ``previous @ weight`` for rows of shape ``(B, in_features)``."""
@@ -128,7 +131,9 @@ class EPConv2d(nn.Module):
                 device=device,
             ).uniform_(-limit, limit)
         )
-        self.bias = nn.Parameter(torch.zeros(int(out_channels), dtype=dtype, device=device))
+        self.bias = nn.Parameter(
+            torch.zeros(int(out_channels), dtype=dtype, device=device)
+        )
 
     def drive(self, previous: torch.Tensor) -> torch.Tensor:
         """Convolve rows of shape ``(B, in_features)`` and flatten the result."""
@@ -146,7 +151,9 @@ class EPConv2d(nn.Module):
         The convolution is linear, so applying it to the identity basis gives
         its dense matrix.
         """
-        basis = torch.eye(self.in_features, dtype=self.weight.dtype, device=self.weight.device)
+        basis = torch.eye(
+            self.in_features, dtype=self.weight.dtype, device=self.weight.device
+        )
         return self.drive(basis)
 
     def bias_vector(self) -> torch.Tensor:
@@ -192,7 +199,9 @@ class EquilibriumPropagation(nn.Module):
         if layers is None:
             sizes = tuple(int(size) for size in layer_sizes)
             if len(sizes) < 2 or any(size <= 0 for size in sizes):
-                raise ValueError(f"layer_sizes needs at least two positive widths, got {sizes}")
+                raise ValueError(
+                    f"layer_sizes needs at least two positive widths, got {sizes}"
+                )
             layers = [
                 EPLinear(fan_in, fan_out, device=device, dtype=dtype)
                 for fan_in, fan_out in zip(sizes[:-1], sizes[1:])
@@ -210,7 +219,9 @@ class EquilibriumPropagation(nn.Module):
             layer.out_features for layer in self.layers
         )
 
-    def energy(self, inputs: torch.Tensor, states: Sequence[torch.Tensor]) -> torch.Tensor:
+    def energy(
+        self, inputs: torch.Tensor, states: Sequence[torch.Tensor]
+    ) -> torch.Tensor:
         """Return ``E`` for each row.
 
         Args:
@@ -224,14 +235,18 @@ class EquilibriumPropagation(nn.Module):
         total = inputs.new_zeros(inputs.shape[0])
         previous = inputs
         for layer, state in zip(self.layers, states):
-            total = total - (state * (layer.drive(previous) + layer.bias_vector())).sum(-1)
+            total = total - (state * (layer.drive(previous) + layer.bias_vector())).sum(
+                -1
+            )
             previous = state
         if self.output_penalty > 0.0:
             residual = states[-1].sum(dim=-1) + (self.layer_sizes[-1] - 2)
             total = total + self.output_penalty * residual.square()
         return total
 
-    def forward(self, inputs: torch.Tensor, states: Sequence[torch.Tensor]) -> torch.Tensor:
+    def forward(
+        self, inputs: torch.Tensor, states: Sequence[torch.Tensor]
+    ) -> torch.Tensor:
         """Compute the free energy. Same as :meth:`energy`."""
         return self.energy(inputs, states)
 
@@ -248,7 +263,10 @@ class EquilibriumPropagation(nn.Module):
         matrix[size, out] -= bias_term
 
     def ising_matrix(
-        self, inputs: torch.Tensor, target: torch.Tensor | None = None, beta: float = 0.0
+        self,
+        inputs: torch.Tensor,
+        target: torch.Tensor | None = None,
+        beta: float = 0.0,
     ) -> np.ndarray:
         """Return the Ising matrix of one sample, auxiliary spin last.
 
@@ -316,7 +334,15 @@ class EquilibriumPropagation(nn.Module):
         with torch.no_grad():
             template = np.zeros((size + 1, size + 1), dtype=np.float64)
             for index in range(1, len(self.layers)):
-                block = 0.5 * self.layers[index].coupling().detach().to(torch.float64).cpu().numpy()
+                block = (
+                    0.5
+                    * self.layers[index]
+                    .coupling()
+                    .detach()
+                    .to(torch.float64)
+                    .cpu()
+                    .numpy()
+                )
                 rows = slice(starts[index - 1], starts[index])
                 cols = slice(starts[index], starts[index + 1])
                 template[rows, cols] = block
@@ -324,11 +350,13 @@ class EquilibriumPropagation(nn.Module):
             if self.output_penalty > 0.0:
                 classes = self.layer_sizes[-1]
                 out = slice(size - classes, size)
-                template[out, out] -= self.output_penalty * (1.0 - np.eye(classes, dtype=np.float64))
+                template[out, out] -= self.output_penalty * (
+                    1.0 - np.eye(classes, dtype=np.float64)
+                )
 
-            base_bias = torch.cat([layer.bias_vector().detach() for layer in self.layers]).to(
-                device=device, dtype=dtype
-            )
+            base_bias = torch.cat(
+                [layer.bias_vector().detach() for layer in self.layers]
+            ).to(device=device, dtype=dtype)
             fields = (0.5 * base_bias).unsqueeze(0).expand(inputs.shape[0], -1).clone()
             first = self.layers[0]
             drives = first.drive(inputs.to(device=device, dtype=dtype)).detach()
@@ -339,7 +367,9 @@ class EquilibriumPropagation(nn.Module):
             if beta > 0.0:
                 classes = self.layer_sizes[-1]
                 target_tensor = (
-                    target.detach().to(device=device, dtype=dtype).reshape(inputs.shape[0], -1)
+                    target.detach()
+                    .to(device=device, dtype=dtype)
+                    .reshape(inputs.shape[0], -1)
                 )
                 fields[:, -classes:].add_(target_tensor, alpha=0.5 * beta)
             fields_cpu = fields.to(torch.float64).cpu().numpy()
@@ -354,16 +384,24 @@ class EquilibriumPropagation(nn.Module):
         """Decode the auxiliary gauge and rank batch candidate pools on device."""
         with torch.no_grad():
             if counts is None:
-                raw_tensor = torch.as_tensor(raw, dtype=torch.int8, device=fields.device)
-                candidates = (raw_tensor[..., :-1] * raw_tensor[..., -1:]).to(fields.dtype)
+                raw_tensor = torch.as_tensor(
+                    raw, dtype=torch.int8, device=fields.device
+                )
+                candidates = (raw_tensor[..., :-1] * raw_tensor[..., -1:]).to(
+                    fields.dtype
+                )
                 batch, k, width = candidates.shape
                 if k == 1:
                     return candidates.squeeze(1)
-                scores = (2.0 * (candidates * fields.unsqueeze(1)).sum(dim=-1)).reshape(-1)
+                scores = (2.0 * (candidates * fields.unsqueeze(1)).sum(dim=-1)).reshape(
+                    -1
+                )
                 flat = candidates.reshape(batch * k, width)
             else:
                 all_raw = np.concatenate(raw, axis=0)
-                raw_tensor = torch.as_tensor(all_raw, dtype=torch.int8, device=fields.device)
+                raw_tensor = torch.as_tensor(
+                    all_raw, dtype=torch.int8, device=fields.device
+                )
                 flat = (raw_tensor[:, :-1] * raw_tensor[:, -1:]).to(fields.dtype)
                 row_idx = torch.as_tensor(
                     np.repeat(np.arange(len(counts)), counts), device=fields.device
@@ -372,9 +410,10 @@ class EquilibriumPropagation(nn.Module):
             layer_states = torch.split(flat, list(self.layer_sizes[1:]), dim=1)
             for index in range(1, len(self.layers)):
                 scores.add_(
-                    (self.layers[index].drive(layer_states[index - 1]) * layer_states[index]).sum(
-                        dim=1
-                    )
+                    (
+                        self.layers[index].drive(layer_states[index - 1])
+                        * layer_states[index]
+                    ).sum(dim=1)
                 )
             if self.output_penalty > 0.0:
                 scores.sub_(self.output_penalty * layer_states[-1].sum(dim=1).square())
@@ -416,9 +455,14 @@ class EquilibriumPropagation(nn.Module):
                 Ising matrix size.
         """
         batch_size = inputs.shape[0]
-        shared = type(self).ising_matrix is EquilibriumPropagation.ising_matrix and batch_size > 0
+        shared = (
+            type(self).ising_matrix is EquilibriumPropagation.ising_matrix
+            and batch_size > 0
+        )
         if shared:
-            template, fields, fields_cpu = self._batch_ising_components(inputs, target, beta)
+            template, fields, fields_cpu = self._batch_ising_components(
+                inputs, target, beta
+            )
             width = template.shape[0]
             ising_mat = template.copy()
             buffer: np.ndarray | None = None
@@ -437,7 +481,9 @@ class EquilibriumPropagation(nn.Module):
                 if pools is not None:
                     pools.append(spins)
                 elif buffer is None:
-                    buffer = np.empty((batch_size, spins.shape[0], width), dtype=np.int8)
+                    buffer = np.empty(
+                        (batch_size, spins.shape[0], width), dtype=np.int8
+                    )
                     buffer[0] = spins
                 elif spins.shape[0] == buffer.shape[1]:
                     buffer[index] = spins
@@ -447,7 +493,9 @@ class EquilibriumPropagation(nn.Module):
             if pools is None:
                 states = self._select_best_candidates(buffer, fields)
             else:
-                states = self._select_best_candidates(pools, fields, [len(p) for p in pools])
+                states = self._select_best_candidates(
+                    pools, fields, [len(p) for p in pools]
+                )
             return list(torch.split(states, list(self.layer_sizes[1:]), dim=1))
 
         rows: list[np.ndarray] = []
@@ -457,7 +505,11 @@ class EquilibriumPropagation(nn.Module):
             with kpp_caller_context():
                 solution = sampler.solve(ising_mat)
             spins = np.atleast_2d(np.asarray(solution, dtype=np.float64))
-            if spins.ndim != 2 or spins.shape[0] == 0 or spins.shape[1] != ising_mat.shape[0]:
+            if (
+                spins.ndim != 2
+                or spins.shape[0] == 0
+                or spins.shape[1] != ising_mat.shape[0]
+            ):
                 raise RuntimeError(
                     f"sampler must return spin rows of length {ising_mat.shape[0]}, "
                     f"got shape {spins.shape}"
@@ -467,7 +519,9 @@ class EquilibriumPropagation(nn.Module):
             hamiltonian = -np.einsum("bi,ij,bj->b", spins, ising_mat, spins)
             rows.append(spins[int(np.argmin(hamiltonian)), :-1])
         parameter = self.layers[0].weight
-        states = torch.as_tensor(np.stack(rows), dtype=parameter.dtype, device=parameter.device)
+        states = torch.as_tensor(
+            np.stack(rows), dtype=parameter.dtype, device=parameter.device
+        )
         return list(torch.split(states, list(self.layer_sizes[1:]), dim=1))
 
     def objective(
@@ -499,4 +553,6 @@ class EquilibriumPropagation(nn.Module):
             raise ValueError("objective requires a strictly positive beta")
         free = [state.detach() for state in free_states]
         nudged = [state.detach() for state in nudged_states]
-        return ((self.energy(inputs, nudged) - self.energy(inputs, free)) / float(beta)).mean()
+        return (
+            (self.energy(inputs, nudged) - self.energy(inputs, free)) / float(beta)
+        ).mean()
