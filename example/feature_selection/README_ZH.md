@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-`FeatureSelectionWrapper` 为输入维护二元掩码。PyTorch 训练模型权重，每隔 `mask_update_epochs` 轮，求解器更新一次掩码，目标是保留 `cardinality_k` 个特征（惩罚权重由 `cardinality_penalty` 控制）。封装器还支持可选的 AIFS 稳定性扩展：可学习替换向量（`learnable_replacement=True`）、掩码导数 EMA 平滑（`ema_decay`）、单次更新最大翻转数限制（`max_support_changes`）、`"full"` / `"diagonal"` / `"first_order"` 曲率模式，以及有限精度拆分模拟退火后端（`solver="split_sa"`）。训练后用 `selected_indices()` 读取保留的特征索引。
+`FeatureSelectionWrapper` 为输入维护二元掩码。PyTorch 训练模型权重，每隔 `mask_update_epochs` 轮，求解器更新一次掩码，并可通过 `cardinality_k` 设置目标特征数。训练后用 `selected_indices()` 读取保留的特征索引。
 
 交替伊辛特征选择（AIFS）利用任务损失对输入掩码的梯度和 Hessian 矩阵构建二次近似，再将特征数量约束加入 QUBO，由求解器选择下一轮训练使用的特征。
 
@@ -58,7 +58,7 @@ AAAI 已录用论文 *Large-Scale Feature Selection with a Coherent Ising Machin
 
 ### AIFS 仓库与本示例的区别
 
-KPP 中的 `FeatureSelectionWrapper` 是面向任意 PyTorch 模型的通用封装，现已同步 AIFS 的核心掩码更新机制（`learnable_replacement`、`cardinality_penalty`、`ema_decay`、`max_support_changes`、分块 `"full"` / `"diagonal"` / `"first_order"` 曲率以及 `solver="split_sa"`）。独立的 [AIFS 代码仓库](https://github.com/bingozhyr/AIFS) 面向论文完整复现，主要区别如下：
+KPP 中的 `FeatureSelectionWrapper` 为 PyTorch 模型提供交替进行的权重训练和特征选择。独立的 [AIFS 代码仓库](https://github.com/bingozhyr/AIFS) 面向论文完整复现，主要区别如下：
 
 - **面向任务的完整训练管线**：为广义线性模型提供专用解析曲率求解与最优目标检查点（`aifs glm`），并为神经网络重建提供“预训练—交替选特征—固定特征微调”三阶段训练脚本（`aifs neural`）。
 - **内置求解器运行时**：面向 Linux x86-64 与 Python 3.11，内置 Kaiwu CPU FastSA 运行时，本地全精度（`--backend sa`）和 14 位精度拆分（`--backend split_sa`）无需单独安装或激活 Kaiwu SDK；线性 `aifs_l0` 任务可选调用物理 CIM（`--backend cim --allow-cloud`，使用 `KAIWU_PROJECT_NO` 及首次授权所需的 `KAIWU_USER_ID`、`KAIWU_SDK_CODE`）。
