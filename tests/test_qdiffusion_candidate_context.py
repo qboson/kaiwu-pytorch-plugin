@@ -217,3 +217,47 @@ def test_generate_all_fixed_sequences_score_unchanged_context(ordinary_fixed):
     torch.testing.assert_close(generated, targets)
     torch.testing.assert_close(energy.calls[0][1], targets.repeat_interleave(2, dim=0))
     assert len(proposal.inputs) == 1
+
+
+class SignedEnergy(EnergyModel):
+    """Assign opposite energies to tokens 5 and 6 at the editable position."""
+
+    def __init__(self, dtype):
+        super().__init__()
+        self.scale = nn.Parameter(torch.tensor(40000.0, dtype=dtype))
+
+    def score_conditioned(self, noisy_tokens, candidate_tokens, attention_mask):
+        sign = 2 * candidate_tokens[:, 1:2] - 11
+        return sign * self.scale
+
+
+@pytest.mark.parametrize("coupled", [False, True])
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32, torch.float64])
+def test_energy_objective_preserves_large_finite_losses_and_gradients(coupled, dtype):
+    """An individual loss can exceed FP16 range even when the batch mean fits."""
+    energy = SignedEnergy(dtype)
+    generator = QDiffusion(
+        ConstantProposal(),
+        energy,
+        SequenceTokenSpec(mask_id=3, pad_id=0, bos_id=1, eos_id=2, x_id=4),
+        QDiffusionConfig(
+            num_diffusion_timesteps=1, num_candidates=3, use_coupled_sampling=coupled
+        ),
+    )
+    with torch.random.fork_rng(devices=[]):
+        outputs = generator.objective({"targets": torch.tensor([[1, 6, 2], [1, 5, 2]])})
+
+    # The proposal always selects 5. Both rows contribute one negative
+    # term and only the first contributes a positive term at this scale.
+    result = outputs["energy_objective"]
+    assert torch.isfinite(result).all()
+    expected_dtype = torch.float64 if dtype == torch.float64 else torch.float32
+    scale = energy.scale.item()
+    expected = torch.tensor([[2 * scale], [scale]], dtype=expected_dtype)
+    torch.testing.assert_close(result, expected.repeat(2 if coupled else 1, 1))
+    torch.testing.assert_close(outputs["negative_energy_mean"], -energy.scale.detach())
+    assert not outputs["negative_energy_mean"].requires_grad
+    loss = result.mean()
+    assert loss.item() == 1.5 * scale
+    loss.backward()
+    torch.testing.assert_close(energy.scale.grad, torch.tensor(1.5, dtype=dtype))

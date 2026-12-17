@@ -386,10 +386,13 @@ class QDiffusion(nn.Module):
         )
         negative_stats = self._collect_energy_model_stats()
 
-        energy_objective = (
-            self.softplus(positive_energy)
-            + self.softplus(-negative_energy)
-        )
+        # The sum can overflow FP16 before the caller averages the batch.
+        def loss_term(energy):
+            if energy.dtype in (torch.float16, torch.bfloat16):
+                energy = energy.float()
+            return self.softplus(energy)
+
+        energy_objective = loss_term(positive_energy) + loss_term(-negative_energy)
         weight = self._compute_loss_weight(timesteps, weighting)
         outputs = {
             "logits": logits,
