@@ -602,6 +602,11 @@ def _solve_kaiwu(
         x0    = np.array([1.0 if int(first.get(i, 0)) else 0.0
                           for i in range(n)], dtype=np.float64)
         init_solution = np.concatenate([2.0 * x0 - 1.0, [1.0]])   # s_aux = +1
+        if prepared is not None:
+            from .spin_encoding import physical_spins
+            init_solution = np.asarray(
+                physical_spins(init_solution, prepared), dtype=np.float64
+            )
 
     # 2. Solve → spin-solution pool, shape (k, n+1) ──────────────────────────
     raw = np.asarray(optimizer.solve(ising_mat, init_solution=init_solution))
