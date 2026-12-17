@@ -51,6 +51,16 @@ for _name, _module in {
         if getattr(_value, "__module__", None) == _module.__name__:
             _value.__module__ = _public_name
 
+# Checkpoints from before the AIFS rename can refer to either historical layout.
+maifs = optimization
+optimization.maifs = optimization
+for _old_name in (f"{__name__}.maifs", f"{__name__}.optimization.maifs"):
+    sys.modules.update({
+        _old_name: optimization,
+        f"{_old_name}.plugin": plugin,
+        f"{_old_name}.qubo": qubo,
+    })
+
 # Register aliases within the grouped layout.
 optimization.aifs = aifs
 quantum_ai.equilibrium_propagation = equilibrium_propagation

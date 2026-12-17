@@ -30,6 +30,22 @@ variable splitting, so splitting penalties retain their intended sign.
 Precision settings still control quantization; the conversion does not make a
 heuristic solver exact.
 
+### Loading pre-rename model files
+
+Historical model files may retain module names such as
+`kaiwu.torch_plugin.maifs.plugin`. These names resolve to the current AIFS
+classes. When loading a trusted model-class reference with PyTorch's
+`weights_only=True`, allowlist the exact stored name along with its class:
+
+```python
+from kaiwu.torch_plugin import FeatureSelectionWrapper
+import torch
+
+old_name = "kaiwu.torch_plugin.maifs.plugin.FeatureSelectionWrapper"
+with torch.serialization.safe_globals([(FeatureSelectionWrapper, old_name)]):
+    saved_class = torch.load("wrapper-class.pt", weights_only=True)
+```
+
 ## AIFS CIM Checkpoint Records
 
 `FeatureSelectionWrapper` accepts CIM checkpoint options through
