@@ -34,6 +34,11 @@ export USER_ID="<your-user-id>"
 export SDK_CODE="<your-sdk-code>"    # note: SDK_CODE, not SDK_TOKEN
 ```
 
+On startup the quick-start scripts run the helper's `ensure_license()`
+gate: a valid cached license is reused automatically, and activation is
+only requested when no valid cache is found (keeping the fail-fast
+behavior above on non-interactive runs).
+
 If a script stops at `Please enter user ID:` and crashes with
 `ValueError: EOF when reading a line`, the license has not been activated yet —
 run the helper above first. Re-run the helper whenever the SDK asks for login

@@ -298,6 +298,15 @@ def _apply_train_bias(model, generated_x: torch.Tensor) -> torch.Tensor:
     return generated_x
 
 
+def _decode_generated_images(model, zeta: torch.Tensor) -> torch.Tensor:
+    generated_x = model.decoder(zeta)
+    if model.config.loss_type == "mse":
+        return generated_x
+    if model.config.loss_type == "bernoulli":
+        return torch.sigmoid(_apply_train_bias(model, generated_x))
+    raise ValueError(f"Unsupported loss type: {model.config.loss_type}")
+
+
 def generate_qvae_images(model, save_path, grid_size=8):
     model.eval()
     sampler = init_qvae_sampler(model)
@@ -305,9 +314,7 @@ def generate_qvae_images(model, save_path, grid_size=8):
     zeta = torch.distributions.Exponential(model.dist_beta).sample(z.shape).to(z.device)
     zeta = torch.where(z == 0.0, zeta, 1 - zeta)
     with torch.no_grad():
-        generated_x = model.decoder(zeta)
-        generated_x = _apply_train_bias(model, generated_x)
-        generated_x = torch.sigmoid(generated_x)
+        generated_x = _decode_generated_images(model, zeta)
 
     generated_save_path = os.path.join(save_path, "generated_x.png")
     print(f"Visualizing generated images, saving to: {generated_save_path}")
@@ -340,11 +347,7 @@ def generate_qvae_samples(model, dist_beta, n_images=10000, batch_size=64):
             zeta = zeta.to(z.device)
             zeta = torch.where(z == 0.0, zeta, 0)
             # zeta = torch.randn(256, 256).to(device)
-            generated_x = model.decoder(zeta)
-
-            generated_x = generated_x + model._train_bias
-
-            generated_x = torch.sigmoid(generated_x)
+            generated_x = _decode_generated_images(model, zeta)
 
             imgs.append(generated_x)
     return torch.cat(imgs, dim=0)[:n_images]
