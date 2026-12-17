@@ -70,7 +70,7 @@ $$\nabla f(\theta) = \mathbb{E}_{\text{data}}[\nabla \log P_\theta(\mathbf{X})] 
 
 The gradient of $\log Z_\theta$ is:
 
-$$\nabla \log Z_\theta = \frac{1}{Z_\theta} \sum_{\tilde{\mathbf{x}}} \exp(-E_\theta(\tilde{\mathbf{x}})) \nabla E_\theta(\tilde{\mathbf{x}}) = \mathbb{E}_\theta[\nabla E_\theta(\mathbf{X})]$$
+$$\nabla \log Z_\theta = \frac{1}{Z_\theta} \sum_{\tilde{\mathbf{x}}} \exp(-E_\theta(\tilde{\mathbf{x}})) \left( -\nabla E_\theta(\tilde{\mathbf{x}}) \right) = -\mathbb{E}_\theta[\nabla E_\theta(\mathbf{X})]$$
 
 Thus, the gradient of the log-likelihood becomes:
 
@@ -98,7 +98,7 @@ The **gradient** of the log-likelihood with respect to the parameters $\theta$fo
 
 $$\frac{\partial f}{\partial \theta} = -\frac{1}{M} \sum_{m=1}^M \frac{\partial E_\theta(\mathbf{x}^{(m)})}{\partial \theta} + \mathbb{E}_{P_\theta} \left[ \frac{\partial E_\theta(\mathbf{x})}{\partial \theta} \right]$$
 
-The first term is the negative average gradient of the energy at the data points, the direction of steepest descent for lowering data energy. The second term is the expected gradient of the energy under the model's own distribution, the direction that would lower the energy of configurations the model currently favors.
+The first term is the negative average gradient of the energy at the data points, the direction of steepest descent for lowering data energy. The second term is the expected gradient of the energy under the model's own distribution, the direction of steepest ascent for raising the energy of configurations the model currently favors.
 
 The positive sign on the second term means that, overall, we move parameters in the direction that **increases energy** where the model currently puts probability mass. This is the mathematical expression of tug-of-war.
 
