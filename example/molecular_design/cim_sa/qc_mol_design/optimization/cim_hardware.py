@@ -214,7 +214,14 @@ def solve_hardware(Q, num_reads=50, prepared=None, context_override=None, return
             raw = np.asarray(raw)
             cached = False
         from qc_mol_design.optimization.qubo import _decode_cim_pool
-        canonical_raw = logical_spins(raw, prepared) if prepared is not None else raw
+        raw_2d = np.asarray(raw)
+        if raw_2d.ndim == 1:
+            raw_2d = raw_2d[None, :]
+        if (raw_2d.ndim != 2 or raw_2d.shape[1] != len(submitted)
+                or len(submitted) != len(Q) + 1 or not len(raw_2d)
+                or not np.isin(raw_2d, [-1, 1]).all()):
+            raise RuntimeError("CIM returned an empty or malformed spin pool; no SA fallback")
+        canonical_raw = logical_spins(raw_2d, prepared) if prepared is not None else raw_2d
         decoded = _decode_cim_pool(canonical_raw, Q, len(Q), len(submitted))
         if not cached:
             temporary = raw_path.with_suffix(".tmp.npy")
