@@ -463,7 +463,19 @@ class FeatureSelectionWrapper(nn.Module):
         linear_vector: np.ndarray,
         max_changes: int,
     ) -> np.ndarray:
-        """Greedily accept up to ``max_changes`` improving bit flips."""
+        """Limit the number of proposed mask changes.
+
+        Args:
+            current_mask: Binary feature mask before the update.
+            proposed_mask: Binary feature mask returned by the solver.
+            quadratic_matrix: Quadratic term of the mask objective.
+            linear_vector: Linear term of the mask objective.
+            max_changes: Maximum number of bits that can change.
+
+        Returns:
+            The proposal if it is within the limit, otherwise the current
+            mask with up to ``max_changes`` improving flips toward the proposal.
+        """
         accepted = np.asarray(current_mask, dtype=int).copy()
         proposed = np.asarray(proposed_mask, dtype=int)
         remaining = np.flatnonzero(accepted != proposed)
@@ -473,8 +485,6 @@ class FeatureSelectionWrapper(nn.Module):
         quadratic = 0.5 * (quadratic_matrix + quadratic_matrix.T)
         diagonal = np.diag(quadratic)
         for _ in range(max_changes):
-            if remaining.size == 0:
-                break
             direction = (proposed[remaining] - accepted[remaining]).astype(float)
             deltas = direction * (
                 linear_vector[remaining] + (quadratic @ accepted)[remaining]
