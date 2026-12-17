@@ -26,7 +26,7 @@ if hasattr(kaiwu, "torch_plugin"):
     delattr(kaiwu, "torch_plugin")
 
 from kaiwu.torch_plugin import FeatureSelectionWrapper
-from kaiwu.torch_plugin.maifs import plugin
+from kaiwu.torch_plugin.aifs import plugin
 
 
 def test_wrapper_applies_mask_before_base_model() -> None:
