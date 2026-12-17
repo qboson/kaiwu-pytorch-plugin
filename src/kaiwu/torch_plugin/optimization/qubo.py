@@ -1,4 +1,4 @@
-"""QUBO and Ising helpers for MAIFS feature selection."""
+"""QUBO and Ising helpers for Alternating Ising Feature Selection (AIFS)."""
 
 from __future__ import annotations
 
@@ -862,7 +862,7 @@ def solve_qubo(
         raise
     except Exception as exc:
         raise RuntimeError(
-            f"MAIFS solver '{solver_name}' failed. "
+            f"AIFS solver '{solver_name}' failed. "
             f"Original error: {type(exc).__name__}: {exc}"
         ) from exc
 
