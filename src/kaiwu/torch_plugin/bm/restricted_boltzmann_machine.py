@@ -3,6 +3,8 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 """Restricted Boltzmann Machine"""
+import operator
+
 import torch
 from .abstract_boltzmann_machine import AbstractBoltzmannMachine
 
@@ -114,6 +116,54 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             else:
                 s_all[:, : self.num_visible] = prob
             return s_all
+
+    @torch.no_grad()
+    def sample_visible_with_count(
+        self, s_hidden: torch.Tensor, count: int, *, generator: torch.Generator | None = None
+    ) -> torch.Tensor:
+        """Draw visible bits given hidden states and exactly `count` active visible sites.
+
+        Returns a (batch, num_visible) tensor. The subset probability is
+        proportional to exp(sum of its visible logits). The suffix table needs
+        O(batch * num_visible * min(count, num_visible - count)) storage.
+        """
+        count = operator.index(count)
+        if not 0 <= count <= self.num_visible:
+            raise ValueError("count must be between zero and num_visible")
+        if s_hidden.ndim != 2 or s_hidden.shape[1] != self.num_hidden:
+            raise ValueError("s_hidden must have shape (batch, num_hidden)")
+        result = self.quadratic_coef.new_zeros(s_hidden.shape[0], self.num_visible)
+        if count in (0, self.num_visible):
+            return result.fill_(int(count != 0))
+
+        weights = self.quadratic_coef
+        if weights.dtype in (torch.float16, torch.bfloat16):
+            weights = weights.float()
+        logits = s_hidden.to(weights) @ weights.T + self.visible_bias.to(weights)
+        if not torch.isfinite(logits).all():
+            raise ValueError("visible logits must be finite")
+        complement = count > self.num_visible // 2
+        if complement:
+            count, logits = self.num_visible - count, -logits
+        logits = logits - logits.amax(dim=1, keepdim=True)
+        # suffix[b, i, j] is the log weight of picking j sites from i onward.
+        batch, width = logits.shape
+        suffix = logits.new_full((batch, width + 1, count + 1), -torch.inf)
+        suffix[:, :, 0] = 0
+        for i in reversed(range(width)):
+            suffix[:, i, 1:] = torch.logaddexp(
+                suffix[:, i + 1, 1:], logits[:, i, None] + suffix[:, i + 1, :-1]
+            )
+        rows = torch.arange(batch, device=logits.device)
+        remaining = rows.new_full((batch,), count)
+        for i in range(width):
+            log_take = logits[:, i] + suffix[rows, i + 1, (remaining - 1).clamp_min(0)]
+            prob = (log_take - suffix[rows, i, remaining]).exp()
+            draw = torch.rand(batch, device=logits.device, dtype=logits.dtype, generator=generator)
+            take = (remaining > 0) & ((remaining == width - i) | (draw < prob))
+            result[:, i] = take
+            remaining = remaining - take.long()
+        return 1 - result if complement else result
 
     def forward(self, s_all: torch.Tensor) -> torch.Tensor:
         """Compute the Hamiltonian.
