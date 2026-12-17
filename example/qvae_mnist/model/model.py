@@ -11,7 +11,8 @@ from torch import nn
 import kaiwu as kw
 from kaiwu.classical import SimulatedAnnealingOptimizer
 from kaiwu.torch_plugin import RestrictedBoltzmannMachine, BoltzmannMachine, QVAE
-from kaiwu.cim import CIMOptimizer, PrecisionReducer
+from kaiwu.cim import CIMOptimizer
+from kaiwu.torch_plugin._kaiwu_compat import PrecisionReducer
 
 from .networks import BasicEncoder, BasicDecoder
 
@@ -57,6 +58,7 @@ class MnistQVAE(QVAE):
         return BasicEncoder(
             node_sequence=node_pairs,
             activation_fct=self._activation_fct,
+            output_activation_fct=nn.Identity(),  # 输出潜变量 logits
             weight_decay=self.weight_decay   # 传递衰减系数
         )
 

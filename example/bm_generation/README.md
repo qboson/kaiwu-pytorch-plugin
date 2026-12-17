@@ -13,8 +13,6 @@ Aptaswitch为一类能通过高亲和力和特异性结合特定目标分子（�
 
 性能指标：遇到目标分子时发生构象变化的 Aptaswitch 比例越高，性能越好。
 
-原论文收集384条长度为137的Aptaswitch序列训练判别器，将其他任务的生成器迁移至该领域，并优化z使得生成序列的预测值提升。
-
 模型流程如下图所示：
 
 <img width="641" height="360" alt="1" src="https://github.com/user-attachments/assets/f4c1026e-7e85-448d-8af8-8747b38229b4" />
@@ -32,3 +30,20 @@ Aptaswitch为一类能通过高亲和力和特异性结合特定目标分子（�
 
 本案例使用优化后的100个z训练BM（将浮点数二值化为0/1），采样生成新的z，使用同样的判别器得到预测值，并使用高预测值的表示迭代训练，预期预测值有所提升，结果如下图所示：
 ![](../../imgs/mRNA_example/newresult.png)
+
+## License 激活
+
+运行脚本与 notebook 会自动进行 Kaiwu SDK 授权门控：有效缓存 license
+会被复用并输出 `[license] OK (cached)`；无缓存时，notebook 会在当前
+cell 内提示输入凭证对，脚本在终端提示输入，完成后输出
+`[license] OK (activated)`。非交互环境（CI、管道 stdin）会直接给出
+激活指引而非 SDK 原始报错。也可以从仓库根目录一次性手动激活：
+
+```bash
+python example/license_activate.py
+```
+
+或在运行前导出 `USER_ID` / `SDK_CODE`（见
+`docs/source/getting_started/installation.md` 的 "Kaiwu SDK
+Configuration & License" 一节）。
+
