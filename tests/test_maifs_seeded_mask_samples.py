@@ -1,4 +1,4 @@
-"""Verify reproducible population sampling for the MAIFS mask objective."""
+"""Verify reproducible population sampling for the AIFS mask objective."""
 
 import numpy as np
 import pytest

@@ -15,18 +15,20 @@ The interfaces most used in training are:
 
 - `get_hidden(s_visible, ...)`: builds the positive-phase state containing both visible and hidden states for an RBM.
 - `sample(sampler)`: constructs the Ising matrix from the current model parameters, calls `sampler.solve()`, and returns the negative-phase state tensor.
-- `objective(s_positive, s_negative)`: computes a surrogate objective whose gradient is equivalent to the negative log-likelihood gradient.
+- `objective(s_positive, s_negative)`: computes a surrogate objective whose gradient estimates the negative log-likelihood gradient when `s_positive` follows the data-conditioned distribution (observed units clamped, hidden units conditional) and `s_negative` follows the model distribution, with both states held fixed during differentiation.
 
 Note that `sample()` does **not** take a data state as input, nor does it return separate visible and hidden tensors; `objective()` takes exactly the two phase tensors.
 
 ## Creating a CIM Sampler
 
-Real hardware quantum sampling requires configured Kaiwu SDK credentials and real-machine access. `PrecisionReducer` adapts the Ising parameters to hardware precision constraints:
+Real hardware quantum sampling requires configured Kaiwu SDK credentials and real-machine access. A CIM task writes intermediate records, so the SDK also requires a save directory, `kaiwu.common.CheckpointManager.save_dir`, to be set before the sampler is constructed. `PrecisionReducer` adapts the Ising parameters to hardware precision constraints:
 
 ```python
+import kaiwu as kw
 from kaiwu.cim import CIMOptimizer
 from kaiwu.torch_plugin._kaiwu_compat import PrecisionReducer
 
+kw.common.CheckpointManager.save_dir = './tmp'
 quantum_sampler = CIMOptimizer(task_name="rbm_mnist", wait=True)
 sampler = PrecisionReducer(
     quantum_sampler,
