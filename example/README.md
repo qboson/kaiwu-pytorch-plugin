@@ -35,13 +35,14 @@ pandas
 
 ### Equilibrium Propagation
 
-`example/ep_mnist/` trains a 784-128-10 equilibrium-propagation network on the
-full original MNIST, with a convolutional variant whose first layer is an
-`EPConv2d`. Every unit is a ±1 spin, and the model's Ising matrix is relaxed by
-Kaiwu simulated annealing. For a quick check, use `--limit-train 20
---limit-eval 20` with a separate `--output-dir`. See
-[example/ep_mnist/README.md](ep_mnist/README.md) for commands, results, and run
-time.
+`example/ep_mnist/` trains ±1-spin equilibrium-propagation networks (`EPConv2d`
+convolutional or `EPLinear` fully connected) on MNIST with Kaiwu simulated
+annealing, including squared one-hot output penalty (`--output-penalty`),
+preprocessing (`--crop --normalize`), Adam (`--optimizer adam`), and batched
+GPU acceleration. For a quick check, use `--limit-train 20 --limit-eval 20`
+with a separate `--output-dir`. See
+[example/ep_mnist/README.md](ep_mnist/README.md) for commands and reference
+results (>90% test accuracy).
 
 **Dependencies**
 
