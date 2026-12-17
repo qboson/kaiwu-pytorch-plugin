@@ -41,8 +41,8 @@ msgid "GBRBM 高斯-伯努利受限玻尔兹曼机；"
 msgstr "Added GBRBM (Gaussian-Bernoulli Restricted Boltzmann Machine)."
 
 #: ../../source/about/release_notes.md:10
-msgid "MAIFS 模型无关特征选择（`FeatureSelectionWrapper`）；"
-msgstr "Added MAIFS (Model-Agnostic Feature Selection)."
+msgid "AIFS 交替伊辛特征选择（`FeatureSelectionWrapper`）；"
+msgstr "Added AIFS (Alternating Ising Feature Selection)."
 
 #: ../../source/about/release_notes.md:11
 msgid "新增 Docker 开发环境。"
