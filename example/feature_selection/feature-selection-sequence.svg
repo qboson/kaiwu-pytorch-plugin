@@ -40,7 +40,7 @@
     </marker>
   </defs>
   <rect x="0.75" y="0.75" width="1218.5" height="738.5" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
-  <text x="26" y="34" class="title">Feature Selection (MAIFS / AIFS) — Training &amp; Mask-Update Sequence</text>
+  <text x="26" y="34" class="title">Feature Selection (AIFS) — Training &amp; Mask-Update Sequence</text>
   <text x="26" y="53" class="subtitle">Alternating weight optimization and QUBO/Ising binary mask updates</text>
   <rect x="36" y="150" width="1152" height="520" rx="6" fill="#F8FAFC" fill-opacity="0.55" stroke="#94A3B8" stroke-width="1.2"/>
   <path d="M 36 156 Q 36 150 42 150 L 82 150 L 82 166 L 74 172 L 36 172 Z" fill="#E2E8F0"/>

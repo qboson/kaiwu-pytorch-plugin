@@ -1,10 +1,10 @@
-# Feature selection for PyTorch models (MAIFS)
+# Feature selection for PyTorch models (AIFS)
 
 [简体中文](README_ZH.md)
 
 `FeatureSelectionWrapper` maintains a binary mask over the input features. PyTorch trains the model weights. Every `mask_update_epochs` epochs, the solver updates the mask with a target of `cardinality_k` selected features (weighted by `cardinality_penalty`). It also supports optional AIFS stability options—a learned replacement vector (`learnable_replacement=True`), derivative EMA smoothing (`ema_decay`), per-update flip caps (`max_support_changes`), `"full"` / `"diagonal"` / `"first_order"` curvature modes, and finite-precision split SA (`solver="split_sa"`). Call `selected_indices()` after training to retrieve the selected indices.
 
-Model-Agnostic Ising Feature Selection (MAIFS) uses the gradient and Hessian of the task loss with respect to the mask to build a quadratic approximation. The solver updates the mask by solving a quadratic unconstrained binary optimization (QUBO) problem that includes a penalty for deviating from the target feature count. [MAIFS project description](https://pypi.org/project/maifs/0.1.2/)
+Alternating Ising Feature Selection (AIFS) uses the gradient and Hessian of the task loss with respect to the mask to build a quadratic approximation. The solver updates the mask by solving a quadratic unconstrained binary optimization (QUBO) problem that includes a penalty for deviating from the target feature count.
 
 ![Training and QUBO mask-update sequence for FeatureSelectionWrapper](feature-selection-sequence.svg)
 

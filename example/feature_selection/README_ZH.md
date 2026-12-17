@@ -1,10 +1,10 @@
-# PyTorch 模型的特征选择（MAIFS）
+# PyTorch 模型的特征选择（AIFS）
 
 [English](README.md)
 
 `FeatureSelectionWrapper` 为输入维护二元掩码。PyTorch 训练模型权重，每隔 `mask_update_epochs` 轮，求解器更新一次掩码，目标是保留 `cardinality_k` 个特征（惩罚权重由 `cardinality_penalty` 控制）。封装器还支持可选的 AIFS 稳定性扩展：可学习替换向量（`learnable_replacement=True`）、掩码导数 EMA 平滑（`ema_decay`）、单次更新最大翻转数限制（`max_support_changes`）、`"full"` / `"diagonal"` / `"first_order"` 曲率模式，以及有限精度拆分模拟退火后端（`solver="split_sa"`）。训练后用 `selected_indices()` 读取保留的特征索引。
 
-MAIFS（Model-Agnostic Ising Feature Selection）利用任务损失对输入掩码的梯度和 Hessian 矩阵构建二次近似，再将特征数量约束加入 QUBO，由求解器选择下一轮训练使用的特征。[MAIFS 项目说明](https://pypi.org/project/maifs/0.1.2/)
+交替伊辛特征选择（AIFS）利用任务损失对输入掩码的梯度和 Hessian 矩阵构建二次近似，再将特征数量约束加入 QUBO，由求解器选择下一轮训练使用的特征。
 
 ![FeatureSelectionWrapper 的权重训练与 QUBO 掩码更新时序图](feature-selection-sequence.svg)
 

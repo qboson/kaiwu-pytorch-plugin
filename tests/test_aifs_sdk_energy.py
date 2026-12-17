@@ -1,4 +1,4 @@
-"""MAIFS SDK submissions must minimize the original binary QUBO objective."""
+"""AIFS SDK submissions must minimize the original binary QUBO objective."""
 from itertools import product
 import inspect
 
@@ -7,8 +7,8 @@ import pytest
 import torch
 
 import kaiwu as kw
-from kaiwu.torch_plugin.maifs import qubo
-from kaiwu.torch_plugin.maifs.plugin import FeatureSelectionWrapper
+from kaiwu.torch_plugin.aifs import qubo
+from kaiwu.torch_plugin.aifs.plugin import FeatureSelectionWrapper
 
 
 MATH_CASES = [
@@ -210,7 +210,7 @@ def test_real_feature_mask_update_selects_lower_loss_and_regularization(
     selector = FeatureSelectionWrapper(model, 2, lambda_reg=.125, solver=backend,
                                       solver_kwargs=kwargs, min_selected_features=0)
     states = binary_states(2)
-    # The true scalar loss is quadratic, so its MAIFS Taylor model is exact here.
+    # The true scalar loss is quadratic, so its AIFS Taylor model is exact here.
     objectives = [.5 * (a - 1) ** 2 + .125 * (a + b) for a, b in states]
     result = selector.update_mask([(torch.eye(2), torch.tensor([[1.], [0.]]))],
                                    torch.nn.MSELoss())
