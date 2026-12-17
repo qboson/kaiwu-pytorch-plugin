@@ -96,13 +96,13 @@ A: `SimulatedAnnealingOptimizer` 的主要参数：
 
 ```{code-block} python
 
- from kaiwu.classical import SimulatedAnnealingOptimizer
+from kaiwu.classical import SimulatedAnnealingOptimizer
 
- # Fast sampling (lower quality)
- sampler = SimulatedAnnealingOptimizer(alpha=0.9, size_limit=5)
+# Fast sampling (lower quality)
+sampler = SimulatedAnnealingOptimizer(alpha=0.9, size_limit=5)
 
- # High-quality sampling (slower)
- sampler = SimulatedAnnealingOptimizer(alpha=0.995, size_limit=100)
+# High-quality sampling (slower)
+sampler = SimulatedAnnealingOptimizer(alpha=0.995, size_limit=100)
 
 ```
 ## 性能相关
