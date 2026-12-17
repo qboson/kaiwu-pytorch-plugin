@@ -45,11 +45,11 @@ for _name, _module in {
     "aifs.plugin": plugin,
     "aifs.qubo": qubo,
 }.items():
-    _PUBLIC_NAME = f"{__name__}.{_name}"
-    sys.modules[_PUBLIC_NAME] = _module
+    _public_name = f"{__name__}.{_name}"
+    sys.modules[_public_name] = _module
     for _value in vars(_module).values():
         if getattr(_value, "__module__", None) == _module.__name__:
-            _value.__module__ = _PUBLIC_NAME
+            _value.__module__ = _public_name
 
 # Register aliases within the grouped layout.
 optimization.aifs = aifs
