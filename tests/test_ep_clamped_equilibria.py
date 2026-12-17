@@ -17,7 +17,7 @@ class AllSpinRows:
 
 
 def test_reduced_solves_match_brute_force_with_nudging_and_mixed_clamps():
-    model = EquilibriumPropagation(layer_sizes=[2, 2, 2]).double()
+    model = EquilibriumPropagation(layer_sizes=[2, 2, 2], output_penalty=0.8).double()
     inputs = torch.tensor([[1., 0.2], [-0.1, 0.7], [-1., 0.]], dtype=torch.float64)
     fixed = torch.tensor([[1, 0, -1, 0], [0, 0, 0, 0], [1, -1, 1, -1]])
     target = torch.ones_like(inputs)
@@ -40,3 +40,20 @@ def test_invalid_clamps_fail_before_solver(fixed):
     model = EquilibriumPropagation(layer_sizes=[1, 2])
     with pytest.raises(ValueError, match="fixed_spins"):
         model.equilibrate(torch.ones(1, 1), None, fixed_spins=fixed)
+
+
+def test_empty_clamps_follow_the_shared_batch_path(monkeypatch):
+    model = EquilibriumPropagation(layer_sizes=[1, 2])
+    inputs = torch.tensor([[1.], [-1.]])
+    original = model._batch_ising_components
+    calls = []
+
+    def record(*args):
+        calls.append(args[0].shape)
+        return original(*args)
+
+    monkeypatch.setattr(model, "_batch_ising_components", record)
+    reference = model.equilibrate(inputs, AllSpinRows())
+    actual = model.equilibrate(inputs, AllSpinRows(), fixed_spins=torch.zeros(2, 2))
+    torch.testing.assert_close(actual[0], reference[0])
+    assert calls == [(2, 1), (2, 1)]
