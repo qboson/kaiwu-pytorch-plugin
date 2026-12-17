@@ -21,6 +21,44 @@ class EnumeratingSampler:
         return np.column_stack([spins, np.ones(len(spins))])
 
 
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float64])
+def test_bernoulli_reconstruction_reduces_pixels_before_batch_mean(device, dtype):
+    """A finite batch mean survives a large per-image sum and retains its gradients."""
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("CUDA required")
+    if device == "cuda" and dtype == torch.bfloat16 and not torch.cuda.is_bf16_supported():
+        pytest.skip("CUDA BF16 required")
+
+    width = 28 * 28
+    config = SimpleNamespace(
+        num_latent_units=2, loss_type="bernoulli", dist_beta=2.0, kl_beta=0.0, weight_decay=0.0
+    )
+    model = QVAE(
+        width, None, config, encoder=torch.nn.Linear(width, 2), decoder=torch.nn.Linear(2, width),
+        bm=BoltzmannMachine(2, device=device), sampler=EnumeratingSampler(),
+    ).to(device)
+    target = torch.zeros(2, width, device=device, dtype=dtype)
+    target[1, :-1] = 1
+    logits = torch.full_like(target, 96)
+    logits[1, -1] = 64
+    logits.requires_grad_()
+    posterior = MixtureGeneric(torch.zeros(2, 2, device=device), config.dist_beta)
+
+    loss = model.loss(target, logits, posterior)
+    reference_logits = logits.detach().double().requires_grad_()
+    reference = torch.nn.functional.binary_cross_entropy_with_logits(
+        reference_logits, target.double(), reduction="sum"
+    ) / len(target)
+    expected_dtype = torch.float64 if dtype == torch.float64 else torch.float32
+    torch.testing.assert_close(model.last_recon_loss.double(), reference.detach())
+    assert model.last_recon_loss.dtype == expected_dtype
+    torch.testing.assert_close(loss, reference.to(expected_dtype))
+    loss.backward()
+    reference.backward()
+    torch.testing.assert_close(logits.grad, reference_logits.grad.to(dtype))
+
+
 @pytest.fixture(params=["core", "cell"])
 def model(request):
     """Use the real core loss, including its single-cell subclass inheritance."""
