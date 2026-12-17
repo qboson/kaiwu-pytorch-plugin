@@ -150,17 +150,35 @@ class AndersonDEQ(QDEQ):
         bsz, m = z0.shape[0], max(cfg.anderson_m, 2)
         x_hist = z0.new_zeros(bsz, m, z0[0].numel())
         f_hist = torch.zeros_like(x_hist)
+        def _residual(x_vec: torch.Tensor, f_vec: torch.Tensor) -> float:
+            res = (f_vec - x_vec).norm().item()
+            if cfg.stop_mode == "rel":
+                res /= f_vec.norm().item() + 1e-9
+            return res
+
         x_hist[:, 0] = z0.reshape(bsz, -1)
         f_hist[:, 0] = func(z0).reshape(bsz, -1)
+        best_res = _residual(x_hist[:, 0], f_hist[:, 0])
+        best_z = x_hist[:, 0].reshape_as(z0).clone()
+        nstep = 0
+        if best_res < cfg.f_eps:
+            return best_z, {"nstep": nstep, "residual": best_res}
+
         x_hist[:, 1] = f_hist[:, 0]
         f_hist[:, 1] = func(f_hist[:, 0].reshape_as(z0)).reshape(bsz, -1)
+        res1 = _residual(x_hist[:, 1], f_hist[:, 1])
+        nstep = 1
+        if res1 < best_res:
+            best_res, best_z = res1, x_hist[:, 1].reshape_as(z0).clone()
+        if res1 < cfg.f_eps:
+            return best_z, {"nstep": nstep, "residual": best_res}
+
         # Bordered system whose solution gives mixing weights summing to one.
         h_mat = z0.new_zeros(bsz, m + 1, m + 1)
         h_mat[:, 0, 1:] = h_mat[:, 1:, 0] = 1
         rhs = z0.new_zeros(bsz, m + 1, 1)
         rhs[:, 0] = 1
 
-        best_z, best_res, nstep = z0, float("inf"), 0
         for k in range(2, max(cfg.f_thres, 3)):
             n = min(k, m)
             g_mat = f_hist[:, :n] - x_hist[:, :n]
@@ -170,10 +188,8 @@ class AndersonDEQ(QDEQ):
             x_hist[:, k % m] = (alpha[:, None] @ f_hist[:, :n])[:, 0]
             f_hist[:, k % m] = func(x_hist[:, k % m].reshape_as(z0)).reshape(bsz, -1)
 
-            nstep = k - 1
-            residual = (f_hist[:, k % m] - x_hist[:, k % m]).norm().item()
-            if cfg.stop_mode == "rel":
-                residual /= f_hist[:, k % m].norm().item() + 1e-9
+            nstep = k
+            residual = _residual(x_hist[:, k % m], f_hist[:, k % m])
             if residual < best_res:
                 best_res, best_z = residual, x_hist[:, k % m].reshape_as(z0).clone()
             if residual < cfg.f_eps:
@@ -282,4 +298,6 @@ def evaluate(model: DEQForecaster, loader: DataLoader) -> dict[str, float]:
         absolute += torch.sum(torch.abs(forecast - target)).item()
         count += target.numel()
         steps.append(model.deq.get_last_stats()["forward_nstep"])
+    if count == 0:
+        raise ValueError("Evaluation loader yielded no samples")
     return {"mse": squared / count, "mae": absolute / count, "steps": float(np.mean(steps))}
