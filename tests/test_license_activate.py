@@ -3,9 +3,11 @@
 All SDK interactions are mocked: no real credentials, network, or
 license cache is needed to run this module in CI.
 """
+import errno
 import importlib
 import re
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
@@ -80,6 +82,29 @@ def test_interactive_tty_prompts_and_activates(
                         lambda prompt="": "secret-value")
     license_activate.ensure_license()
     assert mock_init == [("secret-value", "secret-value")]
+
+
+@pytest.mark.parametrize("failure", ["warning", "console_error"])
+def test_unavailable_hidden_input_never_echoes_credentials(
+        monkeypatch, mock_init, no_env, no_cached_license, failure):
+    monkeypatch.setattr(sys, "stdin", _FakeStdin(tty=True))
+
+    def unavailable(_prompt):
+        if failure == "warning":
+            warnings.warn("echo-free input unavailable",
+                          license_activate.getpass.GetPassWarning)
+            pytest.fail("getpass continued into an echoing read")
+        raise OSError(errno.EINVAL, "console input unavailable")
+
+    def visible_input(_prompt):
+        pytest.fail("activation attempted to read a credential with visible input")
+
+    monkeypatch.setattr(license_activate.getpass, "getpass", unavailable)
+    monkeypatch.setattr("builtins.input", visible_input)
+    with pytest.raises(SystemExit, match="Hidden credential input is unavailable") as exc:
+        license_activate.ensure_license()
+    assert "USER_ID" in str(exc.value) and "SDK_CODE" in str(exc.value)
+    assert mock_init == []
 
 
 def test_non_interactive_fails_fast_with_guidance(
