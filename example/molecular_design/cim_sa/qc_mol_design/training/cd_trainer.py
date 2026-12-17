@@ -54,28 +54,32 @@ def _cd_step(
     Returns F(y_data, f) - F(y_reconstructed, f), the quantity plotted in
     Figure 5a of the paper.
     """
-    # ── Positive phase (data statistics) ──────────────────────────────
-    ph0 = crbm.p_h_given_yf(y0, f)                 # (B, n_hid)
-    h0  = crbm.sample_h(ph0)
-
-    # ── Negative phase (fantasy statistics via k Gibbs steps) ─────────
-    yk  = y0
-    phk = ph0
-    hk  = h0
-    for _ in range(k):
-        logits_y = crbm.p_y_given_hf_logits(hk, f)
-        yk  = crbm.sample_y_from_logits(logits_y)
-        phk = crbm.p_h_given_yf(yk, f)
-        hk  = crbm.sample_h(phk)
+    if y0.ndim != 2 or f.ndim != 2 or y0.shape[0] != f.shape[0] or y0.shape[0] == 0:
+        raise ValueError("y0 and f must be non-empty 2D tensors with matching batch size")
+    if k < 1:
+        raise ValueError("CD Gibbs step count k must be at least 1")
 
     with torch.no_grad():
+        # ── Positive phase (data statistics) ──────────────────────────────
+        ph0 = crbm.p_h_given_yf(y0, f)                 # (B, n_hid)
+        h0  = crbm.sample_h(ph0)
+
+        # ── Negative phase (fantasy statistics via k Gibbs steps) ─────────
+        yk  = y0
+        phk = ph0
+        hk  = h0
+        for _ in range(k):
+            logits_y = crbm.p_y_given_hf_logits(hk, f)
+            yk  = crbm.sample_y_from_logits(logits_y)
+            phk = crbm.p_h_given_yf(yk, f)
+            hk  = crbm.sample_h(phk)
+
         fe_difference = (
             crbm.free_energy(y0, f) - crbm.free_energy(yk, f)
         ).mean().item()
 
-    # ── Parameter gradients ────────────────────────────────────────────
-    B = float(y0.shape[0])
-    with torch.no_grad():
+        # ── Parameter gradients ────────────────────────────────────────────
+        B = float(y0.shape[0])
         dy  = (y0 - yk)                             # (B, n_vis)
         dh  = (ph0 - phk)                           # (B, n_hid)
 
@@ -171,6 +175,8 @@ class CDTrainer:
         print(f"\n[{tag}] Pre-computing fingerprints ...")
         train_batches = self.precompute_batches(train_loader)
         valid_batches = self.precompute_batches(valid_loader)
+        if not train_batches or not valid_batches:
+            raise ValueError("train_loader and valid_loader must be non-empty")
         print(f"[{tag}] Training CRBM for {CFG.epochs} epochs ...")
 
         best_val_difference = float("inf")
@@ -278,6 +284,8 @@ def _train_property_predictor(
     tag: str,
 ) -> List[Dict]:
     """Train the paper's separate predictor after freezing the energy model."""
+    if not train_batches or not valid_batches:
+        raise ValueError("train_batches and valid_batches must be non-empty")
     crbm.eval()
     best_validation = float("inf")
     best_state = None
