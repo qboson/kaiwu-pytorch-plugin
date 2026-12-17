@@ -130,10 +130,6 @@ class AutoEncoderBase(nn.Module):
             missing_keys, unexpected_keys, error_msgs,
         )
 
-    def __repr__(self):
-        parameter_string = "\n".join([str(par) for par in self.__dict__.items()])
-        return parameter_string
-
 
 class QVAE(AutoEncoderBase):
     """
@@ -311,8 +307,6 @@ class QVAE(AutoEncoderBase):
             x (torch.Tensor): Input tensor (batch_size, input_dim).
             recon_x (torch.Tensor): Reconstructed logits (batch_size, input_dim).
             posterior (MixtureGeneric): Posterior distribution object.
-            q (torch.Tensor): Encoder logits (batch_size, latent_dim).
-            zeta (torch.Tensor): Latent sample (batch_size, latent_dim).
 
         Returns:
             torch.Tensor: Total loss scalar.
