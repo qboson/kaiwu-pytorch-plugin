@@ -2,6 +2,17 @@
 
 本页记录 Kaiwu-PyTorch-Plugin 各版本的更新内容。
 
+## 未发布（Unreleased）
+
+### 改造
+
+- **PyTorch 支持范围下限放宽至 2.3**：Python 3.10 / 3.12 行的依赖声明由
+  `torch>=2.6,<2.16` 调整为 `torch>=2.3,<2.16`。下限由 NumPy 2.x wheel 配对
+  决定（torch 2.3.1 起兼容）。示例依赖 `torchvision` 下限同步放宽为
+  `>=0.18`（torchvision minor 与 torch minor 一一配对）。
+- **新增 `tests/test_torch_compat.py`**：SDK 无关的兼容回归——支持范围内的
+  模型前向计算、checkpoint 往返与 `torch.load(weights_only=...)` 行为。
+
 ## 版本 0.3.0（2026-09-23）
 
 ### 新增
