@@ -353,7 +353,8 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
                 s_all[:, : self.num_gaussian] = s_gaussian
                 gaussian_start = True
 
-            samples = []
+            samples = None
+            offset = 0
             for no_step in range(n_step):
                 if gaussian_start:
                     s_gaussian = s_all[:, : self.num_gaussian]
@@ -366,8 +367,15 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
                     s_gaussian = s_all[:, : self.num_gaussian]
                     s_all = self.infer_from_gaussian(s_gaussian)
                 if no_step >= n_burnin_:
-                    samples.append(s_all)
-            return torch.concat(samples)
+                    if samples is None:
+                        # The remaining transitions contribute one batch each.
+                        # Avoid retaining all states alongside a final concat.
+                        samples = s_all.new_empty(((n_step - no_step) * n_sample, self.num_nodes))
+                    samples[offset : offset + n_sample].copy_(s_all)
+                    offset += n_sample
+            if samples is None:
+                raise RuntimeError("Gibbs sampling retained no states")
+            return samples
 
     def sample(self, sampler) -> torch.Tensor:
         """Sample from the model with the abstract sampler interface.
