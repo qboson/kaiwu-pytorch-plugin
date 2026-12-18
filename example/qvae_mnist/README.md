@@ -129,8 +129,12 @@ python run_pipeline.py \
 
 ## Outputs
 
-Results are written under `--output-dir` (or
-`./output/<TYPE>_<timestamp>` by default):
+With `--output-dir`, the pipeline writes to the specified directory.
+Otherwise each call to `get_full_pipeline(config)` reserves a distinct
+`./output/pipeline_<timestamp>_<suffix>` directory. Retrieve it from
+`pipeline.named_steps["qvae"].config.output_dir`. The input configuration's
+`output_dir` stays unset. Standalone Trainer runs still default to
+`./output/<TYPE>_<timestamp>`.
 
 ```text
 qvae_training_curve.png          # Train/test loss curves
