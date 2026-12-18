@@ -221,11 +221,20 @@ def _ising_fixed_point_solver(
         # z <- z + sum_i a_i v_i, then record the step for the next search directions.
         coeff = torch.as_tensor(coeff, dtype=z.dtype, device=z.device)
         delta = (coeff.view(-1, *[1] * z.ndim) * basis).sum(0)
-        next_residual = func(z + delta) - (z + delta)
-        history_r = (history_r + [residual])[-config.history_size :]
-        history_dz = (history_dz + [delta])[-config.history_size :]
-        history_dr = (history_dr + [next_residual - residual])[-config.history_size :]
-        z, residual, nstep = z + delta, next_residual, step + 1
+        next_z = z + delta
+        next_residual = func(next_z) - next_z
+        # The current direction and newest residuals take priority. As the
+        # residual history fills up, fewer update pairs can ever be used.
+        residual_limit = min(config.history_size, config.num_basis - 1)
+        if residual_limit:
+            history_r = (history_r + [residual])[-residual_limit:]
+        pair_limit = min(config.history_size, (config.num_basis - len(history_r)) // 2)
+        if pair_limit:
+            history_dz = (history_dz + [delta])[-pair_limit:]
+            history_dr = (history_dr + [next_residual - residual])[-pair_limit:]
+        else:
+            history_dz, history_dr = [], []
+        z, residual, nstep = next_z, next_residual, step + 1
 
     return best_z, {"nstep": nstep, "residual": best_res, "sampler_time": sampler_time}
 
