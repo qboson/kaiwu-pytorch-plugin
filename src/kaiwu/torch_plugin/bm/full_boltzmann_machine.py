@@ -203,10 +203,17 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
         Args:
             sampler (kaiwu.core.Optimizer): Optimizer used for sampling from the model.
             s_visible: State of the visible layer.
+            dtype (torch.dtype, optional): Target tensor dtype for decoded
+                hidden samples. Defaults to ``torch.float32``.
 
         Returns:
             torch.Tensor: Spins sampled from the model
                 (shape determined by ``sampler`` and ``sample_params``).
+
+        Raises:
+            RuntimeError: If ``sampler.solve`` returns ``None``, an empty or
+                non-finite array, or spin rows that do not match the hidden
+                subproblem Ising matrix size.
         """
         solutions = []
         for i in range(s_visible.size(0)):
@@ -215,7 +222,7 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
             with kpp_caller_context():
                 solution = sampler.solve(ising_mat)
 
-            solution = (solution[:, :-1] * solution[:, [-1]] + 1) / 2
+            solution = self._decode_ising_solutions(solution, ising_mat.shape[0])
             solution = torch.tensor(solution, dtype=dtype, device=self.device)
             solution = torch.cat(
                 [s_visible[i].unsqueeze(0).expand(solution.shape[0], -1), solution],
