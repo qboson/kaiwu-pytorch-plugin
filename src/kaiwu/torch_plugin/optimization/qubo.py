@@ -17,7 +17,7 @@ import numpy as np
 
 import kaiwu as kw
 
-from .._kaiwu_compat import normalize_task_mode
+from .._kaiwu_compat import _optional_sdk_module, normalize_task_mode
 
 AVAILABLE_SOLVERS = (
     "local_search",
@@ -39,9 +39,8 @@ _CIM_CHECKPOINT_LOCK = Lock()
 def _get_kaiwu_precision_helpers() -> tuple[Any, Any]:
     """Return Kaiwu precision helpers from the available module path."""
     for module_name in ("kaiwu.preprocess", "kaiwu.ising"):
-        try:
-            module = importlib.import_module(module_name)
-        except ImportError:
+        module = _optional_sdk_module(module_name)
+        if module is None:
             continue
         adjust_precision = getattr(module, "adjust_ising_matrix_precision", None)
         calculate_bit_width = getattr(
