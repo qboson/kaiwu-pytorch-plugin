@@ -56,6 +56,14 @@ class PipelineTransformer:
         self.extractor = None
         self.model = None
 
+    @staticmethod
+    def _image_rows(X):
+        """Flatten a batch of images while preserving its sample axis."""
+        images = np.asarray(X)
+        if images.ndim < 2 or not images.size:
+            raise ValueError("expected a nonempty batch of images or feature rows")
+        return np.ascontiguousarray(images.reshape(len(images), -1), dtype=np.float32)
+
     def fit(self, X, y=None):
         """
         Train the QVAE model.
@@ -67,6 +75,7 @@ class PipelineTransformer:
         Returns:
             self: The fitted transformer.
         """
+        X = self._image_rows(X)
         if y is None:
             y = np.zeros(X.shape[0], dtype=int)
     
@@ -89,6 +98,7 @@ class PipelineTransformer:
         )
         # Train QVAE
         self.model, _, _ = self.trainer.train(run_tsne=self.config.run_tsne, compute_energy=self.config.compute_energy)
+        self.n_features_in_ = X.shape[1]
         return self
 
     def transform(self, X):
@@ -105,7 +115,12 @@ class PipelineTransformer:
             raise ValueError("Model not trained. Call fit() first.")
 
         # Convert X to a DataLoader with dummy labels
-        x_tensor = torch.FloatTensor(X)
+        X = self._image_rows(X)
+        if X.shape[1] != self.n_features_in_:
+            raise ValueError(
+                f"expected {self.n_features_in_} features per image, got {X.shape[1]}"
+            )
+        x_tensor = torch.from_numpy(X)
         dummy_labels = torch.zeros(len(X), dtype=torch.long)
         dataset = TensorDataset(x_tensor, dummy_labels)
         loader = DataLoader(dataset, batch_size=self.config.batch_size, shuffle=False)
