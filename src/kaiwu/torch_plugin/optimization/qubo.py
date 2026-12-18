@@ -420,6 +420,16 @@ def _restore_kaiwu_split_solution(
     return restore_without_vote(solution, last_var_idx)
 
 
+def _real_coefficients(values: np.ndarray, name: str) -> np.ndarray:
+    """Convert objective coefficients without silently dropping imaginary parts."""
+    array = np.asarray(values)
+    if np.iscomplexobj(array):
+        if np.any(array.imag != 0):
+            raise ValueError(f"{name} must contain only real coefficients")
+        array = array.real
+    return np.asarray(array, dtype=float)
+
+
 class QuadraticLinearSolver:
     """Convert QUBO quadratic and linear terms to an Ising matrix."""
 
@@ -439,9 +449,9 @@ class QuadraticLinearSolver:
             Ising matrix with one auxiliary spin appended.
 
         Raises:
-            ValueError: If ``qubo_matrix`` is not a finite square matrix.
+            ValueError: If ``qubo_matrix`` is not a finite real square matrix.
         """
-        qubo_matrix = np.asarray(qubo_matrix, dtype=float)
+        qubo_matrix = _real_coefficients(qubo_matrix, "qubo_matrix")
         if qubo_matrix.ndim != 2 or qubo_matrix.shape[0] != qubo_matrix.shape[1]:
             raise ValueError("qubo_matrix must be a square matrix")
         if not np.all(np.isfinite(qubo_matrix)):
@@ -480,10 +490,10 @@ class QuadraticLinearSolver:
             appended, using the convention of ``qubo_matrix_to_ising_matrix``.
 
         Raises:
-            ValueError: If terms have incompatible shapes or non-finite values.
+            ValueError: If terms have incompatible shapes, non-real or non-finite values.
         """
-        quadratic_matrix = np.asarray(quadratic_matrix, dtype=float)
-        linear_vector = np.asarray(linear_vector, dtype=float)
+        quadratic_matrix = _real_coefficients(quadratic_matrix, "quadratic_matrix")
+        linear_vector = _real_coefficients(linear_vector, "linear_vector")
         if quadratic_matrix.ndim != 2 or (
             quadratic_matrix.shape[0] != quadratic_matrix.shape[1]
         ):
