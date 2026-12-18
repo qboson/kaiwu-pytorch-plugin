@@ -21,6 +21,7 @@ from ._qdiffusion_sampling import (
     top_k_top_p_filtering,
     topk_masking,
 )
+from ._qdiffusion_validation import validate_initialize_inputs
 
 __all__ = ["EnergyModel", "QDiffusion", "QDiffusionConfig"]
 
@@ -418,14 +419,15 @@ class QDiffusion(nn.Module):
         """Creates the initial decoding state for an external generation loop.
 
         Args:
-            input_tokens: Initial token tensor.
+            input_tokens: Initial 2-D token tensor of shape ``(batch, tokens)``.
             partial_masks: Optional boolean mask of fixed positions.
-            max_steps: Planned number of decode iterations.
+            max_steps: Planned non-negative integer number of decode iterations.
             temperature: Sampling temperature stored in the state payload.
 
         Returns:
             dict[str, Any]: A mutable state dictionary suitable for repeated ``step`` calls.
         """
+        validate_initialize_inputs(input_tokens, max_steps)
         output_tokens, output_scores = self._initialize_output_tokens(
             input_tokens, partial_masks=partial_masks
         )
@@ -500,8 +502,8 @@ class QDiffusion(nn.Module):
         """Runs a complete iterative decoding loop inside the core class.
 
         Args:
-            input_tokens: Initial token tensor.
-            max_steps: Number of decode iterations to run.
+            input_tokens: Initial 2-D token tensor of shape ``(batch, tokens)``.
+            max_steps: Number of decode iterations to run; a non-negative integer.
             partial_masks: Optional boolean mask of fixed positions.
             temperature: Sampling temperature stored in the decode state.
             return_state: Whether to return the full final state dictionary.
