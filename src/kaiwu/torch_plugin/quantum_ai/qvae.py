@@ -189,17 +189,17 @@ class QVAE(AutoEncoderBase):
         self.create_networks()
 
     def create_networks(self):
-        """Create components that were not supplied to the constructor."""
+        """Create missing components, preserving an existing decoder's trained bias."""
         if self.encoder is None:
             self.encoder = self._create_encoder()
         if self.decoder is None:
             self.decoder = self._create_decoder()
+            if self._dataset_mean is not None:
+                self.set_train_bias(self._dataset_mean)
         if self.bm is None:
             self.bm = self._create_bm()
         if self.sampler is None:
             self.sampler = self._create_sampler(self.sampler_type)
-        if self._dataset_mean is not None:
-            self.set_train_bias(self._dataset_mean)
 
     # -------- Abstract methods for subclasses --------
     @abc.abstractmethod
