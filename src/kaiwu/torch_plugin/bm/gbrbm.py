@@ -381,6 +381,34 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         s_bernoulli = super().sample(sampler).to(device=self.device, dtype=self.dtype)
         return self.infer_from_bernoulli(s_bernoulli, no_random=True)
 
+    def negative_phase_energy_expectation(self, s_bernoulli: torch.Tensor) -> torch.Tensor:
+        """Average joint energy over the Gaussian conditional for sampled bits.
+
+        Use this in place of the model energy term in a negative phase when
+        only Bernoulli states are sampled. Plugging in the conditional mean
+        alone drops the Gaussian variance contribution to log_var gradients.
+
+        Args:
+            s_bernoulli: Fixed binary samples of shape (batch, num_bernoulli),
+                e.g. the trailing columns of the joint states from sample().
+
+        Returns:
+            One energy per row. The conditional distribution is held fixed
+            for differentiation, just as for detached Monte Carlo samples.
+            This is an energy-gradient estimator, not a marginal log density.
+        """
+        if s_bernoulli.ndim != 2 or s_bernoulli.shape[1] != self.num_bernoulli:
+            raise ValueError("expected a matrix of width num_bernoulli")
+        if not torch.all((s_bernoulli == 0) | (s_bernoulli == 1)):
+            raise ValueError("expected binary Bernoulli samples")
+        bits = s_bernoulli.detach().to(self.quadratic_coef)
+        means = self.infer_from_bernoulli(bits, no_random=True)
+        variance = self.var
+        # E[(X - mu)^2] includes Var(X). Only the denominator belongs
+        # to the energy being differentiated, hence the detached numerator.
+        correction = 0.5 * (variance.detach() / variance).sum()
+        return self.energy(means, enable_grad=torch.is_grad_enabled()) + correction
+
     def positive_phase_energy_expectation(
         self,
         s_gaussian: torch.Tensor,
