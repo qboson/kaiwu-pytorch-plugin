@@ -17,9 +17,17 @@ from .bm.equilibrium_propagation import EPConv2d, EPLinear, EquilibriumPropagati
 from .bm.full_boltzmann_machine import BoltzmannMachine
 from .bm.restricted_boltzmann_machine import RestrictedBoltzmannMachine
 from .optimization import FeatureSelectionWrapper, QuadraticLinearSolver, plugin, qubo
-from .quantum_ai import _qdiffusion_sampling, qdeq, qdiffusion, qvae, qvae_dist_util
+from .quantum_ai import (
+    _qdiffusion_sampling,
+    qdeq,
+    qdiffusion,
+    qsparse_coding,
+    qvae,
+    qvae_dist_util,
+)
 from .quantum_ai.qdeq import QDEQ, QDEQConfig
 from .quantum_ai.qdiffusion import EnergyModel, QDiffusion, QDiffusionConfig
+from .quantum_ai.qsparse_coding import QSparseCoding, QSparseCodingConfig
 from .quantum_ai.qvae import QVAE
 from .usage_stats import (
     enable_usage_stats,
@@ -76,6 +84,8 @@ __all__ = [
     "EPConv2d",
     "QDiffusion",
     "QDiffusionConfig",
+    "QSparseCoding",
+    "QSparseCodingConfig",
     "FeatureSelectionWrapper",
     "QuadraticLinearSolver",
     "enable_usage_stats",
