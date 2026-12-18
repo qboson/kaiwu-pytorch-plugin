@@ -4,6 +4,11 @@
 `EPLinear`) by solving free and nudged Ising phases with a Kaiwu optimizer and
 differentiating their energy difference in PyTorch.
 
+Batch relaxation combines the input drive, biases and target terms in FP64
+and uses those fields to rank solver candidates. The layer operations and
+returned spins retain the model dtype. This protects small residual fields
+when the input and target terms cancel.
+
 ## EPIC-CIM and equilibrium propagation
 
 In [EPIC-CIM: Training Convolutional Neural Networks on a Coherent Ising Machine via Equilibrium Propagation](https://arxiv.org/abs/2607.16271),
@@ -37,6 +42,7 @@ from kaiwu.torch_plugin import EPConv2d, EPLinear, EquilibriumPropagation
 conv = EPConv2d((1, 28, 28), out_channels=12, kernel_size=7, stride=3)
 model = EquilibriumPropagation([conv, EPLinear(conv.out_features, 10)], output_penalty=1.0)
 
+kw.common.CheckpointManager.save_dir = "./tmp"
 cim = kw.cim.CIMOptimizer(task_name="ep_mnist", wait=True, task_mode="OPTIMIZATION")
 sampler = kw.cim.PrecisionReducer(cim, precision=8)
 free = model.equilibrate(inputs, sampler)

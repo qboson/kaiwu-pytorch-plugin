@@ -354,25 +354,23 @@ class EquilibriumPropagation(nn.Module):
                     1.0 - np.eye(classes, dtype=np.float64)
                 )
 
+            # Match ising_matrix: combine fields in FP64 before cancellation
+            # between the input drive and the nudging term can erase a bias.
             base_bias = torch.cat(
                 [layer.bias_vector().detach() for layer in self.layers]
-            ).to(device=device, dtype=dtype)
-            fields = (0.5 * base_bias).unsqueeze(0).expand(inputs.shape[0], -1).clone()
+            ).to(device=device, dtype=torch.float64)
+            fields = base_bias.unsqueeze(0).expand(inputs.shape[0], -1).clone()
             first = self.layers[0]
             drives = first.drive(inputs.to(device=device, dtype=dtype)).detach()
-            fields[:, : first.out_features].add_(drives, alpha=0.5)
-            if self.output_penalty > 0.0:
-                classes = self.layer_sizes[-1]
-                fields[:, -classes:].sub_(self.output_penalty * (classes - 2))
+            fields[:, : first.out_features].add_(drives)
+            classes = self.layer_sizes[-1]
             if beta > 0.0:
-                classes = self.layer_sizes[-1]
-                target_tensor = (
-                    target.detach()
-                    .to(device=device, dtype=dtype)
-                    .reshape(inputs.shape[0], -1)
-                )
-                fields[:, -classes:].add_(target_tensor, alpha=0.5 * beta)
-            fields_cpu = fields.to(torch.float64).cpu().numpy()
+                target_tensor = target.detach().to(device=device, dtype=fields.dtype)
+                fields[:, -classes:].add_(beta * target_tensor.reshape(inputs.shape[0], -1))
+            fields.mul_(0.5)
+            if self.output_penalty > 0.0:
+                fields[:, -classes:].sub_(self.output_penalty * (classes - 2))
+            fields_cpu = fields.cpu().numpy()
         return template, fields, fields_cpu
 
     def _select_best_candidates(
@@ -383,12 +381,13 @@ class EquilibriumPropagation(nn.Module):
     ) -> torch.Tensor:
         """Decode the auxiliary gauge and rank batch candidate pools on device."""
         with torch.no_grad():
+            state_dtype = self.layers[0].weight.dtype
             if counts is None:
                 raw_tensor = torch.as_tensor(
                     raw, dtype=torch.int8, device=fields.device
                 )
                 candidates = (raw_tensor[..., :-1] * raw_tensor[..., -1:]).to(
-                    fields.dtype
+                    state_dtype
                 )
                 batch, k, width = candidates.shape
                 if k == 1:
@@ -402,7 +401,7 @@ class EquilibriumPropagation(nn.Module):
                 raw_tensor = torch.as_tensor(
                     all_raw, dtype=torch.int8, device=fields.device
                 )
-                flat = (raw_tensor[:, :-1] * raw_tensor[:, -1:]).to(fields.dtype)
+                flat = (raw_tensor[:, :-1] * raw_tensor[:, -1:]).to(state_dtype)
                 row_idx = torch.as_tensor(
                     np.repeat(np.arange(len(counts)), counts), device=fields.device
                 )
@@ -413,10 +412,11 @@ class EquilibriumPropagation(nn.Module):
                     (
                         self.layers[index].drive(layer_states[index - 1])
                         * layer_states[index]
-                    ).sum(dim=1)
+                    ).sum(dim=1, dtype=fields.dtype)
                 )
             if self.output_penalty > 0.0:
-                scores.sub_(self.output_penalty * layer_states[-1].sum(dim=1).square())
+                output_sum = layer_states[-1].sum(dim=1, dtype=fields.dtype)
+                scores.sub_(self.output_penalty * output_sum.square())
             if counts is None:
                 best = scores.view(batch, k).argmax(dim=1)
                 return candidates[torch.arange(batch, device=fields.device), best]

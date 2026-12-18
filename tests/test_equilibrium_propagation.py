@@ -418,5 +418,59 @@ class TestKaiwuAnnealer(unittest.TestCase):
             self.assertAlmostEqual(energy, expected, places=9)
 
 
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32])
+@pytest.mark.parametrize("ragged", [False, True])
+def test_batch_nudging_preserves_bias_after_drive_cancellation(dtype, ragged):
+    """The residual field must reach both the solver and the pool ranking."""
+    layer = EPLinear(1, 1, dtype=dtype)
+    model = EquilibriumPropagation([layer])
+    bias = torch.finfo(dtype).eps / 4
+    with torch.no_grad():
+        layer.weight.fill_(1)
+        layer.bias.fill_(bias)
+    inputs = torch.tensor([[1.0], [-1.0]], dtype=dtype)
+    matrices = []
+
+    class Pool:
+        """Offer the worse spin first, with an optional extra gauge copy."""
+
+        def solve(self, matrix):
+            matrices.append(matrix.copy())
+            rows = [[-1, 1], [1, 1]]
+            if ragged and len(matrices) == 2:
+                rows.append([-1, -1])
+            return np.array(rows, dtype=np.int8)
+
+    free = model.equilibrate(inputs, EnumerateSampler())
+    nudged = model.equilibrate(inputs, Pool(), -inputs, beta=1.0)
+    assert len(matrices) == len(inputs)
+    for row, matrix in zip(inputs, matrices):
+        assert matrix[0, 1] == bias / 2
+        np.testing.assert_array_equal(matrix, model.ising_matrix(row, -row, beta=1.0))
+    torch.testing.assert_close(nudged[0], torch.ones_like(inputs))
+    model.objective(inputs, free, nudged, beta=1.0).backward()
+    torch.testing.assert_close(layer.bias.grad, -torch.ones_like(layer.bias))
+
+
+@pytest.mark.parametrize("ragged", [False, True])
+def test_batch_pool_ranking_retains_small_field_next_to_shared_score(ragged):
+    """A common first spin must not erase the second spin's preference."""
+    model = EquilibriumPropagation(layer_sizes=[1, 2])
+    with torch.no_grad():
+        model.layers[0].weight.zero_()
+        model.layers[0].bias.copy_(torch.tensor([1.0, 2**-26]))
+    counts = iter([2, 3 if ragged else 2])
+
+    class Pool:
+        """Return two rows per input or an extra gauge copy on the second."""
+
+        def solve(self, matrix):
+            rows = [[1, -1, 1], [1, 1, 1], [-1, -1, -1]][:next(counts)]
+            return np.array(rows, dtype=np.int8)
+
+    states = model.equilibrate(torch.zeros(2, 1), Pool())
+    torch.testing.assert_close(states[0], torch.ones(2, 2))
+
+
 if __name__ == "__main__":
     unittest.main()
