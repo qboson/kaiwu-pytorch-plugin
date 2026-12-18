@@ -39,6 +39,9 @@ Same pipeline as `rbm_digits`: `sklearn.datasets.load_digits` (8x8), four-direct
 
 ## Training
 
+Generated-image previews reuse the negative-phase samples drawn for that
+batch before its optimizer step. Enabling them makes no extra solver calls.
+
 Run from inside `example/dbn_digits/`. The notebook (`supervised_dbn_digits.ipynb`) demonstrates both modes through `demonstrate_both_modes()`:
 
 1. **Fine-tuning mode** (`fine_tuning=True`): pre-train each RBM layer greedily with `DBNPretrainer`, initialize a feed-forward network with the pre-trained weights, then train it end-to-end with backpropagation (`CrossEntropyLoss`, SGD, optional dropout).
