@@ -357,8 +357,17 @@ class Trainer:
             'test_losses': self.test_losses,
             'config': config_dict
         }
-        with open(os.path.join(self.output_dir, 'results.json'), 'w') as f:
-            json.dump(results, f, indent=2)
+        def encode_setting(value):
+            if isinstance(value, os.PathLike):
+                return os.fsdecode(value)
+            if isinstance(value, np.generic):
+                return value.item()
+            raise TypeError(f"Cannot serialize setting of type {type(value).__name__}")
+
+        # Resolve serialization errors before opening an existing result file.
+        payload = json.dumps(results, indent=2, default=encode_setting)
+        with open(os.path.join(self.output_dir, 'results.json'), 'w', encoding="utf-8") as f:
+            f.write(payload)
         logger.info(f"Results saved to {self.output_dir}")
 
     def extract_features(self, dataloader, feature_type='q'):
