@@ -318,8 +318,14 @@ class QVAE(AutoEncoderBase):
             torch.Tensor: Total loss scalar.
 
         Raises:
-            ValueError: If loss_type is not supported.
+            ValueError: If the decoder output shape is incorrect or loss_type
+                is not supported.
         """
+        expected_shape = (x.size(0), self._input_dimension)
+        if recon_x.shape != expected_shape:
+            raise ValueError(
+                f"recon_x must have shape {expected_shape}, got {tuple(recon_x.shape)}"
+            )
         if self.config.loss_type == "mse":
             recon_loss = F.mse_loss(
                 recon_x, x.view(-1, self._input_dimension), reduction="sum"
