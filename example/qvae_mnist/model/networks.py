@@ -40,6 +40,21 @@ class Network(nn.Module):
         """Return string representation of activation function."""
         return f"{self._activation_fct}".replace("()", "")
 
+def _linear_weight_decay(layers, coefficient):
+    """Compute a weight-only L2 penalty without squaring in half precision."""
+    total = None
+    for layer in layers:
+        if isinstance(layer, nn.Linear):
+            weight = layer.weight
+            if coefficient == 0:
+                return weight.new_zeros(())
+            if weight.dtype in (torch.float16, torch.bfloat16):
+                weight = weight.float()
+            term = weight.square().sum()
+            total = term if total is None else total + term
+    return torch.tensor(0.0) if total is None else coefficient * total
+
+
 #Implements encoder
 class BasicEncoder(Network):
     """Encoder with linear layers and activation function."""
@@ -71,20 +86,9 @@ class BasicEncoder(Network):
         raise NotImplementedError("Decoder not implemented for encoder")
 
     def get_weight_decay(self) -> torch.Tensor:
-        """
-        Compute L2 regularization loss for all linear layers.
+        """Return the L2 penalty for linear weights, excluding biases."""
+        return _linear_weight_decay(self._layers, self.weight_decay)
 
-        Returns:
-            torch.Tensor: Weight decay loss (0.0 if weight_decay == 0.0).
-        """
-        if self.weight_decay == 0.0:
-            return torch.tensor(0.0, device=next(self.parameters()).device)
-
-        wd = 0.0
-        for layer in self._layers:
-            if isinstance(layer, nn.Linear):
-                wd += torch.sum(layer.weight ** 2)
-        return self.weight_decay * wd
 
 #Implements decoder
 class BasicDecoder(Network):
@@ -115,15 +119,9 @@ class BasicDecoder(Network):
         raise NotImplementedError("Encoder not implemented for decoder")
 
     def get_weight_decay(self) -> torch.Tensor:
-        """Compute L2 regularization loss for all linear layers."""
-        if self.weight_decay == 0.0:
-            return torch.tensor(0.0, device=next(self.parameters()).device)
+        """Return the L2 penalty for linear weights, excluding biases."""
+        return _linear_weight_decay(self._layers, self.weight_decay)
 
-        wd = 0.0
-        for layer in self._layers:
-            if isinstance(layer, nn.Linear):
-                wd += torch.sum(layer.weight ** 2)
-        return self.weight_decay * wd
 
 class SimpleEncoder(Network):
     """Simplified encoder with fixed architecture."""
