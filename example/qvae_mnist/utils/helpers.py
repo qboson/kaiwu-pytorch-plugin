@@ -380,6 +380,10 @@ class FIDCalculator:
     
     def update_batch(self, images: torch.Tensor, real: bool):
         """处理并更新单一批次"""
+        # Check before the byte cast can hide a diverged decoder.
+        if images.is_floating_point() and not torch.isfinite(images).all():
+            source = "real" if real else "generated"
+            raise ValueError(f"non-finite pixels in {source} FID batch")
         # 输入假定为 [0,1] float，先缩放至 [0,255] uint8
         images_uint8 = (images * 255).clamp(0, 255).to(torch.uint8)
         # 预处理（形状、通道、尺寸）
@@ -389,7 +393,10 @@ class FIDCalculator:
     
     def compute(self) -> float:
         """计算最终 FID 分数"""
-        return self.fid.compute().item()
+        score = self.fid.compute().item()
+        if not np.isfinite(score):
+            raise ValueError("non-finite FID score")
+        return score
     
     def reset(self):
         self.fid.reset()
