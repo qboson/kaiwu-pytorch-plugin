@@ -78,6 +78,11 @@ for training, validation and full-data evaluation, with values clipped to
 `[0, 1]`. Validation extrema therefore do not affect training inputs or the
 training bias. The default `mse` mode does not rescale expression values.
 
+New Bernoulli checkpoints store the training range in the `input_range` buffer.
+With `--load-weights`, the CLI reuses that range even if the split seed changes.
+For older checkpoints, use the original data, split seed and validation fraction
+to reproduce the range. MSE inputs are unchanged.
+
 ## Training
 
 The default data file is:
