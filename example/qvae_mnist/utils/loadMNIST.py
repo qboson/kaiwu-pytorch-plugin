@@ -126,14 +126,11 @@ class MNISTDataLoader:
         if self.train_loader is None:
             raise ValueError("Data not loaded yet. Call load() first.")
         
-        # Get first batch to determine input size
-        sample_batch, _ = next(iter(self.train_loader))
-        if isinstance(sample_batch, list):
-            # For multi-input models, return list of dimensions
-            return [data.shape[1] for data in sample_batch]
-        else:
-            # For single input models, return single dimension
-            return sample_batch.shape[1]
+        # Inspect one dataset row without advancing the sampler or worker seed.
+        sample, _ = self.train_loader.dataset[0]
+        if isinstance(sample, (list, tuple)):
+            return [data.shape[0] for data in sample]
+        return sample.shape[0]
 
 if __name__ == "__main__":
     # Test the data loader
