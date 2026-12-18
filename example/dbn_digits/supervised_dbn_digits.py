@@ -522,24 +522,34 @@ class SupervisedDBNClassification(AbstractSupervisedDBNClassifier, ClassifierMix
             print("Fine-tuning completed. ")
             print(f"Fine-tuning network training accuracy: {final_accuracy:.2f}%")
 
-    def _predict_with_fine_tuning(self, X):
-        """使用微调网络预测 - 具体实现"""
-        X_tensor = torch.FloatTensor(X).to(self.unsupervised_dbn.device)
-        self.fine_tune_network.eval()
+    @torch.no_grad()
+    def _fine_tune_predictions(self, X, *, probabilities):
+        """Project one minibatch at a time, returning only CPU predictions."""
+        if self.batch_size < 1:
+            raise ValueError("batch_size must be positive")
+        network = self.fine_tune_network
+        network.eval()
+        parameter = next(network.parameters())
+        results = []
+        for start in range(0, len(X), self.batch_size):
+            rows = np.ascontiguousarray(X[start : start + self.batch_size])
+            logits = network(torch.as_tensor(rows, dtype=parameter.dtype, device=parameter.device))
+            if probabilities:
+                if logits.dtype == torch.bfloat16:
+                    logits = logits.float()
+                result = logits.softmax(dim=1)
+            else:
+                result = logits.argmax(dim=1)
+            results.append(result.cpu())
+        return torch.cat(results).numpy()
 
-        with torch.no_grad():
-            outputs = self.fine_tune_network(X_tensor)
-            _, predicted = torch.max(outputs, 1)
-            return predicted.cpu().numpy()
+    def _predict_with_fine_tuning(self, X):
+        """使用微调网络预测"""
+        return self._fine_tune_predictions(X, probabilities=False)
 
     def _predict_proba_fine_tuning(self, X):
-        """使用微调网络预测概率 - 具体实现"""
-        X_tensor = torch.FloatTensor(X).to(self.unsupervised_dbn.device)
-        self.fine_tune_network.eval()
-
-        with torch.no_grad():
-            outputs = self.fine_tune_network(X_tensor)
-            return torch.softmax(outputs, dim=1).cpu().numpy()
+        """使用微调网络预测概率"""
+        return self._fine_tune_predictions(X, probabilities=True)
 
     def get_network_structure(self):
         """获取网络结构信息"""
