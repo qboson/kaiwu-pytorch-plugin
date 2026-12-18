@@ -76,7 +76,8 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
         model.train()
 
         for batch_x, batch_y in data_loader:
-            batch_x, batch_y = batch_x.to(device), batch_y.to(device)
+            batch_x = batch_x.to(device, non_blocking=True)
+            batch_y = batch_y.to(device, non_blocking=True)
             optimizer.zero_grad()
 
             outputs = model(batch_x)
@@ -111,7 +112,8 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
 
         with torch.no_grad():
             for batch_x, batch_y in data_loader:
-                batch_x, batch_y = batch_x.to(device), batch_y.to(device)
+                batch_x = batch_x.to(device, non_blocking=True)
+                batch_y = batch_y.to(device, non_blocking=True)
 
                 outputs = model(batch_x)
                 loss = criterion(outputs, batch_y)  # 计算验证损失
@@ -139,19 +141,22 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
             random_state=self.random_state,
             stratify=y
         )
-        # 转为 Tensor
-        X_train = torch.FloatTensor(X_train).to(self.device)
-        y_train = torch.LongTensor(y_train).to(self.device)
-        X_val = torch.FloatTensor(X_val).to(self.device)
-        y_val = torch.LongTensor(y_val).to(self.device)
-
         self.classes_ = np.unique(y)
 
-        # 创建数据加载器
-        train_dataset = TensorDataset(X_train, y_train)
-        val_dataset = TensorDataset(X_val, y_val)
-        train_loader = DataLoader(train_dataset, batch_size=self.batch_size, shuffle=True)
-        val_loader = DataLoader(val_dataset, batch_size=self.batch_size, shuffle=False)
+        # Keep both splits on the host. The epoch loops move one batch at a
+        # time, so accelerator memory does not grow with the dataset.
+        def make_loader(features, labels, shuffle):
+            dataset = TensorDataset(
+                torch.as_tensor(features, dtype=torch.float32, device="cpu"),
+                torch.as_tensor(labels, dtype=torch.long, device="cpu"),
+            )
+            return DataLoader(
+                dataset, batch_size=self.batch_size, shuffle=shuffle,
+                pin_memory=torch.device(self.device).type == "cuda",
+            )
+
+        train_loader = make_loader(X_train, y_train, True)
+        val_loader = make_loader(X_val, y_val, False)
 
         # 创建模型
         self.model = self._create_model()
