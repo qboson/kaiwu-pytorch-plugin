@@ -107,7 +107,7 @@ class DBNTrainer:
         input_data = data_in.astype(np.float32)
 
         # Create RBM layers if they don't exist
-        if dbn.num_layers == 0:
+        if dbn.rbm_layers is None or dbn.num_layers == 0:
             dbn.create_rbm_layer(data_in.shape[1])
 
         for idx in range(dbn.num_layers):  # Use num_layers and get_rbm_layer
@@ -172,12 +172,10 @@ class DBNTrainer:
         if self.verbose:
             print("[DBN] Pre-training start:")
 
-        # Record samples during training
-        training_samples = []
-
         # Training loop
         for epoch in range(self.n_epochs_rbm):
             total_loss = 0.0  # Total objective value for the current epoch
+            num_batches = 0
             for i, (batch_x,) in enumerate(
                 loader
             ):  # Get batch data, batch_x: size=[batch, n_visible]
@@ -185,6 +183,7 @@ class DBNTrainer:
 
                 # Accumulate objective value
                 total_loss += loss.item()
+                num_batches += 1
 
                 # Print weight and bias statistics every 20 batches
                 if self.verbose and i % 20 == 0:
@@ -194,33 +193,22 @@ class DBNTrainer:
                     if self.plot_img:
                         self._visualize_training_progress(rbm, i, epoch, batch_x)
 
-                    # Record samples
-                    if i % 50 == 0:  # Record every 50 batches
-                        training_samples.append(
-                            {
-                                "batch": i,
-                                "epoch": epoch,
-                                "original": batch_x[:5]
-                                .cpu()
-                                .numpy(),  # Save a few original samples
-                                "weights": rbm.quadratic_coef.detach()
-                                .cpu()
-                                .numpy()
-                                .copy(),
-                            }
-                        )
+                # Running average over processed batches so far in this epoch
+                running_avg_loss = total_loss / num_batches
 
-                # Calculate average objective value for the current epoch
-                avg_loss = total_loss / len(loader)
-
-                # Print epoch average loss every 5 batches
+                # Print running average loss every 5 batches
                 if self.verbose and i % 5 == 0:
-                    print(f"Iteration {i+1}, Average Loss: {avg_loss:.6f}")
+                    print(f"Iteration {i+1}, Average Loss: {running_avg_loss:.6f}")
 
-            # Print average loss and data shape for each RBM layer
+            avg_loss = total_loss / num_batches if num_batches > 0 else 0.0
+
+            # Print average loss and output data shape for each RBM layer
             if self.verbose:
                 print(f"Layer {layer_idx+1}, Epoch {epoch+1}: Loss {avg_loss:.6f}")
-                print(f"Output shape after layer {layer_idx+1}: {data_in.shape}")
+                print(
+                    f"Output shape after layer {layer_idx+1}: "
+                    f"{(data_in.shape[0], rbm.num_hidden)}"
+                )
 
             # Print average loss for each epoch
             if self.verbose:
