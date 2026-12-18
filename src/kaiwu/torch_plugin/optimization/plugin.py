@@ -176,6 +176,19 @@ class FeatureSelectionWrapper(nn.Module):
             raise ValueError("max_support_changes must be non-negative")
         return resolved_penalty, resolved_ema, resolved_cap
 
+    def _feature_axis(self, input_feature: torch.Tensor) -> int:
+        """Resolve the configured feature dimension shared by mask and selection."""
+        if input_feature.ndim == 0:
+            raise ValueError("input_feature must have at least one dimension")
+        axis = self.input_feature_axis % input_feature.ndim
+        axis_size = input_feature.shape[axis]
+        if axis_size != self.feature_dim:
+            raise ValueError(
+                f"input feature axis has size {axis_size}, "
+                f"expected {self.feature_dim}"
+            )
+        return axis
+
     def _mask_view(
         self,
         input_feature: torch.Tensor,
@@ -194,15 +207,7 @@ class FeatureSelectionWrapper(nn.Module):
             ValueError: If ``input_feature`` has no dimensions or the configured
                 feature axis does not match ``feature_dim``.
         """
-        if input_feature.ndim == 0:
-            raise ValueError("input_feature must have at least one dimension")
-        axis = self.input_feature_axis % input_feature.ndim
-        axis_size = input_feature.shape[axis]
-        if axis_size != self.feature_dim:
-            raise ValueError(
-                f"input feature axis has size {axis_size}, "
-                f"expected {self.feature_dim}"
-            )
+        axis = self._feature_axis(input_feature)
         shape = [1] * input_feature.ndim
         shape[axis] = self.feature_dim
         return mask.reshape(tuple(shape)).to(
@@ -657,6 +662,32 @@ class FeatureSelectionWrapper(nn.Module):
         with torch.no_grad():
             self.mask.copy_(value)
         return selected.copy()
+
+    def select_features(self, input_feature: torch.Tensor) -> torch.Tensor:
+        """Extract the selected features for a downstream model.
+
+        Unlike ``apply_mask``, this reduces the feature dimension. Use the
+        result to fit a separate estimator, not as input to the original
+        full-width wrapped model. All other dimensions, the input dtype and
+        device, and gradients to the selected values are preserved.
+
+        Args:
+            input_feature: Full-width tensor with the configured feature axis.
+
+        Returns:
+            A tensor in the same feature order as ``selected_indices()``. An
+            empty selection produces a zero-length feature dimension.
+
+        Examples:
+            >>> selector = FeatureSelectionWrapper(nn.Identity(), 3)
+            >>> selector.mask.copy_(torch.tensor([1., 0., 1.]))
+            tensor([1., 0., 1.])
+            >>> selector.select_features(torch.tensor([[4., 5., 6.]]))
+            tensor([[4., 6.]])
+        """
+        axis = self._feature_axis(input_feature)
+        indices = torch.nonzero(self.mask, as_tuple=True)[0]
+        return input_feature.index_select(axis, indices.to(input_feature.device))
 
     def get_support(self) -> np.ndarray:
         """Return the current feature mask as booleans.
