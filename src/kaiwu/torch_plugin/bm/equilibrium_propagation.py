@@ -517,7 +517,8 @@ class EquilibriumPropagation(nn.Module):
             # Kaiwu returns an unordered pool. Fix the reference spin before decoding.
             spins = spins * spins[:, -1:]
             hamiltonian = -np.einsum("bi,ij,bj->b", spins, ising_mat, spins)
-            rows.append(spins[int(np.argmin(hamiltonian)), :-1])
+            # A slice would pin every discarded candidate until the batch is stacked.
+            rows.append(spins[int(np.argmin(hamiltonian)), :-1].copy())
         parameter = self.layers[0].weight
         states = torch.as_tensor(
             np.stack(rows), dtype=parameter.dtype, device=parameter.device
