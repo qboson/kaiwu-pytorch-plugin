@@ -28,6 +28,10 @@ from sklearn.preprocessing import LabelEncoder, StandardScaler
 VALID_METRICS = ("clustering", "classification", "scib", "scgraph", "dpt")
 
 
+class MissingBenchmarkDependency(RuntimeError):
+    """An optional metric package could not be imported."""
+
+
 def parse_resolutions(value):
     """Parse a comma-separated list of Leiden resolutions.
 
@@ -178,7 +182,7 @@ def evaluate_scib(adata, rep_key, batch_key, label_key, n_jobs):
     try:
         from scib_metrics.benchmark import BatchCorrection, Benchmarker, BioConservation
     except ImportError as exc:
-        raise RuntimeError("scib_metrics is not installed") from exc
+        raise MissingBenchmarkDependency("scib_metrics is not installed") from exc
 
     benchmarker = Benchmarker(
         adata,
@@ -234,7 +238,7 @@ def evaluate_scgraph(
     try:
         from scgraph import scGraph
     except ImportError as exc:
-        raise RuntimeError("scgraph is not installed") from exc
+        raise MissingBenchmarkDependency("scgraph is not installed") from exc
 
     tmp_path = None
     try:
@@ -587,7 +591,7 @@ def main():
                 "scIB metrics",
             )
             all_results.append(scib_df)
-        except RuntimeError as exc:
+        except MissingBenchmarkDependency as exc:
             print(f"Skipping scIB: {exc}")
 
     if "scgraph" in selected_metrics:
@@ -610,7 +614,7 @@ def main():
                 "scGraph metrics",
             )
             all_results.append(scgraph_df)
-        except RuntimeError as exc:
+        except MissingBenchmarkDependency as exc:
             print(f"Skipping scGraph: {exc}")
 
     if "dpt" in selected_metrics:
