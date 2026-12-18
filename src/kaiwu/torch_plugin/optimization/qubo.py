@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import math
 import shutil
 import tempfile
 from dataclasses import dataclass
-from numbers import Integral
+from numbers import Integral, Real
 from pathlib import Path
 from threading import Lock
 from time import time_ns
@@ -92,6 +93,54 @@ class PrecisionSplitPlan:
     history: list[dict[str, Any]]
 
 
+def _validate_split_options(min_increment, penalty, round_to_increment):
+    """Validate the splitting options forwarded to Kaiwu's split helper.
+
+    Args:
+        min_increment: User minimum increment, or None to resolve it from data.
+        penalty: Splitting penalty coefficient, or None for the helper default.
+        round_to_increment: Whether the helper should round to the increment.
+
+    Returns:
+        tuple: The validated ``(min_increment, penalty, round_to_increment)``
+        with numpy booleans normalized to ``bool``.
+
+    Raises:
+        TypeError: If a value is not a real number (or bool, for
+            ``round_to_increment``); bools are rejected for numeric options.
+        ValueError: If ``min_increment`` is not positive and finite, or
+            ``penalty`` is negative or not finite.
+    """
+    if min_increment is not None:
+        if isinstance(min_increment, bool) or not isinstance(min_increment, Real):
+            raise TypeError(
+                "min_increment must be a positive finite number or None, got "
+                f"{type(min_increment).__name__}: {min_increment!r}"
+            )
+        if not math.isfinite(min_increment) or min_increment <= 0:
+            raise ValueError(
+                "min_increment must be a positive finite number or None, got "
+                f"{min_increment!r}"
+            )
+    if penalty is not None:
+        if isinstance(penalty, bool) or not isinstance(penalty, Real):
+            raise TypeError(
+                "penalty must be a non-negative finite number or None, got "
+                f"{type(penalty).__name__}: {penalty!r}"
+            )
+        if not math.isfinite(penalty) or penalty < 0:
+            raise ValueError(
+                "penalty must be a non-negative finite number or None, got "
+                f"{penalty!r}"
+            )
+    if not isinstance(round_to_increment, (bool, np.bool_)):
+        raise TypeError(
+            "round_to_increment must be a bool, got "
+            f"{type(round_to_increment).__name__}: {round_to_increment!r}"
+        )
+    return min_increment, penalty, bool(round_to_increment)
+
+
 class PrecisionSplitExplorer:
     """Find a feasible Kaiwu precision/split plan under a bit-size limit.
 
@@ -110,7 +159,11 @@ class PrecisionSplitExplorer:
         precision_step: Coarse-search precision step.
 
     Raises:
-        ValueError: If precision bounds, precision step, or bit limit are invalid.
+        ValueError: If precision bounds, precision step, bit limit, or a
+            splitting option value are invalid.
+        TypeError: If a splitting option has the wrong type (``min_increment``
+            and ``penalty`` must be real numbers or None without being bools,
+            and ``round_to_increment`` must be a bool).
     """
 
     def __init__(
@@ -140,8 +193,10 @@ class PrecisionSplitExplorer:
             precision_step: Coarse-search precision step.
 
         Raises:
-            ValueError: If precision or bit-count settings are invalid.
-            TypeError: If ``precision_step`` is not an integer.
+            ValueError: If precision, bit-count, or splitting option values
+                are invalid.
+            TypeError: If ``precision_step`` is not an integer, or a splitting
+                option has the wrong type.
         """
         if max_bits is None:
             raise ValueError("max_bits is required")
@@ -155,10 +210,15 @@ class PrecisionSplitExplorer:
             raise ValueError("start_precision must be at least 2")
         if max_precision < start_precision:
             raise ValueError("max_precision must be no smaller than start_precision")
-        if not isinstance(precision_step, Integral):
+        if not isinstance(precision_step, Integral) or isinstance(precision_step, bool):
             raise TypeError("precision_step must be an integer")
         if precision_step < 1:
             raise ValueError("precision_step must be at least 1")
+        min_increment, penalty, round_to_increment = _validate_split_options(
+            min_increment,
+            penalty,
+            round_to_increment,
+        )
 
         self.target_precision = int(target_precision)
         self.max_bits = int(max_bits)
