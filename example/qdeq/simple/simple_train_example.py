@@ -10,6 +10,7 @@ The script keeps only the smallest useful training path:
 
 from __future__ import annotations
 
+import math
 import argparse
 from pathlib import Path
 import time
@@ -40,6 +41,13 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def _check_metrics(split, metrics):
+    """Do not publish a checkpoint after an invalid evaluation."""
+    for key in ("mse", "mae"):
+        if not math.isfinite(metrics[key]):
+            raise FloatingPointError(f"Non-finite {split} {key}")
+
+
 def main() -> None:
     """Runs the example."""
     args = parse_args()
@@ -56,12 +64,18 @@ def main() -> None:
             if batch >= args.max_train_batches:
                 break
             loss = torch.nn.functional.mse_loss(model(history), target)
+            if not torch.isfinite(loss):
+                raise FloatingPointError(f"Non-finite training MSE at epoch {epoch}")
             optimizer.zero_grad()
             loss.backward()
+            if any(p.grad is not None and not torch.isfinite(p.grad).all()
+                   for p in model.parameters()):
+                raise FloatingPointError(f"Non-finite gradient at epoch {epoch}")
             optimizer.step()
             losses.append(loss.item())
         stats = model.deq.get_last_stats()
         val = evaluate(model, loaders["val"])
+        _check_metrics("validation", val)
         print(
             f"epoch {epoch}: train mse {sum(losses) / len(losses):.4f} | val mse {val['mse']:.4f} "
             f"mae {val['mae']:.4f} | forward steps {stats['forward_nstep']} "
@@ -69,6 +83,7 @@ def main() -> None:
         )
 
     test = evaluate(model, loaders["test"])
+    _check_metrics("test", test)
     print(
         f"test mse {test['mse']:.4f} mae {test['mae']:.4f} "
         f"(mean forward steps {test['steps']:.1f})"
