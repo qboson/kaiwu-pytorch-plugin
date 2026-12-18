@@ -62,3 +62,20 @@ invalid spins, the job's records remain available for inspection under either
 setting. The prior SDK `CheckpointManager.save_dir` setting is restored after
 success or failure. AIFS CIM calls in the same process serialize SDK optimizer
 execution to keep this process-wide directory setting scoped to the current job.
+
+## AIFS Mask Derivative Computation and Update Options
+
+`FeatureSelectionWrapper.compute_mask_derivatives` and `update_mask` support
+`hessian_mode` values `"full"`, `"diagonal"`, and `"first_order"`. For
+second-order modes (`"full"` and `"diagonal"`), the mask Hessian is computed
+in vectorized VJP chunks (`hessian_chunk_size`, a positive integer). If a
+wrapped model contains layers whose double-backward does not support PyTorch's
+batched VJP (`is_grads_batched=True`, such as `torch.nn.GroupNorm` or custom
+`torch.autograd.Function` layers without `vmap` batching rules), AIFS retains
+the autograd graph and falls back automatically to sequential per-row VJPs so
+the exact Hessian is preserved.
+
+Update-stability options are validated at construction and call time:
+`cardinality_penalty` must be finite and non-negative, `ema_decay` must lie in
+`[0, 1)`, `max_support_changes` must be a non-negative integer, and
+`hessian_chunk_size` must be a positive integer.

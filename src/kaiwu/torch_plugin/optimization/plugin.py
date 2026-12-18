@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from math import ceil
+from math import ceil, isfinite
+from numbers import Integral
 
 import numpy as np
 import torch
@@ -164,16 +165,21 @@ class FeatureSelectionWrapper(nn.Module):
     ) -> tuple[float, float | None, int | None]:
         """Validate optional AIFS update-stability parameters."""
         resolved_penalty = float(cardinality_penalty)
-        if resolved_penalty < 0.0:
-            raise ValueError("cardinality_penalty must be non-negative")
+        if not isfinite(resolved_penalty) or resolved_penalty < 0.0:
+            raise ValueError("cardinality_penalty must be finite and non-negative")
         resolved_ema = None if ema_decay is None else float(ema_decay)
         if resolved_ema is not None and not 0.0 <= resolved_ema < 1.0:
             raise ValueError("ema_decay must be in [0, 1)")
-        resolved_cap = (
-            None if max_support_changes is None else int(max_support_changes)
-        )
-        if resolved_cap is not None and resolved_cap < 0:
-            raise ValueError("max_support_changes must be non-negative")
+        if max_support_changes is None:
+            resolved_cap = None
+        else:
+            if isinstance(max_support_changes, bool) or not isinstance(
+                max_support_changes, Integral
+            ):
+                raise ValueError("max_support_changes must be a non-negative integer")
+            resolved_cap = int(max_support_changes)
+            if resolved_cap < 0:
+                raise ValueError("max_support_changes must be non-negative")
         return resolved_penalty, resolved_ema, resolved_cap
 
     def _mask_view(
@@ -330,7 +336,11 @@ class FeatureSelectionWrapper(nn.Module):
             raise ValueError(
                 "hessian_mode must be 'full', 'diagonal', or 'first_order'"
             )
-        if int(hessian_chunk_size) < 1:
+        if (
+            isinstance(hessian_chunk_size, bool)
+            or not isinstance(hessian_chunk_size, Integral)
+            or int(hessian_chunk_size) < 1
+        ):
             raise ValueError("hessian_chunk_size must be a positive integer")
 
         input_batches: list[torch.Tensor] = []
@@ -395,13 +405,43 @@ class FeatureSelectionWrapper(nn.Module):
         )
 
     @staticmethod
+    def _compute_hessian_sequential(
+        gradient: torch.Tensor,
+        continuous_mask: torch.Tensor,
+        hessian_mode: str,
+    ) -> torch.Tensor:
+        """Compute the mask Hessian via sequential per-row VJPs."""
+        num_features = continuous_mask.numel()
+        rows: list[torch.Tensor] = []
+        for index in range(num_features):
+            if gradient[index].requires_grad:
+                row = torch.autograd.grad(
+                    gradient[index],
+                    continuous_mask,
+                    retain_graph=index + 1 < num_features,
+                    allow_unused=True,
+                )[0]
+            else:
+                row = None
+            if row is None:
+                row = torch.zeros_like(continuous_mask)
+            if hessian_mode == "diagonal":
+                diagonal_row = torch.zeros_like(row)
+                diagonal_row[index] = row[index]
+                rows.append(diagonal_row)
+            else:
+                rows.append(row)
+        return torch.stack(rows)
+
+    @classmethod
     def _compute_hessian(
+        cls,
         gradient: torch.Tensor,
         continuous_mask: torch.Tensor,
         hessian_mode: str,
         chunk_size: int,
     ) -> torch.Tensor:
-        """Compute the mask Hessian in vectorized VJP chunks."""
+        """Compute the mask Hessian in vectorized VJP chunks with sequential fallback."""
         num_features = continuous_mask.numel()
         if hessian_mode == "first_order" or not gradient.requires_grad:
             return torch.zeros(
@@ -420,14 +460,21 @@ class FeatureSelectionWrapper(nn.Module):
             )
             local = torch.arange(size, device=gradient.device)
             grad_outputs[local, start + local] = 1.0
-            chunk = torch.autograd.grad(
-                gradient,
-                continuous_mask,
-                grad_outputs=grad_outputs,
-                retain_graph=stop < num_features,
-                allow_unused=True,
-                is_grads_batched=True,
-            )[0]
+            try:
+                chunk = torch.autograd.grad(
+                    gradient,
+                    continuous_mask,
+                    grad_outputs=grad_outputs,
+                    retain_graph=True,
+                    allow_unused=True,
+                    is_grads_batched=True,
+                )[0]
+            except RuntimeError:
+                return cls._compute_hessian_sequential(
+                    gradient,
+                    continuous_mask,
+                    hessian_mode,
+                )
             if chunk is None:
                 chunk = torch.zeros(
                     (size, num_features),
@@ -602,15 +649,18 @@ class FeatureSelectionWrapper(nn.Module):
         loss_fn: LossFunction,
         hessian_mode: str = "full",
         max_samples: int | None = 1000,
+        *,
+        hessian_chunk_size: int = 64,
     ) -> np.ndarray:
         """Compute and store one updated feature mask.
 
         Args:
             data_loader: Iterable that yields ``(input_batch, target_batch)``.
             loss_fn: Loss function returning a scalar tensor.
-            hessian_mode: ``"full"`` for the full Hessian or ``"diagonal"`` for
-                diagonal-only Hessian rows.
+            hessian_mode: ``"full"`` for the full Hessian, ``"diagonal"`` for
+                diagonal-only entries, or ``"first_order"`` for zero curvature.
             max_samples: Optional maximum number of samples used for derivatives.
+            hessian_chunk_size: Row batch size for vectorized Hessian VJPs.
 
         Returns:
             The newly selected binary mask as a NumPy array.
@@ -624,6 +674,7 @@ class FeatureSelectionWrapper(nn.Module):
             loss_fn,
             hessian_mode,
             max_samples,
+            hessian_chunk_size,
         )
         if self.ema_decay is not None:
             gradient, hessian = self._apply_derivative_ema(gradient, hessian)
