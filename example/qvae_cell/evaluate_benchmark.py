@@ -134,7 +134,14 @@ def evaluate_clustering(
 
     rows = []
     for resolution in resolutions:
-        cluster_key = f"leiden_r{resolution:g}"
+        # A previous partition may itself be the reference label. Never
+        # overwrite it and silently score the new partition against itself.
+        base_key = f"leiden_r{resolution:g}"
+        cluster_key = base_key
+        suffix = 1
+        while cluster_key in adata.obs:
+            cluster_key = f"{base_key}_{suffix}"
+            suffix += 1
         sc.tl.leiden(
             adata,
             resolution=resolution,
