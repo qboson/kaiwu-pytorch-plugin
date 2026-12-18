@@ -389,11 +389,25 @@ def _train(args, output_dir):
 def main() -> None:
     """Train or evaluate MNIST EP in a new output directory."""
     args = _parse_args()
-    torch.set_num_threads(args.threads)
-    torch.backends.cuda.matmul.allow_tf32 = False
-    torch.backends.cudnn.allow_tf32 = False
-    torch.backends.cudnn.benchmark = False
-    torch.backends.cudnn.deterministic = True
+    threads = torch.get_num_threads()
+    precision = torch.get_float32_matmul_precision()
+    cudnn = torch.backends.cudnn
+    flags = cudnn.allow_tf32, cudnn.benchmark, cudnn.deterministic
+    try:
+        torch.set_num_threads(args.threads)
+        torch.set_float32_matmul_precision("highest")
+        cudnn.allow_tf32 = False
+        cudnn.benchmark = False
+        cudnn.deterministic = True
+        _run(args)
+    finally:
+        cudnn.allow_tf32, cudnn.benchmark, cudnn.deterministic = flags
+        torch.set_float32_matmul_precision(precision)
+        torch.set_num_threads(threads)
+
+
+def _run(args):
+    """Dispatch training or evaluation under the requested execution settings."""
     checkpoint = None
     if args.evaluate is not None:
         checkpoint = torch.load(args.evaluate, map_location="cpu", weights_only=True)
