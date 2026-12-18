@@ -53,7 +53,13 @@ The DBN pretraining uses `UnsupervisedDBN` from `kaiwu.torch_plugin.dbn` with a 
   - `<prefix>_structure.json`, `<prefix>_summary.txt` — network structure (layers, hidden units, classes, mode)
   - weight / reconstruction / confusion-matrix figures (when `save_pdf=True`)
 - **`data/`** (via `save_parameters(prefix)`):
-  - `*_pretrain_layer{i}_weights.npy` / `*_bias.npy` — pre-trained RBM layers
+  - `*_pretrain_layer{i}_weights.npy` and `*_pretrain_layer{i}_bias.npy` store the
+    visible-to-hidden weights and hidden bias as before.
+  - `*_pretrain_layer{i}_visible_bias.npy` stores the visible bias needed to
+    reconstruct observations and evaluate joint energies. To rebuild
+    `linear_bias`, concatenate the visible vector followed by the hidden
+    vector. Earlier exports without this file cannot recover the original
+    visible conditional from encoder weights alone.
   - `*_finetune_layer{i}_weights.npy` / `*_bias.npy` — fine-tuned layers
   - `*_classifier.pkl` — saved classifier (classifier mode only)
 
