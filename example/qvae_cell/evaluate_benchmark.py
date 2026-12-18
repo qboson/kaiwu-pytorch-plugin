@@ -85,23 +85,37 @@ def require_key(mapping, key, name):
 def compute_clustering_metrics(adata, label_key, cluster_key):
     """Compute agreement between known labels and cluster assignments.
 
+    Cells without reference annotations are excluded before scoring. Literal
+    string labels such as ``"nan"`` remain valid; counts report the evaluated
+    cohort.
+
     Args:
         adata: AnnData object containing labels and clusters in ``obs``.
         label_key: ``adata.obs`` column with reference cell-type labels.
         cluster_key: ``adata.obs`` column with predicted cluster labels.
 
     Returns:
-        Dictionary with ARI, AMI, NMI, Homogeneity, FMI, and cluster count.
+        Dictionary with cohort counts, ARI, AMI, NMI, Homogeneity, FMI, and
+        cluster count.
+
+    Raises:
+        ValueError: If no non-missing reference labels are available.
     """
-    labels = adata.obs[label_key].astype(str)
-    clusters = adata.obs[cluster_key].astype(str)
+    annotations = adata.obs[label_key]
+    valid = annotations.notna().to_numpy()
+    if not valid.any():
+        raise ValueError("Clustering evaluation requires non-missing reference labels")
+    labels = annotations[valid].astype(str).to_numpy()
+    clusters = adata.obs[cluster_key][valid].astype(str).to_numpy()
     return {
+        "n_labeled_cells": int(valid.sum()),
+        "n_missing_labels": int((~valid).sum()),
         "ARI": metrics.adjusted_rand_score(labels, clusters),
         "AMI": metrics.adjusted_mutual_info_score(labels, clusters),
         "NMI": metrics.normalized_mutual_info_score(labels, clusters),
         "Homogeneity": metrics.homogeneity_score(labels, clusters),
         "FMI": metrics.fowlkes_mallows_score(labels, clusters),
-        "n_clusters": int(adata.obs[cluster_key].nunique()),
+        "n_clusters": int(pd.Series(clusters).nunique()),
     }
 
 
@@ -111,7 +125,8 @@ def evaluate_clustering(
     """Run Leiden clustering on an embedding and score each resolution.
 
     This metric group answers: does the learned embedding separate known cell
-    types into coherent unsupervised clusters?
+    types into coherent unsupervised clusters? Operates on a copy so the
+    caller's ``AnnData`` is not mutated with neighbor graphs or cluster columns.
 
     Args:
         adata: AnnData object with an embedding in ``adata.obsm``.
@@ -123,10 +138,17 @@ def evaluate_clustering(
 
     Returns:
         DataFrame sorted by ARI in descending order.
+
+    Raises:
+        ValueError: If no non-missing reference labels are available.
     """
+    if not adata.obs[label_key].notna().any():
+        raise ValueError("Clustering evaluation requires non-missing reference labels")
+
+    work = adata.copy()
     neighbors_key = f"{rep_key}_neighbors"
     sc.pp.neighbors(
-        adata,
+        work,
         use_rep=rep_key,
         n_neighbors=n_neighbors,
         key_added=neighbors_key,
@@ -136,7 +158,7 @@ def evaluate_clustering(
     for resolution in resolutions:
         cluster_key = f"leiden_r{resolution:g}"
         sc.tl.leiden(
-            adata,
+            work,
             resolution=resolution,
             key_added=cluster_key,
             neighbors_key=neighbors_key,
@@ -149,7 +171,7 @@ def evaluate_clustering(
             "resolution": resolution,
             "n_neighbors": n_neighbors,
         }
-        row.update(compute_clustering_metrics(adata, label_key, cluster_key))
+        row.update(compute_clustering_metrics(work, label_key, cluster_key))
         rows.append(row)
     return pd.DataFrame(rows).sort_values("ARI", ascending=False)
 
