@@ -56,6 +56,11 @@ The DBN pretraining uses `UnsupervisedDBN` from `kaiwu.torch_plugin.dbn` with a 
   - `*_pretrain_layer{i}_weights.npy` / `*_bias.npy` — pre-trained RBM layers
   - `*_finetune_layer{i}_weights.npy` / `*_bias.npy` — fine-tuned layers
   - `*_classifier.pkl` — saved classifier (classifier mode only)
+  - `*_label_encoder.pkl` — fitted label encoder for either supervised mode.
+    Load this file from your own export with `joblib.load` and use
+    `encoder.inverse_transform(indices)` to recover original labels from the
+    saved head's integer predictions. Probability column `i` represents
+    `encoder.classes_[i]`. The live DBN's `predict` already decodes labels.
 
 ## Evaluation
 
