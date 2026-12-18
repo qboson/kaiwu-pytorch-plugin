@@ -2,6 +2,7 @@
 """Kaiwu-PyTorch-Plugin public API."""
 
 import sys
+from .dbm import DeepBoltzmannMachine
 
 from . import optimization, quantum_ai
 from .bm import (
@@ -64,6 +65,7 @@ sys.modules.update({
 __version__ = "0.4.0"
 
 __all__ = [
+    "DeepBoltzmannMachine",
     "RestrictedBoltzmannMachine",
     "BoltzmannMachine",
     "EnergyModel",
