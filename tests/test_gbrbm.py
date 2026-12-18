@@ -215,6 +215,48 @@ class TestGaussianBernoulliRestrictedBoltzmannMachine(unittest.TestCase):
         energy = bm.energy(torch.rand(5, bm.num_nodes, dtype=torch.float64))
         self.assertEqual(energy.dtype, torch.float64)
 
+    def test_assigned_checkpoint_updates_dtype_through_parent(self):
+        """Assigned weights determine the precision of sampling and inference."""
+        model = GaussianBernoulliRestrictedBoltzmannMachine(2, 2, device="cpu")
+        parent = torch.nn.Sequential(model)
+        checkpoint = torch.nn.Sequential(self.bm).state_dict()
+        parent.load_state_dict(checkpoint, assign=True)
+
+        bernoulli_state = torch.tensor([[1.0, 0.0]], dtype=model.dtype)
+        states = model.infer_from_bernoulli(bernoulli_state, no_random=True)
+        self.assertEqual(model.dtype, torch.float64)
+        expected = self.bm.infer_from_bernoulli(bernoulli_state, no_random=True)
+        torch.testing.assert_close(states, expected, rtol=0, atol=0)
+        torch.testing.assert_close(parent(states), self.bm(expected))
+        matrix = model.get_ising_matrix()
+        self.assertEqual(matrix.dtype, np.dtype(np.float64))
+        np.testing.assert_array_equal(matrix, self.bm.get_ising_matrix())
+
+    def test_copied_checkpoint_keeps_the_receiving_dtype(self):
+        """Ordinary checkpoint copies retain the destination parameter dtype."""
+        model = GaussianBernoulliRestrictedBoltzmannMachine(2, 2, device="cpu")
+        model.load_state_dict(self.bm.state_dict())
+
+        bernoulli_state = torch.ones(1, 2, dtype=torch.float32)
+        states = model.infer_from_bernoulli(bernoulli_state, no_random=True)
+        self.assertEqual(model.dtype, torch.float32)
+        self.assertEqual(states.dtype, torch.float32)
+        self.assertEqual(model(states).dtype, torch.float32)
+
+    def test_assigned_bfloat16_checkpoint_exports_float32_ising(self):
+        """A bfloat16 checkpoint can still be sampled via the NumPy API."""
+        model = GaussianBernoulliRestrictedBoltzmannMachine(2, 2, device="cpu")
+        checkpoint = {
+            name: value.to(torch.bfloat16) for name, value in self.bm.state_dict().items()
+        }
+        model.load_state_dict(checkpoint, assign=True)
+
+        matrix = model.get_ising_matrix()
+        self.assertEqual(matrix.dtype, np.dtype(np.float32))
+        sampled = model.sample(DummySampler())
+        self.assertEqual(sampled.dtype, torch.bfloat16)
+        self.assertTrue(torch.isfinite(model(sampled)).all().item())
+
     def test_constructor_keeps_user_supplied_weights(self):
         """Explicit weights must survive initialization (RBM already behaves this way)."""
         quadratic = torch.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
