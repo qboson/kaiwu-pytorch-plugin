@@ -230,6 +230,12 @@ def _train_epoch(model, sampler, optimizer, loader, beta):
         optimizer.zero_grad()
         loss = model.objective(inputs, free, nudged, beta)
         loss.backward()
+        # The phase energies can cancel even when their scaled gradients
+        # overflow. Check before updating parameters or optimizer momentum.
+        if any(p.grad is not None and not torch.isfinite(p.grad).all()
+               for p in model.parameters()):
+            optimizer.zero_grad(set_to_none=True)
+            raise RuntimeError("non-finite EP gradient")
         optimizer.step()
         total += loss.detach().to(torch.float64) * len(inputs)
         processed += len(inputs)
