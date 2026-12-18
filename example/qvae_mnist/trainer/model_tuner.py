@@ -1,3 +1,4 @@
+import builtins
 import os
 import torch
 import numpy as np
@@ -95,15 +96,24 @@ class ModelTuner(object):
 			self._model.eval()
 		return
 
+	def _resolve_loss_type(self):
+		loss_type = getattr(self._config, "loss_type", None)
+		if loss_type is None:
+			model_config = getattr(self._model, "config", None)
+			loss_type = getattr(model_config, "loss_type", None)
+		return "bernoulli" if loss_type is None else loss_type
+
 	def train(self, epoch):
 		logger.info("Training Model")
 		# set pytorch train mode
 		self._model.train()
 		device = next(self._model.parameters()).device
 
-		total_train_loss = 0
+		total_train_loss = 0.0
+		total_samples = 0
 		for batch_idx, (inputData, label) in enumerate(self.train_loader):
 			inputData = inputData.to(device)
+			batch_size = len(inputData)
 			# set gradients to zero before backprop. Needed in pytorch
 			# self._optimiser.zero_grad()
 
@@ -139,23 +149,28 @@ class ModelTuner(object):
 				)
 				bm_loss.backward()
 				self._bm_optimiser.step()
-				total_train_loss += train_loss.item() + bm_loss.item()  # 记录总损失
+				batch_loss = train_loss.item() + bm_loss.item()  # 记录总损失
 			else:
-				total_train_loss += train_loss.item()
+				batch_loss = train_loss.item()
+
+			total_train_loss += batch_loss * batch_size
+			total_samples += batch_size
 
 			# Output logging
 			if batch_idx % 100 == 0:
 				logger.info(
 					"Train Epoch: {} [{}/{} ({:.0f}%)]\tLoss: {:.6f}".format(
 						epoch,
-						batch_idx * len(inputData),
+						total_samples,
 						len(self.train_loader.dataset),
-						100.0 * batch_idx / len(self.train_loader),
-						train_loss.data.item() / len(inputData),
+						100.0 * (batch_idx + 1) / len(self.train_loader),
+						batch_loss,
 					)
 				)
 
-		total_train_loss /= len(self.train_loader.dataset)
+		if total_samples == 0:
+			raise builtins.ValueError("train_loader produced no samples")
+		total_train_loss /= total_samples
 		logger.info("Train Loss: {0}".format(total_train_loss))
 		return total_train_loss
 
@@ -163,24 +178,42 @@ class ModelTuner(object):
 		logger.info("Testing Model")
 		self._model.eval()
 
-		test_loss = 0
-		zeta_list = None
+		loss_type = self._resolve_loss_type()
+		if loss_type not in ("bernoulli", "mse"):
+			raise builtins.ValueError(f"Unsupported loss type: {loss_type}")
+
+		test_loss = 0.0
+		total_samples = 0
+		inputData = None
+		outputData = None
 		label_list = None
 
 		device = next(self._model.parameters()).device
 		with torch.no_grad():
 			for batch_idx, (inputData, label) in enumerate(self.test_loader):
 				inputData = inputData.to(device)
+				batch_size = len(inputData)
 				if self._config.type == "QVAE":
 					# forward 返回: output_logits, posterior, q, zeta
 					output_logits, posterior, q, zeta = self._model(inputData)
-					test_loss += self._model.loss(inputData, output_logits, posterior)
+					batch_loss = self._model.loss(inputData, output_logits, posterior)
+					batch_loss_value = (
+						batch_loss.item() if hasattr(batch_loss, "item") else float(batch_loss)
+					)
+					test_loss += batch_loss_value * batch_size
+					total_samples += batch_size
 
-					# 设置 outputData 为概率值（用于绘图）
-					outputData = torch.sigmoid(output_logits)
-					# # 记录 label_list
-					# label_list = label.detach().numpy() if label_list is None else np.append(label_list, label.detach().numpy(), axis=0)
+					# 仅 bernoulli 模式下将 logits 转为概率，mse 模式保留连续重构值
+					if loss_type == "mse":
+						outputData = output_logits
+					else:
+						outputData = torch.sigmoid(output_logits)
+				else:
+					logger.debug("ERROR Unknown Model Type")
+					raise NotImplementedError
 
-		test_loss /= len(self.test_loader.dataset)
+		if total_samples == 0:
+			raise builtins.ValueError("test_loader produced no samples")
+		test_loss /= total_samples
 		logger.info("Test Loss: {0}".format(test_loss))
 		return test_loss, inputData, outputData, label_list
