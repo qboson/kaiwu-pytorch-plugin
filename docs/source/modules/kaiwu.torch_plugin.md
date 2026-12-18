@@ -62,3 +62,15 @@ invalid spins, the job's records remain available for inspection under either
 setting. The prior SDK `CheckpointManager.save_dir` setting is restored after
 success or failure. AIFS CIM calls in the same process serialize SDK optimizer
 execution to keep this process-wide directory setting scoped to the current job.
+
+## Boltzmann Machine Sampler Output Contract
+
+`AbstractBoltzmannMachine.sample` (inherited by `BoltzmannMachine`,
+`RestrictedBoltzmannMachine`, and `GaussianBernoulliRestrictedBoltzmannMachine`)
+and `BoltzmannMachine.condition_sample` normalize spin outputs returned by
+`sampler.solve(ising_mat)` before auxiliary-spin gauge decoding. Both 2-D
+batches of shape `(num_samples, ising_dim)` and 1-D single-solution vectors of
+length `ising_dim` (NumPy arrays or Python sequences) are accepted and decoded
+to 2-D tensors. Invalid outputs (`None`, empty arrays, 0-D or >=3-D arrays,
+non-finite entries, non-numeric/ragged sequences, or mismatched spin widths)
+raise a descriptive `RuntimeError`.
