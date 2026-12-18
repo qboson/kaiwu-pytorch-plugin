@@ -89,15 +89,17 @@ class UnsupervisedDBN(nn.Module):
             )
 
         data_in = data_in.astype(np.float32)
-        for rbm in self.rbm_layers:
-            with torch.no_grad():
-                hidden_output = rbm.get_hidden(
-                    torch.FloatTensor(data_in).to(self.device)
-                )
-                data_in = (
-                    hidden_output[:, rbm.num_visible :].cpu().numpy()
-                )  # Extract only the hidden part
-        return data_in
+        # Keep the hidden state as a Tensor between RBM layers. The previous
+        # loop exported to CPU NumPy after every layer and rebuilt a Tensor on
+        # the next iteration, forcing device synchronisations and transfers
+        # that are unnecessary: the solver boundary is only at the final
+        # output. The NumPy input/output API and float32 results are unchanged.
+        hidden = torch.FloatTensor(data_in).to(self.device)
+        with torch.no_grad():
+            for rbm in self.rbm_layers:
+                hidden_output = rbm.get_hidden(hidden)
+                hidden = hidden_output[:, rbm.num_visible :]
+        return hidden.cpu().numpy()
 
     def transform(self, data_in):
         """An sklearn-compatible transform method.
