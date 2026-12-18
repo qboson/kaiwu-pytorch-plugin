@@ -525,6 +525,43 @@ class FeatureSelectionWrapper(nn.Module):
             linear_vector -= 2.0 * self.cardinality_penalty * self.cardinality_k
         return quadratic_matrix, linear_vector
 
+    def diagonal_selection_path(
+        self, gradient: np.ndarray, hessian: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Find the best mask at every size for the diagonal approximation.
+
+        Pass the gradient and Hessian from ``compute_mask_derivatives``
+        evaluated at the current mask. Only the Hessian diagonal is used.
+        For a budget k, select ``order[:k]``. To compare budgets, minimize
+        ``changes[k]`` over the permitted sizes. Includes the configured
+        regularization and soft cardinality penalty. Does not change the mask.
+
+        Returns:
+            Feature order (lower index first on ties) and predicted objective
+            changes relative to the current mask for sizes 0 through feature_dim.
+        """
+        if np.iscomplexobj(gradient) or np.iscomplexobj(hessian):
+            raise ValueError("Expected real derivatives")
+        gradient = np.asarray(gradient, dtype=float)
+        hessian = np.asarray(hessian)
+        if gradient.shape != (self.feature_dim,) or hessian.shape != (self.feature_dim,) * 2:
+            raise ValueError("Derivative shapes must match feature_dim")
+        current = _tensor_to_numpy(self.mask, dtype=float)
+        # For a binary decision x_i, x_i squared equals x_i. The remaining
+        # cardinality penalty is constant across all subsets of the same size.
+        diagonal = np.diag(hessian).astype(float)
+        costs = gradient + (0.5 - current) * diagonal + self.lambda_reg
+        if not np.isfinite(costs).all():
+            raise ValueError("Expected finite selection costs")
+        order = np.argsort(costs, kind="stable")
+        changes = np.r_[0.0, np.cumsum(costs[order])] - costs @ current
+        if self.cardinality_k is not None:
+            sizes = np.arange(self.feature_dim + 1, dtype=float)
+            changes += _CARDINALITY_PENALTY * (
+                (sizes - self.cardinality_k) ** 2 - (current.sum() - self.cardinality_k) ** 2
+            )
+        return order, changes
+
     def _project_selected_feature_count(
         self,
         candidate_mask: np.ndarray,
