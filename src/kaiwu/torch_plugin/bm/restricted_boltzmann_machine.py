@@ -130,6 +130,50 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             tmp * s_all[:, self.num_visible :], dim=-1
         )
 
+    @torch.no_grad()
+    def collapse_unary_hidden(self):
+        """Snapshot an RBM with degree-zero and degree-one hidden bits summed out.
+
+        Useful after exact sparsification when sampling or scoring the binary
+        visible marginal. This transformation preserves that distribution at
+        unit temperature, not the joint ground state or training gradients.
+
+        Returns:
+            A reduced RBM, original indices of retained hidden bits, and an
+            additive log-weight offset. For each binary visible vector the
+            original hidden-summed log weight is the reduced one plus the
+            offset. No tolerance is applied to small nonzero connections.
+        """
+        weights = self.quadratic_coef
+        degree = torch.count_nonzero(weights, dim=0)
+        keep = torch.where(degree > 1)[0]
+        drop = torch.where(degree <= 1)[0]
+        bias = self.hidden_bias[drop]
+        zero = torch.zeros_like(bias)
+        offset = torch.logaddexp(zero, bias).sum()
+
+        # For a neighbor v in {0, 1}, log(1 + exp(b + w*v)) is affine
+        # in v. Accumulate its slope at that visible bit, including repeats.
+        visible = self.visible_bias.clone()
+        rows, cols = torch.where(weights[:, drop] != 0)
+        field = bias[cols]
+        delta = weights[rows, drop[cols]]
+        shifted = field + delta
+        zeros = torch.zeros_like(field)
+        # Use softplus(t) = t + softplus(-t) on the positive tail so
+        # adding a small coupling to a large field does not erase it.
+        slope = torch.where(
+            (field > 0) & (shifted > 0),
+            delta + (torch.logaddexp(zeros, -shifted) - torch.logaddexp(zeros, -field)),
+            torch.logaddexp(zeros, shifted) - torch.logaddexp(zeros, field),
+        )
+        visible.index_add_(0, rows, slope)
+        reduced = RestrictedBoltzmannMachine(
+            self.num_visible, keep.numel(), weights[:, keep],
+            torch.cat((visible, self.hidden_bias[keep])), device=weights.device,
+        )
+        return reduced.train(self.training), keep, offset
+
     def _to_ising_matrix(self):
         """Convert the Restricted Boltzmann Machine to Ising format."""
         num_nodes = self.linear_bias.shape[-1]
