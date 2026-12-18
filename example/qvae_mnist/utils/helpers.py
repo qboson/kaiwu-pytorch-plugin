@@ -815,34 +815,31 @@ def plot_loss(history):
     plt.title('Loss: %.3f' % history.history['loss'][-1])
     
 def plot_compare_histories(history_list, name_list, plot_accuracy=True):
-    dflist = []
-    min_epoch = len(history_list[0].epoch)
-    losses = []
-    for history in history_list:
-        h = {key: val for key, val in history.history.items() if not key.startswith('val_')}
-        dflist.append(pd.DataFrame(h, index=history.epoch))
-        min_epoch = min(min_epoch, len(history.epoch))
-        losses.append(h['loss'][-1])
+    """Compare named runs using their actual metric keys and recorded epochs."""
+    if not history_list or len(history_list) != len(name_list):
+        raise ValueError("Provide one name for each training history")
 
-    historydf = pd.concat(dflist, axis=1)
+    curves = []
+    for name, history in zip(name_list, history_list):
+        metrics = history.history
+        accuracy = metrics.get("acc", metrics.get("accuracy"))
+        if plot_accuracy and accuracy is None:
+            raise ValueError(f"Missing accuracy for {name}")
+        curves.append((name, history.epoch, metrics["loss"], accuracy))
 
-    metrics = dflist[0].columns
-    idx = pd.MultiIndex.from_product([name_list, metrics], names=['model', 'metric'])
-    historydf.columns = idx
-    
-    plt.figure(figsize=(6, 8))
+    _, axes = plt.subplots(2 if plot_accuracy else 1, 1, figsize=(6, 8), squeeze=False)
+    for name, epochs, loss, accuracy in curves:
+        axes[0, 0].plot(epochs, loss, label=name)
+        if plot_accuracy:
+            axes[1, 0].plot(epochs, accuracy, label=name)
 
-    ax = plt.subplot(211)
-    historydf.xs('loss', axis=1, level='metric').plot(ylim=(0,1), ax=ax)
-    plt.title("Training Loss: " + ' vs '.join([str(round(x, 3)) for x in losses]))
-    
+    losses = [str(round(loss[-1], 3)) for _, _, loss, _ in curves]
+    axes[0, 0].set_title("Training Loss: " + " vs ".join(losses))
     if plot_accuracy:
-        ax = plt.subplot(212)
-        historydf.xs('acc', axis=1, level='metric').plot(ylim=(0,1), ax=ax)
-        plt.title("Accuracy")
-        plt.xlabel("Epochs")
-    
-    plt.xlim(0, min_epoch-1)
+        axes[1, 0].set_title("Accuracy")
+    for ax in axes[:, 0]:
+        ax.legend()
+    axes[-1, 0].set_xlabel("Epochs")
     plt.tight_layout()
 
 
