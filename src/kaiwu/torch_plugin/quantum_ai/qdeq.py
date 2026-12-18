@@ -209,12 +209,11 @@ def _ising_fixed_point_solver(
 
         # G[i] = (r(z + h v_i) - r(z)) / h approximates J v_i for each direction v_i.
         basis = _search_directions(residual, history_r, history_dz, history_dr, config.num_basis)
-        shifted = z + config.fd_eps * basis
-        g_mat = torch.stack([(func(zs) - zs - residual).reshape(-1) for zs in shifted])
-        g_mat = (g_mat / config.fd_eps).double()
+        g_mat = _directional_derivatives(func, z, residual, basis, config.fd_eps)
         start = time.perf_counter()
         coeff = _sample_coefficients(g_mat, residual.reshape(-1).double(), abs_res, sampler, config)
         sampler_time += time.perf_counter() - start
+        del g_mat
         if coeff is None:
             break
 
@@ -228,6 +227,16 @@ def _ising_fixed_point_solver(
         z, residual, nstep = z + delta, next_residual, step + 1
 
     return best_z, {"nstep": nstep, "residual": best_res, "sampler_time": sampler_time}
+
+
+def _directional_derivatives(func, z, residual, basis, step):
+    """Evaluate shifted states one at a time into the final solver matrix."""
+    matrix = z.new_empty((len(basis), z.numel()), dtype=torch.float64)
+    for i, direction in enumerate(basis):
+        shifted = z + step * direction
+        # Divide in the original compute dtype, as in the stacked formula.
+        matrix[i] = ((func(shifted) - shifted - residual) / step).reshape(-1)
+    return matrix
 
 
 def _search_directions(residual, history_r, history_dz, history_dr, num_basis) -> torch.Tensor:
