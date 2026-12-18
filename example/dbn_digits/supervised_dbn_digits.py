@@ -503,7 +503,7 @@ class SupervisedDBNClassification(AbstractSupervisedDBNClassifier, ClassifierMix
                 loss.backward()
                 optimizer.step()
 
-                running_loss += loss.item()
+                running_loss += loss.item() * batch_y.size(0)
                 _, predicted = torch.max(outputs.data, 1)
                 total += batch_y.size(0)
                 correct += (predicted == batch_y).sum().item()
@@ -511,7 +511,7 @@ class SupervisedDBNClassification(AbstractSupervisedDBNClassifier, ClassifierMix
             # 打印训练信息
             if self.verbose and (epoch + 1) % 10 == 0:
                 accuracy = 100 * correct / total
-                avg_loss = running_loss / len(loader)
+                avg_loss = running_loss / total
                 print(
                     f"Fine-tuning Epoch {epoch+1}/{self.n_iter_backprop}, "
                     f"Loss: {avg_loss:.4f}, Accuracy: {accuracy:.2f}%"
