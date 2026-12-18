@@ -2,6 +2,7 @@ import os
 import torch
 import numpy as np
 
+from kaiwu.torch_plugin.quantum_ai import Q_SVI
 from utils.logging import get_logger
 from utils.exception import ValueError, TypeError
 
@@ -95,53 +96,49 @@ class ModelTuner(object):
 			self._model.eval()
 		return
 
+	def _legacy_step(self, x):
+		optim = self._vae_optimiser if self._use_two_optimisers else self._optimiser
+		optim.zero_grad()
+		output_logits, posterior, q, _ = self._model(x)
+		train_loss = self._model.loss(x, output_logits, posterior)
+		train_loss.backward()
+		optim.step()
+		if not self._use_two_optimisers:
+			return train_loss.detach(), None
+
+		self._bm_optimiser.zero_grad()
+		bm_loss = self._model.bm_loss(q.detach(), getattr(self._config, "weight_decay", 0.0))
+		bm_loss.backward()
+		self._bm_optimiser.step()
+		return train_loss.detach(), bm_loss.detach()
+
+	def _training_step(self):
+		if self._config.type != "QVAE":
+			raise NotImplementedError
+		backend = getattr(self._config, "backend", "legacy")
+		if backend == "legacy":
+			return self._legacy_step
+		if backend != "svi":
+			raise ValueError(f"Unknown QVAE backend: {backend}")
+		if not self._use_two_optimisers:
+			raise ValueError("The SVI backend requires separate VAE and BM optimizers")
+		return Q_SVI(
+			model=self._model, guide=self._model.guide,
+			optim=(self._vae_optimiser, self._bm_optimiser), loss=self._model.loss,
+			bm_weight_decay=getattr(self._config, "weight_decay", 0.0),
+		).step
+
 	def train(self, epoch):
 		logger.info("Training Model")
-		# set pytorch train mode
+		step = self._training_step()
 		self._model.train()
 		device = next(self._model.parameters()).device
 
 		total_train_loss = 0
 		for batch_idx, (inputData, label) in enumerate(self.train_loader):
 			inputData = inputData.to(device)
-			# set gradients to zero before backprop. Needed in pytorch
-			# self._optimiser.zero_grad()
-
-			# 第一阶段：更新 VAE 参数
-			if self._use_two_optimisers:
-				self._vae_optimiser.zero_grad()
-			else:
-				self._optimiser.zero_grad()
-
-			if self._config.type == "QVAE":
-				# 注意：forward 返回: output_logits, posterior_dist, q_logits, zeta
-				output_logits, posterior, q, zeta = self._model(inputData)
-				# 直接使用 forward 返回的 logits 和 posterior 计算损失
-				train_loss = self._model.loss(inputData, output_logits, posterior)
-			else:
-				logger.debug("ERROR Unknown Model Type")
-				raise NotImplementedError
-
-			train_loss.backward()
-			# total_train_loss += train_loss.item()
-			# self._optimiser.step()
-			if self._use_two_optimisers:
-				self._vae_optimiser.step()
-			else:
-				self._optimiser.step()
-
-			# 第二阶段：更新 BM 参数（仅在两阶段模式下）
-			if self._use_two_optimisers and (self._config.type in ["QVAE", "CellQVAE"]):
-				self._bm_optimiser.zero_grad()
-				# 使用提取的 q 计算 BM 损失（注意 q 应已 detach，但为安全再次 detach）
-				bm_loss = self._model.bm_loss(
-					q.detach(), getattr(self._config, "weight_decay", 0.0)
-				)
-				bm_loss.backward()
-				self._bm_optimiser.step()
-				total_train_loss += train_loss.item() + bm_loss.item()  # 记录总损失
-			else:
-				total_train_loss += train_loss.item()
+			train_loss, bm_loss = step(inputData)
+			total_train_loss += train_loss.item() + (0.0 if bm_loss is None else bm_loss.item())
 
 			# Output logging
 			if batch_idx % 100 == 0:
@@ -151,7 +148,7 @@ class ModelTuner(object):
 						batch_idx * len(inputData),
 						len(self.train_loader.dataset),
 						100.0 * batch_idx / len(self.train_loader),
-						train_loss.data.item() / len(inputData),
+						train_loss.item() / len(inputData),
 					)
 				)
 

@@ -90,6 +90,13 @@ means to center encoder inputs and initialize the reconstruction bias.
 Run the notebooks from inside `example/qvae_mnist/` (they import the local
 `model`, `trainer`, `utils`, and `downstream` packages).
 
+`Config()` uses the existing training loop (`backend="legacy"`). To try
+stochastic variational inference, pass `Config(backend="svi")` to `Trainer`.
+The SVI backend runs the encoder and decoder update first, then trains the
+Boltzmann machine on the detached encoder logits from the same batch. It
+requires separate optimizers, as configured by `Trainer`, and uses the same
+evaluation and checkpoint paths. No Pyro installation is required.
+
 ### Option A: Notebook
 
 1. **Train the Q-VAE** — open `train_qvae.ipynb` and run the cells. This
