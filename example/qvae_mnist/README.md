@@ -125,7 +125,10 @@ python run_pipeline.py \
   --compute_energy
 ```
 
-`bash run_pipeline.sh` is equivalent to the command above.
+`bash run_pipeline.sh` uses the options above. It also accepts trailing CLI
+arguments. For example, from the repository root run
+`bash example/qvae_mnist/run_pipeline.sh --epochs 20 --output-dir "my run"`.
+Relative data and output paths resolve from your working directory.
 
 ## Outputs
 

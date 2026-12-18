@@ -4,3 +4,4 @@ imgs/* filter=lfs diff=lfs merge=lfs -text
 example/ep_mnist/reference_results/**/*.json -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 docs/_static/ep-mnist/*.csv -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 example/ep_mnist/train_mnist.py eol=lf
+example/qvae_mnist/run_pipeline.sh text eol=lf
