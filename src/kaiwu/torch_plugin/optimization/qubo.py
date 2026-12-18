@@ -676,7 +676,8 @@ def _solve_ising_split_sa(
             precision settings are invalid.
         RuntimeError: If no feasible split or solver solution is found.
     """
-    if not np.all(np.isfinite(ising_matrix)):
+    matrix = np.asarray(ising_matrix, dtype=float)
+    if not np.all(np.isfinite(matrix)):
         raise ValueError("ising_matrix must contain only finite values")
 
     explorer = PrecisionSplitExplorer(
@@ -685,7 +686,7 @@ def _solve_ising_split_sa(
         max_precision=max_precision,
         precision_step=precision_step,
     )
-    plan = explorer.search(_to_kaiwu_ising_matrix(ising_matrix))
+    plan = explorer.search(_to_kaiwu_ising_matrix(matrix))
     submit_matrix = np.asarray(np.round(plan.split_matrix), dtype=int)
 
     resolved_kwargs = {"size_limit": 1}
@@ -697,16 +698,37 @@ def _solve_ising_split_sa(
     result = optimizer.solve(submit_matrix)
     if result is None:
         raise RuntimeError("SimulatedAnnealingOptimizer did not return a solution.")
-    solutions = np.asarray(result, dtype=int)
-    solutions = solutions.reshape(1, -1) if solutions.ndim == 1 else solutions
-    if solutions.shape[0] == 0:
+    raw_solutions = np.asarray(result, dtype=float)
+    if raw_solutions.size == 0:
         raise RuntimeError("SimulatedAnnealingOptimizer returned no solutions.")
+    if raw_solutions.ndim == 1:
+        raw_solutions = raw_solutions.reshape(1, -1)
+    if raw_solutions.ndim != 2 or raw_solutions.shape[1] != submit_matrix.shape[0]:
+        raise RuntimeError(
+            "SimulatedAnnealingOptimizer returned malformed split solutions."
+        )
+    if not np.all((raw_solutions == -1) | (raw_solutions == 1)):
+        raise RuntimeError(
+            "SimulatedAnnealingOptimizer returned non-spin split solutions."
+        )
+    solutions = raw_solutions.astype(int)
 
-    restored = [
-        np.asarray(explorer.restore_solution(row, vote=vote), dtype=int)
-        for row in solutions
-    ]
-    best = min(restored, key=lambda spins: float(spins @ ising_matrix @ spins))
+    expected_width = matrix.shape[0]
+    valid_restored: list[np.ndarray] = []
+    for row in solutions:
+        candidate = np.asarray(
+            explorer.restore_solution(row, vote=vote),
+            dtype=float,
+        )
+        if candidate.shape == (expected_width,) and np.all(
+            (candidate == -1) | (candidate == 1)
+        ):
+            valid_restored.append(candidate.astype(int))
+    if not valid_restored:
+        raise RuntimeError(
+            "SimulatedAnnealingOptimizer returned no valid restored spin solutions."
+        )
+    best = min(valid_restored, key=lambda spins: float(spins @ matrix @ spins))
     return best.reshape(1, -1)
 
 
