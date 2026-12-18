@@ -89,6 +89,47 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
             s_all.matmul(self.symmetrized_quadratic_coef()) * s_all, dim=-1
         )
 
+    def conditional_log_prob(
+        self, states: torch.Tensor, num_outputs: int, *, max_outputs: int = 12
+    ) -> torch.Tensor:
+        """Exact log probability of a small binary output block given the prefix.
+
+        Use ``-model.conditional_log_prob(rows, num_outputs=3).mean()`` as a
+        supervised loss for three coupled binary targets. The last columns
+        are the observed targets. All preceding bits are clamped. Enumeration
+        costs O(batch * 2**num_outputs) scores, independent of prefix width.
+
+        Args:
+            states: Complete binary rows of shape (batch, num_nodes).
+            num_outputs: Number of trailing bits to predict jointly.
+            max_outputs: Explicit enumeration budget in bits.
+
+        Returns:
+            A differentiable log probability for each row.
+        """
+        if states.ndim != 2 or states.shape[1] != self.num_nodes:
+            raise ValueError("Expected a batch of complete states")
+        if not 1 <= num_outputs <= min(max_outputs, self.num_nodes):
+            raise ValueError("num_outputs must fit both the model and enumeration budget")
+        if states.is_complex() or not ((states == 0) | (states == 1)).all():
+            raise ValueError("Expected binary states")
+        # All prefix-only terms cancel in the conditional normalization.
+        split = self.num_nodes - num_outputs
+        weights = self.quadratic_coef
+        dtype = torch.float64 if weights.dtype == torch.float64 else torch.float32
+        rows = states.to(device=weights.device, dtype=dtype)
+        fields = rows[:, :split] @ weights[:split, split:].to(dtype)
+        fields = fields + self.linear_bias[split:].to(dtype)
+        interactions = weights[split:, split:].to(dtype).triu(1)
+
+        codes = torch.arange(1 << num_outputs, device=weights.device)
+        powers = 2 ** torch.arange(num_outputs, device=weights.device)
+        choices = ((codes[:, None] & powers) != 0).to(dtype)
+        joint = ((choices @ interactions) * choices).sum(dim=1)
+        scores = fields @ choices.t() + joint
+        indices = (rows[:, split:].long() * powers).sum(dim=1, keepdim=True)
+        return scores.log_softmax(dim=1).gather(1, indices).squeeze(1)
+
     def _to_ising_matrix(self):
         """Convert Boltzmann Machine to Ising matrix."""
         with torch.no_grad():
