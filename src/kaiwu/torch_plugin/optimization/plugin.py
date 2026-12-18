@@ -674,6 +674,42 @@ class FeatureSelectionWrapper(nn.Module):
         """
         return np.flatnonzero(self.get_support())
 
+    def export_linear(self) -> tuple[nn.Linear, torch.Tensor]:
+        """Snapshot a masked linear predictor and its retained input columns.
+
+        For a plain nn.Linear with the default last-axis mask, the returned
+        layer on x.index_select(-1, columns) matches this wrapper on finite x
+        up to rounding. The index tensor lives on the weight device. Parameter
+        values, gradient flags and train/eval mode are copied. Hooks and
+        optimizer state are not transferred. Re-export after changing the mask.
+
+        Raises:
+            TypeError: The wrapped module is not a plain linear layer.
+            ValueError: Mask axis, width or binary values are incompatible.
+        """
+        layer = self.model
+        if type(layer) is not nn.Linear:  # pylint: disable=unidiomatic-typecheck
+            raise TypeError("export requires a plain nn.Linear")
+        if self.input_feature_axis != -1 or layer.in_features != self.feature_dim:
+            raise ValueError("export requires a matching last-axis mask (axis -1)")
+        if not torch.all((self.mask == 0) | (self.mask == 1)):
+            raise ValueError("export requires a binary mask")
+
+        weight = layer.weight
+        columns = self.mask.nonzero(as_tuple=True)[0].to(weight.device)
+        if not columns.numel():
+            raise ValueError("export requires at least one selected column")
+        # Allocate only metadata for the initializer so export consumes no RNG.
+        compact = nn.Linear(columns.numel(), layer.out_features, bias=False, device="meta")
+        compact.weight = nn.Parameter(
+            weight.detach().index_select(1, columns), requires_grad=weight.requires_grad
+        )
+        if layer.bias is not None:
+            compact.bias = nn.Parameter(
+                layer.bias.detach().clone(), requires_grad=layer.bias.requires_grad
+            )
+        return compact.train(layer.training), columns
+
     def num_selected(self) -> int:
         """Return the number of currently selected features.
 
