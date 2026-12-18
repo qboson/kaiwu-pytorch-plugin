@@ -212,20 +212,30 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         Returns:
             numpy.ndarray: Ising matrix representation of the Bernoulli part.
         """
-        linear_term = self.quadratic_coef.t() @ (self.mu / self.var) + self.linear_bias
-        quadratic_term = (
-            self.quadratic_coef.t() @ self.diag_precision @ self.quadratic_coef
-        )
-        column_sums = torch.sum(quadratic_term, dim=0)
-        num_nodes = self.num_bernoulli
-        ising_mat = torch.zeros(
-            (num_nodes + 1, num_nodes + 1), device=self.device, dtype=self.dtype
-        )
-        ising_mat[:-1, :-1] = quadratic_term * 0.125
-        ising_linear = linear_term * 0.25 + column_sums * 0.125
-        ising_mat[:num_nodes, -1] = ising_linear
-        ising_mat[-1, :num_nodes] = ising_linear
-        return ising_mat.detach().cpu().numpy()
+        # The solver boundary is NumPy and cannot consume autograd, so the
+        # conversion graph built here is always discarded. Disable grad only
+        # for the conversion and restore the caller's previous mode, so a
+        # training call neither saves backward tensors for this dead graph nor
+        # leaves grad disabled for the code that follows.
+        was_grad_enabled = torch.is_grad_enabled()
+        torch.set_grad_enabled(False)
+        try:
+            linear_term = self.quadratic_coef.t() @ (self.mu / self.var) + self.linear_bias
+            quadratic_term = (
+                self.quadratic_coef.t() @ self.diag_precision @ self.quadratic_coef
+            )
+            column_sums = torch.sum(quadratic_term, dim=0)
+            num_nodes = self.num_bernoulli
+            ising_mat = torch.zeros(
+                (num_nodes + 1, num_nodes + 1), device=self.device, dtype=self.dtype
+            )
+            ising_mat[:-1, :-1] = quadratic_term * 0.125
+            ising_linear = linear_term * 0.25 + column_sums * 0.125
+            ising_mat[:num_nodes, -1] = ising_linear
+            ising_mat[-1, :num_nodes] = ising_linear
+            return ising_mat.detach().cpu().numpy()
+        finally:
+            torch.set_grad_enabled(was_grad_enabled)
 
     def infer_from_gaussian(
         self,
