@@ -18,6 +18,7 @@ import numpy as np
 import kaiwu as kw
 
 from .._kaiwu_compat import normalize_task_mode
+from ..usage_stats import kpp_caller_context
 
 AVAILABLE_SOLVERS = (
     "local_search",
@@ -654,6 +655,11 @@ def _solve_ising_split_sa(
     precision_step: int = DEFAULT_CIM_PRECISION_STEP,
     vote: bool = True,
     random_state: int = 0,
+    start_precision: int | None = None,
+    min_precision: int | None = None,
+    min_increment: float | None = None,
+    penalty: float | None = None,
+    round_to_increment: bool = True,
     **optimizer_kwargs: object,
 ) -> np.ndarray:
     """Split an Ising problem and solve it with Kaiwu simulated annealing.
@@ -665,7 +671,13 @@ def _solve_ising_split_sa(
         max_precision: Maximum source precision to try.
         precision_step: Step size for the coarse precision search.
         vote: Whether to use voting when restoring split variables.
-        random_state: Seed applied to NumPy before invoking the solver.
+        random_state: Seed applied to NumPy while invoking the solver. The
+            caller's global NumPy RNG state is restored after solving.
+        start_precision: Starting source precision for the split search.
+        min_precision: Backward-compatible alias for ``start_precision``.
+        min_increment: Optional minimum increment passed to Kaiwu splitting.
+        penalty: Optional splitting penalty coefficient.
+        round_to_increment: Whether Kaiwu should round values to the increment.
         **optimizer_kwargs: Keyword arguments for the Kaiwu optimizer.
 
     Returns:
@@ -683,6 +695,11 @@ def _solve_ising_split_sa(
         target_precision=target_precision,
         max_bits=max_bits,
         max_precision=max_precision,
+        min_precision=min_precision,
+        min_increment=min_increment,
+        penalty=penalty,
+        round_to_increment=round_to_increment,
+        start_precision=start_precision,
         precision_step=precision_step,
     )
     plan = explorer.search(_to_kaiwu_ising_matrix(ising_matrix))
@@ -691,10 +708,15 @@ def _solve_ising_split_sa(
     resolved_kwargs = {"size_limit": 1}
     resolved_kwargs.update(optimizer_kwargs)
     resolved_kwargs.pop("max_iter", None)
-    optimizer = kw.classical.SimulatedAnnealingOptimizer(**resolved_kwargs)
 
-    np.random.seed(int(random_state))
-    result = optimizer.solve(submit_matrix)
+    rng_state = np.random.get_state()
+    try:
+        np.random.seed(int(random_state))
+        optimizer = kw.classical.SimulatedAnnealingOptimizer(**resolved_kwargs)
+        with kpp_caller_context():
+            result = optimizer.solve(submit_matrix)
+    finally:
+        np.random.set_state(rng_state)
     if result is None:
         raise RuntimeError("SimulatedAnnealingOptimizer did not return a solution.")
     solutions = np.asarray(result, dtype=int)
@@ -895,6 +917,10 @@ def solve_qubo(
         elif solver_name == "split_sa":
             split_kwargs = dict(solver_kwargs)
             max_bits = split_kwargs.pop("max_bits", DEFAULT_CIM_MAX_BITS)
+            start_precision = split_kwargs.pop("start_precision", None)
+            min_precision = split_kwargs.pop("min_precision", None)
+            min_increment = split_kwargs.pop("min_increment", None)
+            penalty = split_kwargs.pop("penalty", None)
             spin_solutions = _solve_ising_split_sa(
                 ising_matrix,
                 target_precision=int(
@@ -909,6 +935,15 @@ def solve_qubo(
                 ),
                 vote=bool(split_kwargs.pop("vote", True)),
                 random_state=int(split_kwargs.pop("random_state", 0)),
+                start_precision=(
+                    None if start_precision is None else int(start_precision)
+                ),
+                min_precision=None if min_precision is None else int(min_precision),
+                min_increment=None if min_increment is None else float(min_increment),
+                penalty=None if penalty is None else float(penalty),
+                round_to_increment=bool(
+                    split_kwargs.pop("round_to_increment", True)
+                ),
                 **split_kwargs,
             )
         elif solver_name == "kaiwu_cim":
