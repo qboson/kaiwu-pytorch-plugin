@@ -11,6 +11,7 @@ a QVAE with a Boltzmann machine prior.
 
 import abc
 import logging
+import numbers
 
 import torch
 from torch import nn
@@ -19,6 +20,56 @@ import torch.nn.functional as F
 from .qvae_dist_util import MixtureGeneric, FactorialBernoulliUtil
 
 logger = logging.getLogger(__name__)
+
+
+def _normalize_input_dimension(input_dimension) -> list[int]:
+    """Validate ``input_dimension`` and return it as a non-empty list of ints.
+
+    Scalars are wrapped so callers can keep indexing the first entry.
+
+    Args:
+        input_dimension: Positive integer or non-empty list of positive integers.
+
+    Returns:
+        list[int]: The validated dimensions.
+
+    Raises:
+        TypeError: If the value, or any list entry, is a bool or not an integer.
+        ValueError: If the list is empty or any value is not positive.
+    """
+    if isinstance(input_dimension, bool):
+        raise TypeError(
+            "input_dimension must be a positive integer or a non-empty list of "
+            f"positive integers, got bool: {input_dimension!r}"
+        )
+    if isinstance(input_dimension, numbers.Integral):
+        if input_dimension <= 0:
+            raise ValueError(
+                f"input_dimension must be positive, got {input_dimension!r}"
+            )
+        return [int(input_dimension)]
+    if isinstance(input_dimension, list):
+        if len(input_dimension) == 0:
+            raise ValueError(
+                "input_dimension list must not be empty, needed for model structure"
+            )
+        dimensions = []
+        for item in input_dimension:
+            if isinstance(item, bool) or not isinstance(item, numbers.Integral):
+                raise TypeError(
+                    "input_dimension entries must be positive integers, got "
+                    f"{type(item).__name__}: {item!r}"
+                )
+            if item <= 0:
+                raise ValueError(
+                    f"input_dimension entries must be positive, got {item!r}"
+                )
+            dimensions.append(int(item))
+        return dimensions
+    raise TypeError(
+        "input_dimension must be a positive integer or a non-empty list of "
+        f"positive integers, got {type(input_dimension).__name__}: {input_dimension!r}"
+    )
 
 
 # Base Class for all AutoEncoder models
@@ -33,6 +84,12 @@ class AutoEncoderBase(nn.Module):
         config (object): Configuration object with hyperparameters.
             Must contain `num_latent_units` (int > 0) and `loss_type` (str).
         ``**kwargs``: Additional keyword arguments for nn.Module.
+
+    Raises:
+        TypeError: If ``input_dimension`` is not an integer or a list of
+            integers (bools and floats are rejected).
+        ValueError: If ``input_dimension`` is an empty list or any value is
+            not positive.
     """
 
     def __init__(
@@ -41,15 +98,7 @@ class AutoEncoderBase(nn.Module):
         super().__init__(**kwargs)
 
         # Validate and normalize input dimension
-        if isinstance(input_dimension, list):
-            assert (
-                len(input_dimension) > 0
-            ), "Input dimension not defined, needed for model structure"
-        else:
-            assert (
-                input_dimension > 0
-            ), "Input dimension not defined, needed for model structure"
-            input_dimension = [input_dimension]  # wrap in list for consistent handling
+        input_dimension = _normalize_input_dimension(input_dimension)
 
         assert config is not None, "Config not defined"
         assert (
@@ -154,6 +203,12 @@ class QVAE(AutoEncoderBase):
         sampler (object, optional): Pre-created sampler. Created by the subclass
             factory when omitted.
         sampler_type (str): Type of sampler for BM ('sa' or 'cim').
+
+    Raises:
+        TypeError: If ``input_dimension`` is not an integer or a list of
+            integers (bools and floats are rejected).
+        ValueError: If ``input_dimension`` is an empty list or any value is
+            not positive.
     """
 
     def __init__(
