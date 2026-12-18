@@ -307,9 +307,11 @@ def _decode_generated_images(model, zeta: torch.Tensor) -> torch.Tensor:
     raise ValueError(f"Unsupported loss type: {model.config.loss_type}")
 
 
-def generate_qvae_images(model, save_path, grid_size=8):
+def generate_qvae_images(model, save_path, grid_size=8, *, sampler=None):
+    """Render a preview using a caller-supplied optimizer or the generation defaults."""
     model.eval()
-    sampler = init_qvae_sampler(model)
+    if sampler is None:
+        sampler = init_qvae_sampler(model)
     z = model.bm.sample(sampler)
     zeta = torch.distributions.Exponential(model.dist_beta).sample(z.shape).to(z.device)
     zeta = torch.where(z == 0.0, zeta, 1 - zeta)
@@ -333,10 +335,12 @@ def get_real_images(dataloader, n_images=10000):
     return torch.cat(images, dim=0)[:n_images]
 
 
-def generate_qvae_samples(model, dist_beta, n_images=10000, batch_size=64):
+def generate_qvae_samples(model, dist_beta, n_images=10000, batch_size=64, *, sampler=None):
+    """Draw evaluation batches with an optional caller-owned sampler."""
     model.eval()
     imgs = []
-    sampler = init_qvae_sampler(model)
+    if sampler is None:
+        sampler = init_qvae_sampler(model)
     with torch.no_grad():
         for _ in tqdm(range(n_images // batch_size)):
             z = model.bm.sample(sampler)

@@ -178,3 +178,23 @@ results.json                     # Config + losses, or test accuracy (CLI)
 --mlp-lr / --mlp-batch-size / --mlp-epochs / --mlp-weight-decay
                        MLP classifier training hyperparameters
 ```
+
+
+### Reusing an optimizer for generation
+
+The image and FID helpers normally create a new generation sampler. To use
+a specific solver configuration or an offline optimizer, pass the sampler
+explicitly. For example, for a model whose sampler supplies at least 64
+states per solve:
+
+```python
+from utils.helpers import generate_qvae_images, generate_qvae_samples
+
+preview, path = generate_qvae_images(model, "results", sampler=model.sampler)
+samples = generate_qvae_samples(model, model.dist_beta, n_images=128,
+                               batch_size=64, sampler=model.sampler)
+```
+
+The same optimizer instance handles each request. Its own random stream
+can advance between calls. Omit the keyword to use the original generation
+settings, which can differ from the sampler used for training.
