@@ -62,3 +62,20 @@ invalid spins, the job's records remain available for inspection under either
 setting. The prior SDK `CheckpointManager.save_dir` setting is restored after
 success or failure. AIFS CIM calls in the same process serialize SDK optimizer
 execution to keep this process-wide directory setting scoped to the current job.
+
+## AIFS Split-SA Options and Solver Isolation
+
+The `solver="split_sa"` backend accepts all `PrecisionSplitExplorer` options
+through `solver_kwargs` in `FeatureSelectionWrapper` or keyword arguments in
+`kaiwu.torch_plugin.aifs.qubo.solve_qubo`, including `target_precision`,
+`max_bits`, `max_precision`, `precision_step`, `start_precision`,
+`min_precision`, `min_increment`, `penalty`, and `round_to_increment`, together
+with `vote`, `random_state`, and remaining Kaiwu
+`SimulatedAnnealingOptimizer` options.
+
+During each `split_sa` solve, AIFS applies `random_state` across both
+`SimulatedAnnealingOptimizer` construction and solving, keeping default SA
+seeds deterministic while restoring the caller's global NumPy RNG state even
+if construction or solving raises an error. The SDK solve call runs inside
+`kpp_caller_context()` so KPP usage-attribution semantics match the other KPP
+optimizer entry points.
