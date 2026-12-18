@@ -360,8 +360,12 @@ class FIDImagePreprocessor:
         self.resize = transforms.Resize(target_size, antialias=True)
     
     def __call__(self, images: torch.Tensor) -> torch.Tensor:
-        # 1. 转换为 (B, 1, 28, 28) —— 输入来自 MNIST 形状
-        images = images.view(-1, 1, 28, 28)
+        """Accept grayscale digits as (B, 784), (B, 28, 28) or (B, 1, 28, 28)."""
+        if images.shape in ((784,), (28, 28)):
+            images = images.unsqueeze(0)
+        if images.shape[1:] not in ((784,), (28, 28), (1, 28, 28)):
+            raise ValueError(f"Expected one 28x28 grayscale digit per row, got {tuple(images.shape)}")
+        images = images.reshape(images.shape[0], 1, 28, 28)
         
         # 2. 扩展为三通道 (N, 3, 28, 28)
         images = images.repeat(1, 3, 1, 1)
