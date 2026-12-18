@@ -440,20 +440,19 @@ class FeatureSelectionWrapper(nn.Module):
             return torch.diag(torch.diagonal(hessian))
         return hessian
 
-    def _apply_derivative_ema(
+    def _compute_derivative_ema(
         self,
         gradient: np.ndarray,
         hessian: np.ndarray,
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Update and return EMA-smoothed mask gradient and Hessian."""
+        """Compute the next averages without advancing the committed history."""
         if self._gradient_ema is None or self._hessian_ema is None:
-            self._gradient_ema = gradient.copy()
-            self._hessian_ema = hessian.copy()
-        else:
-            decay = float(self.ema_decay)
-            self._gradient_ema = decay * self._gradient_ema + (1.0 - decay) * gradient
-            self._hessian_ema = decay * self._hessian_ema + (1.0 - decay) * hessian
-        return self._gradient_ema.copy(), self._hessian_ema.copy()
+            return gradient.copy(), hessian.copy()
+        decay = float(self.ema_decay)
+        return (
+            decay * self._gradient_ema + (1.0 - decay) * gradient,
+            decay * self._hessian_ema + (1.0 - decay) * hessian,
+        )
 
     @staticmethod
     def _limit_support_changes(
@@ -626,7 +625,7 @@ class FeatureSelectionWrapper(nn.Module):
             max_samples,
         )
         if self.ema_decay is not None:
-            gradient, hessian = self._apply_derivative_ema(gradient, hessian)
+            gradient, hessian = self._compute_derivative_ema(gradient, hessian)
         quadratic_matrix, linear_vector = self._build_qubo(gradient, hessian)
         current_mask = _tensor_to_numpy(self.mask, dtype=int)
         selected = solve_qubo(
@@ -656,6 +655,9 @@ class FeatureSelectionWrapper(nn.Module):
         )
         with torch.no_grad():
             self.mask.copy_(value)
+        # Failed solves and projections must not count as EMA observations.
+        if self.ema_decay is not None:
+            self._gradient_ema, self._hessian_ema = gradient, hessian
         return selected.copy()
 
     def get_support(self) -> np.ndarray:
