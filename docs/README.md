@@ -63,8 +63,8 @@ docs/
 本文档使用 Sphinx 构建，建议在独立的 Python 虚拟环境中执行所有构建命令。首先克隆仓库并创建虚拟环境（以下两种方式任选其一）：
 
 ```bash
-git clone https://github.com/QBoson/Kaiwu-pytorch-plugin.git
-cd Kaiwu-pytorch-plugin
+git clone https://github.com/qboson/kaiwu-pytorch-plugin.git
+cd kaiwu-pytorch-plugin
 
 # 方式 A（推荐）：conda
 conda create -n kpp-docs python=3.10

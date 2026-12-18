@@ -1,6 +1,6 @@
 # 贡献指南
 
-感谢你对 Kaiwu-PyTorch-Plugin 的关注。欢迎提交代码、文档、示例、测试和问题反馈。提交前，请先搜索现有的 [Issues](https://github.com/QBoson/Kaiwu-pytorch-plugin/issues) 和 Pull Requests，避免重复工作。
+感谢你对 Kaiwu-PyTorch-Plugin 的关注。欢迎提交代码、文档、示例、测试和问题反馈。提交前，请先搜索现有的 [Issues](https://github.com/qboson/kaiwu-pytorch-plugin/issues) 和 Pull Requests，避免重复工作。
 
 第一次参与开源贡献？欢迎查看[开物量子开发者社区](https://kaiwu.qboson.com/plugin.php?id=quantumAI&type=community)的「开源贡献社区」栏目，了解社区活动、开源项目和参与方式。
 
@@ -12,7 +12,7 @@
 
 ## 报告问题与提出建议
 
-请通过 [GitHub Issues](https://github.com/QBoson/Kaiwu-pytorch-plugin/issues) 报告可复现的问题或提出功能建议。请提供所用的 Python、PyTorch、Kaiwu SDK 和 Kaiwu-PyTorch-Plugin 版本，以及最小复现步骤、实际结果和完整报错信息。
+请通过 [GitHub Issues](https://github.com/qboson/kaiwu-pytorch-plugin/issues) 报告可复现的问题或提出功能建议。请提供所用的 Python、PyTorch、Kaiwu SDK 和 Kaiwu-PyTorch-Plugin 版本，以及最小复现步骤、实际结果和完整报错信息。
 
 ## 开始开发
 
