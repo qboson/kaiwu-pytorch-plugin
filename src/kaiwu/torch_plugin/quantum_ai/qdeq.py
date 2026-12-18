@@ -103,6 +103,104 @@ def _residual_norms(residual: torch.Tensor, f_value: torch.Tensor) -> tuple[floa
     return abs_res, abs_res / (f_value.norm().item() + 1e-9)
 
 
+def _is_vmapped_tensor(tensor: torch.Tensor) -> bool:
+    """Returns whether ``tensor`` is inside an active PyTorch vmap transform."""
+    try:
+        with torch.no_grad():
+            tensor.reshape(-1)[:0].sum().item()
+        return False
+    except RuntimeError:
+        return True
+
+
+def _anderson_mix_weights(
+    x_slots: list[torch.Tensor],
+    f_slots: list[torch.Tensor],
+    anderson_lam: float,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Solves the out-of-place bordered system for Anderson mixing weights."""
+    f_stack = torch.stack(f_slots, dim=1)
+    g_mat = f_stack - torch.stack(x_slots, dim=1)
+    bsz, n = g_mat.shape[:2]
+    dtype, device = g_mat.dtype, g_mat.device
+    eye = torch.eye(n, dtype=dtype, device=device).unsqueeze(0)
+    gram = g_mat @ g_mat.transpose(1, 2) + anderson_lam * eye
+    ones_row = torch.ones((bsz, 1, n), dtype=dtype, device=device)
+    zeros_corner = torch.zeros((bsz, 1, 1), dtype=dtype, device=device)
+    h_sub = torch.cat(
+        [
+            torch.cat([zeros_corner, ones_row], dim=2),
+            torch.cat([ones_row.transpose(1, 2), gram], dim=2),
+        ],
+        dim=1,
+    )
+    rhs_sub = torch.cat(
+        [
+            torch.ones((bsz, 1, 1), dtype=dtype, device=device),
+            torch.zeros((bsz, n, 1), dtype=dtype, device=device),
+        ],
+        dim=1,
+    )
+    alpha = torch.linalg.solve(h_sub, rhs_sub)[:, 1:, 0]
+    return alpha, f_stack
+
+
+def _anderson_solver_out_of_place(
+    func: Callable[[torch.Tensor], torch.Tensor],
+    z0: torch.Tensor,
+    config: QDEQConfig,
+    threshold: int,
+    eps: float,
+    vmapped: bool,
+) -> tuple[torch.Tensor, dict[str, float]]:
+    """Out-of-place Anderson solver safe for higher-order autograd and vmap."""
+    bsz, m = z0.shape[0], max(config.anderson_m, 2)
+    f0 = func(z0).reshape(bsz, -1)
+    x_slots = [z0.reshape(bsz, -1), f0]
+    f_slots = [f0, func(f0.reshape_as(z0)).reshape(bsz, -1)]
+
+    best_z = z0
+    best_res = float("inf")
+    best_res_tensor = torch.full((), float("inf"), dtype=z0.dtype, device=z0.device)
+    nstep = 0
+    for k in range(2, max(threshold, 3)):
+        alpha, f_stack = _anderson_mix_weights(x_slots, f_slots, config.anderson_lam)
+        next_x = (alpha[:, None] @ f_stack)[:, 0]
+        next_f = func(next_x.reshape_as(z0)).reshape(bsz, -1)
+
+        if len(x_slots) < m:
+            x_slots.append(next_x)
+            f_slots.append(next_f)
+        else:
+            x_slots[k % m] = next_x
+            f_slots[k % m] = next_f
+
+        nstep = k - 1
+        if vmapped:
+            with torch.no_grad():
+                abs_res = (next_f - next_x).norm()
+                tracked_tensor = (
+                    abs_res / (next_f.norm() + 1e-9)
+                    if config.stop_mode == "rel"
+                    else abs_res
+                )
+                improved = tracked_tensor < best_res_tensor
+                best_res_tensor = torch.where(improved, tracked_tensor, best_res_tensor)
+            best_z = torch.where(improved, next_x.reshape_as(z0), best_z)
+        else:
+            with torch.no_grad():
+                abs_res, rel_res = _residual_norms(next_f - next_x, next_f)
+            tracked = rel_res if config.stop_mode == "rel" else abs_res
+            if tracked < best_res:
+                best_res, best_z = tracked, next_x.reshape_as(z0)
+            if tracked < eps:
+                break
+
+    if vmapped:
+        return best_z, {"nstep": nstep}
+    return best_z, {"nstep": nstep, "residual": best_res}
+
+
 def _anderson_solver(
     func: Callable[[torch.Tensor], torch.Tensor],
     z0: torch.Tensor,
@@ -111,6 +209,10 @@ def _anderson_solver(
     eps: float,
 ) -> tuple[torch.Tensor, dict[str, float]]:
     """Finds ``z = func(z)`` by Anderson-accelerated iteration.
+
+    Uses an out-of-place formulation when autograd graph construction or vmap
+    batching is active so higher-order implicit derivatives and batched VJPs
+    do not fail on in-place history overwrites.
 
     Args:
         func: Fixed-point map; takes and returns tensors shaped like ``z0``.
@@ -121,8 +223,14 @@ def _anderson_solver(
 
     Returns:
         tuple: The iterate with the lowest tracked residual, and a dict with
-        ``"nstep"`` and ``"residual"``.
+        ``"nstep"`` and (when not vmapped) ``"residual"``.
     """
+    vmapped = _is_vmapped_tensor(z0)
+    if vmapped or torch.is_grad_enabled():
+        return _anderson_solver_out_of_place(
+            func, z0, config, threshold, eps, vmapped=vmapped
+        )
+
     # Ring buffers of the last m iterates x_i and their images f(x_i), one row
     # per sample; each sample is mixed independently.
     bsz, m = z0.shape[0], max(config.anderson_m, 2)
@@ -424,7 +532,14 @@ class QDEQ(nn.Module):
         def backward_hook(grad):
             # y -> J^T y + g, evaluated with one vector-Jacobian product per call.
             def backward_map(y):
-                vjp = torch.autograd.grad(new_z, z_star, y, retain_graph=True, allow_unused=True)[0]
+                vjp = torch.autograd.grad(
+                    new_z,
+                    z_star,
+                    y,
+                    retain_graph=True,
+                    create_graph=torch.is_grad_enabled(),
+                    allow_unused=True,
+                )[0]
                 return grad if vjp is None else vjp + grad
 
             solution, stats = _anderson_solver(
