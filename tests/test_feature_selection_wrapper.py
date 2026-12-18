@@ -4,6 +4,7 @@ import os
 import sys
 
 import numpy as np
+import pytest
 import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
@@ -225,11 +226,44 @@ def test_ema_cardinality_penalty_and_support_change_cap(monkeypatch) -> None:
 
 def test_invalid_aifs_options_raise_value_error() -> None:
     """测试非法 AIFS 扩展参数会抛出 ValueError。"""
-    import pytest
-
     with pytest.raises(ValueError, match="cardinality_penalty"):
         FeatureSelectionWrapper(nn.Identity(), feature_dim=3, cardinality_penalty=-0.1)
     with pytest.raises(ValueError, match="ema_decay"):
         FeatureSelectionWrapper(nn.Identity(), feature_dim=3, ema_decay=1.0)
     with pytest.raises(ValueError, match="max_support_changes"):
         FeatureSelectionWrapper(nn.Identity(), feature_dim=3, max_support_changes=-1)
+
+
+@pytest.mark.parametrize("mode", ["first_order", "diagonal", "full"])
+@pytest.mark.parametrize("cap", [0, 1, 2, None])
+def test_feature_swap_respects_final_flip_budget(mode, cap):
+    """Swapping the sole selected feature requires two flips, even after projection."""
+    model = nn.Linear(2, 1, bias=False)
+    with torch.no_grad():
+        model.weight.copy_(torch.tensor([[1.0, -2.0]]))
+    selector = FeatureSelectionWrapper(
+        model, 2, min_selected_features=1, max_selected_features=1, max_support_changes=cap
+    )
+    inputs = torch.ones(1, 2)
+    for target in (1.0, -2.0, 1.0, -2.0):
+        loader = [(inputs, torch.tensor([[target]]))]
+        result = selector.update_mask(loader, nn.MSELoss(), hessian_mode=mode)
+        expected = [0, 1] if target == -2.0 and cap in (2, None) else [1, 0]
+        np.testing.assert_array_equal(result, expected)
+        np.testing.assert_array_equal(selector.get_support(), expected)
+        assert selector(inputs).item() == (1.0 if expected[0] else -2.0)
+
+
+@pytest.mark.parametrize("start", [[1, 1, 1, 1], [0, 0, 0, 0]])
+@pytest.mark.parametrize("cap", [0, 3])
+def test_capped_update_repairs_only_required_bits(start, cap):
+    """An infeasible mask needs exactly one change to enter the allowed range."""
+    selector = FeatureSelectionWrapper(
+        nn.Identity(), 4, min_selected_features=1, max_selected_features=3,
+        max_support_changes=cap,
+    )
+    selector.mask.copy_(torch.tensor(start))
+    loader = [(torch.ones(1, 4), torch.full((1, 4), float(1 - start[0])))]
+    result = selector.update_mask(loader, nn.MSELoss(), hessian_mode="first_order")
+    assert np.count_nonzero(result != start) == 1
+    assert selector.num_selected() == (3 if start[0] else 1)
