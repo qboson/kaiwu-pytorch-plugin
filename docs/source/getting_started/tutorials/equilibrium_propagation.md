@@ -37,6 +37,7 @@ from kaiwu.torch_plugin import EPConv2d, EPLinear, EquilibriumPropagation
 conv = EPConv2d((1, 28, 28), out_channels=12, kernel_size=7, stride=3)
 model = EquilibriumPropagation([conv, EPLinear(conv.out_features, 10)], output_penalty=1.0)
 
+kw.common.CheckpointManager.save_dir = "./tmp/ep_mnist"
 cim = kw.cim.CIMOptimizer(task_name="ep_mnist", wait=True, task_mode="OPTIMIZATION")
 sampler = kw.cim.PrecisionReducer(cim, precision=8)
 free = model.equilibrate(inputs, sampler)
