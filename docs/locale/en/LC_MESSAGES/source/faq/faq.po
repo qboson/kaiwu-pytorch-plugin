@@ -302,4 +302,3 @@ msgstr "**Developer community**: QBoson Quantum Developer Community"
 #: ../../source/faq/faq.md:148
 msgid "**联系邮箱**：developer@boseq.com"
 msgstr "**Email**: developer@boseq.com"
-
