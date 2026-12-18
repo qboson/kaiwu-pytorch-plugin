@@ -503,7 +503,9 @@ class EquilibriumPropagation(nn.Module):
             row_target = None if target is None else target[index]
             ising_mat = self.ising_matrix(inputs[index], row_target, beta)
             with kpp_caller_context():
-                solution = sampler.solve(ising_mat)
+                # A backend may quantize or reuse its writable input as scratch.
+                # Rank the unordered pool against the original EP Hamiltonian.
+                solution = sampler.solve(ising_mat.copy())
             spins = np.atleast_2d(np.asarray(solution, dtype=np.float64))
             if (
                 spins.ndim != 2
