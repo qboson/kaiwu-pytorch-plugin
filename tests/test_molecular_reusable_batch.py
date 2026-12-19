@@ -13,7 +13,7 @@ pytest.importorskip("rdkit")
 
 @pytest.fixture(params=["sqa", "cim_sa"])
 def tuning_solver(request, monkeypatch):
-    root = Path(__file__).resolve().parents[1] / "example" / "molecular_design" / request.param
+    root = Path(__file__).resolve().parents[1] / "example" / "rbm_molecular_design" / request.param
     package = "qc_mol_design"
     previous = {
         key: sys.modules.pop(key)
