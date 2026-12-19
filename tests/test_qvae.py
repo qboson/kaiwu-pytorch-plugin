@@ -157,6 +157,29 @@ class TestQVAE(unittest.TestCase):
         loss.backward()
         self.assertTrue(torch.isfinite(self.rbm.quadratic_coef.grad).all())
 
+    def test_repair_legacy_bias_and_restore_encoder_centering(self):
+        """Recompute a saturated BF16 bias from the original feature means."""
+        means = torch.tensor([1.0, 0.9985, 0.5, 0.0] * 2)
+        self.qvae.bfloat16()
+        self.qvae.set_dataset_mean(means)
+        legacy = self.qvae.state_dict()
+        legacy["_train_bias"] = torch.full_like(means, float("inf"), dtype=torch.bfloat16)
+        self.qvae.set_dataset_mean(None)
+        self.qvae.load_state_dict(legacy)
+        self.qvae.set_dataset_mean(means)
+        self.qvae.set_train_bias(means)
+        self.qvae.float()
+
+        inputs = torch.ones(2, self.input_dim)
+        logits, posterior, _, _ = self.qvae(inputs)
+        torch.testing.assert_close(self.encoder.inputs[-1], inputs - means)
+        expected = torch.logit(means, eps=0.001).bfloat16().float()
+        torch.testing.assert_close(logits, expected.expand_as(logits))
+        optimizer = torch.optim.SGD(self.qvae.parameters(), lr=0.1)
+        self.qvae.loss(inputs, logits, posterior).backward()
+        optimizer.step()
+        self.assertTrue(torch.isfinite(self.rbm.quadratic_coef).all())
+
     def test_energy_uses_centered_input_and_optional_loss_type(self):
         """Energy uses the configured loss type and centers Bernoulli inputs."""
         self.qvae.set_dataset_mean(torch.full((self.input_dim,), 0.5))

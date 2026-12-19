@@ -33,7 +33,7 @@ jupyter notebook train_qvae_classifier.ipynb  # representation learning + classi
 
 - `run_pipeline.py`: end-to-end entry (load data → train Q-VAE → optional t-SNE)
 - `model/networks.py`: `BasicEncoder` / `BasicDecoder`
-- `trainer/trainer.py`: `Trainer.train` — Q-ELBO optimization loop
+- `trainer/trainer.py`: `Trainer.train` — surrogate-objective optimization loop
 - `downstream/classifier.py`: `MLPClassifier.fit` — downstream classifier on learned representations
 
 ## How It Works
@@ -54,15 +54,16 @@ For Bernoulli reconstruction, pass the original feature means to
 `set_train_bias()`. With FP16 or BF16 model buffers, the method clips
 the means to [0.001, 0.999] and computes the logits in FP32 before storing
 them in the model dtype. If an older checkpoint contains infinite biases,
-call `set_train_bias()` again with the training means after loading it.
+call `set_train_bias()` again with the original training means after loading it.
+If you also use encoder centering, restore those means with `set_dataset_mean()`.
+Loading into a BF16 model can round a saved mean of 0.9985 to 1, even if
+you later switch the model to FP32.
 
-The training objective is the quantum evidence lower bound (Q-ELBO):
+### Training objective and metric scope
 
-$$
-\mathcal{L}_{\text{Q-ELBO}} = \mathbb{E}_{q_\phi(\mathbf{z}|\mathbf{x})} [\log p_\theta(\mathbf{x}|\mathbf{z})] - \tilde{H}(q_\phi(\mathbf{z}|\mathbf{x}) \| p_\theta(\mathbf{z}))
-$$
+The implementation optimizes a reconstruction term, a weighted KL gradient surrogate, and weight decay. The surrogate is the batch-mean energy difference between the positive and negative phases minus the posterior entropy; the negative-phase energy is used to estimate the training gradient, and no `log Z` is computed. The returned value is therefore not a real KL divergence and cannot be read as a negative ELBO. For two binary latent variables with identical uniform prior and posterior, the true KL is 0 while the surrogate is `-2 * log(2)`, approximately -1.3863; a negative value does not indicate a numerical failure.
 
-The first term is the reconstruction loss: how well the decoder reconstructs the input from the latent sample. The second term is a KL-like divergence that pulls the encoder posterior $q_\phi(\mathbf{z}|\mathbf{x})$ toward the QBM prior $p_\theta(\mathbf{z})$.
+For the default binary BM without self-couplings, if the negative-phase samples do come from the current model distribution, the batch-mean surrogate equals the batch-mean true KL minus the prior entropy. That prior entropy changes with the BM parameters and is not a fixed constant. Early stopping on this loss selects the optimum of the surrogate objective only; it does not establish optimality of the likelihood or of a normalized ELBO. Small models may enumerate all states to compute `log Z` as an independent check, and reconstruction metrics should be reported separately for large models.
 
 The QBM prior is trained using the same positive/negative phase as an RBM: positive phase from the encoder samples, negative phase from QBM sampling. The sampler can be switched between `sa` (classical simulated annealing) and `cim` (quantum CIM) via the `--sampler-type` flag — the rest of the pipeline is unchanged.
 
@@ -97,7 +98,7 @@ qvae_model, train_losses, test_losses = trainer.train(
 )
 ```
 
-**3. Inspect the result.** A steadily decreasing Q-ELBO loss (reconstruction + KL) and a t-SNE with digit-separated clusters confirm training succeeded.
+**3. Inspect the result.** A steadily decreasing surrogate objective (reconstruction + KL gradient surrogate) and a t-SNE with digit-separated clusters confirm training succeeded.
 
 ```python
 print(f"final train loss: {train_losses[-1]:.4f} | test loss: {test_losses[-1]:.4f}")
@@ -122,9 +123,9 @@ Key model details:
 - Decoder: reconstructs images from latent samples
 - QBM prior: trained with the same positive/negative phase as an RBM
 
-### 2. Q-ELBO Training Loop
+### 2. Surrogate-Objective Training Loop
 
-The `Trainer` class implements the Q-ELBO optimization loop, combining reconstruction loss with the KL term between encoder posterior and QBM prior:
+The `Trainer` class implements the surrogate-objective optimization loop, combining reconstruction loss with a KL gradient surrogate between encoder posterior and QBM prior:
 
 ```{literalinclude} ../../../../example/qvae_mnist/trainer/trainer.py
 :pyobject: Trainer.train
@@ -146,7 +147,7 @@ After training the Q-VAE, the encoder's hidden representations can be fed to a d
 
 ## Training and Evaluation
 
-- **Training curves**: `plot_training_curves` tracks reconstruction loss, KL divergence, and validation accuracy over epochs.
+- **Training curves**: `plot_training_curves` tracks reconstruction loss, KL gradient surrogate, and validation accuracy over epochs.
 - **Latent space**: `t_SNE` reduces the 64-dim latent representation to 2-D, colored by digit class, revealing cluster structure.
 - **Generated samples**: after training, the decoder can generate new images by sampling from the QBM prior and decoding.
 
@@ -162,6 +163,6 @@ The Q-VAE architecture introduced here scales to larger biological and tabular d
 ## Summary
 
 - A Q-VAE swaps the Gaussian prior for a QBM, trained with the same positive/negative phase as an RBM.
-- The Q-ELBO combines reconstruction loss with a KL term between the encoder posterior and the QBM prior.
+- The training objective combines reconstruction loss with a KL gradient surrogate between the encoder posterior and the QBM prior; the surrogate is not a normalized KL or ELBO value.
 - The sampler (SA vs CIM) can be switched without changing the rest of the pipeline.
 - Learned representations can be fed to a downstream classifier, as in the RBM feature-learning tutorial.
