@@ -67,6 +67,11 @@ networks with discrete ±1 spins. Each batch runs free and nudged phases;
 PyTorch differentiates their energy difference. Prediction uses the last
 layer's fields from the free-phase state.
 
+Use `--microbatch-size 4 --batch-size 20` to hold at most four images' phase
+states and energy graphs on the model device at once. Gradients are weighted by
+image count before one optimizer update per logical batch. A short final batch keeps
+its own normalization. Stochastic solver trajectories may differ with grouping.
+
 For convolutional EP with full-graph Kaiwu SA above 90% accuracy on the
 official 10000 MNIST test set, enable the squared one-hot output penalty
 (`--output-penalty 1.0`), digit center-cropping and standardization
