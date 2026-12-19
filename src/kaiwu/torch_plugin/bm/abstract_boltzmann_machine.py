@@ -5,6 +5,7 @@
 
 
 """Abstract base class for Boltzmann Machines."""
+import numpy as np
 import torch
 
 from ..usage_stats import kpp_caller_context
@@ -109,6 +110,10 @@ class AbstractBoltzmannMachine(torch.nn.Module):
 
         Returns:
             torch.Tensor: Spins sampled from the model.
+
+        Raises:
+            RuntimeError: If the sampler does not provide a nonempty pool of
+                bipolar spin rows with one auxiliary spin per row.
         """
         ising_mat = self.get_ising_matrix()
 
@@ -118,8 +123,13 @@ class AbstractBoltzmannMachine(torch.nn.Module):
         with kpp_caller_context():
             solution = sampler.solve(ising_mat)
 
-        solution = (solution[:, :-1] * solution[:, [-1]] + 1) / 2
-        solution = torch.FloatTensor(solution)
-        solution = solution.to(self.device)
-
-        return solution
+        spins = np.atleast_2d(np.asarray(solution))
+        width = ising_mat.shape[0]
+        if spins.ndim != 2 or spins.shape[0] == 0 or spins.shape[1] != width:
+            raise RuntimeError(
+                f"sampler must return spin rows of length {width}, got {spins.shape}"
+            )
+        if np.iscomplexobj(spins) or not np.all((spins == -1) | (spins == 1)):
+            raise RuntimeError("sampler spin rows must contain only -1 and +1")
+        binary = (spins[:, :-1] * spins[:, -1:] + 1) / 2
+        return torch.as_tensor(binary, device=self.device, dtype=torch.float32)
