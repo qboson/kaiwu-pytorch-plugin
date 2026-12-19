@@ -172,6 +172,8 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--limit-eval", type=_positive_int, help="first N val/test images")
     parser.add_argument("--n-val", type=_positive_int, default=5000)
     parser.add_argument("--epochs", type=_positive_int, default=1)
+    parser.add_argument("--eval-every", type=_positive_int, default=1,
+                        help="evaluate train and validation metrics every N epochs")
     parser.add_argument("--batch-size", type=_positive_int, default=20)
     parser.add_argument("--lr", type=float, default=0.05)
     parser.add_argument("--beta", type=float, default=2.0)
@@ -361,7 +363,8 @@ def _train(args, output_dir):
         row = {"train_sa_seconds": sa_elapsed, "train_non_sa_seconds": elapsed - sa_elapsed,
                "train_sa_calls": sampler.calls - calls_before, "epoch": epoch, "ep_objective": objective,
                "train_seconds": elapsed}
-        row.update(_metrics(model, eval_settings, train, val))
+        if epoch % args.eval_every == 0 or epoch == args.epochs:
+            row.update(_metrics(model, eval_settings, train, val))
         summary["history"].append(row)
         torch.save(
             {"config": config, "epoch": epoch, "state_dict": model.state_dict(),

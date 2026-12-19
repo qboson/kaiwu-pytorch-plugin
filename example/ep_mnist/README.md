@@ -54,6 +54,9 @@ python example/ep_mnist/train_mnist.py --device cuda --conv --channels 12 --outp
 Use `--device cuda:N` to select a GPU (or `--device cpu` to run on CPU).
 For a quick check, add `--limit-train 20 --limit-eval 20`.
 Use `--validation-only` for tuning without loading or evaluating the test set.
+Use `--eval-every N` to compute train and validation accuracy every N epochs
+and after the final epoch. The summary retains objectives and training timings
+for every epoch. Checkpoints are still written after each epoch.
 
 The split reserves 5000 of the 60000 official training images for validation;
 the 10000 official test images are evaluated after the final epoch.
