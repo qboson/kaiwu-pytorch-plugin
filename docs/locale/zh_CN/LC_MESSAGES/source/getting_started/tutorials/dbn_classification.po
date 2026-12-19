@@ -358,6 +358,15 @@ msgid ""
 "features and raw pixels."
 msgstr "**对比**：笔记本将 DBN（2 层）与单 RBM 特征和原始像素进行对比。"
 
+#: ../../source/getting_started/tutorials/dbn_classification.md:155
+msgid ""
+"Call `reconstruct_stack(X)` on a trained `UnsupervisedDBN` to decode the deepest "
+"representation through each RBM. It returns the reconstructed inputs and one "
+"mean squared error per sample."
+msgstr ""
+"对已训练的 `UnsupervisedDBN` 调用 `reconstruct_stack(X)`，可以从最深层的表示逐层解码。"
+"它返回重建后的输入和每个样本的均方误差。"
+
 #: ../../source/getting_started/tutorials/dbn_classification.md:157
 msgid "Summary"
 msgstr "小结"
