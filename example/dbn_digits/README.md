@@ -59,6 +59,12 @@ The DBN pretraining uses `UnsupervisedDBN` from `kaiwu.torch_plugin.dbn` with a 
 
 ## Evaluation
 
+A fitted `DBNPretrainer` can also generate binary pixel vectors with
+`pretrainer.sample_visible()`. The configured solver samples the joint
+state of the top RBM. The lower RBMs then draw their visible units given
+the layer above. The solver pool determines the number of returned rows.
+To use a different backend for this draw, pass `sampler=...`.
+
 Each mode reports test accuracy / `score()` on the held-out set; the notebook also supports per-layer activation inspection (`get_layer_activations`), feature importance (`get_feature_importance`, classifier mode), and reconstruction-error analysis (`RBMVisualizer.plot_reconstructed_images`).
 
 ## Key Parameters
