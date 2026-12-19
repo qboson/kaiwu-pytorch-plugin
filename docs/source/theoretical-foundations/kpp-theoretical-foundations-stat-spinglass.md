@@ -29,7 +29,7 @@ For neurons encoded as $\{-1,+1\}$ spins, the transition from magnetic spins to 
 
 | Physics (Ising Model) | Neural Network (Hopfield/Boltzmann) |
 | --- | --- |
-| Spin $s_i \in {-1, +1}$ | Neuron state $x_i \in {-1, +1}$ |
+| Spin $s_i \in \{-1, +1\}$ | Neuron state $x_i \in \{-1, +1\}$ |
 | Coupling strength $J_{ij}$ | Synaptic weight $w_{ij}$ |
 | External field $h_i$ | Neuron bias $b_i$ |
 | Thermal fluctuation $k_B T$ | Stochasticity (inverse temperature $\beta = 1/T$) |
