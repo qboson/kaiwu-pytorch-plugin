@@ -22,6 +22,12 @@ on:
   pull_request:
     branches: [main]
 
+# Stop obsolete PR matrices when another revision arrives. Give each push,
+# manual run and release validation its own group.
+concurrency:
+  group: kpp-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   matrix:
     runs-on: ubuntu-24.04
