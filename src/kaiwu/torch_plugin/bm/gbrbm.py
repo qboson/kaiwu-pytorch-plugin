@@ -232,6 +232,8 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         s_gaussian: torch.Tensor,
         binarize: bool = True,
         no_random: bool = False,
+        *,
+        generator: torch.Generator | None = None,
     ) -> torch.Tensor:
         """Sample according to given Gaussian nodes.
 
@@ -241,6 +243,7 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
                 Defaults to True.
             no_random (bool, optional): If True return optimal results, else return
                 results with randomness. Defaults to False.
+            generator: Optional PyTorch random stream for Bernoulli draws.
 
         Returns:
             torch.tensor: Complete state tensor with both Gaussian and Bernoulli nodes.
@@ -260,15 +263,18 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             elif no_random:
                 s_all[:, self.num_gaussian :] = (prob >= 0.5).to(self.dtype)
             else:
-                s_all[:, self.num_gaussian :] = (prob > torch.rand_like(prob)).to(
-                    self.dtype
+                noise = torch.rand_like(prob) if generator is None else torch.rand(
+                    prob.shape, device=prob.device, dtype=prob.dtype, generator=generator
                 )
+                s_all[:, self.num_gaussian :] = (prob > noise).to(self.dtype)
             return s_all
 
     def infer_from_bernoulli(
         self,
         s_bernoulli: torch.Tensor,
         no_random: bool = False,
+        *,
+        generator: torch.Generator | None = None,
     ) -> torch.Tensor:
         """Sample according to given Bernoulli nodes.
 
@@ -276,6 +282,7 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             s_bernoulli (torch.tensor): State of Bernoulli nodes.
             no_random (bool, optional): If True return optimal results, else return
                 results with randomness. Defaults to False.
+            generator: Optional PyTorch random stream for Gaussian draws.
 
         Returns:
             torch.tensor: Complete state tensor with both Gaussian and Bernoulli nodes.
@@ -291,7 +298,10 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             if no_random:
                 s_all[:, : self.num_gaussian] = mu
             else:
-                s_all[:, : self.num_gaussian] = mu + torch.randn_like(mu) * self.std
+                noise = torch.randn_like(mu) if generator is None else torch.randn(
+                    mu.shape, device=mu.device, dtype=mu.dtype, generator=generator
+                )
+                s_all[:, : self.num_gaussian] = mu + noise * self.std
             return s_all
 
     def gibbs_sample(
@@ -302,6 +312,8 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         s_bernoulli: torch.Tensor | None = None,
         sampler=None,
         n_sample: int | None = None,
+        *,
+        generator: torch.Generator | None = None,
     ) -> torch.Tensor:
         """Perform Gibbs sampling for the Gaussian-Bernoulli RBM.
 
@@ -313,11 +325,14 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             s_bernoulli (torch.tensor, optional): Initial Bernoulli states.
             sampler (optional): External sampler used to initialize Bernoulli states.
             n_sample (int, optional): Number of randomly initialized samples.
+            generator: PyTorch random stream for initialization and transitions.
+                An external sampler still uses its own random stream.
 
         Returns:
             torch.tensor: Samples generated through Gibbs sampling.
         """
         n_burnin_ = n_burnin - 1
+        random_options = {} if generator is None else {"generator": generator}
         with torch.no_grad():
             if s_gaussian is not None:
                 n_sample = s_gaussian.shape[0]
@@ -345,7 +360,8 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
                 gaussian_start = False
             else:
                 s_gaussian = torch.randn(
-                    n_sample, self.num_gaussian, device=self.device, dtype=self.dtype
+                    n_sample, self.num_gaussian, device=self.device, dtype=self.dtype,
+                    generator=generator,
                 )
                 s_all = torch.zeros(
                     n_sample, self.num_nodes, device=self.device, dtype=self.dtype
@@ -357,14 +373,14 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             for no_step in range(n_step):
                 if gaussian_start:
                     s_gaussian = s_all[:, : self.num_gaussian]
-                    s_all = self.infer_from_gaussian(s_gaussian)
+                    s_all = self.infer_from_gaussian(s_gaussian, **random_options)
                     s_bernoulli = s_all[:, self.num_gaussian :]
-                    s_all = self.infer_from_bernoulli(s_bernoulli)
+                    s_all = self.infer_from_bernoulli(s_bernoulli, **random_options)
                 else:
                     s_bernoulli = s_all[:, self.num_gaussian :]
-                    s_all = self.infer_from_bernoulli(s_bernoulli)
+                    s_all = self.infer_from_bernoulli(s_bernoulli, **random_options)
                     s_gaussian = s_all[:, : self.num_gaussian]
-                    s_all = self.infer_from_gaussian(s_gaussian)
+                    s_all = self.infer_from_gaussian(s_gaussian, **random_options)
                 if no_step >= n_burnin_:
                     samples.append(s_all)
             return torch.concat(samples)
