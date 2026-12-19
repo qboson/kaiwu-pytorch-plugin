@@ -12,7 +12,7 @@ import pytest
 
 @pytest.fixture
 def report_module(monkeypatch):
-    scripts = Path(__file__).resolve().parents[1] / "example" / "molecular_design" / "scripts"
+    scripts = Path(__file__).resolve().parents[1] / "example" / "rbm_molecular_design" / "scripts"
     monkeypatch.syspath_prepend(str(scripts))
     names = ("verify_results", "paired_result_intervals")
     for name in names:
