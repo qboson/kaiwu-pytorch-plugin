@@ -3,8 +3,67 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 """Distribution utility classes used in QVAE model"""
+import math
+import numbers
+
 import torch
 import torch.nn.functional as F
+
+
+def validate_smoothing_beta(beta) -> torch.Tensor:
+    """Validate and normalize the exponential smoothing parameter ``beta``.
+
+    Args:
+        beta (float, int, or torch.Tensor): Strictly positive finite real scalar.
+
+    Returns:
+        torch.Tensor: Detached 0-D ``float32`` tensor holding ``beta``.
+
+    Raises:
+        TypeError: If ``beta`` is a boolean, complex value, or non-numeric type.
+        ValueError: If ``beta`` is non-scalar, non-finite, or not strictly positive.
+    """
+    if isinstance(beta, bool):
+        raise TypeError("beta must be a positive finite real scalar, not bool.")
+
+    if isinstance(beta, torch.Tensor):
+        if beta.dtype == torch.bool or beta.is_complex() or not (
+            beta.is_floating_point()
+            or beta.dtype
+            in (torch.uint8, torch.int8, torch.int16, torch.int32, torch.int64)
+        ):
+            raise TypeError(
+                f"beta must be a real numeric scalar tensor, got dtype {beta.dtype}."
+            )
+        if beta.ndim != 0:
+            raise ValueError(
+                f"beta must be a scalar tensor, got shape {tuple(beta.shape)}."
+            )
+        if not bool(torch.isfinite(beta).item()) or not bool((beta > 0).item()):
+            raise ValueError(
+                f"beta must be finite and strictly positive, got {beta.item()}."
+            )
+        beta_tensor = beta.detach().clone().to(dtype=torch.float32)
+    elif isinstance(beta, numbers.Real):
+        beta_float = float(beta)
+        if not math.isfinite(beta_float) or beta_float <= 0.0:
+            raise ValueError(
+                f"beta must be finite and strictly positive, got {beta!r}."
+            )
+        beta_tensor = torch.tensor(beta_float, dtype=torch.float32)
+    else:
+        raise TypeError(
+            "beta must be a positive finite real scalar or 0-D torch.Tensor, "
+            f"got {type(beta).__name__}."
+        )
+
+    if not bool(torch.isfinite(beta_tensor).item()) or not bool(
+        (beta_tensor > 0).item()
+    ):
+        raise ValueError(
+            f"beta cannot be represented as a finite positive float32 scalar: {beta!r}."
+        )
+    return beta_tensor
 
 
 class SmoothingDist:
@@ -68,9 +127,10 @@ class Exponential(SmoothingDist):
         """Initialize exponential distribution.
 
         Args:
-            beta (float or torch.Tensor): Parameter of exponential distribution.
+            beta (float or torch.Tensor): Strictly positive finite scalar parameter
+                of exponential distribution.
         """
-        self.beta = torch.tensor(beta, dtype=torch.float32)
+        self.beta = validate_smoothing_beta(beta)
 
     def pdf(self, zeta: torch.Tensor) -> torch.Tensor:
         """Probability density function.
