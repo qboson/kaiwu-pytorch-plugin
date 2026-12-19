@@ -56,7 +56,9 @@ class FeatureSelectionWrapper(nn.Module):
         ema_decay: Optional exponential moving average decay in ``[0, 1)`` for
             mask gradients and Hessians across updates.
         max_support_changes: Optional cap on the number of mask bit flips
-            accepted per QUBO update.
+            accepted per QUBO update, including count projection. If the
+            current mask violates the count bounds, the update only repairs
+            it, even when that requires more flips than the cap.
 
     Returns:
         FeatureSelectionWrapper: Initialized PyTorch feature-selection wrapper.
@@ -596,6 +598,33 @@ class FeatureSelectionWrapper(nn.Module):
 
         return projected
 
+    def _constrain_update(
+        self,
+        current_mask: np.ndarray,
+        proposal: np.ndarray,
+        quadratic_matrix: np.ndarray,
+        linear_vector: np.ndarray,
+    ) -> np.ndarray:
+        """Enforce count bounds and the flip budget before publishing a mask."""
+        cap = self.max_support_changes
+        if cap is None:
+            return self._project_selected_feature_count(proposal, quadratic_matrix, linear_vector)
+
+        repaired = self._project_selected_feature_count(
+            current_mask, quadratic_matrix, linear_vector
+        )
+        if not np.array_equal(repaired, current_mask):
+            return repaired
+
+        limited = self._limit_support_changes(
+            current_mask, proposal, quadratic_matrix, linear_vector, cap
+        )
+        projected = self._project_selected_feature_count(limited, quadratic_matrix, linear_vector)
+        # Projection can turn one proposed flip into a two-bit swap.
+        if np.count_nonzero(projected != current_mask) > cap:
+            return current_mask
+        return projected
+
     def update_mask(
         self,
         data_loader: Iterable[Batch],
@@ -636,18 +665,8 @@ class FeatureSelectionWrapper(nn.Module):
             self.solver,
             **self.solver_kwargs,
         )
-        if self.max_support_changes is not None:
-            selected = self._limit_support_changes(
-                current_mask,
-                selected,
-                quadratic_matrix,
-                linear_vector,
-                self.max_support_changes,
-            )
-        selected = self._project_selected_feature_count(
-            selected,
-            quadratic_matrix,
-            linear_vector,
+        selected = self._constrain_update(
+            current_mask, selected, quadratic_matrix, linear_vector
         )
         value = torch.tensor(
             np.asarray(selected).tolist(),
