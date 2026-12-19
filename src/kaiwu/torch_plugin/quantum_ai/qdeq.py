@@ -103,6 +103,11 @@ def _residual_norms(residual: torch.Tensor, f_value: torch.Tensor) -> tuple[floa
     return abs_res, abs_res / (f_value.norm().item() + 1e-9)
 
 
+def _anderson_solve_dtype(dtype: torch.dtype) -> torch.dtype:
+    """Returns a floating dtype supported by ``torch.linalg.solve``."""
+    return dtype if dtype in (torch.float32, torch.float64) else torch.float32
+
+
 def _anderson_solver(
     func: Callable[[torch.Tensor], torch.Tensor],
     z0: torch.Tensor,
@@ -123,41 +128,67 @@ def _anderson_solver(
         tuple: The iterate with the lowest tracked residual, and a dict with
         ``"nstep"`` and ``"residual"``.
     """
+    if z0.numel() == 0:
+        return z0.clone(), {"nstep": 0, "residual": 0.0}
+
     # Ring buffers of the last m iterates x_i and their images f(x_i), one row
     # per sample; each sample is mixed independently.
     bsz, m = z0.shape[0], max(config.anderson_m, 2)
-    x_hist = torch.zeros(bsz, m, z0[0].numel(), dtype=z0.dtype, device=z0.device)
+    solve_dtype = _anderson_solve_dtype(z0.dtype)
+    x_hist = torch.zeros(
+        bsz, m, z0.reshape(bsz, -1).shape[1], dtype=solve_dtype, device=z0.device
+    )
     f_hist = torch.zeros_like(x_hist)
     # Two plain fixed-point steps seed the history.
-    x_hist[:, 0] = z0.reshape(bsz, -1)
-    f_hist[:, 0] = func(z0).reshape(bsz, -1)
+    x_hist[:, 0] = z0.reshape(bsz, -1).to(solve_dtype)
+    f_hist[:, 0] = func(z0).reshape(bsz, -1).to(solve_dtype)
+    abs_res, rel_res = _residual_norms(f_hist[:, 0] - x_hist[:, 0], f_hist[:, 0])
+    best_res = rel_res if config.stop_mode == "rel" else abs_res
+    best_z, nstep = z0.clone(), 0
+    if best_res < eps:
+        return best_z, {"nstep": nstep, "residual": best_res}
+
     x_hist[:, 1] = f_hist[:, 0]
-    f_hist[:, 1] = func(f_hist[:, 0].reshape_as(z0)).reshape(bsz, -1)
+    next_x = x_hist[:, 1].reshape_as(z0).to(z0.dtype)
+    f_hist[:, 1] = func(next_x).reshape(bsz, -1).to(solve_dtype)
+    abs_res, rel_res = _residual_norms(f_hist[:, 1] - x_hist[:, 1], f_hist[:, 1])
+    tracked = rel_res if config.stop_mode == "rel" else abs_res
+    if tracked < best_res:
+        best_res, best_z = tracked, next_x.clone()
+    nstep = 1
+    if tracked < eps or threshold <= 1:
+        return best_z, {"nstep": nstep, "residual": best_res}
 
     # Bordered system whose solution gives mixing weights summing to one.
-    h_mat = torch.zeros(bsz, m + 1, m + 1, dtype=z0.dtype, device=z0.device)
+    h_mat = torch.zeros(bsz, m + 1, m + 1, dtype=solve_dtype, device=z0.device)
     h_mat[:, 0, 1:] = h_mat[:, 1:, 0] = 1
-    rhs = torch.zeros(bsz, m + 1, 1, dtype=z0.dtype, device=z0.device)
+    rhs = torch.zeros(bsz, m + 1, 1, dtype=solve_dtype, device=z0.device)
     rhs[:, 0] = 1
 
-    best_z, best_res, nstep = z0, float("inf"), 0
     for k in range(2, max(threshold, 3)):
         n = min(k, m)
         # alpha = argmin ||sum_i alpha_i (f(x_i) - x_i)||^2  s.t.  sum_i alpha_i = 1.
         g_mat = f_hist[:, :n] - x_hist[:, :n]
-        eye = torch.eye(n, dtype=z0.dtype, device=z0.device)[None]
-        h_mat[:, 1 : n + 1, 1 : n + 1] = g_mat @ g_mat.transpose(1, 2) + config.anderson_lam * eye
-        alpha = torch.linalg.solve(h_mat[:, : n + 1, : n + 1], rhs[:, : n + 1])[:, 1 : n + 1, 0]
+        eye = torch.eye(n, dtype=solve_dtype, device=z0.device)[None]
+        h_mat[:, 1 : n + 1, 1 : n + 1] = (
+            g_mat @ g_mat.transpose(1, 2) + config.anderson_lam * eye
+        )
+        alpha = torch.linalg.solve(h_mat[:, : n + 1, : n + 1], rhs[:, : n + 1])[
+            :, 1 : n + 1, 0
+        ]
         # The next iterate mixes the stored images and overwrites the oldest slot.
         x_hist[:, k % m] = (alpha[:, None] @ f_hist[:, :n])[:, 0]
-        f_hist[:, k % m] = func(x_hist[:, k % m].reshape_as(z0)).reshape(bsz, -1)
+        next_x = x_hist[:, k % m].reshape_as(z0).to(z0.dtype)
+        f_hist[:, k % m] = func(next_x).reshape(bsz, -1).to(solve_dtype)
 
         nstep = k - 1
-        abs_res, rel_res = _residual_norms(f_hist[:, k % m] - x_hist[:, k % m], f_hist[:, k % m])
+        abs_res, rel_res = _residual_norms(
+            f_hist[:, k % m] - x_hist[:, k % m], f_hist[:, k % m]
+        )
         tracked = rel_res if config.stop_mode == "rel" else abs_res
         # Iterations are not monotone, so the best iterate seen is returned.
         if tracked < best_res:
-            best_res, best_z = tracked, x_hist[:, k % m].reshape_as(z0).clone()
+            best_res, best_z = tracked, next_x.clone()
         if tracked < eps:
             break
     return best_z, {"nstep": nstep, "residual": best_res}
