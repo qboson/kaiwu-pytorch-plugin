@@ -119,6 +119,10 @@ python train_qvae_cell.py \
   --output-dir ./outputs_custom
 ```
 
+Pass `--input-layer log1p` to use `adata.layers["log1p"]` for both training and
+inference. Use the same source when loading weights. The exported H5AD records
+the expression source in `adata.uns["qvae_input"]` and retains the input matrices.
+
 Use `--load-weights` with the matching model arguments, dataset and output directory
 to export representations and energies from `immune_kpp_qvae_best.pth`. This mode
 runs on the requested PyTorch device without creating a sampler or requiring a CIM

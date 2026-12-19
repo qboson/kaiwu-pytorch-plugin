@@ -111,6 +111,10 @@ python train_qvae_cell.py \
   --output-dir ./outputs_custom
 ```
 
+通过 `--input-layer log1p` 可使用 `adata.layers["log1p"]` 进行训练和推理。
+加载权重时请使用和训练一致的表达矩阵。输出 H5AD 保留输入矩阵，并在
+`adata.uns["qvae_input"]` 记录所用数据来源。
+
 使用与训练一致的模型参数、数据集和输出目录，添加 `--load-weights` 即可加载
 `immune_kpp_qvae_best.pth`，导出细胞表征和能量。此模式使用指定的 PyTorch
 设备，无需初始化采样器或取得 CIM 授权。

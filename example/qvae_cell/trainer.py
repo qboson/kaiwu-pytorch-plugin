@@ -37,8 +37,12 @@ class Trainer:
         self.n_batches = 0
 
     def adata_to_array(self, adata):
-        """把 AnnData.X 转为原始 float32 矩阵；范围转换在 make_loaders 划分后完成。"""
-        x = adata.X.toarray() if hasattr(adata.X, "toarray") else adata.X
+        """选取表达矩阵并转为原始 float32 矩阵，划分之后再缩放。"""
+        layer = getattr(self.args, "input_layer", None)
+        if layer is not None and layer not in adata.layers:
+            raise ValueError(f"Expression layer {layer!r} is missing from adata.layers")
+        source = adata.X if layer is None else adata.layers[layer]
+        x = source.toarray() if hasattr(source, "toarray") else source
         return np.asarray(x, dtype=np.float32)
 
     def batch_indices(self, adata, batch_key):
