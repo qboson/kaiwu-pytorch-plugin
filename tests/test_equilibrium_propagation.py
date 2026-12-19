@@ -94,6 +94,125 @@ def predictions(model, sampler, inputs):
         return (output.drive(states[-2]) + output.bias_vector()).argmax(dim=1), states
 
 
+@pytest.mark.parametrize(
+    "dtype,weight,bias,beta,output_dtype",
+    [
+        (torch.float16, 20000.0, 20000.0, 60000.0, torch.float32),
+        (torch.bfloat16, 20000.0, 20000.0, 60000.0, torch.float32),
+        (torch.float16, 2.0, 0.5, 4.0, torch.float32),
+        (torch.float32, 2.0, 0.5, 4.0, torch.float32),
+        (torch.float64, 1.0 + 2.0 ** -30, 0.5, 4.0, torch.float64),
+    ],
+)
+def test_objective_promotes_low_precision_energy_difference(
+    dtype, weight, bias, beta, output_dtype
+):
+    """Finite phase energies should yield a finite, differentiable objective."""
+    model = EquilibriumPropagation(layer_sizes=(1, 1), dtype=dtype)
+    with torch.no_grad():
+        model.layers[0].weight.fill_(weight)
+        model.layers[0].bias.fill_(bias)
+    inputs = torch.ones((1, 1), dtype=dtype, requires_grad=True)
+    target = -torch.ones_like(inputs)
+    sampler = EnumerateSampler()
+    free = model.equilibrate(inputs, sampler)
+    nudged = model.equilibrate(inputs, sampler, target, beta)
+    torch.testing.assert_close(free[0], torch.ones_like(free[0]))
+    torch.testing.assert_close(nudged[0], -torch.ones_like(nudged[0]))
+    assert torch.isfinite(model.energy(inputs, free)).all()
+    assert torch.isfinite(model.energy(inputs, nudged)).all()
+
+    loss = model.objective(inputs, free, nudged, beta)
+    represented_weight = model.layers[0].weight.item()
+    represented_bias = model.layers[0].bias.item()
+    expected = torch.tensor(2 * (represented_weight + represented_bias) / beta,
+                            dtype=output_dtype)
+    assert loss.dtype == output_dtype
+    torch.testing.assert_close(loss, expected)
+    loss.backward()
+    expected_parameter_grad = torch.tensor([[2 / beta]], dtype=dtype)
+    torch.testing.assert_close(model.layers[0].weight.grad, expected_parameter_grad)
+    torch.testing.assert_close(model.layers[0].bias.grad, expected_parameter_grad[0])
+    gradient_tolerance = {torch.float16: 0.003, torch.bfloat16: 0.02,
+                          torch.float32: 1e-6, torch.float64: 1e-12}[dtype]
+    torch.testing.assert_close(
+        inputs.grad, torch.tensor([[2 * represented_weight / beta]], dtype=dtype),
+        rtol=gradient_tolerance, atol=0,
+    )
+
+
+@pytest.mark.parametrize("free_dtype,nudged_dtype,third_weight", [
+    (torch.float16, torch.float64, 15 / 16384),
+    (torch.float64, torch.float16, 17 / 16384),
+])
+def test_objective_retains_double_precision_in_either_phase(free_dtype, nudged_dtype, third_weight):
+    """Only the FP64 phase carries the small difference from -4096."""
+    model = EquilibriumPropagation(layer_sizes=(1, 4), dtype=torch.float16)
+    weights = [4094.0, 2 - 1 / 1024, third_weight, 1 / 16384]
+    with torch.no_grad():
+        model.layers[0].weight.copy_(torch.tensor([weights], dtype=torch.float16))
+    inputs = torch.ones((1, 1), dtype=torch.float16)
+    free = [torch.ones((1, 4), dtype=free_dtype)]
+    nudged = [torch.tensor([[1.0, 1.0, 1.0, -1.0]], dtype=nudged_dtype)]
+
+    # Flipping just the last spin changes energy by twice its weight.
+    loss = model.objective(inputs, free, nudged, beta=2.0)
+    assert loss.dtype == torch.float64
+    assert loss.item() == 1 / 16384
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_objective_preserves_small_spin_contribution_between_exact_phases(dtype):
+    """Both phase energies are exact, but their difference needs one more bit."""
+    step = torch.finfo(dtype).eps
+    model = EquilibriumPropagation(layer_sizes=(1, 3), dtype=dtype)
+    layer = model.layers[0]
+    with torch.no_grad():
+        layer.weight.copy_(torch.tensor([[1.0, step / 2, step / 2]], dtype=dtype))
+    inputs = torch.ones((1, 1), dtype=dtype)
+    target = torch.tensor([[-1.0, -1.0, 1.0]], dtype=dtype)
+    sampler = EnumerateSampler()
+    free = model.equilibrate(inputs, sampler)
+    nudged = model.equilibrate(inputs, sampler, target, beta=2.0)
+
+    assert model.energy(inputs, free).item() == -(1 + step)
+    assert model.energy(inputs, nudged).item() == 1.0
+    loss = model.objective(inputs, free, nudged, beta=2.0)
+    assert loss.item() == 1 + step / 2
+    loss.backward()
+    # Only the first two spins flip, so only their weights receive a gradient.
+    torch.testing.assert_close(layer.weight.grad, torch.tensor([[1.0, 1.0, 0.0]], dtype=dtype))
+
+
+def test_objective_keeps_batch_mean_finite_when_one_phase_difference_overflows_fp16():
+    """A single overflowing difference must not prevent a whole batch update."""
+    model = EquilibriumPropagation(layer_sizes=(784, 10), dtype=torch.float16)
+    layer = model.layers[0]
+    with torch.no_grad():
+        layer.weight.fill_(8.0)
+    inputs = torch.zeros((2, 784), dtype=torch.float16)
+    inputs[0, :512] = 1
+    inputs[1, :256] = 1
+    target = -torch.ones((2, 10), dtype=torch.float16)
+    target[:, 0] = 1
+    beta = 8192.0
+    sampler = EnumerateSampler()
+    free = model.equilibrate(inputs, sampler)
+    nudged = model.equilibrate(inputs, sampler, target, beta)
+
+    # All ten spins start positive. Nine flip in the nudged phase.
+    assert model.energy(inputs, free).tolist() == [-40960.0, -20480.0]
+    assert model.energy(inputs, nudged).tolist() == [32768.0, 16384.0]
+    loss = model.objective(inputs, free, nudged, beta)
+    assert loss.item() == (9.0 + 4.5) / 2
+    loss.backward()
+    expected_bias_grad = torch.full_like(layer.bias, 2 / beta)
+    expected_bias_grad[0] = 0
+    torch.testing.assert_close(layer.bias.grad, expected_bias_grad, rtol=0, atol=0)
+    expected_weight_grad = inputs.mean(dim=0)[:, None] * expected_bias_grad
+    torch.testing.assert_close(layer.weight.grad, expected_weight_grad, rtol=0, atol=0)
+
+
 class TestEquilibriumPropagation(unittest.TestCase):
     """Energy, Ising mapping and the EP objective."""
 
