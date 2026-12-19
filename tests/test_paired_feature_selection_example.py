@@ -22,11 +22,21 @@ def test_linear_example_uses_paired_weights_and_the_same_mask_schedule(monkeypat
             sys.modules.pop(name, None)
 
     observed = {}
+    training_rows = {}
+    evaluation_rows = {}
 
     class RecordingSelector(script.FeatureSelectionWrapper):
         def __init__(self, model, **kwargs):
             super().__init__(model, **kwargs)
             observed[self.solver] = {"initial": model.weight.detach().clone(), "updates": []}
+
+        def fit_weights(self, loader, *args, **kwargs):
+            training_rows[self.solver] = loader.dataset.tensors[0]
+            return super().fit_weights(loader, *args, **kwargs)
+
+        def forward(self, batch):
+            evaluation_rows[self.solver] = batch.detach().clone()
+            return super().forward(batch)
 
         def update_mask(self, *_args, **_kwargs):
             observed[self.solver]["updates"].append(self.model.weight.detach().clone())
@@ -46,6 +56,13 @@ def test_linear_example_uses_paired_weights_and_the_same_mask_schedule(monkeypat
     script.main()
 
     assert set(observed) == {"local_search", "sa", "kaiwu_cim"}
+    reference = training_rows["local_search"]
+    for solver in observed:
+        torch.testing.assert_close(training_rows[solver], reference)
+        held_out = evaluation_rows[solver]
+        assert len(reference) == 3 and len(held_out) == 1
+        assert not (reference == held_out).all(dim=1).any()
+        assert torch.equal(torch.cat((reference, held_out)).sort(dim=0).values, inputs.sort(dim=0).values)
     expected = observed["local_search"]
     for current in observed.values():
         assert len(current["updates"]) == 1

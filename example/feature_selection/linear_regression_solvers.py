@@ -1,4 +1,8 @@
-"""Compare the masks produced by three solvers on a shared linear objective."""
+"""Compare feature masks on matched training rows and a disjoint evaluation set.
+
+Each solver reports its selected coordinates, training MSE (loss), and MSE on
+the same held-out rows (holdout_loss). All rows share one synthetic signal.
+"""
 
 from __future__ import annotations
 
@@ -8,6 +12,7 @@ from pathlib import Path
 
 import torch
 from torch import nn
+from torch.utils.data import DataLoader, TensorDataset
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SRC_ROOT = PROJECT_ROOT / "src"
@@ -37,110 +42,43 @@ def main() -> None:
     # Compare solvers on the same trained weights at the first mask update.
     initial_model = nn.Linear(dataset.feature_dim, 1, bias=False)
     train_epochs = 20
-
-    local_search_solver_kwargs = {"max_iter": 1000}
-    local_search_selector = FeatureSelectionWrapper(
-        deepcopy(initial_model),
-        feature_dim=dataset.feature_dim,
-        cardinality_k=len(dataset.signal_features),
-        solver="local_search",
-        solver_kwargs=local_search_solver_kwargs,
-        mask_update_epochs=train_epochs,
-    )
-    local_search_optimizer = torch.optim.SGD(
-        local_search_selector.model.parameters(),
-        lr=0.05,
-    )
-    local_search_selector.fit_weights(
-        dataset.loader,
-        loss_fn,
-        local_search_optimizer,
-        train_epochs=train_epochs,
-    )
-    local_search_loss = float(
-        loss_fn(local_search_selector(dataset.inputs), dataset.targets).detach()
-    )
-    print(
-        {
-            "model": "linear_regression",
-            "solver": "local_search",
-            "loss": round(local_search_loss, 6),
-            "signal_features": dataset.signal_features,
-            "selected_features": local_search_selector.selected_indices().tolist(),
-        }
-    )
-
-    sa_solver_kwargs = {
-        "alpha": 0.99,
-        "size_limit": 1,
-        "rand_seed": 0,
+    order = torch.randperm(len(dataset.inputs), generator=torch.Generator().manual_seed(42))
+    if len(order) < 2:
+        raise ValueError("The comparison needs both training and held-out rows")
+    holdout_count = max(1, len(order) // 5)
+    train_ids, holdout_ids = order[holdout_count:], order[:holdout_count]
+    training = TensorDataset(dataset.inputs[train_ids], dataset.targets[train_ids])
+    loader = DataLoader(training, batch_size=dataset.loader.batch_size, shuffle=False)
+    solvers = {
+        "local_search": {"max_iter": 1000},
+        "sa": {"alpha": 0.99, "size_limit": 1, "rand_seed": 0},
+        "kaiwu_cim": {
+            "target_precision": 8, "max_bits": 1000, "max_precision": 8,
+            "precision_step": 4, "sample_number": 1, "task_mode": "quota",
+            "interval": 1, "project_no": KAIWU_PROJECT_NO,
+        },
     }
-    sa_selector = FeatureSelectionWrapper(
-        deepcopy(initial_model),
-        feature_dim=dataset.feature_dim,
-        cardinality_k=len(dataset.signal_features),
-        solver="sa",
-        solver_kwargs=sa_solver_kwargs,
-        mask_update_epochs=train_epochs,
-    )
-    sa_optimizer = torch.optim.SGD(sa_selector.model.parameters(), lr=0.05)
-    sa_selector.fit_weights(
-        dataset.loader,
-        loss_fn,
-        sa_optimizer,
-        train_epochs=train_epochs,
-    )
-    sa_loss = float(loss_fn(sa_selector(dataset.inputs), dataset.targets).detach())
-    print(
-        {
-            "model": "linear_regression",
-            "solver": "sa",
-            "loss": round(sa_loss, 6),
-            "signal_features": dataset.signal_features,
-            "selected_features": sa_selector.selected_indices().tolist(),
-        }
-    )
-
-    kaiwu_cim_solver_kwargs = {
-        "target_precision": 8,
-        "max_bits": 1000,
-        "max_precision": 8,
-        "precision_step": 4,
-        "sample_number": 1,
-        "task_mode": "quota",
-        "interval": 1,
-        "project_no": KAIWU_PROJECT_NO,
-    }
-    kaiwu_cim_selector = FeatureSelectionWrapper(
-        deepcopy(initial_model),
-        feature_dim=dataset.feature_dim,
-        cardinality_k=len(dataset.signal_features),
-        solver="kaiwu_cim",
-        solver_kwargs=kaiwu_cim_solver_kwargs,
-        mask_update_epochs=train_epochs,
-    )
-    kaiwu_cim_optimizer = torch.optim.SGD(
-        kaiwu_cim_selector.model.parameters(),
-        lr=0.05,
-    )
-    kaiwu_cim_selector.fit_weights(
-        dataset.loader,
-        loss_fn,
-        kaiwu_cim_optimizer,
-        train_epochs=train_epochs,
-    )
-    kaiwu_cim_loss = float(
-        loss_fn(kaiwu_cim_selector(dataset.inputs), dataset.targets).detach()
-    )
-    print(
-        {
-            "model": "linear_regression",
-            "solver": "kaiwu_cim",
-            "loss": round(kaiwu_cim_loss, 6),
-            "signal_features": dataset.signal_features,
-            "selected_features": kaiwu_cim_selector.selected_indices().tolist(),
-        }
-    )
+    for solver, options in solvers.items():
+        selector = FeatureSelectionWrapper(
+            deepcopy(initial_model),
+            feature_dim=dataset.feature_dim,
+            cardinality_k=len(dataset.signal_features),
+            solver=solver,
+            solver_kwargs=options,
+            mask_update_epochs=train_epochs,
+        )
+        optimizer = torch.optim.SGD(selector.model.parameters(), lr=0.05)
+        selector.fit_weights(loader, loss_fn, optimizer, train_epochs=train_epochs)
+        with torch.no_grad():
+            train_loss = loss_fn(selector(training.tensors[0]), training.tensors[1]).item()
+            holdout_loss = loss_fn(
+                selector(dataset.inputs[holdout_ids]), dataset.targets[holdout_ids]
+            ).item()
+        print({
+            "model": "linear_regression", "solver": solver, "loss": round(train_loss, 6),
+            "holdout_loss": round(holdout_loss, 6), "signal_features": dataset.signal_features,
+            "selected_features": selector.selected_indices().tolist(),
+        })
 
 
 if __name__ == "__main__":
