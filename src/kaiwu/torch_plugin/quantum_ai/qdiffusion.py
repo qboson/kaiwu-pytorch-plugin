@@ -16,6 +16,7 @@ from torch import nn
 from ..bm.full_boltzmann_machine import BoltzmannMachine
 from ._qdiffusion_sampling import (
     restore_candidate_context,
+    select_candidate_indices,
     stochastic_sample_from_categorical,
     stochastic_sample_from_categorical_n,
     top_k_top_p_filtering,
@@ -235,6 +236,8 @@ class QDiffusion(nn.Module):
         self.energy_model = energy_model
         self.token_spec = token_spec
         self.config = config or QDiffusionConfig()
+        if not math.isfinite(self.config.energy_temperature) or self.config.energy_temperature < 0:
+            raise ValueError("energy_temperature must be a finite non-negative number.")
         self.dtype = dtype
 
         if freeze_proposal:
@@ -785,15 +788,9 @@ class QDiffusion(nn.Module):
             for the selected candidate per sample.
         """
         energies = self._score_candidates(noisy_tokens, candidate_tokens)
-        neg_energies = -energies
-        neg_energies = neg_energies - neg_energies.max(dim=-1, keepdim=True)[0]
-        weights = torch.softmax(neg_energies / self.config.energy_temperature, dim=-1)
-        selected_idx = torch.multinomial(weights, 1).squeeze(-1)
+        selected_idx = select_candidate_indices(energies, self.config.energy_temperature)
         batch_idx = torch.arange(noisy_tokens.size(0), device=noisy_tokens.device)
-        return (
-            candidate_tokens[batch_idx, selected_idx],
-            candidate_scores[batch_idx, selected_idx],
-        )
+        return candidate_tokens[batch_idx, selected_idx], candidate_scores[batch_idx, selected_idx]
 
     def _resample(
         self, tokens: torch.Tensor, scores: torch.Tensor, editable_token_mask: torch.Tensor
