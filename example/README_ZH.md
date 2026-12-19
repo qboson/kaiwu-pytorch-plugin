@@ -144,6 +144,9 @@ pandas
 
 ### 均衡传播：MNIST 分类
 
+也可先运行 `python example/ep_binary_classification.py`。该示例使用合成数据和 CPU 上的
+两状态精确求解器，输出训练前后的独立测试集准确率，无需 SDK 许可证或下载 MNIST。
+
 `example/ep_mnist/` 在 MNIST 上训练 ±1 自旋的均衡传播网络（支持 `EPConv2d` 卷积和 `EPLinear` 全连接两种结构），由 Kaiwu 模拟退火求解 Ising 矩阵，支持平方 one-hot 输出惩罚（`--output-penalty`）、裁剪标准化（`--crop --normalize`）、Adam 优化器及整批 GPU 加速。快速验证可使用 `--limit-train 20 --limit-eval 20`，并用 `--output-dir` 指定独立输出目录。命令与参考结果（测试准确率 >90%）见 [example/ep_mnist/README_ZH.md](ep_mnist/README_ZH.md)。
 
 **依赖项**
