@@ -541,6 +541,28 @@ class SupervisedDBNClassification(AbstractSupervisedDBNClassifier, ClassifierMix
             outputs = self.fine_tune_network(X_tensor)
             return torch.softmax(outputs, dim=1).cpu().numpy()
 
+    def transform_fine_tuned(self, X):
+        """Return the features consumed by the fitted supervised output layer."""
+        if not self.fine_tuning or self.fine_tune_network is None:
+            raise ValueError("Fit a fine-tuned DBN before extracting supervised features")
+        X = check_array(X)
+        network = self.fine_tune_network
+        encoder = network[:-1]
+        weight = network[-1].weight
+        chunks = []
+        modes = [(layer, layer.training) for layer in encoder.modules()]
+        try:
+            encoder.eval()
+            with torch.no_grad():
+                for start in range(0, len(X), self.batch_size):
+                    batch = X[start:start + self.batch_size].copy(order="C")
+                    encoded = encoder(torch.as_tensor(batch, device=weight.device, dtype=weight.dtype))
+                    chunks.append(encoded.cpu().numpy())
+        finally:
+            for layer, training in modes:
+                layer.training = training
+        return np.concatenate(chunks)
+
     def get_network_structure(self):
         """获取网络结构信息"""
         structure = {
