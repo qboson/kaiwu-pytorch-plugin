@@ -203,6 +203,21 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
                 dim=-1,
             )
 
+    def bernoulli_conditional_logits(self, states: torch.Tensor) -> torch.Tensor:
+        """Log odds for each Bernoulli site given all other Bernoulli sites.
+
+        The Gaussian partition is integrated out analytically. This works in
+        either visible/hidden orientation. The input and output both have shape
+        (batch, num_bernoulli). Each site's own input bit has no effect on its
+        logit. Gradients flow to the model parameters.
+        """
+        weighted = self.quadratic_coef / self.var[:, None]
+        states = states.to(weighted)
+        diagonal = (self.quadratic_coef * weighted).sum(0)
+        field = self.linear_bias + self.mu @ weighted + 0.5 * diagonal
+        interaction = (states @ self.quadratic_coef.T) @ weighted
+        return field + interaction - states * diagonal
+
     def _to_ising_matrix(self):
         """Convert the Bernoulli part to Ising format.
 
