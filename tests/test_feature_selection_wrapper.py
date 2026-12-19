@@ -233,3 +233,50 @@ def test_invalid_aifs_options_raise_value_error() -> None:
         FeatureSelectionWrapper(nn.Identity(), feature_dim=3, ema_decay=1.0)
     with pytest.raises(ValueError, match="max_support_changes"):
         FeatureSelectionWrapper(nn.Identity(), feature_dim=3, max_support_changes=-1)
+
+
+def test_resume_smoothed_objective(tmp_path, monkeypatch) -> None:
+    """A checkpoint round trip should preserve the next explicit mask solve."""
+    objectives = []
+
+    def solve(quadratic, linear, initial_state, *args, **kwargs):
+        objectives.append((quadratic.copy(), linear.copy()))
+        return initial_state.copy()
+
+    monkeypatch.setattr(plugin, "solve_qubo", solve)
+
+    def build():
+        return FeatureSelectionWrapper(nn.Identity(), feature_dim=2, ema_decay=0.5)
+
+    target = torch.zeros(1, 2)
+    original = build()
+    original.update_mask([(torch.ones_like(target), target)], nn.MSELoss())
+    path = tmp_path / "mask.pt"
+    torch.save(original.state_dict(), path)
+    state = torch.load(path, map_location="cpu", weights_only=True)
+    resumed = build()
+    resumed.load_state_dict(state)
+    for selector in (original, resumed):
+        selector.update_mask([(target, target)], nn.MSELoss())
+    assert np.any(objectives[1][0])
+    for expected, actual in zip(objectives[1], objectives[2]):
+        np.testing.assert_allclose(expected, actual)
+
+    # A legacy checkpoint must clear any history on a reused wrapper.
+    resumed.load_state_dict({"mask": state["mask"]}, strict=True)
+    resumed.update_mask([(target, target)], nn.MSELoss())
+    np.testing.assert_array_equal(objectives[-1][0], np.zeros((2, 2)))
+
+
+def test_nested_ema_checkpoint_requires_complete_history() -> None:
+    import pytest
+
+    selector = FeatureSelectionWrapper(nn.Identity(), feature_dim=2, ema_decay=0.5)
+    model = nn.Sequential(selector)
+    assert list(model.state_dict()) == ["0.mask"]
+    selector._apply_derivative_ema(np.ones(2), np.eye(2))
+    state = model.state_dict()
+    model.load_state_dict(state)
+    del state["0._gradient_ema"]
+    with pytest.raises(RuntimeError, match="Invalid derivative EMA"):
+        model.load_state_dict(state)
