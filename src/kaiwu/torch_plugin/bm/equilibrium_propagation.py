@@ -551,6 +551,40 @@ class EquilibriumPropagation(nn.Module):
         """
         if float(beta) <= 0.0:
             raise ValueError("objective requires a strictly positive beta")
+        # Autocast can round the two weight gradients to the same value
+        # before backward subtracts them, even with exact phase energies.
+        device_type = inputs.device.type
+        autocast_active = (
+            torch.amp.autocast_mode.is_autocast_available(device_type)
+            and torch.is_autocast_enabled(device_type)
+        )
+        if not autocast_active or inputs.dtype != torch.float32:
+            return self._phase_difference(inputs, free_states, nudged_states, beta)
+
+        free_states = tuple(free_states)
+        nudged_states = tuple(nudged_states)
+        if (
+            getattr(self.energy, "__func__", None) is EquilibriumPropagation.energy
+            and all(
+                type(layer) in (EPLinear, EPConv2d)
+                and "drive" not in vars(layer)
+                and layer.weight.dtype == torch.float32
+                and layer.bias.dtype == torch.float32
+                for layer in self.layers
+            )
+            and all(state.dtype == torch.float32 for state in free_states + nudged_states)
+        ):
+            with torch.autocast(device_type, enabled=False):
+                return self._phase_difference(inputs, free_states, nudged_states, beta)
+        return self._phase_difference(inputs, free_states, nudged_states, beta)
+
+    def _phase_difference(
+        self,
+        inputs: torch.Tensor,
+        free_states: Sequence[torch.Tensor],
+        nudged_states: Sequence[torch.Tensor],
+        beta: float,
+    ) -> torch.Tensor:
         free = [state.detach() for state in free_states]
         nudged = [state.detach() for state in nudged_states]
         return (
