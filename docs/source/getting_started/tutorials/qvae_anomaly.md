@@ -1,6 +1,6 @@
 # Q-VAE for Energy-Supervised Anomaly Detection
 
-> This case study extends the [Q-VAE MNIST tutorial](qvae_mnist.md) to tabular anomaly detection. It introduces CleanEnergyQVAE: a Q-VAE with a free-energy scoring head, where normal samples get lower free energy and anomalies get higher free energy. Built on the Q-ELBO framework, this study adds threshold search and PR/ROC evaluation.
+> This case study extends the [Q-VAE MNIST tutorial](qvae_mnist.md) to tabular anomaly detection. It introduces CleanEnergyQVAE: a Q-VAE with a free-energy scoring head, where normal samples get lower free energy and anomalies get higher free energy. Built on the Q-VAE surrogate-objective framework, this study adds threshold search and PR/ROC evaluation.
 
 ## Overview
 
@@ -12,6 +12,10 @@ By the end of this case study you will be able to:
 - Evaluate with PR-AUC, ROC-AUC, and score distribution plots
 
 ## Running the Example
+
+```{note}
+The `example/qvae_anomaly/` implementation is not included in this repository revision. The commands, filenames and model descriptions below describe the reference workflow and cannot be run from this checkout. For a runnable Q-VAE example, use the [Q-VAE MNIST tutorial](qvae_mnist.md).
+```
 
 **Dependencies**:
 
@@ -57,7 +61,7 @@ The key innovations:
 3. **Threshold search**: best-F1 over a candidate grid determines the decision boundary.
 4. **Evaluation**: PR-AUC, ROC-AUC, precision, recall, F1 measure anomaly detection quality.
 
-The Q-ELBO still provides the reconstruction loss and KL divergence; the free-energy head adds an anomaly-specific scoring objective.
+The Q-VAE objective still provides the reconstruction loss and KL gradient surrogate (not a normalized KL); the free-energy head adds an anomaly-specific scoring objective.
 
 ---
 
@@ -65,7 +69,7 @@ The Q-ELBO still provides the reconstruction loss and KL divergence; the free-en
 
 The steps below are the two command-line entry points of `example/qvae_anomaly`; `qvae_anomaly_demo.ipynb` provides the interactive equivalent, and `run_public_ad.sh` runs both steps in one command.
 
-**1. Train.** `train_public_ad.py` trains `CleanEnergyQVAE` with the energy-supervised loss on a public anomaly benchmark. `--dataset` selects the tabular benchmark (e.g., `thyroid`, `creditcard`); `--lambda-anom` sets the weight of the anomaly energy term relative to the Q-ELBO objective.
+**1. Train.** `train_public_ad.py` trains `CleanEnergyQVAE` with the energy-supervised loss on a public anomaly benchmark. `--dataset` selects the tabular benchmark (e.g., `thyroid`, `creditcard`); `--lambda-anom` sets the weight of the anomaly energy term relative to the Q-VAE surrogate objective.
 
 ```bash
 python train_public_ad.py --dataset thyroid --epochs 20 --lambda-anom 1.0
@@ -86,10 +90,6 @@ The result is the anomaly-detection report: a clear low/high free-energy separat
 The `CleanEnergyQVAE` model combines a standard Q-VAE with an RBM free-energy
 scoring head:
 
-```{literalinclude} ../../../../example/qvae_anomaly/model/model.py
-:pyobject: CleanEnergyQVAE
-```
-
 Key model details:
 - Encoder/Decoder: `CleanEncoder` / `CleanDecoder` — standard Q-VAE architecture
 - Free-energy head: RBM on latent space for anomaly scoring
@@ -101,10 +101,6 @@ Key model details:
 The `losses.py` implements energy-supervised loss to separate normal from
 anomalous samples:
 
-```{literalinclude} ../../../../example/qvae_anomaly/model/losses.py
-:pyobject: _compose_energy_supervised_qvae_loss_terms
-```
-
 Key loss details:
 - Normal samples: pulled toward QBM prior (low free energy)
 - Anomalies: pushed away from QBM prior (high free energy)
@@ -113,11 +109,7 @@ Key loss details:
 ### 3. Threshold Search and Evaluation
 
 The `optimize_threshold_rbm` function implements best-F1 threshold search
-over a candidate grid:
-
-```{literalinclude} ../../../../example/qvae_anomaly/utils/evaluate.py
-:pyobject: optimize_threshold_rbm
-```
+over a candidate grid.
 
 ## Training and Evaluation
 
@@ -134,4 +126,4 @@ over a candidate grid:
 - CleanEnergyQVAE extends Q-VAE with a free-energy scoring head for anomaly detection.
 - Energy-supervised loss separates normal from anomalous samples in latent space.
 - Threshold search with best-F1 determines the decision boundary.
-- The Q-ELBO framework remains the same; only the scoring head and loss objective are added.
+- The Q-VAE surrogate-objective framework remains the same; only the scoring head and loss objective are added.
