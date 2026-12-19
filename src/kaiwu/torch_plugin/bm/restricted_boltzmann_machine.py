@@ -9,6 +9,20 @@ import torch
 from .abstract_boltzmann_machine import AbstractBoltzmannMachine
 
 
+def _inference_cast(device_type: str, requires_grad: bool):
+    """Keep detached input and weight casts out of subsequent training graphs."""
+    if (
+        not requires_grad
+        and torch.amp.autocast_mode.is_autocast_available(device_type)
+        and torch.is_autocast_enabled(device_type)
+        and torch.is_autocast_cache_enabled()
+    ):
+        return torch.autocast(
+            device_type, dtype=torch.get_autocast_dtype(device_type), cache_enabled=False
+        )
+    return nullcontext()
+
+
 class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
     """Create a Restricted Boltzmann Machine.
 
@@ -88,20 +102,7 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
                 device=self.device,
             )
             s_all[:, : self.num_visible] = s_visible
-            # A later objective in the same autocast region needs a
-            # differentiable cast of the shared weight and input.
-            device_type = s_visible.device.type
-            cast_context = nullcontext()
-            if (
-                not requires_grad
-                and torch.amp.autocast_mode.is_autocast_available(device_type)
-                and torch.is_autocast_enabled(device_type)
-                and torch.is_autocast_cache_enabled()
-            ):
-                cast_context = torch.autocast(
-                    device_type, dtype=torch.get_autocast_dtype(device_type), cache_enabled=False
-                )
-            with cast_context:
+            with _inference_cast(s_visible.device.type, requires_grad):
                 prob = torch.sigmoid(
                     s_visible @ self.quadratic_coef + self.linear_bias[self.num_visible :]
                 )
@@ -120,10 +121,11 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
                 s_hidden.size(0), self.num_hidden + self.num_visible
             ).to(self.device)
             s_all[:, self.num_visible :] = s_hidden
-            prob = torch.sigmoid(
-                s_hidden @ self.quadratic_coef.t()
-                + self.linear_bias[: self.num_visible]
-            )
+            with _inference_cast(s_hidden.device.type, False):
+                prob = torch.sigmoid(
+                    s_hidden @ self.quadratic_coef.t()
+                    + self.linear_bias[: self.num_visible]
+                )
 
             if bernoulli:
                 s_all[:, : self.num_visible] = (prob > torch.rand_like(prob)).float()

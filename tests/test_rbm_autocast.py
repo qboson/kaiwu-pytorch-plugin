@@ -57,3 +57,16 @@ def test_hidden_preserves_forward_mode_derivative():
     inputs = torch.zeros(1, 1)
     _, tangent = torch.func.jvp(model.get_hidden, (inputs,), (torch.ones_like(inputs),))
     torch.testing.assert_close(tangent, torch.tensor([[1.0, 0.25]]))
+
+
+def test_visible_sampling_preserves_hidden_input_gradient():
+    """Reconstruction must not detach a hidden input reused for training."""
+    model = RestrictedBoltzmannMachine(2, 2, torch.eye(2), torch.zeros(4), device="cpu")
+    hidden = torch.ones(1, 2, requires_grad=True)
+    with torch.autocast("cpu", dtype=torch.bfloat16, cache_enabled=True):
+        assert not model.get_visible(hidden).requires_grad
+        joint = model.get_hidden(hidden, requires_grad=True)
+        assert torch.is_autocast_cache_enabled()
+    joint[:, 2:].sum().backward()
+    expected = torch.sigmoid(hidden.detach())
+    torch.testing.assert_close(hidden.grad, expected * (1 - expected), atol=0.001, rtol=0)
