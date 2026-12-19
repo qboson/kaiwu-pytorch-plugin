@@ -13,7 +13,7 @@ pytest.importorskip("pandas")
 
 @pytest.fixture(params=["sqa", "cim_sa"])
 def baseline(request, monkeypatch):
-    root = Path(__file__).resolve().parents[1] / "example" / "molecular_design" / request.param
+    root = Path(__file__).resolve().parents[1] / "example" / "rbm_molecular_design" / request.param
     monkeypatch.syspath_prepend(str(root))
     spec = importlib.util.spec_from_file_location(
         f"{request.param}_fingerprint_baseline",
