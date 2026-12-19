@@ -121,3 +121,7 @@ and CSV from the [convolutional results](reference_results/ep-conv-sa/summary.js
 ```sh
 python example/ep_mnist/plot_reference_results.py --output-dir docs/_static/ep-mnist
 ```
+
+Run `python example/ep_mnist/verify_reference_results.py` from the repository root
+to check the historical archive hashes and compare the published accuracy curves
+with the convolutional run summaries. Pass `--curves` to verify a regenerated CSV.
