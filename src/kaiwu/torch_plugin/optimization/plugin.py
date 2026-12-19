@@ -45,10 +45,18 @@ class FeatureSelectionWrapper(nn.Module):
         cardinality_k: Optional target number of selected features.
         min_selected_features: Optional lower bound for selected features.
         max_selected_features: Optional upper bound for selected features.
-        solver: Built-in solver name, such as ``"local_search","sa","kaiwu_cim"``.
+        solver: Built-in solver name, such as ``"local_search"``, ``"sa"``,
+            ``"split_sa"``, or ``"kaiwu_cim"``.
         mask_update_epochs: Optional number of epochs between mask updates.
         input_feature_axis: Axis that contains the selectable features.
         solver_kwargs: Optional keyword arguments passed to the solver.
+        cardinality_penalty: Quadratic penalty weight for ``cardinality_k``.
+        learnable_replacement: If ``True``, replace excluded features with a
+            learned vector instead of zeros.
+        ema_decay: Optional exponential moving average decay in ``[0, 1)`` for
+            mask gradients and Hessians across updates.
+        max_support_changes: Optional cap on the number of mask bit flips
+            accepted per QUBO update.
         feature_costs: Optional nonnegative cost for selecting each feature.
             These costs are added to the uniform ``lambda_reg`` penalty.
 
@@ -64,7 +72,7 @@ class FeatureSelectionWrapper(nn.Module):
         >>> import torch
         >>> from torch import nn
         >>> from torch.utils.data import DataLoader, TensorDataset
-        >>> from maifs import FeatureSelectionWrapper
+        >>> from kaiwu.torch_plugin.aifs import FeatureSelectionWrapper
         >>> input_feature = torch.randn(16, 3)
         >>> target = 2.0 * input_feature[:, :1] - 3.0 * input_feature[:, 1:2]
         >>> loader = DataLoader(TensorDataset(input_feature, target), batch_size=16)
@@ -78,8 +86,9 @@ class FeatureSelectionWrapper(nn.Module):
         ...     mask_update_epochs=5,
         ... )
         >>> optimizer = torch.optim.SGD(selector.model.parameters(), lr=0.1)
-        >>> selector.fit_weights(loader, nn.MSELoss(), optimizer, train_epochs=1)
-        None
+        >>> loss = selector.fit_weights(loader, nn.MSELoss(), optimizer, train_epochs=1)
+        >>> isinstance(loss, float)
+        True
     """
 
     def __init__(
@@ -94,6 +103,10 @@ class FeatureSelectionWrapper(nn.Module):
         mask_update_epochs: int | None = None,
         input_feature_axis: int = -1,
         solver_kwargs: dict[str, object] | None = None,
+        cardinality_penalty: float = _CARDINALITY_PENALTY,
+        learnable_replacement: bool = False,
+        ema_decay: float | None = None,
+        max_support_changes: int | None = None,
         *,
         feature_costs: Sequence[float] | np.ndarray | None = None,
     ) -> None:
@@ -111,6 +124,15 @@ class FeatureSelectionWrapper(nn.Module):
             if min_selected_features is None
             else int(min_selected_features)
         )
+        (
+            resolved_cardinality_penalty,
+            resolved_ema_decay,
+            resolved_max_changes,
+        ) = self._validate_update_options(
+            cardinality_penalty,
+            ema_decay,
+            max_support_changes,
+        )
 
         self.model = model
         self.feature_dim = feature_dim
@@ -124,6 +146,7 @@ class FeatureSelectionWrapper(nn.Module):
                 )
             self.feature_costs = costs.copy()
         self.cardinality_k = cardinality_k
+        self.cardinality_penalty = resolved_cardinality_penalty
         self.min_selected_features = min_selected_features
         self.max_selected_features = max_selected_features
         self.solver = str(solver)
@@ -132,9 +155,38 @@ class FeatureSelectionWrapper(nn.Module):
             None if mask_update_epochs is None else int(mask_update_epochs)
         )
         self.input_feature_axis = int(input_feature_axis)
+        self.ema_decay = resolved_ema_decay
+        self.max_support_changes = resolved_max_changes
         self._min_selected_features_explicit = explicit_min
         self._trained_epochs = 0
+        self._gradient_ema: np.ndarray | None = None
+        self._hessian_ema: np.ndarray | None = None
         self.register_buffer("mask", torch.ones(self.feature_dim))
+        self.replacement: nn.Parameter | None = (
+            nn.Parameter(torch.zeros(self.feature_dim))
+            if learnable_replacement
+            else None
+        )
+
+    @staticmethod
+    def _validate_update_options(
+        cardinality_penalty: float,
+        ema_decay: float | None,
+        max_support_changes: int | None,
+    ) -> tuple[float, float | None, int | None]:
+        """Validate optional AIFS update-stability parameters."""
+        resolved_penalty = float(cardinality_penalty)
+        if resolved_penalty < 0.0:
+            raise ValueError("cardinality_penalty must be non-negative")
+        resolved_ema = None if ema_decay is None else float(ema_decay)
+        if resolved_ema is not None and not 0.0 <= resolved_ema < 1.0:
+            raise ValueError("ema_decay must be in [0, 1)")
+        resolved_cap = (
+            None if max_support_changes is None else int(max_support_changes)
+        )
+        if resolved_cap is not None and resolved_cap < 0:
+            raise ValueError("max_support_changes must be non-negative")
+        return resolved_penalty, resolved_ema, resolved_cap
 
     def _mask_view(
         self,
@@ -185,7 +237,11 @@ class FeatureSelectionWrapper(nn.Module):
             The masked input tensor.
         """
         resolved_mask = self.mask if mask is None else mask
-        return input_feature * self._mask_view(input_feature, resolved_mask)
+        mask_view = self._mask_view(input_feature, resolved_mask)
+        if self.replacement is None:
+            return input_feature * mask_view
+        replacement_view = self._mask_view(input_feature, self.replacement)
+        return input_feature * mask_view + (1.0 - mask_view) * replacement_view
 
     def forward(self, input_feature: torch.Tensor) -> torch.Tensor:
         """Run a forward pass with the feature-selection mask applied.
@@ -204,6 +260,7 @@ class FeatureSelectionWrapper(nn.Module):
         loss_fn: LossFunction,
         optimizer: torch.optim.Optimizer,
         train_epochs: int = 1,
+        hessian_mode: str = "full",
     ) -> float:
         """Train wrapped-model weights and optionally refresh the feature mask.
 
@@ -212,6 +269,8 @@ class FeatureSelectionWrapper(nn.Module):
             loss_fn: Loss function returning a scalar tensor.
             optimizer: Optimizer for the wrapped model parameters.
             train_epochs: Number of training epochs to run.
+            hessian_mode: Curvature mode passed to ``update_mask``
+                (``"full"``, ``"diagonal"``, or ``"first_order"``).
 
         Returns:
             Mean loss over all processed batches.
@@ -247,7 +306,7 @@ class FeatureSelectionWrapper(nn.Module):
                 and self.mask_update_epochs > 0
                 and self._trained_epochs % self.mask_update_epochs == 0
             ):
-                self.update_mask(data_loader, loss_fn)
+                self.update_mask(data_loader, loss_fn, hessian_mode=hessian_mode)
 
         if batch_count == 0:
             raise ValueError("data_loader produced no batches")
@@ -259,25 +318,32 @@ class FeatureSelectionWrapper(nn.Module):
         loss_fn: LossFunction,
         hessian_mode: str = "full",
         max_samples: int | None = 1000,
+        hessian_chunk_size: int = 64,
     ) -> tuple[np.ndarray, np.ndarray]:
         """Compute the loss gradient and Hessian with respect to a soft mask.
 
         Args:
             data_loader: Iterable that yields ``(input_batch, target_batch)``.
             loss_fn: Loss function returning a scalar tensor.
-            hessian_mode: ``"full"`` for the full Hessian or ``"diagonal"`` for
-                diagonal-only Hessian rows.
+            hessian_mode: ``"full"`` for the full Hessian, ``"diagonal"`` for
+                diagonal-only entries, or ``"first_order"`` for zero curvature.
             max_samples: Optional maximum number of samples used for derivatives.
+            hessian_chunk_size: Row batch size for vectorized Hessian VJPs.
 
         Returns:
             A tuple containing the mask gradient and Hessian as NumPy arrays.
 
         Raises:
-            ValueError: If ``hessian_mode`` is unsupported, ``data_loader`` yields
-                no batches, or ``loss_fn`` does not return a scalar tensor.
+            ValueError: If ``hessian_mode`` or ``hessian_chunk_size`` is
+                invalid, ``data_loader`` yields no batches, or ``loss_fn`` does
+                not return a scalar tensor.
         """
-        if hessian_mode not in {"full", "diagonal"}:
-            raise ValueError("hessian_mode must be 'full' or 'diagonal'")
+        if hessian_mode not in {"full", "diagonal", "first_order"}:
+            raise ValueError(
+                "hessian_mode must be 'full', 'diagonal', or 'first_order'"
+            )
+        if int(hessian_chunk_size) < 1:
+            raise ValueError("hessian_chunk_size must be a positive integer")
 
         input_batches: list[torch.Tensor] = []
         target_batches: list[torch.Tensor] = []
@@ -299,9 +365,10 @@ class FeatureSelectionWrapper(nn.Module):
         input_all = input_all.to(self.mask.device)
         target_all = target_all.to(self.mask.device)
         was_training = self.training
-        original_requires_grad = [p.requires_grad for p in self.model.parameters()]
+        parameters = list(self.parameters())
+        original_requires_grad = [p.requires_grad for p in parameters]
         self.eval()
-        for parameter in self.model.parameters():
+        for parameter in parameters:
             parameter.requires_grad_(False)
 
         try:
@@ -317,16 +384,17 @@ class FeatureSelectionWrapper(nn.Module):
             gradient = torch.autograd.grad(
                 loss,
                 continuous_mask,
-                create_graph=True,
+                create_graph=hessian_mode != "first_order",
             )[0]
-            rows = [
-                self._hessian_row(gradient, continuous_mask, index, hessian_mode)
-                for index in range(self.feature_dim)
-            ]
-            hessian = torch.stack(rows)
+            hessian = self._compute_hessian(
+                gradient,
+                continuous_mask,
+                hessian_mode,
+                int(hessian_chunk_size),
+            )
         finally:
             for parameter, requires_grad in zip(
-                self.model.parameters(),
+                parameters,
                 original_requires_grad,
             ):
                 parameter.requires_grad_(requires_grad)
@@ -339,39 +407,107 @@ class FeatureSelectionWrapper(nn.Module):
         )
 
     @staticmethod
-    def _hessian_row(
+    def _compute_hessian(
         gradient: torch.Tensor,
         continuous_mask: torch.Tensor,
-        index: int,
         hessian_mode: str,
+        chunk_size: int,
     ) -> torch.Tensor:
-        """Compute one row of the Hessian matrix.
+        """Compute the mask Hessian in vectorized VJP chunks."""
+        num_features = continuous_mask.numel()
+        if hessian_mode == "first_order" or not gradient.requires_grad:
+            return torch.zeros(
+                (num_features, num_features),
+                device=gradient.device,
+                dtype=gradient.dtype,
+            )
+        rows: list[torch.Tensor] = []
+        for start in range(0, num_features, chunk_size):
+            stop = min(start + chunk_size, num_features)
+            size = stop - start
+            grad_outputs = torch.zeros(
+                (size, num_features),
+                device=gradient.device,
+                dtype=gradient.dtype,
+            )
+            local = torch.arange(size, device=gradient.device)
+            grad_outputs[local, start + local] = 1.0
+            chunk = torch.autograd.grad(
+                gradient,
+                continuous_mask,
+                grad_outputs=grad_outputs,
+                retain_graph=stop < num_features,
+                allow_unused=True,
+                is_grads_batched=True,
+            )[0]
+            if chunk is None:
+                chunk = torch.zeros(
+                    (size, num_features),
+                    device=gradient.device,
+                    dtype=gradient.dtype,
+                )
+            rows.append(chunk)
+        hessian = torch.cat(rows, dim=0)
+        if hessian_mode == "diagonal":
+            return torch.diag(torch.diagonal(hessian))
+        return hessian
+
+    def _apply_derivative_ema(
+        self,
+        gradient: np.ndarray,
+        hessian: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Update and return EMA-smoothed mask gradient and Hessian."""
+        if self._gradient_ema is None or self._hessian_ema is None:
+            self._gradient_ema = gradient.copy()
+            self._hessian_ema = hessian.copy()
+        else:
+            decay = float(self.ema_decay)
+            self._gradient_ema = decay * self._gradient_ema + (1.0 - decay) * gradient
+            self._hessian_ema = decay * self._hessian_ema + (1.0 - decay) * hessian
+        return self._gradient_ema.copy(), self._hessian_ema.copy()
+
+    @staticmethod
+    def _limit_support_changes(
+        current_mask: np.ndarray,
+        proposed_mask: np.ndarray,
+        quadratic_matrix: np.ndarray,
+        linear_vector: np.ndarray,
+        max_changes: int,
+    ) -> np.ndarray:
+        """Limit the number of proposed mask changes.
 
         Args:
-            gradient: Gradient tensor whose entries are differentiated.
-            continuous_mask: Differentiable mask tensor.
-            index: Hessian row index to compute.
-            hessian_mode: ``"full"`` or ``"diagonal"``.
+            current_mask: Binary feature mask before the update.
+            proposed_mask: Binary feature mask returned by the solver.
+            quadratic_matrix: Quadratic term of the mask objective.
+            linear_vector: Linear term of the mask objective.
+            max_changes: Maximum number of bits that can change.
 
         Returns:
-            The requested Hessian row.
+            The proposal if it is within the limit, otherwise the current
+            mask with up to ``max_changes`` improving flips toward the proposal.
         """
-        if gradient[index].requires_grad:
-            row = torch.autograd.grad(
-                gradient[index],
-                continuous_mask,
-                retain_graph=True,
-                allow_unused=True,
-            )[0]
-        else:
-            row = None
-        if row is None:
-            row = torch.zeros_like(continuous_mask)
-        if hessian_mode == "diagonal":
-            diagonal_row = torch.zeros_like(row)
-            diagonal_row[index] = row[index]
-            return diagonal_row
-        return row
+        accepted = np.asarray(current_mask, dtype=int).copy()
+        proposed = np.asarray(proposed_mask, dtype=int)
+        remaining = np.flatnonzero(accepted != proposed)
+        if remaining.size <= max_changes:
+            return proposed.copy()
+
+        quadratic = 0.5 * (quadratic_matrix + quadratic_matrix.T)
+        diagonal = np.diag(quadratic)
+        for _ in range(max_changes):
+            direction = (proposed[remaining] - accepted[remaining]).astype(float)
+            deltas = direction * (
+                linear_vector[remaining] + (quadratic @ accepted)[remaining]
+            ) + 0.5 * (direction**2) * diagonal[remaining]
+            best_pos = int(np.argmin(deltas))
+            if float(deltas[best_pos]) >= 0.0:
+                break
+            best_index = int(remaining[best_pos])
+            accepted[best_index] = proposed[best_index]
+            remaining = np.delete(remaining, best_pos)
+        return accepted
 
     def _build_qubo(
         self,
@@ -398,9 +534,9 @@ class FeatureSelectionWrapper(nn.Module):
             linear_vector += self.feature_costs
         if self.cardinality_k is not None:
             quadratic_matrix += (
-                2.0 * _CARDINALITY_PENALTY * np.ones_like(quadratic_matrix)
+                2.0 * self.cardinality_penalty * np.ones_like(quadratic_matrix)
             )
-            linear_vector -= 2.0 * _CARDINALITY_PENALTY * self.cardinality_k
+            linear_vector -= 2.0 * self.cardinality_penalty * self.cardinality_k
         return quadratic_matrix, linear_vector
 
     def _project_selected_feature_count(
@@ -503,6 +639,8 @@ class FeatureSelectionWrapper(nn.Module):
             hessian_mode,
             max_samples,
         )
+        if self.ema_decay is not None:
+            gradient, hessian = self._apply_derivative_ema(gradient, hessian)
         quadratic_matrix, linear_vector = self._build_qubo(gradient, hessian)
         current_mask = _tensor_to_numpy(self.mask, dtype=int)
         selected = solve_qubo(
@@ -512,6 +650,14 @@ class FeatureSelectionWrapper(nn.Module):
             self.solver,
             **self.solver_kwargs,
         )
+        if self.max_support_changes is not None:
+            selected = self._limit_support_changes(
+                current_mask,
+                selected,
+                quadratic_matrix,
+                linear_vector,
+                self.max_support_changes,
+            )
         selected = self._project_selected_feature_count(
             selected,
             quadratic_matrix,
