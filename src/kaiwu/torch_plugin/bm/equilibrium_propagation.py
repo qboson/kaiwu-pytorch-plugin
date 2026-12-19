@@ -377,6 +377,7 @@ class EquilibriumPropagation(nn.Module):
         self,
         raw: np.ndarray | Sequence[np.ndarray],
         fields: torch.Tensor,
+        template: np.ndarray,
         counts: list[int] | None = None,
     ) -> torch.Tensor:
         """Decode the auxiliary gauge and rank batch candidate pools on device."""
@@ -407,13 +408,18 @@ class EquilibriumPropagation(nn.Module):
                 )
                 scores = 2.0 * (flat * fields.index_select(0, row_idx)).sum(dim=1)
             layer_states = torch.split(flat, list(self.layer_sizes[1:]), dim=1)
-            for index in range(1, len(self.layers)):
-                scores.add_(
-                    (
-                        self.layers[index].drive(layer_states[index - 1])
-                        * layer_states[index]
-                    ).sum(dim=1, dtype=fields.dtype)
+            # Rank with the submitted half-couplings. Recomputing a drive in
+            # layer precision can erase a small term before bias cancellation.
+            start = 0
+            for previous, current in zip(layer_states, layer_states[1:]):
+                middle = start + previous.shape[1]
+                stop = middle + current.shape[1]
+                coupling = torch.as_tensor(
+                    template[start:middle, middle:stop], device=fields.device
                 )
+                drive = previous.to(fields.dtype) @ coupling
+                scores.add_((drive * current).sum(dim=1), alpha=2.0)
+                start = middle
             if self.output_penalty > 0.0:
                 output_sum = layer_states[-1].sum(dim=1, dtype=fields.dtype)
                 scores.sub_(self.output_penalty * output_sum.square())
@@ -491,10 +497,10 @@ class EquilibriumPropagation(nn.Module):
                     pools = [buffer[j] for j in range(index)]
                     pools.append(spins)
             if pools is None:
-                states = self._select_best_candidates(buffer, fields)
+                states = self._select_best_candidates(buffer, fields, template)
             else:
                 states = self._select_best_candidates(
-                    pools, fields, [len(p) for p in pools]
+                    pools, fields, template, [len(p) for p in pools]
                 )
             return list(torch.split(states, list(self.layer_sizes[1:]), dim=1))
 

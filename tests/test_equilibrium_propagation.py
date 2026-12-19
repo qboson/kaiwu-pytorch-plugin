@@ -472,5 +472,30 @@ def test_batch_pool_ranking_retains_small_field_next_to_shared_score(ragged):
     torch.testing.assert_close(states[0], torch.ones(2, 2))
 
 
+@pytest.mark.parametrize("ragged", [False, True])
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32])
+def test_pool_ranking_matches_solver_couplings_after_cancellation(dtype, ragged):
+    """The second drive must not round away a coupling before adding the bias."""
+    model = EquilibriumPropagation(layer_sizes=[1, 2, 1], dtype=dtype)
+    with torch.no_grad():
+        first, second = model.layers
+        first.weight.zero_()
+        second.weight[:, 0] = torch.tensor([1., torch.finfo(dtype).eps / 4])
+        second.bias.fill_(-1)
+    counts = iter([2, 3 if ragged else 2])
+
+    class Pool:
+        """The first candidate is strictly worse in the submitted matrix."""
+
+        def solve(self, matrix):
+            spins = np.array([[1, 1, -1, 1], [1, 1, 1, 1], [-1, -1, -1, -1]])
+            scores = (spins @ matrix * spins).sum(axis=1)
+            assert scores[1] > scores[0]
+            return spins[:next(counts)]
+
+    states = model.equilibrate(torch.zeros(2, 1, dtype=dtype), Pool())
+    torch.testing.assert_close(states[-1], torch.ones(2, 1, dtype=dtype))
+
+
 if __name__ == "__main__":
     unittest.main()
