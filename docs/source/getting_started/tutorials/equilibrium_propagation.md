@@ -44,6 +44,14 @@ free = model.equilibrate(inputs, sampler)
 nudged = model.equilibrate(inputs, sampler, targets, beta=2.0)
 ```
 
+## Equilibria with observed internal spins
+
+Pass `fixed_spins` to `model.equilibrate(inputs, sampler, fixed_spins=fixed_spins)`
+when some hidden or output spins are observed. Each row lists the non-input
+spins in layer order. Use `-1` or `+1` for observed values and `0` for free
+spins. Each sampler problem includes only the free spins and the auxiliary
+spin. A fully observed row returns the supplied values directly.
+
 ## Quick start (Kaiwu SA)
 
 Initialize your Kaiwu SDK license locally before running simulated annealing.
