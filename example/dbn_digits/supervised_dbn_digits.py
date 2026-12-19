@@ -14,7 +14,8 @@ from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import MinMaxScaler, LabelEncoder
 from sklearn.metrics import confusion_matrix
-from sklearn.utils.validation import check_X_y, check_array, check_is_fitted
+from sklearn.utils.multiclass import check_classification_targets
+from sklearn.utils.validation import check_X_y, check_array, check_is_fitted, column_or_1d
 
 import torch
 import torch.nn as nn
@@ -292,6 +293,23 @@ class AbstractSupervisedDBNClassifier(AbstractSupervisedDBN):
         self.classifier_type = classifier_type
         self.clf_C = clf_C
         self.clf_iter = clf_iter
+
+    def fit(self, X, y, pre_train=True):
+        """Validate classifier targets before replacing labels or pretrained layers."""
+        y = column_or_1d(y, warn=True)
+        # Scikit-learn reports numeric object arrays as unknown. Keep discrete
+        # values in their original representation for label encoding.
+        discrete_objects = y.dtype == object and all(
+            isinstance(v, (int, np.integer, np.bool_))
+            or (isinstance(v, (float, np.floating)) and v.is_integer())
+            for v in y
+        )
+        if not discrete_objects:
+            check_classification_targets(y)
+        if (not self.fine_tuning and self.classifier_type in ("logistic", "svm")
+                and y.size and np.all(y == y[0])):
+            raise ValueError(f"{self.classifier_type} requires at least two classes")
+        return super().fit(X, y, pre_train=pre_train)
 
     def _train_classifier(self, X, y):
         """训练下游分类器"""
