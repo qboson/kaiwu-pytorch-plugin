@@ -1,6 +1,6 @@
 # Q-VAE for Single-Cell Transcriptomics
 
-> This case study extends the [Q-VAE MNIST tutorial](qvae_mnist.md) to single-cell RNA sequencing (scRNA-seq) data. It demonstrates how Q-VAE learns low-dimensional representations of cell expression profiles, preserves cell-type structure, and corrects batch effects. Building on the Q-ELBO framework, this study adds clustering evaluation, UMAP visualization, and scIB benchmark metrics.
+> This case study extends the [Q-VAE MNIST tutorial](qvae_mnist.md) to single-cell RNA sequencing (scRNA-seq) data. It demonstrates how Q-VAE learns low-dimensional representations of cell expression profiles, preserves cell-type structure, and corrects batch effects. Building on the Q-VAE surrogate-objective framework, this study adds clustering evaluation, UMAP visualization, and scIB benchmark metrics.
 
 ## Overview
 
@@ -35,7 +35,7 @@ jupyter notebook train_qvae_cell.ipynb
 **Key files**:
 
 - `models.py`: `CellQVAE` — Q-VAE with batch-conditioned decoder for scRNA-seq
-- `trainer.py`: `Trainer` — training loop with Q-ELBO optimization
+- `trainer.py`: `Trainer` — training loop with surrogate-objective optimization
 - `evaluate_benchmark.py`: unified evaluation (clustering, classification, scIB, scGraph, DPT)
 - `visualization.py`: UMAP plots, energy distribution, training curves
 
@@ -54,7 +54,7 @@ The key adaptations from MNIST:
 3. **Batch correction**: the Q-VAE representation learns to separate cell types while removing batch effects.
 4. **Evaluation**: clustering metrics (ARI, NMI) and scIB benchmarks measure representation quality.
 
-The training objective remains the Q-ELBO: reconstruction loss + KL divergence between encoder posterior and QBM prior. The sampler can be switched between SA and CIM without changing the rest of the pipeline.
+The training objective remains reconstruction loss plus a KL gradient surrogate between encoder posterior and QBM prior; that surrogate is not a normalized KL or ELBO value. The sampler can be switched between SA and CIM without changing the rest of the pipeline.
 
 ---
 
@@ -104,7 +104,7 @@ Key model details:
 
 ### 2. Training Loop
 
-The `Trainer` class implements the Q-ELBO optimization loop for scRNA-seq data:
+The `Trainer` class implements the surrogate-objective optimization loop for scRNA-seq data:
 
 ```{literalinclude} ../../../../example/qvae_cell/trainer.py
 :pyobject: Trainer.train
@@ -127,7 +127,7 @@ classification, and scIB metrics:
 
 ## Training and Evaluation
 
-- **Training curves**: `plot_training_history` tracks reconstruction loss and KL divergence over epochs.
+- **Training curves**: `plot_training_history` tracks reconstruction loss and KL gradient surrogate over epochs.
 - **UMAP visualization**: `save_umap_plots` reduces the 256-dim latent representation to 2-D, colored by cell type.
 - **Energy distribution**: `save_energy_plots` shows how QBM energy varies across cell types.
 - **Clustering metrics**: ARI, AMI, NMI, Homogeneity, FMI measure clustering quality.
@@ -138,6 +138,6 @@ classification, and scIB metrics:
 ## Summary
 
 - Q-VAE scales from MNIST to high-dimensional scRNA-seq data with minimal changes.
-- The Q-ELBO framework remains the same; only the loss type and input dimension change.
+- The surrogate-objective framework remains the same; only the loss type and input dimension change.
 - Learned representations preserve cell-type structure and correct batch effects.
 - The sampler (SA vs CIM) can be switched without changing the rest of the pipeline.

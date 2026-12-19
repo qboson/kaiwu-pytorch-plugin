@@ -15,7 +15,7 @@ import torch
     (torch.float64, np.float64),
 ])
 def test_fingerprint_numpy_encoding_respects_model_precision(variant, model_dtype, output_dtype, monkeypatch):
-    root = Path.cwd() / "example" / "molecular_design" / variant
+    root = Path.cwd() / "example" / "rbm_molecular_design" / variant
     monkeypatch.syspath_prepend(str(root))
     spec = importlib.util.spec_from_file_location(
         f"{variant}_graph_conv", root / "qc_mol_design" / "models" / "graph_conv.py"
