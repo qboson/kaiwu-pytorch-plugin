@@ -102,6 +102,20 @@ def test_training_refuses_existing_output(entry, monkeypatch, tmp_path):
     assert marker.read_text() == "original"
 
 
+def test_digit_crop_preserves_translation_at_image_edges(entry):
+    images = torch.zeros(3, 28, 28, dtype=torch.uint8)
+    digit = torch.tensor([[0, 190], [255, 0], [255, 0]], dtype=torch.uint8)
+    images[0, :3, :2] = digit
+    images[1, 14:17, 13:15] = digit
+    images[2, -3:, -2:] = digit
+    cropped = entry._crop_images(images)
+    for row in cropped[1:]:
+        np.testing.assert_array_equal(row, cropped[0])
+    assert cropped.max() > 0.8
+    assert not np.any(entry._crop_images(torch.zeros_like(images)))
+    assert not np.array_equal(entry._crop_images(images, legacy_crop=True)[0], cropped[0])
+
+
 def test_conv_penalty_crop_normalize_adam_round_trip(entry, monkeypatch, tmp_path):
     """Exercise the convolutional one-hot penalty, preprocessing and Adam options."""
     output = tmp_path / "train_conv"
@@ -118,6 +132,7 @@ def test_conv_penalty_crop_normalize_adam_round_trip(entry, monkeypatch, tmp_pat
     summary = json.loads((output / "summary_conv.json").read_text())
     assert summary["output_penalty"] == 1.0
     assert summary["crop"] is True
+    assert summary["crop_version"] == 2
     assert summary["normalize"] is True
     assert summary["optimizer"] == "adam"
     assert summary["train_sampler"]["initial_temperature"] == 20.0
@@ -130,3 +145,20 @@ def test_conv_penalty_crop_normalize_adam_round_trip(entry, monkeypatch, tmp_pat
     entry.main()
     restored = json.loads((evaluation / "evaluation.json").read_text())
     assert restored["val_accuracy"] == summary["history"][-1]["val_accuracy"]
+
+    saved = torch.load(output / "checkpoint.pt", weights_only=True)
+    del saved["config"]["crop_version"]
+    legacy_path = tmp_path / "legacy.pt"
+    torch.save(saved, legacy_path)
+    observed = []
+    crop_images = entry._crop_images
+
+    def record(images, *, legacy_crop=False):
+        observed.append(legacy_crop)
+        return crop_images(images, legacy_crop=legacy_crop)
+
+    monkeypatch.setattr(entry, "_crop_images", record)
+    monkeypatch.setattr(sys, "argv", ["eval", "--evaluate", str(legacy_path),
+                                      "--output-dir", str(tmp_path / "eval_legacy")])
+    entry.main()
+    assert observed == [True]

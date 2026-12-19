@@ -70,7 +70,11 @@ layer's fields from the free-phase state.
 For convolutional EP with full-graph Kaiwu SA above 90% accuracy on the
 official 10000 MNIST test set, enable the squared one-hot output penalty
 (`--output-penalty 1.0`), digit center-cropping and standardization
-(`--crop --normalize`), and Adam (`--optimizer adam`).
+(`--crop --normalize`), and Adam (`--optimizer adam`). New runs use a
+zero-padded square around the foreground, so translating a digit toward an
+image edge preserves its resized shape. Checkpoints created before crop
+version 2 retain their original clipped preprocessing during evaluation.
+Add `--crop-version 1` when rerunning an archived training configuration.
 
 ```sh
 python example/ep_mnist/train_mnist.py --device cuda --data-dir data --evaluate runs/ep-conv12-cuda/checkpoint.pt --output-dir runs/ep-evaluation
