@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from math import ceil
 
 import numpy as np
@@ -57,6 +57,8 @@ class FeatureSelectionWrapper(nn.Module):
             mask gradients and Hessians across updates.
         max_support_changes: Optional cap on the number of mask bit flips
             accepted per QUBO update.
+        feature_costs: Optional nonnegative cost for selecting each feature.
+            These costs are added to the uniform ``lambda_reg`` penalty.
 
     Returns:
         FeatureSelectionWrapper: Initialized PyTorch feature-selection wrapper.
@@ -105,6 +107,8 @@ class FeatureSelectionWrapper(nn.Module):
         learnable_replacement: bool = False,
         ema_decay: float | None = None,
         max_support_changes: int | None = None,
+        *,
+        feature_costs: Sequence[float] | np.ndarray | None = None,
     ) -> None:
 
         super().__init__()
@@ -133,6 +137,14 @@ class FeatureSelectionWrapper(nn.Module):
         self.model = model
         self.feature_dim = feature_dim
         self.lambda_reg = float(lambda_reg)
+        self.feature_costs = None
+        if feature_costs is not None:
+            costs = np.asarray(feature_costs, dtype=float)
+            if costs.shape != (feature_dim,) or not np.all(np.isfinite(costs) & (costs >= 0)):
+                raise ValueError(
+                    "feature_costs must contain one finite nonnegative cost per feature"
+                )
+            self.feature_costs = costs.copy()
         self.cardinality_k = cardinality_k
         self.cardinality_penalty = resolved_cardinality_penalty
         self.min_selected_features = min_selected_features
@@ -518,6 +530,8 @@ class FeatureSelectionWrapper(nn.Module):
             - quadratic_matrix @ current_mask
             + self.lambda_reg
         )
+        if self.feature_costs is not None:
+            linear_vector += self.feature_costs
         if self.cardinality_k is not None:
             quadratic_matrix += (
                 2.0 * self.cardinality_penalty * np.ones_like(quadratic_matrix)
