@@ -12,7 +12,7 @@ import pytest
 @pytest.fixture(params=["sqa", "cim_sa"])
 def binning(request, monkeypatch):
     pytest.importorskip("pandas", exc_type=ImportError)
-    base = Path(__file__).resolve().parents[1] / "example" / "molecular_design"
+    base = Path(__file__).resolve().parents[1] / "example" / "rbm_molecular_design"
     monkeypatch.syspath_prepend(str(base / request.param))
     for name in tuple(sys.modules):
         if name == "qc_mol_design" or name.startswith("qc_mol_design."):
