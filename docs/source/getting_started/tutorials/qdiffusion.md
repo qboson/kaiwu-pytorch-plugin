@@ -188,6 +188,13 @@ Key training details:
 - Energy reranker: trainable, scores candidates
 - Loss: energy objective mean, backpropagated through the reranker
 
+For FP16 or BF16 scores, `objective()` promotes each low-precision energy
+to FP32 before averaging candidates, applying softplus and adding the two
+loss terms. This preserves intermediate means between adjacent scores and
+prevents large per-example losses from overflowing FP16 before the batch mean.
+FP64 energies retain their precision. The detached energy diagnostics keep
+their original dtypes.
+
 ### 5. Generation and Evaluation
 
 The generation loop samples from the proposal model and reranks with energy:

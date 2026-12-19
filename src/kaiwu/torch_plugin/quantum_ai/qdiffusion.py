@@ -381,15 +381,18 @@ class QDiffusion(nn.Module):
         )
         positive_energy = self.energy(noisy_tokens, target, target.ne(self.pad_id))
         positive_stats = self._collect_energy_model_stats()
-        negative_energy = self._score_candidates(noisy_tokens, negative_tokens).mean(
-            dim=1, keepdim=True
-        )
+        scores = self._score_candidates(noisy_tokens, negative_tokens)
         negative_stats = self._collect_energy_model_stats()
 
-        energy_objective = (
-            self.softplus(positive_energy)
-            + self.softplus(-negative_energy)
-        )
+        # Promote before reducing candidates: their mean may fall between
+        # representable scores, and the final sum can exceed the FP16 range.
+        low_precision = (torch.float16, torch.bfloat16)
+        dtype = torch.float32 if scores.dtype in low_precision else scores.dtype
+        negative_energy = scores.mean(dim=1, keepdim=True, dtype=dtype)
+        positive = positive_energy
+        if positive.dtype in low_precision:
+            positive = positive.float()
+        energy_objective = self.softplus(positive) + self.softplus(-negative_energy)
         weight = self._compute_loss_weight(timesteps, weighting)
         outputs = {
             "logits": logits,
@@ -398,7 +401,7 @@ class QDiffusion(nn.Module):
             "weight": weight,
             "energy_objective": energy_objective,
             "positive_energy_mean": positive_energy.mean().detach(),
-            "negative_energy_mean": negative_energy.mean().detach(),
+            "negative_energy_mean": negative_energy.detach().to(scores.dtype).mean(),
         }
         for prefix, stats in (
             ("positive", positive_stats),
