@@ -108,6 +108,8 @@ Variational methods approximate the model distribution $P_\theta$ with a tractab
 
 A separate variational distribution $q(\mathbf{h}\mid\mathbf{v})$ over hidden units given a visible state can yield a lower bound on the visible log-likelihood: Jensen's inequality gives $H(q)-\mathbb{E}_q[E_\theta(\mathbf{v},\mathbf{h})]-\log Z_\theta\le\log P_\theta(\mathbf{v})$. That posterior bound still contains the exact $-\log Z_\theta$; substituting a lower bound on $\log Z_\theta$ increases the expression and can put it above the log-likelihood, so it does not become a computable lower bound. Restricted variational families can also make strong independence assumptions that limit approximation accuracy.
 
+Run `python example/run_variational_bounds.py` from the repository root to enumerate a two-node model on CPU and see how subtracting the approximate log partition function can reverse the visible likelihood bound.
+
 3. **Architectural Constraints** 
 By restricting the connectivity pattern of the Boltzmann machine, we can make certain computations tractable. The **Restricted Boltzmann Machine (RBM)** is the most celebrated example. By eliminating visible-visible and hidden-hidden connections, the conditional distributions $P(\mathbf{h} \mid \mathbf{v})$ and $P(\mathbf{v} \mid \mathbf{h})$ factorize into products of independent Bernoulli distributions. This allows efficient Gibbs sampling and enables the contrastive divergence algorithm.
 

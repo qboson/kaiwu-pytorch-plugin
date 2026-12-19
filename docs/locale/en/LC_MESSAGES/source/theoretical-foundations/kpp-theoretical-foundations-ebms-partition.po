@@ -507,6 +507,10 @@ msgstr ""
 "approximation accuracy."
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-ebms-partition.md:111
+msgid "Run `python example/run_variational_bounds.py` from the repository root to enumerate a two-node model on CPU and see how subtracting the approximate log partition function can reverse the visible likelihood bound."
+msgstr "Run `python example/run_variational_bounds.py` from the repository root to enumerate a two-node model on CPU and see how subtracting the approximate log partition function can reverse the visible likelihood bound."
+
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-ebms-partition.md:111
 #, python-brace-format
 msgid ""
 "**Architectural Constraints**  By restricting the connectivity pattern of "

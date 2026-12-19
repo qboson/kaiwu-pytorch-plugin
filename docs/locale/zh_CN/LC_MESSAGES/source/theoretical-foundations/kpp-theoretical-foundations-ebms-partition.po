@@ -426,6 +426,10 @@ msgstr ""
 "的下界代入，会使表达式增大，甚至可能高于对数似然，因此它并不能成为一个可计算的下界。受限的变分族还可能引入较强的独立性假设，从而限制近似精度。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-ebms-partition.md:111
+msgid "Run `python example/run_variational_bounds.py` from the repository root to enumerate a two-node model on CPU and see how subtracting the approximate log partition function can reverse the visible likelihood bound."
+msgstr "在仓库根目录运行 `python example/run_variational_bounds.py`，用 CPU 枚举双节点模型的全部状态，观察减去近似的对数配分函数如何使可见变量的对数似然下界失效。"
+
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-ebms-partition.md:111
 #, python-brace-format
 msgid ""
 "**Architectural Constraints**  By restricting the connectivity pattern of "
