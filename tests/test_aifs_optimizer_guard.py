@@ -57,3 +57,40 @@ def test_sparse_gradient_and_unused_parameter():
     wrapper.fit_weights(batch, nn.MSELoss(), optimizer)
     assert unused.grad is None
     torch.testing.assert_close(model.weight[1], torch.tensor([0.8]))
+
+
+def test_late_group_failure_keeps_prior_batch_and_mask_schedule(monkeypatch):
+    """A bad bias gradient must not step the weight group or finish the epoch."""
+    model = nn.Linear(1, 1)
+    nn.init.ones_(model.weight)
+    nn.init.zeros_(model.bias)
+    wrapper = FeatureSelectionWrapper(model, 1, mask_update_epochs=1)
+    optimizer = torch.optim.SGD(
+        [{"params": [model.weight]}, {"params": [model.bias]}], lr=0.1, momentum=0.9
+    )
+    updates = []
+    monkeypatch.setattr(wrapper, "update_mask", lambda *args, **kwargs: updates.append(1))
+    x = torch.ones(1, 1)
+    valid = (x, torch.zeros_like(x))
+
+    def loss(prediction, target):
+        mse = nn.functional.mse_loss(prediction, target)
+        if target.item() == 1:
+            # Only the second parameter group sees the singular derivative.
+            return mse + (model.bias - model.bias.detach()).sqrt().sum()
+        return mse
+
+    with pytest.raises(FloatingPointError, match="gradient"):
+        wrapper.fit_weights([valid, (x, x)], loss, optimizer)
+    assert not updates
+    torch.testing.assert_close(model.weight, torch.tensor([[0.8]]))
+    torch.testing.assert_close(model.bias, torch.tensor([-0.2]))
+    for param in model.parameters():
+        assert param.grad is None
+        momentum = optimizer.state[param]["momentum_buffer"]
+        torch.testing.assert_close(momentum, torch.full_like(param, 2))
+
+    wrapper.fit_weights([valid], loss, optimizer)
+    assert updates == [1]
+    torch.testing.assert_close(model.weight, torch.tensor([[0.5]]))
+    torch.testing.assert_close(model.bias, torch.tensor([-0.5]))
