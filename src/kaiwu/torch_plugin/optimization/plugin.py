@@ -444,16 +444,18 @@ class FeatureSelectionWrapper(nn.Module):
         self,
         gradient: np.ndarray,
         hessian: np.ndarray,
+        *,
+        update_history: bool = True,
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Update and return EMA-smoothed mask gradient and Hessian."""
-        if self._gradient_ema is None or self._hessian_ema is None:
+        """Return EMA-smoothed derivatives and optionally advance their stored history."""
+        if self._gradient_ema is not None and self._hessian_ema is not None:
+            decay = float(self.ema_decay)
+            gradient = decay * self._gradient_ema + (1.0 - decay) * gradient
+            hessian = decay * self._hessian_ema + (1.0 - decay) * hessian
+        if update_history:
             self._gradient_ema = gradient.copy()
             self._hessian_ema = hessian.copy()
-        else:
-            decay = float(self.ema_decay)
-            self._gradient_ema = decay * self._gradient_ema + (1.0 - decay) * gradient
-            self._hessian_ema = decay * self._hessian_ema + (1.0 - decay) * hessian
-        return self._gradient_ema.copy(), self._hessian_ema.copy()
+        return gradient, hessian
 
     @staticmethod
     def _limit_support_changes(
@@ -596,6 +598,48 @@ class FeatureSelectionWrapper(nn.Module):
 
         return projected
 
+    def build_mask_qubo(
+        self,
+        data_loader: Iterable[Batch],
+        loss_fn: LossFunction,
+        hessian_mode: str = "full",
+        max_samples: int | None = 1000,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Build the binary objective for the current feature mask.
+
+        Args:
+            data_loader: Batches of inputs and targets used for derivatives.
+            loss_fn: Loss function returning one scalar.
+            hessian_mode: Full, diagonal, or first-order curvature.
+            max_samples: Maximum number of samples used for derivatives.
+
+        Returns:
+            Quadratic and linear terms for ``0.5 * x.T @ Q @ x + l @ x``.
+            Inspection preserves the feature mask and derivative EMA history.
+        """
+        return self._prepare_mask_qubo(
+            data_loader, loss_fn, hessian_mode, max_samples, update_history=False
+        )
+
+    def _prepare_mask_qubo(
+        self,
+        data_loader: Iterable[Batch],
+        loss_fn: LossFunction,
+        hessian_mode: str,
+        max_samples: int | None,
+        *,
+        update_history: bool,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Assemble the objective, advancing derivative history only for updates."""
+        gradient, hessian = self.compute_mask_derivatives(
+            data_loader, loss_fn, hessian_mode, max_samples
+        )
+        if self.ema_decay is not None:
+            gradient, hessian = self._apply_derivative_ema(
+                gradient, hessian, update_history=update_history
+            )
+        return self._build_qubo(gradient, hessian)
+
     def update_mask(
         self,
         data_loader: Iterable[Batch],
@@ -619,15 +663,9 @@ class FeatureSelectionWrapper(nn.Module):
             ValueError: If derivative computation or projection validation fails.
             RuntimeError: If the configured QUBO solver fails.
         """
-        gradient, hessian = self.compute_mask_derivatives(
-            data_loader,
-            loss_fn,
-            hessian_mode,
-            max_samples,
+        quadratic_matrix, linear_vector = self._prepare_mask_qubo(
+            data_loader, loss_fn, hessian_mode, max_samples, update_history=True
         )
-        if self.ema_decay is not None:
-            gradient, hessian = self._apply_derivative_ema(gradient, hessian)
-        quadratic_matrix, linear_vector = self._build_qubo(gradient, hessian)
         current_mask = _tensor_to_numpy(self.mask, dtype=int)
         selected = solve_qubo(
             quadratic_matrix,
