@@ -34,7 +34,9 @@ heuristic solver exact.
 
 Historical model files may retain module names such as
 `kaiwu.torch_plugin.maifs.plugin`. These names resolve to the current AIFS
-classes. When loading a trusted model-class reference with PyTorch's
+classes. Restored wrappers use their historical defaults when their saved
+state predates learnable replacements, derivative EMA, or support-change limits.
+When loading a trusted model-class reference with PyTorch's
 `weights_only=True`, allowlist the exact stored name along with its class:
 
 ```python
