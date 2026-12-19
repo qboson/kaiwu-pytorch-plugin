@@ -197,16 +197,21 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
             # Return sampled states of all units
             return s_all
 
-    def condition_sample(self, sampler, s_visible, dtype=torch.float32) -> torch.Tensor:
+    def condition_sample(
+        self, sampler, s_visible, dtype=torch.float32, *, return_source_indices: bool = False,
+    ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
         """Sample from the Boltzmann Machine given some nodes.
 
         Args:
             sampler (kaiwu.core.Optimizer): Optimizer used for sampling from the model.
             s_visible: State of the visible layer.
+            dtype: Data type used for the sampled nodes.
+            return_source_indices: Also return the input row index of each sample.
 
         Returns:
-            torch.Tensor: Spins sampled from the model
-                (shape determined by ``sampler`` and ``sample_params``).
+            Decoded samples, or a pair of samples and their source indices.
+            Indices are zero-based and can be used to aggregate unequal
+            solution pools by conditioning row.
         """
         solutions = []
         for i in range(s_visible.size(0)):
@@ -223,5 +228,12 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
             )
             solutions.append(solution)
 
-        solutions = torch.cat(solutions, dim=0)
-        return solutions
+        samples = torch.cat(solutions, dim=0)
+        if not return_source_indices:
+            return samples
+        counts = torch.tensor([len(batch) for batch in solutions], device=samples.device)
+        observations = torch.arange(len(solutions), device=samples.device)
+        source_indices = torch.repeat_interleave(
+            observations, counts, output_size=len(samples)
+        )
+        return samples, source_indices
