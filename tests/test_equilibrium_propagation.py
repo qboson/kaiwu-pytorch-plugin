@@ -299,6 +299,16 @@ class TestEquilibriumPropagation(unittest.TestCase):
         for beta in (0.0, 0.7):
             self.assert_ising_matches_energy(model, inputs, target, beta)
 
+    def test_output_penalty_ising_matrix_matches_energy(self):
+        """The one-hot output penalty matches ``E + beta * C`` across all spin states."""
+        model = randomize(
+            EquilibriumPropagation(layer_sizes=(3, 3, 2), output_penalty=1.5, dtype=torch.float64)
+        )
+        inputs = torch.tensor([[0.3, -0.7, 0.5]], dtype=torch.float64)
+        target = torch.tensor([[1.0, -1.0]], dtype=torch.float64)
+        for beta in (0.0, 1.2):
+            self.assert_ising_matches_energy(model, inputs, target, beta)
+
     def test_conv_ising_matrix_matches_energy(self):
         """A convolution between two spin layers maps to the same identity."""
         model = conv_model()
