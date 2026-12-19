@@ -102,6 +102,57 @@ def test_training_refuses_existing_output(entry, monkeypatch, tmp_path):
     assert marker.read_text() == "original"
 
 
+def test_init_from_uses_saved_weights_and_a_fresh_run(entry, monkeypatch, tmp_path):
+    checkpoint = tmp_path / "previous.pt"
+    output = tmp_path / "warm"
+    flags = ["train_mnist", "--output-dir", str(output), "--init-from", str(checkpoint),
+             "--n-val", "2", "--limit-train", "4", "--hidden", "2", "--validation-only",
+             "--seed", "11", "--sa-t0", "21", "--sa-alpha", "0.83",
+             "--sa-size-limit", "7", "--optimizer", "adam"]
+    monkeypatch.setattr(sys, "argv", flags)
+    original = entry._build_model(entry._parse_args())
+    with torch.no_grad():
+        for param in original.parameters():
+            param.fill_(.125)
+    torch.save({"state_dict": original.state_dict(), "epoch": 7, "config": {"seed": 3}}, checkpoint)
+
+    def observe(model, *_args):
+        for state in model.state_dict().values():
+            torch.testing.assert_close(state, torch.full_like(state, .125))
+        return 0.
+
+    monkeypatch.setattr(entry, "_train_epoch", observe)
+    entry.main()
+    saved = torch.load(output / "checkpoint.pt", weights_only=True)
+    summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+    assert saved["epoch"] == 1
+    assert saved["config"]["seed"] == 11
+    assert saved["config"]["optimizer"] == "adam"
+    for key in ("train_sampler", "eval_sampler"):
+        assert saved[key]["initial_temperature"] == 21
+        assert saved[key]["alpha"] == 0.83
+        assert saved[key]["size_limit"] == 7
+    assert summary["initialized_from"] == str(checkpoint)
+
+
+def test_init_from_and_evaluate_are_exclusive(entry, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["train_mnist", "--init-from", "a.pt", "--evaluate", "b.pt"])
+    with pytest.raises(SystemExit):
+        entry._parse_args()
+
+
+def test_incompatible_initial_weights_leave_the_output_path_available(entry, monkeypatch, tmp_path):
+    checkpoint = tmp_path / "bad.pt"
+    output = tmp_path / "warm"
+    torch.save({"state_dict": {"unknown": torch.ones(2)}}, checkpoint)
+    monkeypatch.setattr(sys, "argv", [
+        "train_mnist", "--init-from", str(checkpoint), "--output-dir", str(output),
+    ])
+    with pytest.raises(RuntimeError, match="state_dict"):
+        entry.main()
+    assert not output.exists()
+
+
 def test_conv_penalty_crop_normalize_adam_round_trip(entry, monkeypatch, tmp_path):
     """Exercise the convolutional one-hot penalty, preprocessing and Adam options."""
     output = tmp_path / "train_conv"
