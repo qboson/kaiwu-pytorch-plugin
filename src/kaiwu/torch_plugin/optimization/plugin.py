@@ -115,11 +115,18 @@ class FeatureSelectionWrapper(nn.Module):
             if max_selected_features is None
             else int(max_selected_features)
         )
-        min_selected_features = (
-            min(max(1, ceil(0.2 * feature_dim)), max_selected_features)
-            if min_selected_features is None
-            else int(min_selected_features)
-        )
+        if min_selected_features is None:
+            min_selected_features = min(
+                max(1, ceil(0.2 * feature_dim)),
+                max_selected_features,
+            )
+            if cardinality_k is not None:
+                min_selected_features = min(
+                    min_selected_features,
+                    max(0, int(cardinality_k)),
+                )
+        else:
+            min_selected_features = int(min_selected_features)
         (
             resolved_cardinality_penalty,
             resolved_ema_decay,
@@ -581,8 +588,17 @@ class FeatureSelectionWrapper(nn.Module):
             projected[int(drop_index)] = 0
             selected_count -= 1
 
+        minimum_selected = self.min_selected_features
+        if not self._min_selected_features_explicit:
+            minimum_selected = min(minimum_selected, self.max_selected_features)
+            if self.cardinality_k is not None:
+                minimum_selected = min(
+                    minimum_selected,
+                    max(0, int(self.cardinality_k)),
+                )
+
         enforce_minimum = self._min_selected_features_explicit or selected_count == 0
-        while enforce_minimum and selected_count < self.min_selected_features:
+        while enforce_minimum and selected_count < minimum_selected:
             unselected_indices = np.flatnonzero(projected == 0)
             add_index = min(
                 unselected_indices,
