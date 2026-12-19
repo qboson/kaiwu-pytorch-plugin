@@ -229,6 +229,17 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         ising_mat[-1, :num_nodes] = ising_linear
         return ising_mat.detach().cpu().numpy()
 
+    def _conditional_precision(self, state: torch.Tensor, offset: torch.Tensor):
+        """Keep FP32 conditional fields intact in both directions of a Gibbs step."""
+        device_type = state.device.type
+        if (
+            state.dtype == self.quadratic_coef.dtype == offset.dtype == torch.float32
+            and torch.amp.autocast_mode.is_autocast_available(device_type)
+            and torch.is_autocast_enabled(device_type)
+        ):
+            return torch.autocast(device_type, enabled=False)
+        return nullcontext()
+
     def infer_from_gaussian(
         self,
         s_gaussian: torch.Tensor,
@@ -254,9 +265,9 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
                 n_sample, self.num_nodes, device=self.device, dtype=self.dtype
             )
             s_all[:, : self.num_gaussian] = s_gaussian
-            prob = torch.sigmoid(
-                (s_gaussian / self.var) @ self.quadratic_coef + self.linear_bias
-            )
+            scaled = s_gaussian / self.var
+            with self._conditional_precision(scaled, self.linear_bias):
+                prob = torch.sigmoid(scaled @ self.quadratic_coef + self.linear_bias)
             if not binarize:
                 s_all[:, self.num_gaussian :] = prob
             elif no_random:
@@ -291,15 +302,7 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             s_all[:, self.num_gaussian :] = s_bernoulli
             # Rounding the conditional mean can shift a narrow Gaussian by
             # many standard deviations, even when the output buffer is FP32.
-            device_type = s_bernoulli.device.type
-            precision = nullcontext()
-            if (
-                s_bernoulli.dtype == self.quadratic_coef.dtype == self.mu.dtype == torch.float32
-                and torch.amp.autocast_mode.is_autocast_available(device_type)
-                and torch.is_autocast_enabled(device_type)
-            ):
-                precision = torch.autocast(device_type, enabled=False)
-            with precision:
+            with self._conditional_precision(s_bernoulli, self.mu):
                 mu = s_bernoulli @ self.quadratic_coef.t() + self.mu
             if no_random:
                 s_all[:, : self.num_gaussian] = mu

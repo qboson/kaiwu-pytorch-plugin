@@ -153,6 +153,21 @@ class TestGaussianBernoulliRestrictedBoltzmannMachine(unittest.TestCase):
         torch.testing.assert_close(s_all[:, :2], expected_gaussian)
         torch.testing.assert_close(s_all[:, 2:], s_bernoulli)
 
+    def test_autocast_preserves_reverse_threshold_and_training_gradient(self):
+        """The reverse conditional must not round a negative logit to zero."""
+        model = GaussianBernoulliRestrictedBoltzmannMachine(
+            1, 1, quadratic_coef=torch.ones(1, 1), linear_bias=-torch.ones(1),
+            dtype=torch.float32, device=torch.device("cpu"),
+        )
+        inputs = torch.tensor([[0.999]])
+        with torch.autocast("cpu", dtype=torch.bfloat16, cache_enabled=True):
+            state = model.infer_from_gaussian(inputs, no_random=True)
+            loss = model.positive_phase_energy_expectation(inputs)
+        loss.backward()
+        torch.testing.assert_close(state[:, 1:], torch.zeros_like(inputs))
+        expected = -inputs * torch.sigmoid(inputs - 1)
+        torch.testing.assert_close(model.quadratic_coef.grad, expected, atol=0.002, rtol=0)
+
     def test_autocast_preserves_gaussian_mean_after_solver_decoding(self):
         """Fixed spins isolate reconstruction from the Ising matrix calculation."""
         model = GaussianBernoulliRestrictedBoltzmannMachine(
