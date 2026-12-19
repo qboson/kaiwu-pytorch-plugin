@@ -16,6 +16,7 @@ from .bm.dbn import UnsupervisedDBN
 from .bm.equilibrium_propagation import EPConv2d, EPLinear, EquilibriumPropagation
 from .bm.full_boltzmann_machine import BoltzmannMachine
 from .bm.restricted_boltzmann_machine import RestrictedBoltzmannMachine
+from .ising_components import ComponentwiseIsingSolver
 from .optimization import FeatureSelectionWrapper, QuadraticLinearSolver, plugin, qubo
 from .quantum_ai import _qdiffusion_sampling, qdeq, qdiffusion, qvae, qvae_dist_util
 from .quantum_ai.qdeq import QDEQ, QDEQConfig
@@ -74,6 +75,7 @@ __all__ = [
     "EquilibriumPropagation",
     "EPLinear",
     "EPConv2d",
+    "ComponentwiseIsingSolver",
     "QDiffusion",
     "QDiffusionConfig",
     "FeatureSelectionWrapper",
