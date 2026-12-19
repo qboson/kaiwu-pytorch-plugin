@@ -139,6 +139,14 @@ After training, `RBMRunner.transform()` extracts hidden-layer features, which ar
 
 ---
 
+## Generating a fixed number of active visible features
+
+Given a batch of hidden states, `rbm.sample_visible_with_count(hidden, count=3)`
+returns a binary visible tensor with exactly three active units per sample.
+It samples the conditioned RBM distribution and accepts a device-compatible
+PyTorch random generator for reproducibility. Runtime is proportional to the
+batch size, visible width, and the smaller of the active and inactive counts.
+
 ## Summary
 
 - An RBM can be used as a fixed feature extractor after unsupervised pretraining.
