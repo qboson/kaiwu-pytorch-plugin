@@ -50,6 +50,15 @@ The three components are:
 - **QBM prior**: models the latent distribution $p_\theta(\mathbf{z})$ using a quantum Boltzmann machine instead of a Gaussian.
 - **Decoder**: maps the latent sample $\mathbf{z}$ back to data space, reconstructing the input as a Bernoulli distribution.
 
+For Bernoulli reconstruction, pass the original feature means to
+`set_train_bias()`. With FP16 or BF16 model buffers, the method clips
+the means to [0.001, 0.999] and computes the logits in FP32 before storing
+them in the model dtype. If an older checkpoint contains infinite biases,
+call `set_train_bias()` again with the original training means after loading it.
+If you also use encoder centering, restore those means with `set_dataset_mean()`.
+Loading into a BF16 model can round a saved mean of 0.9985 to 1, even if
+you later switch the model to FP32.
+
 ### Training objective and metric scope
 
 The implementation optimizes a reconstruction term, a weighted KL gradient surrogate, and weight decay. The surrogate is the batch-mean energy difference between the positive and negative phases minus the posterior entropy; the negative-phase energy is used to estimate the training gradient, and no `log Z` is computed. The returned value is therefore not a real KL divergence and cannot be read as a negative ELBO. For two binary latent variables with identical uniform prior and posterior, the true KL is 0 while the surrogate is `-2 * log(2)`, approximately -1.3863; a negative value does not indicate a numerical failure.
