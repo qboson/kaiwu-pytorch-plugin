@@ -15,7 +15,7 @@ import pytest
 import torch
 
 
-SOURCE = Path(__file__).resolve().parents[1] / "example/molecular_design/cim_sa"
+SOURCE = Path(__file__).resolve().parents[1] / "example/rbm_molecular_design/cim_sa"
 
 
 @dataclass
