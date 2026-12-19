@@ -9,7 +9,8 @@ from torch.utils.data import DataLoader, TensorDataset
 from kaiwu.torch_plugin.aifs import FeatureSelectionWrapper, plugin
 
 
-def test_periodic_update_uses_diagonal_curvature_and_the_requested_sample_cap(monkeypatch):
+@pytest.mark.parametrize("mode, curvature", [("diagonal", 2.0), ("first_order", 0.0)])
+def test_periodic_update_uses_selected_curvature_and_sample_cap(monkeypatch, mode, curvature):
     model = nn.Linear(2, 1, bias=False)
     nn.init.ones_(model.weight)
     wrapper = FeatureSelectionWrapper(model, 2, mask_update_epochs=2)
@@ -30,12 +31,12 @@ def test_periodic_update_uses_diagonal_curvature_and_the_requested_sample_cap(mo
 
     monkeypatch.setattr(plugin, "solve_qubo", solve)
     wrapper.fit_weights(
-        loader, record_loss, optimizer, train_epochs=2, hessian_mode="diagonal", max_samples=1
+        loader, record_loss, optimizer, 2, mode, max_samples=1
     )
 
     assert batch_sizes == [2, 1, 2, 1, 1]
     assert len(solver_matrices) == 1
-    np.testing.assert_allclose(solver_matrices[0], np.diag([2.0, 2.0]))
+    np.testing.assert_allclose(solver_matrices[0], np.eye(2) * curvature)
     np.testing.assert_array_equal(wrapper.get_support(), [True, False])
 
 
