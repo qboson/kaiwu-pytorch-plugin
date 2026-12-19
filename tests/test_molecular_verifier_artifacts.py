@@ -7,7 +7,7 @@ import sys
 
 
 def verify_command(root):
-    script = Path.cwd() / "example" / "molecular_design" / "scripts" / "verify_results.py"
+    script = Path.cwd() / "example" / "rbm_molecular_design" / "scripts" / "verify_results.py"
     return subprocess.run(
         [sys.executable, str(script), "--artifact-root", str(root)],
         capture_output=True, encoding="utf-8", check=False,
