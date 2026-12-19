@@ -11,6 +11,8 @@ From the repository root, run `python -m pip install .` to use the KPP version t
 
 Both scripts showcase the complete steps of model initialization, sampling, objective function calculation, gradient descent, and parameter updating. They can serve as quick-start references for working with Boltzmann Machine-related models.
 
+* [`run_gibbs_conditionals.py`](run_gibbs_conditionals.py) Compare binary and spin Gibbs probabilities with exact energies and sampled frequencies for each visible state on CPU.
+
 * `run_exact_likelihood.py`: Verifies the exact likelihood gradient of `BoltzmannMachine` by CPU enumeration over all four states of a two-node model. It is a numerical check of the `objective` contract, not a training example.
 
 ### Q-Diffusion

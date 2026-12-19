@@ -21,6 +21,8 @@
 
 详细说明请参见 `example/qdiffusion/README_ZH.md`。
 
+* [`run_gibbs_conditionals.py`](run_gibbs_conditionals.py) 在 CPU 上逐一比较各可见状态下的二元变量与自旋 Gibbs 条件概率、精确能量推算结果和采样频率。
+
 * `run_exact_likelihood.py`：通过 CPU 穷举双节点玻尔兹曼机的全部四种状态，验证 `BoltzmannMachine` 的精确似然梯度；这是对 `objective` 契约的数值检查，不是训练示例。
 
 ### 分类任务：手写数字识别
