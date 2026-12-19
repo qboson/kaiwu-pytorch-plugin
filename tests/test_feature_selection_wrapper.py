@@ -233,3 +233,14 @@ def test_invalid_aifs_options_raise_value_error() -> None:
         FeatureSelectionWrapper(nn.Identity(), feature_dim=3, ema_decay=1.0)
     with pytest.raises(ValueError, match="max_support_changes"):
         FeatureSelectionWrapper(nn.Identity(), feature_dim=3, max_support_changes=-1)
+
+
+def test_support_change_cap_is_an_integer_count() -> None:
+    import pytest
+
+    for cap in (-0.5, 0.5, 1.5, True, np.bool_(False), np.inf, np.nan):
+        with pytest.raises(ValueError, match="max_support_changes"):
+            FeatureSelectionWrapper(nn.Identity(), feature_dim=3, max_support_changes=cap)
+    for cap in (None, 0, 1, np.int64(2)):
+        selector = FeatureSelectionWrapper(nn.Identity(), feature_dim=3, max_support_changes=cap)
+        assert selector.max_support_changes == cap

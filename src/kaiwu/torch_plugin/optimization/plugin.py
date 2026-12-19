@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from math import ceil
+from operator import index
 
 import numpy as np
 import torch
@@ -169,11 +170,17 @@ class FeatureSelectionWrapper(nn.Module):
         resolved_ema = None if ema_decay is None else float(ema_decay)
         if resolved_ema is not None and not 0.0 <= resolved_ema < 1.0:
             raise ValueError("ema_decay must be in [0, 1)")
-        resolved_cap = (
-            None if max_support_changes is None else int(max_support_changes)
-        )
-        if resolved_cap is not None and resolved_cap < 0:
-            raise ValueError("max_support_changes must be non-negative")
+        resolved_cap = None
+        if max_support_changes is not None:
+            message = "max_support_changes must be a non-negative integer"
+            if isinstance(max_support_changes, (bool, np.bool_)):
+                raise ValueError(message)
+            try:
+                resolved_cap = index(max_support_changes)
+            except TypeError as exc:
+                raise ValueError(message) from exc
+            if resolved_cap < 0:
+                raise ValueError(message)
         return resolved_penalty, resolved_ema, resolved_cap
 
     def _mask_view(
