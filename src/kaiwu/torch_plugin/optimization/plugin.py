@@ -156,6 +156,17 @@ class FeatureSelectionWrapper(nn.Module):
             else None
         )
 
+    def __setstate__(self, state):
+        """Restore defaults for options absent from pre-AIFS module checkpoints."""
+        super().__setstate__(state)
+        self.__dict__.setdefault("cardinality_penalty", _CARDINALITY_PENALTY)
+        self.__dict__.setdefault("ema_decay", None)
+        self.__dict__.setdefault("max_support_changes", None)
+        self.__dict__.setdefault("_gradient_ema", None)
+        self.__dict__.setdefault("_hessian_ema", None)
+        if not hasattr(self, "replacement"):
+            self.replacement = None
+
     @staticmethod
     def _validate_update_options(
         cardinality_penalty: float,
