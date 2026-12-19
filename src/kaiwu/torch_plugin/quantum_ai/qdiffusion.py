@@ -691,27 +691,29 @@ class QDiffusion(nn.Module):
         return logits
 
     def _reshape_candidates(
-        self, tensor: torch.Tensor, batch_size: int, num_candidates: int
+        self,
+        tensor: torch.Tensor,
+        batch_size: int,
+        num_candidates: int,
+        *,
+        candidates_first: bool = False,
     ) -> torch.Tensor:
         """Normalizes sampled candidate tensors to ``[batch, k, seq_len]``.
 
-        Args:
-            tensor: Candidate tensor in one of the supported layouts.
-            batch_size: Expected batch size.
-            num_candidates: Expected candidate count.
-
-        Returns:
-            torch.Tensor: A candidate tensor shaped as ``[batch, num_candidates, seq_len]``.
-
-        Raises:
-            ValueError: If the incoming tensor shape is not recognized.
+        When ``batch_size == num_candidates``, ``candidates_first`` disambiguates
+        ``[k, batch, seq_len]`` from ``[batch, k, seq_len]`` (the default).
         """
-        if tensor.shape[0] == num_candidates and tensor.shape[1] == batch_size:
-            return tensor.permute(1, 0, 2).contiguous()
-        if tensor.shape[0] == batch_size and tensor.shape[1] == num_candidates:
-            return tensor.contiguous()
-        if tensor.shape[0] == batch_size * num_candidates:
-            return tensor.view(batch_size, num_candidates, -1)
+        if tensor.ndim == 3:
+            if not candidates_first and tensor.shape[:2] == (batch_size, num_candidates):
+                return tensor.contiguous()
+            if tensor.shape[:2] == (num_candidates, batch_size):
+                return tensor.permute(1, 0, 2).contiguous()
+        elif tensor.ndim == 2 and batch_size >= 0 and num_candidates >= 0:
+            if tensor.shape[0] == batch_size * num_candidates:
+                if candidates_first:
+                    reshaped = tensor.reshape(num_candidates, batch_size, tensor.shape[1])
+                    return reshaped.permute(1, 0, 2).contiguous()
+                return tensor.reshape(batch_size, num_candidates, tensor.shape[1]).contiguous()
         raise ValueError(f"Unexpected candidate tensor shape {tuple(tensor.shape)}.")
 
     def _sample_candidates(
@@ -735,8 +737,8 @@ class QDiffusion(nn.Module):
         )
         batch_size = logits.size(0)
         return (
-            self._reshape_candidates(samples, batch_size, num_candidates),
-            self._reshape_candidates(scores, batch_size, num_candidates),
+            self._reshape_candidates(samples, batch_size, num_candidates, candidates_first=True),
+            self._reshape_candidates(scores, batch_size, num_candidates, candidates_first=True),
         )
 
     def _score_candidates(
