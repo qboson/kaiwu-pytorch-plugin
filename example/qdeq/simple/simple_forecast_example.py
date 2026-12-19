@@ -36,10 +36,13 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     """Runs the example."""
     args = parse_args()
-    loaders = build_loaders(args.data_path)
+    state = torch.load(args.checkpoint, map_location="cpu", weights_only=True)["state_dict"]
+    lookback = state["embed.weight"].shape[1]
+    horizon = state["head.weight"].shape[0]
+    loaders = build_loaders(args.data_path, seq_len=lookback, pred_len=horizon)
     sampler = build_sampler(args.sampler, args.seed)
-    model = DEQForecaster(96, 96, sampler, build_config())
-    model.load_state_dict(torch.load(args.checkpoint)["state_dict"])
+    model = DEQForecaster(lookback, horizon, sampler, build_config())
+    model.load_state_dict(state)
 
     test = evaluate(model, loaders["test"])
     print(
@@ -49,7 +52,7 @@ def main() -> None:
     history, target = next(iter(loaders["test"]))
     with torch.no_grad():
         forecast = model(history[:1])
-    print("first test window, variable OT, next 8 hours (scaled):")
+    print(f"first test window, variable OT, next {min(8, horizon)} hours (scaled):")
     print("  forecast", [round(v, 3) for v in forecast[0, :8, -1].tolist()])
     print("  actual  ", [round(v, 3) for v in target[0, :8, -1].tolist()])
 

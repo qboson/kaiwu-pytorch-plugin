@@ -19,6 +19,9 @@ import torch
 from etth1_common import (
     DEFAULT_CHECKPOINT,
     DEFAULT_DATA_PATH,
+    TRAIN_ROWS,
+    VAL_ROWS,
+    TEST_ROWS,
     DEQForecaster,
     build_config,
     build_loaders,
@@ -37,16 +40,23 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-train-batches", type=int, default=60)
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--seed", type=int, default=0)
-    return parser.parse_args()
+    parser.add_argument("--lookback", type=int, default=96, help="hours of history per window")
+    parser.add_argument("--horizon", type=int, default=96, help="hours to forecast per window")
+    args = parser.parse_args()
+    if args.lookback < 2 or not 1 <= args.horizon <= min(VAL_ROWS, TEST_ROWS):
+        parser.error("lookback must be at least two and horizon must fit both held-out splits")
+    if args.lookback + args.horizon > TRAIN_ROWS:
+        parser.error("lookback and horizon together exceed the training split")
+    return args
 
 
 def main() -> None:
     """Runs the example."""
     args = parse_args()
     torch.manual_seed(args.seed)
-    loaders = build_loaders(args.data_path)
+    loaders = build_loaders(args.data_path, seq_len=args.lookback, pred_len=args.horizon)
     sampler = build_sampler(args.sampler, args.seed)
-    model = DEQForecaster(96, 96, sampler, build_config())
+    model = DEQForecaster(args.lookback, args.horizon, sampler, build_config())
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
 
     for epoch in range(1, args.epochs + 1):
