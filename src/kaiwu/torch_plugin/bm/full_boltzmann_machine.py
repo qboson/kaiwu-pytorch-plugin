@@ -11,6 +11,24 @@ from .abstract_boltzmann_machine import AbstractBoltzmannMachine
 class BoltzmannMachine(AbstractBoltzmannMachine):
     """Boltzmann Machine.
 
+    Ising conversion disables autocast and promotes FP16/BF16 operands to
+    FP32 before column sums and visible-to-hidden products. Rounding these
+    terms in low precision can reverse the energy ordering of nearby states
+    even when every matrix entry is finite. Model parameters keep their dtype.
+
+    A small bias next to a large coupling can still be lost in an FP32
+    matrix. For a solver that accepts FP64, sample from a double-precision
+    copy of the current model. This doubles matrix storage relative to FP32.
+    Refresh the copy after updating the original parameters.
+
+    Example::
+
+        from copy import deepcopy
+
+        precise = deepcopy(model).double()
+        samples = precise.sample(sampler)
+        conditioned = precise.condition_sample(sampler, visible.double())
+
     Args:
         num_nodes (int): Total number of nodes in the model.
 
@@ -91,9 +109,8 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
 
     def _to_ising_matrix(self):
         """Convert Boltzmann Machine to Ising matrix."""
-        with torch.no_grad():
-            linear_bias = self.linear_bias
-            quadratic_coef = self.symmetrized_quadratic_coef()  # quadratic_coef
+        with torch.no_grad(), torch.autocast(self.linear_bias.device.type, enabled=False):
+            linear_bias, quadratic_coef = self._ising_parameters()
             column_sums = torch.sum(quadratic_coef, dim=0)
             num_nodes = self.num_nodes
 
@@ -111,6 +128,16 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
             ising_mat[-1, :num_nodes] = ising_bias
             return ising_mat.cpu().numpy()
 
+    def _ising_parameters(self):
+        """Promote low-precision coefficients before any Ising accumulation."""
+        linear_bias = self.linear_bias
+        quadratic_coef = self.symmetrized_quadratic_coef()
+        if linear_bias.dtype in (torch.float16, torch.bfloat16):
+            linear_bias = linear_bias.float()
+        if quadratic_coef.dtype in (torch.float16, torch.bfloat16):
+            quadratic_coef = quadratic_coef.float()
+        return linear_bias, quadratic_coef
+
     def _hidden_to_ising_matrix(self, s_visible: torch.Tensor) -> np.ndarray:
         """Given visible nodes, convert the model to a submatrix in Ising format.
 
@@ -120,9 +147,10 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
         Returns:
             np.ndarray: Submatrix in Ising format.
         """
-        with torch.no_grad():
-            linear_bias = self.linear_bias
-            quadratic_coef = self.symmetrized_quadratic_coef()
+        with torch.no_grad(), torch.autocast(self.linear_bias.device.type, enabled=False):
+            linear_bias, quadratic_coef = self._ising_parameters()
+            if s_visible.dtype in (torch.float16, torch.bfloat16):
+                s_visible = s_visible.float()
             n_vis = s_visible.shape[-1]
             num_nodes = self.num_nodes
             n_hid = num_nodes - n_vis
@@ -217,11 +245,14 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
 
             solution = (solution[:, :-1] * solution[:, [-1]] + 1) / 2
             solution = torch.tensor(solution, dtype=dtype, device=self.device)
-            solution = torch.cat(
-                [s_visible[i].unsqueeze(0).expand(solution.shape[0], -1), solution],
-                dim=-1,
-            )
+            # Autocast can reject FP16 states in a BF16 region and vice versa.
+            # Use normal dtype promotion for both concatenations, outside the solver.
+            with torch.autocast(solution.device.type, enabled=False):
+                solution = torch.cat(
+                    [s_visible[i].unsqueeze(0).expand(solution.shape[0], -1), solution],
+                    dim=-1,
+                )
             solutions.append(solution)
 
-        solutions = torch.cat(solutions, dim=0)
-        return solutions
+        with torch.autocast(s_visible.device.type, enabled=False):
+            return torch.cat(solutions, dim=0)
