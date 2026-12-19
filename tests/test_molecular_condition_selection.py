@@ -11,7 +11,7 @@ pytest.importorskip("pandas")
 
 @pytest.fixture(params=["sqa", "cim_sa"])
 def parse_args(request, monkeypatch, tmp_path):
-    root = Path(__file__).resolve().parents[1] / "example" / "molecular_design"
+    root = Path(__file__).resolve().parents[1] / "example" / "rbm_molecular_design"
     script = root / request.param / "run_generation_strict.py"
     parse = runpy.run_path(str(script))["parse_args"]
 
