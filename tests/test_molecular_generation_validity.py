@@ -11,7 +11,7 @@ pytest.importorskip("rdkit")
 
 @pytest.mark.parametrize("variant", ["sqa", "cim_sa"])
 def test_parseable_smiles_with_failed_properties_stays_invalid(variant, monkeypatch):
-    root = Path.cwd() / "example" / "molecular_design" / variant
+    root = Path.cwd() / "example" / "rbm_molecular_design" / variant
     monkeypatch.syspath_prepend(str(root))
     spec = importlib.util.spec_from_file_location(
         f"{variant}_evaluation_metrics", root / "qc_mol_design" / "evaluation" / "metrics.py"
