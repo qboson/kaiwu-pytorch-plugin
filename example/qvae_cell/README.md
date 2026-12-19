@@ -80,6 +80,11 @@ training bias. The default `mse` mode does not rescale expression values.
 
 ## Training
 
+Pass `--validation-group-key donor` to hold out whole groups from an
+`AnnData.obs` column during training. With this option, `--val-percentage`
+specifies the fraction of groups for validation. Group labels must be
+present for every observation.
+
 The default data file is:
 
 ```text
