@@ -45,6 +45,9 @@ def main():
     parser.add_argument("--num-train-samples", type=int, default=60000)
     parser.add_argument("--num-test-samples", type=int, default=10000)
 
+    parser.add_argument("--subset-strategy", choices=("random", "stratified"), default="random",
+                        help="sampling strategy for limited training and test sets")
+
     # Training parameters
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--epochs", type=int, default=50)
@@ -118,6 +121,7 @@ def main():
         batch_size=config.batch_size,
         num_evts_train=config.num_train_samples,
         num_evts_test=config.num_test_samples,
+        subset_strategy=args.subset_strategy,
         use_cuda=config.use_cuda,
     )
     X_train_raw, y_train_raw = flatten_dataloader(train_loader)
