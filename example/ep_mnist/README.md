@@ -54,6 +54,10 @@ python example/ep_mnist/train_mnist.py --device cuda --conv --channels 12 --outp
 Use `--device cuda:N` to select a GPU (or `--device cpu` to run on CPU).
 For a quick check, add `--limit-train 20 --limit-eval 20`.
 Use `--validation-only` for tuning without loading or evaluating the test set.
+For small validation sets, `--stratified-split` allocates the requested
+number of rows proportionally across digit classes. The largest fractional
+remainders receive the leftover slots (ties follow digit order). The split
+seed selects rows within each class. Checkpoint evaluation reuses this choice.
 
 The split reserves 5000 of the 60000 official training images for validation;
 the 10000 official test images are evaluated after the final epoch.

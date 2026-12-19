@@ -79,6 +79,40 @@ def test_training_and_checkpoint_evaluation(entry, monkeypatch, tmp_path, conv):
     assert not (output / "checkpoint.tmp").exists()
 
 
+def test_stratified_split_allocates_exact_size_and_preserves_legacy_order(entry):
+    labels = np.array([0] * 13 + [1] * 5 + [2] * 2)
+    val, fit = entry._split_indices(labels, 7, 42, True)
+    assert len(val) == 7
+    assert np.bincount(labels[val]).tolist() == [4, 2, 1]
+    assert sorted([*val, *fit]) == list(range(20))
+    np.testing.assert_array_equal(val, entry._split_indices(labels, 7, 42, True)[0])
+    assert set(val) != set(entry._split_indices(labels, 7, 43, True)[0])
+    legacy = np.random.default_rng(42).permutation(20)
+    np.testing.assert_array_equal(entry._split_indices(labels, 7, 42, False)[0], legacy[:7])
+
+
+def test_stratified_setting_is_restored_for_evaluation(entry, monkeypatch, tmp_path):
+    seen = []
+    split_indices = entry._split_indices
+
+    def record(labels, n_val, seed, stratified):
+        seen.append(stratified)
+        return split_indices(labels, n_val, seed, stratified)
+
+    monkeypatch.setattr(entry, "_split_indices", record)
+    run = tmp_path / "training"
+    monkeypatch.setattr(sys, "argv", ["train", "--output-dir", str(run), "--validation-only",
+                                      "--n-val", "3", "--hidden", "2", "--stratified-split",
+                                      "--crop", "--normalize"])
+    entry.main()
+    monkeypatch.setattr(sys, "argv", ["eval", "--evaluate", str(run / "checkpoint.pt"),
+                                      "--output-dir", str(tmp_path / "eval")])
+    entry.main()
+    assert seen == [True, True]
+    saved = torch.load(run / "checkpoint.pt", weights_only=True)["config"]
+    assert saved["stratified_split"] and saved["crop"] and saved["normalize"]
+
+
 @pytest.mark.parametrize("flag,value", [
     ("--epochs", "0"), ("--batch-size", "-1"), ("--beta", "nan"),
     ("--lr", "inf"), ("--input-scale", "0"), ("--split-seed", "-1"),

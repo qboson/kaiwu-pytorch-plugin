@@ -36,6 +36,25 @@ from kaiwu.classical import SimulatedAnnealingOptimizer
 from kaiwu.torch_plugin import EPConv2d, EPLinear, EquilibriumPropagation
 
 
+def _split_indices(labels, n_val, seed, stratified):
+    """Shuffle both splits and allocate proportional digit counts by largest remainder."""
+    rng = np.random.default_rng(seed)
+    order = rng.permutation(len(labels))
+    if not stratified:
+        return order[:n_val], order[n_val:]
+
+    classes, counts = np.unique(labels, return_counts=True)
+    quotas, remainders = np.divmod(counts * n_val, len(labels))
+    extras = n_val - quotas.sum()
+    quotas[np.argsort(-remainders, kind="stable")[:extras]] += 1
+    validation = np.zeros(len(labels), dtype=bool)
+    shuffled_labels = labels[order]
+    for digit, quota in zip(classes, quotas):
+        positions = np.flatnonzero(shuffled_labels == digit)
+        validation[positions[:quota]] = True
+    return order[validation], order[~validation]
+
+
 def _crop_images(raw_images, padding=2):
     """Center-crop each digit to its bounding box and resize back to 28x28."""
     images = raw_images.numpy()
@@ -71,7 +90,8 @@ def _prepare_features(raw_images, crop=False, normalize=False):
     return features
 
 
-def _load_splits(data_dir, n_val, seed, include_test=True, crop=False, normalize=False):
+def _load_splits(data_dir, n_val, seed, include_test=True, crop=False, normalize=False,
+                 stratified=False):
     """Return MNIST train, validation and test arrays.
 
     The official 10000 test images are the test split. ``n_val`` images drawn
@@ -82,8 +102,7 @@ def _load_splits(data_dir, n_val, seed, include_test=True, crop=False, normalize
         raise ValueError("validation size must be smaller than the training set")
     features = _prepare_features(train.data, crop=crop, normalize=normalize)
     labels = train.targets.numpy()
-    order = np.random.default_rng(seed).permutation(len(features))
-    val, fit = order[:n_val], order[n_val:]
+    val, fit = _split_indices(labels, n_val, seed, stratified)
     test_split = None
     if include_test:
         test = MNIST(data_dir, train=False, download=True)
@@ -192,6 +211,8 @@ def _parse_args() -> argparse.Namespace:
                         help="annealing iterations per temperature")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--split-seed", type=int, default=0)
+    parser.add_argument("--stratified-split", action="store_true",
+                        help="allocate validation rows in proportion to training digit counts")
     parser.add_argument("--validation-only", action="store_true", help="skip the MNIST test set")
     parser.add_argument("--evaluate", type=Path, help="evaluate a saved checkpoint")
     parser.add_argument("--output-dir", type=Path, help="new directory for this run")
@@ -252,6 +273,7 @@ def _loaders(config, data_dir, include_test):
         include_test=include_test,
         crop=getattr(config, "crop", False),
         normalize=getattr(config, "normalize", False),
+        stratified=getattr(config, "stratified_split", False),
     )
     train = _dataset(train, config.limit_train)
     val = _dataset(val, config.limit_eval)
