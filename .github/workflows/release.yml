@@ -29,6 +29,11 @@ jobs:
         --user
     - name: Build a binary wheel and a source tarball
       run: python3 -m build
+    - name: Run documentation snippet checks from the source distribution
+      run: |
+        stage=$(mktemp -d)
+        tar -xzf dist/*.tar.gz -C "$stage"
+        python "$stage"/*/tests/test_docs_python_blocks_compile.py
     - name: Store the distribution packages
       uses: actions/upload-artifact@v5
       with:
