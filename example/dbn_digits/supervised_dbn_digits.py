@@ -108,6 +108,7 @@ class AbstractSupervisedDBN(BaseEstimator, ABC):
         activation_function="sigmoid",  # 激活函数
         dropout_p=0.0,  # Dropout概率
         use_cim=False,
+        class_weight=None,
     ):
         # 无监督网络配置
         self.hidden_layers_structure = hidden_layers_structure
@@ -125,6 +126,7 @@ class AbstractSupervisedDBN(BaseEstimator, ABC):
         self.l2_regularization = l2_regularization
         self.activation_function = activation_function
         self.dropout_p = dropout_p
+        self.class_weight = class_weight
 
         # 网络组件
         self.fine_tune_network = None
@@ -148,6 +150,8 @@ class AbstractSupervisedDBN(BaseEstimator, ABC):
     def fit(self, X, y, pre_train=True):
         """训练模型 - 支持两种模式"""
         X, y = check_X_y(X, y)
+        if self.class_weight not in (None, "balanced"):
+            raise ValueError("class_weight must be None or 'balanced'")
         y_encoded = self.label_encoder.fit_transform(y)
         self.classes_ = self.label_encoder.classes_
 
@@ -306,19 +310,21 @@ class AbstractSupervisedDBNClassifier(AbstractSupervisedDBN):
             from sklearn.linear_model import LogisticRegression
 
             self.classifier = LogisticRegression(
-                C=self.clf_C, max_iter=self.clf_iter, random_state=self.random_state
+                C=self.clf_C, max_iter=self.clf_iter, random_state=self.random_state,
+                class_weight=self.class_weight,
             )
         elif self.classifier_type == "svm":
             from sklearn.svm import SVC
 
             self.classifier = SVC(
-                C=self.clf_C, probability=True, random_state=self.random_state
+                C=self.clf_C, probability=True, random_state=self.random_state,
+                class_weight=self.class_weight,
             )
         elif self.classifier_type == "random_forest":
             from sklearn.ensemble import RandomForestClassifier
 
             self.classifier = RandomForestClassifier(
-                n_estimators=100, random_state=self.random_state
+                n_estimators=100, random_state=self.random_state, class_weight=self.class_weight,
             )
         else:
             raise ValueError(f"Unsupported classifier type: {self.classifier_type}")
@@ -485,7 +491,12 @@ class SupervisedDBNClassification(AbstractSupervisedDBNClassifier, ClassifierMix
 
     def _train_fine_tune_network(self, X_tensor, y_tensor):
         """训练微调网络"""
-        criterion = nn.CrossEntropyLoss()
+        weights = None
+        if self.class_weight == "balanced":
+            counts = torch.bincount(y_tensor, minlength=len(self.classes_))
+            weights = (len(y_tensor) / (len(counts) * counts)).to(X_tensor)
+        # Normalize by observations so a singleton minibatch retains its class weight.
+        criterion = nn.CrossEntropyLoss(weight=weights, reduction="none")
         optimizer = self._create_optimizer(self.fine_tune_network.parameters())
         loader = self._create_data_loader(X_tensor, y_tensor, shuffle=True)
 
@@ -499,7 +510,7 @@ class SupervisedDBNClassification(AbstractSupervisedDBNClassifier, ClassifierMix
             for batch_X, batch_y in loader:
                 optimizer.zero_grad()
                 outputs = self.fine_tune_network(batch_X)
-                loss = criterion(outputs, batch_y)
+                loss = criterion(outputs, batch_y).mean()
                 loss.backward()
                 optimizer.step()
 
