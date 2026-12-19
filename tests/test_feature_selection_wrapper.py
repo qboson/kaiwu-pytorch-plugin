@@ -267,3 +267,21 @@ def test_capped_update_repairs_only_required_bits(start, cap):
     result = selector.update_mask(loader, nn.MSELoss(), hessian_mode="first_order")
     assert np.count_nonzero(result != start) == 1
     assert selector.num_selected() == (3 if start[0] else 1)
+
+
+def test_scheduled_update_repairs_once_then_respects_budget():
+    """An initial count repair may exceed the cap, later swaps may not."""
+    model = nn.Linear(4, 4, bias=False)
+    nn.init.eye_(model.weight)
+    selector = FeatureSelectionWrapper(
+        model, 4, min_selected_features=2, max_selected_features=2,
+        max_support_changes=1, mask_update_epochs=1,
+    )
+    optimizer = torch.optim.SGD(selector.parameters(), lr=0.0)
+    inputs = torch.ones(1, 4)
+    for target in ([1., 1., 0., 0.], [0., 0., 1., 1.]):
+        selector.fit_weights([(inputs, torch.tensor([target]))], nn.MSELoss(), optimizer)
+        np.testing.assert_array_equal(selector.get_support(), [1, 1, 0, 0])
+    selector.max_support_changes = 4
+    selector.fit_weights([(inputs, torch.tensor([[0., 0., 1., 1.]]))], nn.MSELoss(), optimizer)
+    np.testing.assert_array_equal(selector.get_support(), [0, 0, 1, 1])
