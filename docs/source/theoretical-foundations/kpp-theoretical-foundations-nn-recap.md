@@ -32,6 +32,8 @@ The linear neuron has a clear geometric interpretation. The equation $\mathbf{w}
 
 The weight vector $\mathbf{w}$ is perpendicular to the hyperplane and points toward the positive half-space. For $\mathbf{w} \ne 0$, the bias $b$ determines the perpendicular distance from the origin to the hyperplane (specifically, distance $= |b| / \|\mathbf{w}\|$).
 
+Run `python example/run_rbm_boundary.py` from the repository root to see this geometry in a restricted Boltzmann machine. Negating both weights and bias reverses which inputs activate the hidden unit more often, while the boundary at probability 0.5 stays in place. For weights (3, 4) and bias −3, the closest point to the origin is (0.36, 0.48), at distance 0.6.
+
 This geometric view immediately reveals the fundamental capability and the fundamental limitation of linear neurons. A linear neuron can successfully classify any dataset that is **linearly separable,** which means there exists some hyperplane that perfectly separates the positive examples (label 1) from the negative examples (label 0). For such problems, there exist weight vectors $\mathbf{w}$ and biases $b$ that achieve perfect accuracy.
 
 ## The Perceptron Learning Algorithm
@@ -54,7 +56,7 @@ The enthusiasm was short-lived. In 1969, Marvin Minsky and Seymour Papert publis
 
 Consider two binary inputs $x_1, x_2 \in \{0,1\}$ and the desired outputs:
 
-|$$x_1$$|$$x_2$$|**XOR Output**|
+|$x_1$|$x_2$|**XOR Output**|
 |---|---|---|
 |0|0|0|
 |0|1|1|
