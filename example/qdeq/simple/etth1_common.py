@@ -273,29 +273,47 @@ def build_config() -> QDEQConfig:
 
 @torch.no_grad()
 def evaluate(model: DEQForecaster, loader: DataLoader, *, by_horizon: bool = False) -> dict:
-    """Measure scaled-space errors, optionally retaining one row per forecast lead."""
+    """Measure aggregate scaled errors and optionally the errors per forecast lead.
+
+    Detailed results expose column vectors for CSV export and one-based rows for
+    JSON export. Both forms are derived from the same per-lead sums and counts.
+    """
     model.eval()
     squared, absolute, count, steps = 0.0, 0.0, 0, []
-    lead_squared = lead_absolute = None
-    lead_count = 0
+    lead_totals = None
+    count_per_lead = 0
     for history, target in loader:
-        residual = model(history) - target
-        squared += residual.square().sum().item()
-        absolute += residual.abs().sum().item()
+        forecast = model(history)
+        if by_horizon and (target.ndim != 3 or forecast.shape != target.shape):
+            raise ValueError("Expected matching (batch, horizon, variables) forecasts and targets")
+        error = forecast - target
+        if by_horizon:
+            dtype = torch.float32 if error.device.type == "mps" else torch.float64
+            error = error.to(dtype)
+            batch_totals = torch.stack((error.square().sum(dim=(0, 2)),
+                                        error.abs().sum(dim=(0, 2)))).to("cpu", torch.float64)
+            if lead_totals is None:
+                lead_totals = batch_totals
+            else:
+                if batch_totals.shape != lead_totals.shape:
+                    raise ValueError("Forecast horizon changed between evaluation batches")
+                lead_totals += batch_totals
+            count_per_lead += target.shape[0] * target.shape[2]
+        else:
+            squared += error.square().sum().item()
+            absolute += error.abs().sum().item()
         count += target.numel()
         steps.append(model.deq.get_last_stats()["forward_nstep"])
-        if by_horizon:
-            squared_batch = residual.square().sum(dim=(0, 2), dtype=torch.float64).cpu()
-            absolute_batch = residual.abs().sum(dim=(0, 2), dtype=torch.float64).cpu()
-            lead_squared = squared_batch if lead_squared is None else lead_squared + squared_batch
-            lead_absolute = absolute_batch if lead_absolute is None else lead_absolute + absolute_batch
-            lead_count += target.shape[0] * target.shape[2]
     if not count:
-        raise ValueError("Cannot evaluate an empty forecast dataset")
-    result = {"mse": squared / count, "mae": absolute / count, "steps": float(np.mean(steps))}
-    if lead_squared is not None and lead_absolute is not None:
-        result["by_horizon"] = [
-            {"lead_hour": lead, "mse": mse / lead_count, "mae": mae / lead_count}
-            for lead, (mse, mae) in enumerate(zip(lead_squared.tolist(), lead_absolute.tolist()), 1)
+        raise ValueError("Cannot evaluate an empty forecast dataset: at least one forecast target is required")
+    if lead_totals is not None:
+        squared, absolute = lead_totals.sum(dim=1).tolist()
+    metrics = {"mse": squared / count, "mae": absolute / count, "steps": float(np.mean(steps))}
+    if lead_totals is not None:
+        mse, mae = (lead_totals / count_per_lead).tolist()
+        metrics.update(mse_by_horizon=mse, mae_by_horizon=mae)
+        metrics["by_horizon"] = [
+            {"lead_hour": lead, "mse": mse_value, "mae": mae_value}
+            for lead, (mse_value, mae_value) in enumerate(zip(mse, mae), 1)
         ]
-    return result
+    return metrics
