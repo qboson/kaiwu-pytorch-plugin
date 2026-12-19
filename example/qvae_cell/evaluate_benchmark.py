@@ -91,17 +91,24 @@ def compute_clustering_metrics(adata, label_key, cluster_key):
         cluster_key: ``adata.obs`` column with predicted cluster labels.
 
     Returns:
-        Dictionary with ARI, AMI, NMI, Homogeneity, FMI, and cluster count.
+        Dictionary with agreement scores, the full cluster count and
+        the number of reference-label/cluster pairs used for scoring.
     """
-    labels = adata.obs[label_key].astype(str)
-    clusters = adata.obs[cluster_key].astype(str)
+    reference = adata.obs[label_key]
+    assigned = adata.obs[cluster_key]
+    valid = reference.notna() & assigned.notna()
+    if not valid.any():
+        raise ValueError("Clustering metrics require non-missing label and cluster pairs")
+    labels = reference[valid].astype(str)
+    clusters = assigned[valid].astype(str)
     return {
         "ARI": metrics.adjusted_rand_score(labels, clusters),
         "AMI": metrics.adjusted_mutual_info_score(labels, clusters),
         "NMI": metrics.normalized_mutual_info_score(labels, clusters),
         "Homogeneity": metrics.homogeneity_score(labels, clusters),
         "FMI": metrics.fowlkes_mallows_score(labels, clusters),
-        "n_clusters": int(adata.obs[cluster_key].nunique()),
+        "n_clusters": int(assigned.nunique()),
+        "n_cells_scored": int(valid.sum()),
     }
 
 
