@@ -2,7 +2,7 @@
 
 [简体中文](README_ZH.md)
 
-`FeatureSelectionWrapper` maintains a binary mask over the input features. PyTorch trains the model weights. Every `mask_update_epochs` epochs, the solver updates the mask and can target `cardinality_k` selected features. Call `selected_indices()` after training to retrieve the selected indices.
+`FeatureSelectionWrapper` maintains a binary mask over the input features. PyTorch trains the model weights. Every `mask_update_epochs` epochs, the solver updates the mask with a target of `cardinality_k` selected features (weighted by `cardinality_penalty`). It also supports optional AIFS stability options—a learned replacement vector (`learnable_replacement=True`), derivative EMA smoothing (`ema_decay`), per-update flip caps (`max_support_changes`), `"full"` / `"diagonal"` / `"first_order"` curvature modes, and finite-precision split SA (`solver="split_sa"`). Call `selected_indices()` after training to retrieve the selected indices.
 
 Alternating Ising Feature Selection (AIFS) uses the gradient and Hessian of the task loss with respect to the mask to build a quadratic approximation. The solver updates the mask by solving a quadratic unconstrained binary optimization (QUBO) problem that includes a penalty for deviating from the target feature count.
 
@@ -58,7 +58,7 @@ On the external MERFISH dataset (1,122 shared features), 14-bit AIFS–SA (preci
 
 ### Differences in the AIFS repository
 
-KPP’s `FeatureSelectionWrapper` provides alternating weight training and feature selection for PyTorch models. The standalone [AIFS repository](https://github.com/bingozhyr/AIFS) packages the full paper benchmarks and differs in three main ways:
+KPP’s `FeatureSelectionWrapper` is a general-purpose PyTorch wrapper that already includes the core AIFS mask-update mechanisms (`learnable_replacement`, `cardinality_penalty`, `ema_decay`, `max_support_changes`, chunked `"full"` / `"diagonal"` / `"first_order"` curvature, and `solver="split_sa"`). The standalone [AIFS repository](https://github.com/bingozhyr/AIFS) packages the full paper benchmarks and differs in three main ways:
 
 - **Task-specific training pipelines**: Provides dedicated analytical-curvature solvers and best-objective checkpointing for generalized linear models (`aifs glm`), plus a three-stage pretrain–alternate–fixed-support training runner for neural reconstruction (`aifs neural`).
 - **Bundled solver runtime**: Targets Linux x86-64 with Python 3.11 and bundles Kaiwu CPU FastSA, so local full-precision (`--backend sa`) and 14-bit split SA (`--backend split_sa`) run without separate Kaiwu SDK installation or activation; optional physical CIM for linear `aifs_l0` runs via `--backend cim --allow-cloud` (`KAIWU_PROJECT_NO`, plus `KAIWU_USER_ID` and `KAIWU_SDK_CODE` when authorizing).
