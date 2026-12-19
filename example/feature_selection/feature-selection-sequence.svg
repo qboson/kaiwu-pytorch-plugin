@@ -53,7 +53,7 @@
   <rect x="745" y="464" width="415" height="118" rx="6" fill="#FFFFFF" fill-opacity="0.55" stroke="#94A3B8" stroke-width="1.2"/>
   <path d="M 745 470 Q 745 464 751 464 L 791 464 L 791 480 L 783 486 L 745 486 Z" fill="#E2E8F0"/>
   <text x="755" y="479" class="frag-tag">alt</text>
-  <text x="801" y="479" class="frag-cond">[solver == &#x27;kaiwu_cim&#x27;]</text>
+  <text x="801" y="479" class="frag-cond">[solver in (&#x27;split_sa&#x27;, &#x27;kaiwu_cim&#x27;)]</text>
   <line x1="120" y1="118" x2="120" y2="716" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="5,4"/>
   <g filter="url(#shadow)"><rect x="32.5" y="74" width="175" height="44" rx="6" fill="#1E293B"/><text x="120" y="93" text-anchor="middle" class="seq-actor">Example Script</text><text x="120" y="109" text-anchor="middle" class="seq-sub">linear / neural</text></g>
   <line x1="375" y1="118" x2="375" y2="716" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="5,4"/>
@@ -63,13 +63,13 @@
   <line x1="860" y1="118" x2="860" y2="716" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="5,4"/>
   <g filter="url(#shadow)"><rect x="772.5" y="74" width="175" height="44" rx="6" fill="#0F4C81"/><text x="860" y="93" text-anchor="middle" class="seq-actor">QUBO / Ising</text><text x="860" y="109" text-anchor="middle" class="seq-sub">qubo.py</text></g>
   <line x1="1100" y1="118" x2="1100" y2="716" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="5,4"/>
-  <g filter="url(#shadow)"><rect x="1002.5" y="74" width="195" height="44" rx="6" fill="#0F766E"/><text x="1100" y="93" text-anchor="middle" class="seq-actor">Solver Backend</text><text x="1100" y="109" text-anchor="middle" class="seq-sub">local / SA / CIM</text></g>
+  <g filter="url(#shadow)"><rect x="1002.5" y="74" width="195" height="44" rx="6" fill="#0F766E"/><text x="1100" y="93" text-anchor="middle" class="seq-actor">Solver Backend</text><text x="1100" y="109" text-anchor="middle" class="seq-sub">local / SA / split_sa / CIM</text></g>
   <line x1="120" y1="138" x2="375" y2="138" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
   <rect x="124.0" y="120.5" width="421.8" height="14.5" rx="3" fill="#FFFFFF" opacity="0.9"/>
-  <text x="128.0" y="131.5" text-anchor="start" class="seq-msg">fit_weights(loader, loss_fn, optimizer, train_epochs)</text>
+  <text x="128.0" y="131.5" text-anchor="start" class="seq-msg">fit_weights(loader, loss_fn, optimizer, epochs, hessian_mode)</text>
   <line x1="375" y1="196" x2="630" y2="196" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
   <rect x="342.2" y="178.5" width="320.5" height="14.5" rx="3" fill="#FFFFFF" opacity="0.9"/>
-  <text x="502.5" y="189.5" text-anchor="middle" class="seq-msg">forward(apply_mask(x)) [x*m]</text>
+  <text x="502.5" y="189.5" text-anchor="middle" class="seq-msg">forward(apply_mask(x))  [x*m or x*m + (1-m)*v]</text>
   <line x1="630" y1="232" x2="375" y2="232" stroke="#334155" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#open-arrow)"/>
   <rect x="332.1" y="214.5" width="340.8" height="14.5" rx="3" fill="#FFFFFF" opacity="0.9"/>
   <text x="502.5" y="225.5" text-anchor="middle" class="seq-msg">predictions -&gt; loss.backward() &amp; optimizer.step()</text>
@@ -78,10 +78,10 @@
   <text x="411" y="264.0" class="seq-msg">_trained_epochs += 1</text>
   <polyline points="375,330 403,330 403,352 377,352" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
   <rect x="407.0" y="333.5" width="502.8" height="15" rx="3" fill="#FFFFFF" opacity="0.92"/>
-  <text x="411" y="345.0" class="seq-msg">freeze parameters; compute_mask_derivatives()</text>
+  <text x="411" y="345.0" class="seq-msg">freeze parameters; compute_mask_derivatives() [chunked VJP / first_order]</text>
   <polyline points="375,370 403,370 403,392 377,392" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
   <rect x="407.0" y="373.5" width="550.0" height="15" rx="3" fill="#FFFFFF" opacity="0.92"/>
-  <text x="411" y="385.0" class="seq-msg">_build_qubo(gradient, hessian)</text>
+  <text x="411" y="385.0" class="seq-msg">optional _apply_derivative_ema(ema_decay) -&gt; _build_qubo(lambda_reg, k, penalty)</text>
   <line x1="375" y1="420" x2="860" y2="420" stroke="#0F766E" stroke-width="1.5" marker-end="url(#arrow-teal)"/>
   <rect x="426.9" y="402.5" width="381.2" height="14.5" rx="3" fill="#FFFFFF" opacity="0.9"/>
   <text x="617.5" y="413.5" text-anchor="middle" class="seq-msg">solve_qubo(Q, c, current_mask, solver, **solver_kwargs)</text>
@@ -93,7 +93,7 @@
   <text x="980.0" y="505.5" text-anchor="middle" class="seq-msg">PrecisionSplitExplorer -&gt; solve(split_matrix)</text>
   <line x1="1100" y1="542" x2="860" y2="542" stroke="#334155" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#open-arrow)"/>
   <rect x="826.5" y="524.5" width="307.0" height="14.5" rx="3" fill="#FFFFFF" opacity="0.9"/>
-  <text x="980.0" y="535.5" text-anchor="middle" class="seq-msg">split spins -&gt; restore_solution()</text>
+  <text x="980.0" y="535.5" text-anchor="middle" class="seq-msg">split spins -&gt; restore_solution(vote) &amp; rank</text>
   <line x1="745" y1="554" x2="1160" y2="554" stroke="#94A3B8" stroke-width="1" stroke-dasharray="4,3"/>
   <text x="756" y="570" class="frag-cond">[else: local_search / sa] solve(ising) directly -> spins</text>
   <line x1="860" y1="606" x2="375" y2="606" stroke="#334155" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#open-arrow)"/>
@@ -101,7 +101,7 @@
   <text x="617.5" y="599.5" text-anchor="middle" class="seq-msg">binary candidate_mask</text>
   <polyline points="375,618 403,618 403,640 377,640" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
   <rect x="407.0" y="621.5" width="489.2" height="15" rx="3" fill="#FFFFFF" opacity="0.92"/>
-  <text x="411" y="633.0" class="seq-msg">_project_selected_feature_count() -&gt; copy_(mask)</text>
+  <text x="411" y="633.0" class="seq-msg">optional _limit_support_changes(cap) -&gt; _project_count() -&gt; copy_(mask)</text>
   <line x1="120" y1="700" x2="375" y2="700" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
   <rect x="124.0" y="682.5" width="327.2" height="14.5" rx="3" fill="#FFFFFF" opacity="0.9"/>
   <text x="128.0" y="693.5" text-anchor="start" class="seq-msg">selected_indices() -&gt; recovered feature indices</text>
