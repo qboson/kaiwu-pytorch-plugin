@@ -252,6 +252,3 @@ msgstr ""
 #: ../../source/theoretical-foundations/index.md:113
 msgid "References and Further Reading"
 msgstr "References and Further Reading"
-
-#~ msgid "理论基础"
-#~ msgstr "Theoretical Foundations"
