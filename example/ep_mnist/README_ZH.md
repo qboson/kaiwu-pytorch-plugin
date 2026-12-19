@@ -49,6 +49,10 @@ python example/ep_mnist/train_mnist.py --device cuda --conv --channels 12 --outp
 官方 60000 张训练图划出 5000 张验证图，10000 张官方测试图仅在最后一轮完成后评估。
 `--split-seed` 与训练用的 `--seed` 分开控制。
 
+`--limit-train-eval N` 仅用训练划分的前 N 个样本计算训练准确率。拟合、验证和测试仍使用
+各自配置的数据量。指标中的 `train_eval_examples` 记录实际样本数。评估 checkpoint 时
+沿用保存的上限，也可重新传入 `--limit-train-eval` 覆盖。
+
 ## 模型与输出
 
 `EquilibriumPropagation` 支持卷积（`--conv`，`EPConv2d`，核大小 7、步长 3）和全连接

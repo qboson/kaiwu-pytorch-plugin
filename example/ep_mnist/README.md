@@ -59,6 +59,11 @@ The split reserves 5000 of the 60000 official training images for validation;
 the 10000 official test images are evaluated after the final epoch.
 `--split-seed` controls the split separately from `--seed`.
 
+`--limit-train-eval N` measures train accuracy on the first N examples of the
+seeded training split. Fitting and validation/test budgets stay at their own
+configured sizes. Each metrics row includes `train_eval_examples`. Checkpoint
+evaluation reuses the saved cap unless `--limit-train-eval` is supplied again.
+
 ## Model and outputs
 
 `EquilibriumPropagation` supports both convolutional (`--conv`, `EPConv2d` with
