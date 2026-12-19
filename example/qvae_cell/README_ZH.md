@@ -188,6 +188,11 @@ python evaluate_benchmark.py \
   --root-cell-type HSPCs
 ```
 
+DPT 优先复用已有的 `X_pca`。需要计算 PCA 时，主成分数最多为 50，且必须同时小于
+细胞数和选中的基因数。若存在 `var["highly_variable"]`，只统计标记为真的基因。
+可用主成分不足两个时，跳过 PCA。没有 PCA 基线时，若 DPT 计算成功，
+报告会保留 DPT 计数，省略与 PCA 对比的指标。
+
 `bash scripts/eval.sh` 等价于运行 `--metrics clustering`。结果会保存为对应的 CSV，并汇总到：
 
 ```text

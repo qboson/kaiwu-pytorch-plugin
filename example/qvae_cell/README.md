@@ -197,6 +197,13 @@ python evaluate_benchmark.py \
   --root-cell-type HSPCs
 ```
 
+DPT reuses `X_pca` when available. Otherwise, the benchmark limits PCA to
+50 components and requires fewer components than both the number of cells
+and the number of selected genes. If `var["highly_variable"]` is present,
+only marked genes count. The benchmark skips PCA if fewer than two components
+are possible. If DPT succeeds without a PCA baseline, the report includes
+the DPT count and omits the PCA comparison metrics.
+
 `bash scripts/eval.sh` is equivalent to running `--metrics clustering`.
 
 The results will be saved as corresponding CSV files and summarized into:
