@@ -1,5 +1,6 @@
 import os
 import random
+import tempfile
 from types import SimpleNamespace
 
 import kaiwu as kw
@@ -256,15 +257,15 @@ class Trainer:
                     key: value.detach().cpu().clone()
                     for key, value in model.state_dict().items()
                 }
-                torch.save(model.state_dict(), ckpt_path)
+                self._save_checkpoint(model, ckpt_path)
                 patience = 0
             else:
                 patience += 1
 
             if self.args.checkpoint_every > 0 and epoch % self.args.checkpoint_every == 0:
                 # 周期性 checkpoint 用于中途诊断或恢复，不影响 best checkpoint。
-                torch.save(
-                    model.state_dict(),
+                self._save_checkpoint(
+                    model,
                     os.path.join(os.path.dirname(ckpt_path), f"model_epoch{epoch}.pth"),
                 )
 
@@ -276,6 +277,24 @@ class Trainer:
             # 返回前恢复验证集最优参数，保证后续表示提取使用最佳模型。
             model.load_state_dict(best_state)
         return history
+
+    def _save_checkpoint(self, model, path):
+        """Replace a checkpoint only after its new state has been fully written."""
+        temporary_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="wb", dir=os.path.dirname(os.path.abspath(path)),
+                prefix=f".{os.path.basename(path)}.", suffix=".tmp", delete=False,
+            ) as temporary:
+                temporary_path = temporary.name
+                torch.save(model.state_dict(), temporary)
+            os.replace(temporary_path, path)
+        finally:
+            if temporary_path is not None:
+                try:
+                    os.unlink(temporary_path)
+                except FileNotFoundError:
+                    pass
 
     def extract_representation(self, model, eval_loader):
         """从全量数据中提取 q 或 zeta 表示。"""

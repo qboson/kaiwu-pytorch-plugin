@@ -124,6 +124,15 @@ to export representations and energies from `immune_kpp_qvae_best.pth`. This mod
 runs on the requested PyTorch device without creating a sampler or requiring a CIM
 license.
 
+Training saves the best and periodic checkpoints independently. If a write or
+replacement fails, training reports the error and preserves any previous file
+at that path. A failed periodic save leaves a newly saved best checkpoint
+available for `--load-weights`.
+
+On POSIX systems, each successful save replaces the file with a private
+temporary file. If another account runs inference, check its read access
+after each save.
+
 ## Outputs
 
 The training script will generate the following files under `--output-dir`:
