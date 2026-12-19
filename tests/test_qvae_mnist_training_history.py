@@ -49,7 +49,7 @@ def test_retraining_returns_independent_histories(tmp_path):
 
         import model.model as model_module
         from model import Config
-        from trainer.trainer import Trainer
+        from trainer.trainer import Trainer, ModelTuner
 
         class ExactSampler:
             def __init__(self, **kwargs):
@@ -114,6 +114,21 @@ def test_retraining_returns_independent_histories(tmp_path):
         assert read_results() == first
 
         config.lr = 0.001
+        # Interrupt the second evaluation after a real successful first epoch.
+        evaluate = ModelTuner.test
+        def interrupt_second(tuner):
+            if trainer.test_losses:
+                raise RuntimeError("evaluation interrupted")
+            return evaluate(tuner)
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(ModelTuner, "test", interrupt_second)
+            with pytest.raises(RuntimeError, match="evaluation interrupted"):
+                trainer.train()
+        partial = read_results()
+        assert len(partial["train_losses"]) == len(partial["test_losses"]) == 1
+        plt.close("all")
+
         second_model, second_train, second_test = trainer.train()
         check_artifacts(second_model, second_train, second_test)
         config.num_epochs = 20

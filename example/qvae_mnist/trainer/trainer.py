@@ -195,11 +195,11 @@ class Trainer:
             train_loss = self.tuner.train(epoch)
             if hasattr(train_loss, 'item'):
                 train_loss = train_loss.item()
-            self.train_losses.append(train_loss)
 
             test_loss, input_data, output_data, label_list = self.tuner.test()
             if hasattr(test_loss, 'item'):
                 test_loss = test_loss.item()
+            self.train_losses.append(train_loss)
             self.test_losses.append(test_loss)
 
             epoch_pbar.set_description(f"Epoch {epoch}/{self.config.num_epochs} - Train Loss: {train_loss:.2f}, Test Loss: {test_loss:.2f}")

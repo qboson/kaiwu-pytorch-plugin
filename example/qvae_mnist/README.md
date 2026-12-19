@@ -129,7 +129,8 @@ python run_pipeline.py \
 
 When you reuse a `Trainer`, each call to `train()` starts a new model and loss
 history. Earlier calls keep their own loss lists. Once setup succeeds, the
-trainer records the settings for that run alongside its losses. Editing the
+trainer records the settings for that run alongside its losses. If evaluation
+fails, both loss lists contain only completed train and test pairs. Editing the
 config for a later run or failing to initialize its optimizer leaves the
 previous run's `save_results()` output unchanged. Before the first run,
 `save_results()` writes the current settings and empty loss lists.
