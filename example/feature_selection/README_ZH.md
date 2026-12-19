@@ -6,6 +6,8 @@
 
 交替伊辛特征选择（AIFS）利用任务损失对输入掩码的梯度和 Hessian 矩阵构建二次近似，再将特征数量约束加入 QUBO，由求解器选择下一轮训练使用的特征。
 
+若损失或优化器管理的梯度出现 NaN 或无穷值，`fit_weights` 会在执行优化步骤前抛出 `FloatingPointError`。此前已完成的更新仍然有效，前向传播对 BatchNorm 运行统计量等状态的修改不会回滚。
+
 ![FeatureSelectionWrapper 的权重训练与 QUBO 掩码更新时序图](feature-selection-sequence.svg)
 
 ## 运行示例

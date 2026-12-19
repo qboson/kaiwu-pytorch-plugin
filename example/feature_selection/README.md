@@ -6,6 +6,8 @@
 
 Alternating Ising Feature Selection (AIFS) uses the gradient and Hessian of the task loss with respect to the mask to build a quadratic approximation. The solver updates the mask by solving a quadratic unconstrained binary optimization (QUBO) problem that includes a penalty for deviating from the target feature count.
 
+If the loss or an optimizer gradient is non-finite, `fit_weights` raises `FloatingPointError` before the optimizer step. Earlier steps remain in effect. The check does not undo forward-pass changes such as BatchNorm running statistics.
+
 ![Training and QUBO mask-update sequence for FeatureSelectionWrapper](feature-selection-sequence.svg)
 
 ## Run the examples
