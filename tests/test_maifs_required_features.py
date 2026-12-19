@@ -49,6 +49,16 @@ def test_all_required_features_skip_solving_and_survive_older_mask():
     np.testing.assert_array_equal(selector.update_mask([], nn.MSELoss()), [1, 1])
 
 
+def test_support_change_cap_keeps_required_features(monkeypatch):
+    selector = FeatureSelectionWrapper(
+        nn.Linear(3, 1), 3, required_feature_indices=(1,), max_support_changes=0
+    )
+    selector.mask.zero_()
+    monkeypatch.setattr(plugin, "solve_qubo", lambda *_args, **_opts: np.ones(2, dtype=int))
+    data = [(torch.eye(3), torch.zeros(3, 1))]
+    np.testing.assert_array_equal(selector.update_mask(data, nn.MSELoss()), [0, 1, 0])
+
+
 @pytest.mark.parametrize(
     "required, options, error",
     [((0, 0), {}, "distinct"), ((-1,), {}, "valid"), ((3,), {}, "valid"),
