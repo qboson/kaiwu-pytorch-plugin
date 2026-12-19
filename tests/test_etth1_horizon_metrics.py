@@ -47,6 +47,10 @@ def test_metrics_are_per_lead_and_weight_the_short_batch(modules):
     assert detail["mse_by_horizon"] == pytest.approx([118 / 6, 56 / 6])
     assert detail["mae_by_horizon"] == pytest.approx([20 / 6, 12 / 6])
     assert detail["mse"] == pytest.approx(aggregate["mse"])
+    assert detail["by_horizon"] == [
+        {"lead_hour": lead, "mse": mse, "mae": mae}
+        for lead, (mse, mae) in enumerate(zip(detail["mse_by_horizon"], detail["mae_by_horizon"]), 1)
+    ]
 
 
 def test_forecast_cli_writes_the_ordered_horizon_csv(modules, monkeypatch, tmp_path):

@@ -87,9 +87,10 @@ pip install -r requirements/devel.txt
 
 ### 2. 构建 HTML 文档
 
-在仓库根目录执行：
+在仓库根目录执行（先安装本项目本身：Sphinx 会 `import kaiwu.torch_plugin` 读取版本号，而常规 Kaiwu SDK 包不包含该 plugin 命名空间，不安装会遮蔽导入）：
 
 ```bash
+python -m pip install .
 cd docs
 make html
 ```
