@@ -312,6 +312,15 @@ msgstr "训练完一层后，其输出成为下一层的输入"
 msgid "Verbose mode prints progress for each layer"
 msgstr "详细模式会打印每一层的训练进度"
 
+#: ../../source/getting_started/tutorials/dbn_classification.md:139
+msgid ""
+"For a trained `UnsupervisedDBN`, `transform_layers(X)` returns the hidden "
+"probabilities of each RBM layer in order. The last array matches the output "
+"of `transform(X)`."
+msgstr ""
+"对已训练的 `UnsupervisedDBN` 调用 `transform_layers(X)`，可以依次获得每个 RBM 层的"
+"隐藏概率。最后一个数组与 `transform(X)` 的输出相同。"
+
 #: ../../source/getting_started/tutorials/dbn_classification.md:141
 msgid "3. Supervised Classification and Fine-tuning"
 msgstr "3\\. 监督分类与微调"
