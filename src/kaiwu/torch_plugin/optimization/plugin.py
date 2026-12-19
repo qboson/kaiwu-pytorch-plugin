@@ -46,7 +46,7 @@ class FeatureSelectionWrapper(nn.Module):
         min_selected_features: Optional lower bound for selected features.
         max_selected_features: Optional upper bound for selected features.
         solver: Built-in solver name, such as ``"local_search"``, ``"sa"``,
-            ``"split_sa"``, or ``"kaiwu_cim"``.
+            ``"split_sa"``, ``"kaiwu_cim"``, or ``"exact"``.
         mask_update_epochs: Optional number of epochs between mask updates.
         input_feature_axis: Axis that contains the selectable features.
         solver_kwargs: Optional keyword arguments passed to the solver.
