@@ -166,7 +166,7 @@ def test_supervised_fit_still_rejects_string_features(supervised):
 
 
 @pytest.mark.parametrize("fine_tuning", [False, True], ids=["logistic", "fine-tuning"])
-@pytest.mark.parametrize("entry", ["pre_train", "fit", "fit-without-pretraining"])
+@pytest.mark.parametrize("entry", ["pre_train", "fit", "fit-without-pretraining", "wrong-width"])
 def test_rejected_refit_preserves_supervised_outputs(supervised, fine_tuning, entry):
     """Both downstream modes must decode predictions with the original labels."""
     module, sampler = supervised
@@ -186,8 +186,12 @@ def test_rejected_refit_preserves_supervised_outputs(supervised, fine_tuning, en
     invalid = data.copy()
     invalid[-1, -1] = 1e100
     new_labels = np.array(["cold", "cold", "hot", "hot"])
-    pre_train = entry != "fit-without-pretraining"
-    with np.errstate(over="ignore"), pytest.raises(ValueError, match="infinity|too large"):
+    pre_train = entry in ("pre_train", "fit")
+    expected_error = "infinity|too large"
+    if entry == "wrong-width":
+        invalid = data[:, :1]
+        expected_error = "features"
+    with np.errstate(over="ignore"), pytest.raises(ValueError, match=expected_error):
         if entry == "pre_train":
             model.pre_train(invalid)
         else:
@@ -207,3 +211,15 @@ def test_rejected_refit_preserves_supervised_outputs(supervised, fine_tuning, en
     np.testing.assert_array_equal(model.classes_, np.unique(new_labels))
     assert np.isin(model.predict(probe), new_labels).all()
     assert np.isfinite(model.predict_proba(probe)).all()
+
+
+def test_skip_pretraining_requires_a_built_model(supervised):
+    """An uninitialized feature extractor must not publish class labels."""
+    module, sampler = supervised
+    model = module.SupervisedDBNClassification(hidden_layers_structure=[2], verbose=False)
+    data = np.eye(2)
+    with pytest.raises(ValueError, match="pre_train"):
+        model.fit(data, ["cold", "hot"], pre_train=False)
+    sampler.solve.assert_not_called()
+    with pytest.raises(sklearn.exceptions.NotFittedError):
+        model.predict(data)

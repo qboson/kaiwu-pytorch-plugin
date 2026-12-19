@@ -53,7 +53,8 @@ an existing trained model when a refit is rejected. The same validation applies
 to `SupervisedDBNClassification.pre_train`.
 
 `SupervisedDBNClassification.fit` checks the float32 features before updating
-class labels, even when `pre_train=False`. If this check fails, a new classifier
+class labels. With `pre_train=False`, first pretrain the model and supply the
+number of features expected by its first RBM. If validation fails, a new classifier
 remains unfitted and a previously fitted classifier keeps its original predictions.
 
 ## Outputs

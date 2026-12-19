@@ -491,6 +491,15 @@ class DBNPretrainer(BaseEstimator, TransformerMixin):
         self._trainer.train(self._dbn, X)
         return self
 
+    def validate_feature_count(self, X):
+        """Check the input width before reusing the trained RBMs."""
+        if self._dbn.rbm_layers is None:
+            raise ValueError("Call pre_train before fitting with pre_train=False")
+        if self._n_layers:
+            expected = self.get_rbm_layer(0).num_visible
+            if X.shape[1] != expected:
+                raise ValueError(f"Pretrained DBN expects {expected} features, got {X.shape[1]}")
+
     def transform(self, X):
         """特征变换"""
         return self._dbn.transform(X)

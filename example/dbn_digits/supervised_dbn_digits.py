@@ -150,6 +150,8 @@ class AbstractSupervisedDBN(BaseEstimator, ABC):
         X, y = check_X_y(X, y)
         # Both training modes use float32. Reject overflow before replacing the label mapping.
         X = check_array(X, dtype=np.float32)
+        if not pre_train:
+            self.unsupervised_dbn.validate_feature_count(X)
         y_encoded = self.label_encoder.fit_transform(y)
         self.classes_ = self.label_encoder.classes_
 
