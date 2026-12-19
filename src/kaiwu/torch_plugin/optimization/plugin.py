@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from math import ceil
+from math import ceil, isfinite
 
 import numpy as np
 import torch
@@ -14,6 +14,20 @@ from .qubo import solve_qubo
 Batch = tuple[torch.Tensor, torch.Tensor]
 LossFunction = Callable[[torch.Tensor, torch.Tensor], torch.Tensor]
 _CARDINALITY_PENALTY = 10.0
+
+
+def _gradients_are_finite(optimizer: torch.optim.Optimizer) -> bool:
+    """Check only gradients used by this optimizer, synchronizing once per device."""
+    checks: dict[torch.device, list[torch.Tensor]] = {}
+    for group in optimizer.param_groups:
+        for parameter in group["params"]:
+            grad = parameter.grad
+            if grad is None:
+                continue
+            if grad.is_sparse:
+                grad = grad.coalesce().values()
+            checks.setdefault(grad.device, []).append(torch.isfinite(grad).all())
+    return all(bool(torch.stack(flags).all()) for flags in checks.values())
 
 
 def _tensor_to_numpy(
@@ -266,6 +280,7 @@ class FeatureSelectionWrapper(nn.Module):
         Raises:
             ValueError: If ``data_loader`` yields no batches or ``loss_fn`` does
                 not return a scalar tensor.
+            FloatingPointError: If the loss or an optimizer gradient is not finite.
         """
         train_epochs = int(train_epochs)
         self.train()
@@ -281,9 +296,15 @@ class FeatureSelectionWrapper(nn.Module):
                 loss = loss_fn(self(input_batch), target_batch)
                 if loss.ndim != 0:
                     raise ValueError("loss_fn must return a scalar tensor")
+                batch_loss = float(loss.detach())
+                if not isfinite(batch_loss):
+                    raise FloatingPointError("fit_weights received a non-finite loss")
                 loss.backward()
+                if not _gradients_are_finite(optimizer):
+                    optimizer.zero_grad(set_to_none=True)
+                    raise FloatingPointError("fit_weights received a non-finite gradient")
                 optimizer.step()
-                total_loss += float(loss.detach())
+                total_loss += batch_loss
                 batch_count += 1
                 epoch_batches += 1
             if epoch_batches == 0:
