@@ -233,3 +233,18 @@ def test_invalid_aifs_options_raise_value_error() -> None:
         FeatureSelectionWrapper(nn.Identity(), feature_dim=3, ema_decay=1.0)
     with pytest.raises(ValueError, match="max_support_changes"):
         FeatureSelectionWrapper(nn.Identity(), feature_dim=3, max_support_changes=-1)
+
+
+def test_nonfinite_penalty_cannot_reach_the_qubo() -> None:
+    """Reject invalid objectives before a solver is selected."""
+    import pytest
+
+    for penalty in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ValueError, match="cardinality_penalty"):
+            FeatureSelectionWrapper(
+                nn.Identity(), feature_dim=3, cardinality_k=1, cardinality_penalty=penalty
+            )
+    selector = FeatureSelectionWrapper(
+        nn.Identity(), feature_dim=3, cardinality_k=1, cardinality_penalty=0.0
+    )
+    assert selector.cardinality_penalty == 0.0

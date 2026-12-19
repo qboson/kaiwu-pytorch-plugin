@@ -164,8 +164,8 @@ class FeatureSelectionWrapper(nn.Module):
     ) -> tuple[float, float | None, int | None]:
         """Validate optional AIFS update-stability parameters."""
         resolved_penalty = float(cardinality_penalty)
-        if resolved_penalty < 0.0:
-            raise ValueError("cardinality_penalty must be non-negative")
+        if not np.isfinite(resolved_penalty) or resolved_penalty < 0.0:
+            raise ValueError("cardinality_penalty must be finite and non-negative")
         resolved_ema = None if ema_decay is None else float(ema_decay)
         if resolved_ema is not None and not 0.0 <= resolved_ema < 1.0:
             raise ValueError("ema_decay must be in [0, 1)")
