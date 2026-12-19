@@ -119,6 +119,9 @@ python train_qvae_cell.py \
   --output-dir ./outputs_custom
 ```
 
+Pass `--batch-key donor --label-key cell_type` when a dataset stores the batch
+covariate and cell labels under those names in `adata.obs`.
+
 Use `--load-weights` with the matching model arguments, dataset and output directory
 to export representations and energies from `immune_kpp_qvae_best.pth`. This mode
 runs on the requested PyTorch device without creating a sampler or requiring a CIM
