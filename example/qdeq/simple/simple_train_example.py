@@ -11,6 +11,7 @@ The script keeps only the smallest useful training path:
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 import time
 
@@ -32,12 +33,21 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--data-path", type=Path, default=DEFAULT_DATA_PATH)
     parser.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
+    parser.add_argument("--horizon-report", type=Path, help="write held-out error per forecast hour")
     parser.add_argument("--sampler", choices=["sa", "anderson", "cim"], default="sa")
     parser.add_argument("--epochs", type=int, default=2)
     parser.add_argument("--max-train-batches", type=int, default=60)
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--seed", type=int, default=0)
-    return parser.parse_args()
+    args = parser.parse_args()
+    report = args.horizon_report
+    if report is not None and any(
+        report.resolve() == path.resolve()
+        or (report.exists() and path.exists() and report.samefile(path))
+        for path in (args.checkpoint, args.data_path)
+    ):
+        parser.error("--horizon-report must differ from the checkpoint and input data paths")
+    return args
 
 
 def main() -> None:
@@ -68,7 +78,15 @@ def main() -> None:
             f"backward steps {stats['backward_nstep']} | {time.perf_counter() - start:.0f}s"
         )
 
-    test = evaluate(model, loaders["test"])
+    if args.horizon_report is None:
+        test = evaluate(model, loaders["test"])
+    else:
+        test = evaluate(model, loaders["test"], by_horizon=True)
+        args.horizon_report.parent.mkdir(parents=True, exist_ok=True)
+        report = {"split": "test", "units": "standardized", "hours": test["by_horizon"]}
+        args.horizon_report.write_text(
+            json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+        )
     print(
         f"test mse {test['mse']:.4f} mae {test['mae']:.4f} "
         f"(mean forward steps {test['steps']:.1f})"
