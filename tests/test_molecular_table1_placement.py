@@ -14,7 +14,7 @@ pytest.importorskip("pandas")
 
 @pytest.fixture(params=["sqa", "cim_sa"])
 def evaluator(request, monkeypatch):
-    root = Path(__file__).resolve().parents[1] / "example" / "molecular_design"
+    root = Path(__file__).resolve().parents[1] / "example" / "rbm_molecular_design"
     monkeypatch.syspath_prepend(str(root / request.param))
     package = "qc_mol_design"
     previous = {
