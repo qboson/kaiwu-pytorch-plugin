@@ -139,6 +139,14 @@ After training, `RBMRunner.transform()` extracts hidden-layer features, which ar
 
 ---
 
+## Reusing the trained joint model
+
+Call `full = rbm.to_boltzmann_machine()` on a trained
+`RestrictedBoltzmannMachine` to use the full model's conditional sampler.
+`full.condition_sample(sampler, visible_batch)` clamps the visible prefix and
+returns joint samples. Cross-layer interactions and node biases are copied,
+so the full model can be fine-tuned independently.
+
 ## Summary
 
 - An RBM can be used as a fixed feature extractor after unsupervised pretraining.
