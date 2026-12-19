@@ -226,6 +226,13 @@ class FeatureSelectionWrapper(nn.Module):
         """
         resolved_mask = self.mask if mask is None else mask
         mask_view = self._mask_view(input_feature, resolved_mask)
+        if mask is None:
+            # Multiplying a discarded NaN or infinity by zero still produces NaN.
+            # Explicit continuous masks below need gradients even at zero.
+            if self.replacement is None:
+                return input_feature.masked_fill(mask_view == 0, 0)
+            replacement_view = self._mask_view(input_feature, self.replacement)
+            return torch.where(mask_view == 0, replacement_view, input_feature)
         if self.replacement is None:
             return input_feature * mask_view
         replacement_view = self._mask_view(input_feature, self.replacement)
