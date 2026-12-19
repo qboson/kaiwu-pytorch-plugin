@@ -122,12 +122,15 @@ def _readout(model, states):
     return (output.drive(states[-2]) + output.bias_vector()).argmax(dim=1)
 
 
+_SA_CUTOFF = 0.01
+
+
 def _sampler_config(iterations, seed, initial_temperature=10.0, alpha=0.9, size_limit=4):
     """Return the Kaiwu annealing settings for a run."""
     return {
         "initial_temperature": initial_temperature,
         "alpha": alpha,
-        "cutoff_temperature": 0.01,
+        "cutoff_temperature": _SA_CUTOFF,
         "iterations_per_t": iterations,
         "size_limit": size_limit,
         "rand_seed": seed,
@@ -206,6 +209,11 @@ def _parse_args() -> argparse.Namespace:
         value = getattr(args, name)
         if not math.isfinite(value) or value <= 0:
             parser.error(f"--{name.replace('_', '-')} must be finite and positive")
+    if args.evaluate is None:
+        if not 0 < args.sa_alpha < 1:
+            parser.error("--sa-alpha must be strictly between 0 and 1")
+        if not math.isfinite(args.sa_t0) or args.sa_t0 <= _SA_CUTOFF:
+            parser.error(f"--sa-t0 must be finite and greater than {_SA_CUTOFF}")
     if args.seed < 0 or args.split_seed < 0:
         parser.error("seeds must be nonnegative")
     return args
