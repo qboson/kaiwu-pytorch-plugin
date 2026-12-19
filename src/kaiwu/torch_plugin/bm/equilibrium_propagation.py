@@ -162,6 +162,28 @@ class EPConv2d(nn.Module):
         return self.bias.repeat_interleave(positions)
 
 
+_EP_LINEAR_DRIVE = EPLinear.drive
+_EP_CONV_DRIVE = EPConv2d.drive
+
+
+def _ising_first_drive(layer: nn.Module, previous: torch.Tensor) -> torch.Tensor:
+    """Compute native first-layer fields without low-precision accumulation."""
+    drive = layer.drive
+    implementation = getattr(drive, "__func__", None)
+    if implementation not in (_EP_LINEAR_DRIVE, _EP_CONV_DRIVE):
+        return drive(previous.to(layer.weight.dtype))
+    dtype = (torch.float32 if layer.weight.dtype in (torch.float16, torch.bfloat16)
+             else layer.weight.dtype)
+    with torch.autocast(device_type=previous.device.type, enabled=False):
+        previous = previous.to(dtype)
+        weight = layer.weight.to(dtype)
+        if implementation is _EP_LINEAR_DRIVE:
+            return previous @ weight
+        images = previous.reshape(-1, *layer.in_shape)
+        output = F.conv2d(images, weight, stride=layer.stride, padding=layer.padding)
+        return output.reshape(images.shape[0], layer.out_features)
+
+
 class EquilibriumPropagation(nn.Module):
     """Equilibrium-propagation network built from a stack of layers.
 
@@ -275,6 +297,11 @@ class EquilibriumPropagation(nn.Module):
         on ``s``. Columns follow layer order, with each convolutional block
         flattened in channel, height, width order.
 
+        For the built-in linear and convolutional first layers, the input
+        drive is computed with autocast disabled and FP16/BF16 operands
+        promoted to FP32. Rounding the drive before applying the bias and
+        nudging term can reverse the sign of a small local field.
+
         Args:
             inputs: One clamped input of shape ``(n_in,)``.
             target: ``+-1`` output target of shape
@@ -301,7 +328,7 @@ class EquilibriumPropagation(nn.Module):
                 cols = slice(starts[index], starts[index + 1])
                 field = layer.bias_vector().detach().to(torch.float64)
                 if index == 0:
-                    drive = layer.drive(inputs.reshape(1, -1).to(layer.weight.dtype))
+                    drive = _ising_first_drive(layer, inputs.reshape(1, -1))
                     field = field + drive.reshape(-1).to(torch.float64)
                 else:
                     # Symmetry counts each coupling twice in the quadratic form.
@@ -359,7 +386,9 @@ class EquilibriumPropagation(nn.Module):
             ).to(device=device, dtype=dtype)
             fields = (0.5 * base_bias).unsqueeze(0).expand(inputs.shape[0], -1).clone()
             first = self.layers[0]
-            drives = first.drive(inputs.to(device=device, dtype=dtype)).detach()
+            drives = _ising_first_drive(first, inputs.to(device=device)).detach()
+            # Keep promoted drives intact through bias and target cancellation.
+            fields = fields.to(torch.promote_types(fields.dtype, drives.dtype))
             fields[:, : first.out_features].add_(drives, alpha=0.5)
             if self.output_penalty > 0.0:
                 classes = self.layer_sizes[-1]
@@ -383,12 +412,13 @@ class EquilibriumPropagation(nn.Module):
     ) -> torch.Tensor:
         """Decode the auxiliary gauge and rank batch candidate pools on device."""
         with torch.no_grad():
+            state_dtype = self.layers[0].weight.dtype
             if counts is None:
                 raw_tensor = torch.as_tensor(
                     raw, dtype=torch.int8, device=fields.device
                 )
                 candidates = (raw_tensor[..., :-1] * raw_tensor[..., -1:]).to(
-                    fields.dtype
+                    state_dtype
                 )
                 batch, k, width = candidates.shape
                 if k == 1:
@@ -402,7 +432,7 @@ class EquilibriumPropagation(nn.Module):
                 raw_tensor = torch.as_tensor(
                     all_raw, dtype=torch.int8, device=fields.device
                 )
-                flat = (raw_tensor[:, :-1] * raw_tensor[:, -1:]).to(fields.dtype)
+                flat = (raw_tensor[:, :-1] * raw_tensor[:, -1:]).to(state_dtype)
                 row_idx = torch.as_tensor(
                     np.repeat(np.arange(len(counts)), counts), device=fields.device
                 )
