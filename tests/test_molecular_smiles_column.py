@@ -12,7 +12,7 @@ pytest.importorskip("rdkit")
 
 @pytest.fixture(params=["sqa", "cim_sa"])
 def molecular_loader(request, monkeypatch):
-    root = Path.cwd() / "example" / "molecular_design" / request.param
+    root = Path.cwd() / "example" / "rbm_molecular_design" / request.param
     monkeypatch.syspath_prepend(str(root))
     spec = importlib.util.spec_from_file_location(
         f"{request.param}_data_loader", root / "qc_mol_design" / "data" / "loader.py"

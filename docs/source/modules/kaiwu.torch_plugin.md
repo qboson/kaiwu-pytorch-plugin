@@ -9,7 +9,10 @@
    :show-inheritance:
 ```
 
-## MAIFS QUBO and SDK energy conventions
+## AIFS QUBO and SDK energy conventions
+
+Alternating Ising Feature Selection (AIFS) provides a feature-selection
+wrapper for PyTorch models.
 
 `QuadraticLinearSolver.solve(Q, l)` represents the binary objective
 `0.5 * x.T @ Q @ x + l @ x`. Its public
@@ -19,7 +22,7 @@ spin objective `s.T @ M @ s` equals the QUBO objective up to an additive constan
 where `x = (s[:-1] * s[-1] + 1) / 2`. Both global spin gauges encode the same
 binary state. The local-search backend minimizes this positive objective.
 
-Kaiwu SDK 1.3.1 evaluates its Hamiltonian as `-s.T @ J @ s`. MAIFS therefore
+Kaiwu SDK 1.3.1 evaluates its Hamiltonian as `-s.T @ J @ s`. AIFS therefore
 submits `J = -(M + M.T) / 2` to SA and CIM. This preserves the QUBO energy
 differences and supplies the symmetric matrix required by SA's single-spin
 energy updates. CIM receives this conversion before precision adaptation and
@@ -27,10 +30,10 @@ variable splitting, so splitting penalties retain their intended sign.
 Precision settings still control quantization; the conversion does not make a
 heuristic solver exact.
 
-## MAIFS CIM Checkpoint Records
+## AIFS CIM Checkpoint Records
 
 `FeatureSelectionWrapper` accepts CIM checkpoint options through
-`solver_kwargs`; the same options are accepted by `maifs.qubo.solve_qubo`.
+`solver_kwargs`; the same options are accepted by `kaiwu.torch_plugin.aifs.qubo.solve_qubo`.
 For example, retain the records of a feature-selection job with:
 
 ```python
@@ -57,5 +60,5 @@ spin validation remove only the current job directory. Set
 solving, restoration or validation fails, including a restored solution with
 invalid spins, the job's records remain available for inspection under either
 setting. The prior SDK `CheckpointManager.save_dir` setting is restored after
-success or failure. MAIFS CIM calls in the same process serialize SDK optimizer
+success or failure. AIFS CIM calls in the same process serialize SDK optimizer
 execution to keep this process-wide directory setting scoped to the current job.
