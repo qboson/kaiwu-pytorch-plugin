@@ -74,3 +74,30 @@ def test_failed_batches_do_not_contribute_to_next_qubo(monkeypatch, warm):
     reference.update_mask(initial, nn.MSELoss())
     for actual, expected in zip(recorded[-2], recorded[-1]):
         np.testing.assert_allclose(actual, expected)
+
+
+def test_retry_scheduled_mask_without_repeating_weight_step():
+    """A failure at epoch end must allow retrying just the scheduled mask."""
+    reference = make_selector(0.5)
+    retried = make_selector(0.5)
+    inputs = torch.ones(1, 2)
+    initial = [(inputs, torch.ones(1, 1))]
+    batch = [(inputs, torch.tensor([[-2.0]]))]
+    loss = nn.MSELoss()
+    for selector in (reference, retried):
+        selector.mask_update_epochs = 1
+        selector.update_mask(initial, loss)
+    control = torch.optim.Adam(reference.parameters(), lr=0.01)
+    optimizer = torch.optim.Adam(retried.parameters(), lr=0.01)
+    reference.fit_weights(batch, loss, control)
+    retried.solver_kwargs["max_iter"] = 0
+    with pytest.raises(ValueError, match="max_iter"):
+        retried.fit_weights(batch, loss, optimizer)
+    torch.testing.assert_close(retried.model.state_dict(), reference.model.state_dict())
+    del retried.solver_kwargs["max_iter"]
+    retried.update_mask(batch, loss)
+    np.testing.assert_array_equal(retried.get_support(), reference.get_support())
+    for selector, opt in [(reference, control), (retried, optimizer)]:
+        selector.fit_weights(initial, loss, opt)
+    torch.testing.assert_close(retried.state_dict(), reference.state_dict())
+    torch.testing.assert_close(optimizer.state_dict(), control.state_dict())
