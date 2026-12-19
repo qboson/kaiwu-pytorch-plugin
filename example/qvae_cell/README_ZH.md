@@ -1,6 +1,20 @@
-﻿# KPP QVAE 单细胞表征学习
+# KPP QVAE 单细胞表征学习
+
+[English](README.md)
 
 本目录提供一个基于 `kaiwu-pytorch-plugin` 的 QVAE 单细胞表征学习实现。流程包括读取单细胞表达矩阵、训练 QVAE、提取低维表征、计算 UMAP、分析能量分布，并用细胞类型标签评估聚类质量。
+
+## 论文中的单细胞基准结果
+
+研究使用 CIM 对 QBM-VAE 的玻尔兹曼先验进行采样，并在六个数据集、合计超过一百万个细胞上评估模型。作者报告，衡量潜在表示能否保留生物拓扑结构的 scGraph 得分在其中五个数据集上提高了 20%–30%，免疫细胞数据集是例外。
+
+![论文图 3e：QBM-VAE 与对照方法在六个数据集上的 scGraph 得分](scgraph-benchmark.png)
+
+在免疫细胞数据集上，QBM-VAE 的红系分化轨迹保留得分为 0.995，scVI 为 0.993。下图三行从上至下分别按拟时序、细胞类型和批次着色。
+
+![论文图 4d：红系分化轨迹在整合前、scVI 整合后及 QBM-VAE 整合后的对比](erythroid-trajectory.png)
+
+图片出自 *Quantum-Boosted High-Fidelity Deep Learning* 图 3e、4d。[论文原文](https://arxiv.org/pdf/2508.11190)
 
 ## 数据
 示例使用数据可以在https://www.kaggle.com/datasets/redwoodz/immune-data下载
@@ -111,7 +125,7 @@ model_epoch*.pth                  # 按 --checkpoint-every 保存的中间权重
 X_qvae.npy                        # QVAE 表征矩阵
 immune_kpp_qvae.h5ad              # 写入 X_qvae 和 QVAE_Energy 的 AnnData
 training_history.csv              # 训练指标
-training_curves.png               # loss / reconstruction / KL 曲线
+training_curves.png               # loss / reconstruction / KL gradient surrogate 曲线
 qvae_umap_labels_batches.png      # cell type 和 batch UMAP
 qvae_energy_umap.png              # energy UMAP
 qvae_energy_by_celltype.png       # cell type energy 分布
@@ -193,3 +207,5 @@ python evaluate_benchmark.py \
 --lr              默认 1e-4
 --rbm-lr          默认 1e-3
 ```
+
+历史日志键 `kl` 与 `neg_elbo` 分别保存 KL 梯度替代项与训练目标。它们为兼容 CSV 而保留，都不是归一化的 KL/ELBO 估计；早停选择的是该训练目标，而非归一化似然。

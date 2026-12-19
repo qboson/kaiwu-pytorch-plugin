@@ -189,8 +189,9 @@ Key training details:
 - Loss: energy objective mean, backpropagated through the reranker
 
 For FP16 or BF16 scores, `objective()` promotes each low-precision energy
-to FP32 before applying softplus and adding the two loss terms. This keeps
-a large per-example loss from overflowing FP16 before the batch mean.
+to FP32 before averaging candidates, applying softplus and adding the two
+loss terms. This preserves intermediate means between adjacent scores and
+prevents large per-example losses from overflowing FP16 before the batch mean.
 FP64 energies retain their precision. The detached energy diagnostics keep
 their original dtypes.
 

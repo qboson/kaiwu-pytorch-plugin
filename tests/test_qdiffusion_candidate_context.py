@@ -261,3 +261,21 @@ def test_energy_objective_preserves_large_finite_losses_and_gradients(coupled, d
     assert loss.item() == 1.5 * scale
     loss.backward()
     torch.testing.assert_close(energy.scale.grad, torch.tensor(1.5, dtype=dtype))
+
+
+@pytest.mark.parametrize("dtype,spacing", [(torch.float16, 32), (torch.bfloat16, 256)])
+def test_candidate_mean_preserves_halfway_values(monkeypatch, dtype, spacing):
+    """Adjacent finite scores can have a mean outside the source precision."""
+    generator, _, _ = make_generator(
+        num_diffusion_timesteps=1, num_candidates=2, use_coupled_sampling=False
+    )
+    scores = torch.tensor([[-40960, -40960 - spacing]], dtype=dtype, requires_grad=True)
+    monkeypatch.setattr(generator, "_score_candidates", lambda *_: scores)
+    outputs = generator.objective({"targets": torch.tensor([[1, 6, 2]])})
+    positive = nn.functional.softplus(outputs["positive_energy_mean"])
+    objective = outputs["energy_objective"]
+    expected = positive.new_tensor(40960 + spacing / 2)
+    torch.testing.assert_close(objective.squeeze() - positive, expected)
+    assert outputs["negative_energy_mean"].dtype == dtype
+    objective.sum().backward()
+    torch.testing.assert_close(scores.grad, torch.full_like(scores, -0.5))
