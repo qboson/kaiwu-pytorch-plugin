@@ -22,6 +22,7 @@ from .._kaiwu_compat import normalize_task_mode
 AVAILABLE_SOLVERS = (
     "local_search",
     "sa",
+    "split_sa",
     "kaiwu_cim",
 )
 
@@ -427,17 +428,11 @@ def _as_qubo_terms(
     """Normalize the quadratic and linear terms of the binary objective."""
     quadratic_matrix = np.asarray(quadratic_matrix, dtype=float)
     linear_vector = np.asarray(linear_vector, dtype=float)
-    if quadratic_matrix.ndim != 2 or (
-        quadratic_matrix.shape[0] != quadratic_matrix.shape[1]
-    ):
+    if quadratic_matrix.ndim != 2 or quadratic_matrix.shape[0] != quadratic_matrix.shape[1]:
         raise ValueError("quadratic_matrix must be a square matrix")
     if linear_vector.shape != (quadratic_matrix.shape[0],):
-        raise ValueError(
-            "linear_vector must be a vector with length matching quadratic_matrix"
-        )
-    if not np.all(np.isfinite(quadratic_matrix)) or not np.all(
-        np.isfinite(linear_vector)
-    ):
+        raise ValueError("linear_vector must be a vector with length matching quadratic_matrix")
+    if not np.isfinite(quadratic_matrix).all() or not np.isfinite(linear_vector).all():
         raise ValueError(
             "quadratic_matrix and linear_vector must contain only finite values"
         )
@@ -652,6 +647,70 @@ def _solve_ising_sa(
     return np.asarray(result, dtype=int)
 
 
+def _solve_ising_split_sa(
+    ising_matrix: np.ndarray,
+    target_precision: int = DEFAULT_CIM_TARGET_PRECISION,
+    max_bits: int | None = DEFAULT_CIM_MAX_BITS,
+    max_precision: int = DEFAULT_CIM_MAX_PRECISION,
+    precision_step: int = DEFAULT_CIM_PRECISION_STEP,
+    vote: bool = True,
+    random_state: int = 0,
+    **optimizer_kwargs: object,
+) -> np.ndarray:
+    """Split an Ising problem and solve it with Kaiwu simulated annealing.
+
+    Args:
+        ising_matrix: Square Ising objective with one auxiliary spin.
+        target_precision: Target precision after variable splitting.
+        max_bits: Maximum number of variables after splitting.
+        max_precision: Maximum source precision to try.
+        precision_step: Step size for the coarse precision search.
+        vote: Whether to use voting when restoring split variables.
+        random_state: Seed applied to NumPy before invoking the solver.
+        **optimizer_kwargs: Keyword arguments for the Kaiwu optimizer.
+
+    Returns:
+        The lowest-energy restored spin solution as a single-row array.
+
+    Raises:
+        ValueError: If the Ising objective contains non-finite values or the
+            precision settings are invalid.
+        RuntimeError: If no feasible split or solver solution is found.
+    """
+    if not np.all(np.isfinite(ising_matrix)):
+        raise ValueError("ising_matrix must contain only finite values")
+
+    explorer = PrecisionSplitExplorer(
+        target_precision=target_precision,
+        max_bits=max_bits,
+        max_precision=max_precision,
+        precision_step=precision_step,
+    )
+    plan = explorer.search(_to_kaiwu_ising_matrix(ising_matrix))
+    submit_matrix = np.asarray(np.round(plan.split_matrix), dtype=int)
+
+    resolved_kwargs = {"size_limit": 1}
+    resolved_kwargs.update(optimizer_kwargs)
+    resolved_kwargs.pop("max_iter", None)
+    optimizer = kw.classical.SimulatedAnnealingOptimizer(**resolved_kwargs)
+
+    np.random.seed(int(random_state))
+    result = optimizer.solve(submit_matrix)
+    if result is None:
+        raise RuntimeError("SimulatedAnnealingOptimizer did not return a solution.")
+    solutions = np.asarray(result, dtype=int)
+    solutions = solutions.reshape(1, -1) if solutions.ndim == 1 else solutions
+    if solutions.shape[0] == 0:
+        raise RuntimeError("SimulatedAnnealingOptimizer returned no solutions.")
+
+    restored = [
+        np.asarray(explorer.restore_solution(row, vote=vote), dtype=int)
+        for row in solutions
+    ]
+    best = min(restored, key=lambda spins: float(spins @ ising_matrix @ spins))
+    return best.reshape(1, -1)
+
+
 def _solve_ising_kaiwu_cim(
     ising_matrix: np.ndarray,
     target_precision: int = DEFAULT_CIM_TARGET_PRECISION,
@@ -801,8 +860,9 @@ def _solve_qubo_with_callback(
     size = linear_vector.size
     initial_state = _as_binary_state(initial_state, size, "initial_state")
     try:
-        result = solver(quadratic_matrix.copy(), linear_vector.copy(), initial_state,
-                        **solver_kwargs)
+        result = solver(
+            quadratic_matrix.copy(), linear_vector.copy(), initial_state, **solver_kwargs
+        )
     except (ImportError, ValueError):
         raise
     except Exception as exc:
@@ -874,6 +934,25 @@ def solve_qubo(
                 max_iter=max_iter,
                 random_state=random_state,
                 **sa_kwargs,
+            )
+        elif solver_name == "split_sa":
+            split_kwargs = dict(solver_kwargs)
+            max_bits = split_kwargs.pop("max_bits", DEFAULT_CIM_MAX_BITS)
+            spin_solutions = _solve_ising_split_sa(
+                ising_matrix,
+                target_precision=int(
+                    split_kwargs.pop("target_precision", DEFAULT_CIM_TARGET_PRECISION)
+                ),
+                max_bits=None if max_bits is None else int(max_bits),
+                max_precision=int(
+                    split_kwargs.pop("max_precision", DEFAULT_CIM_MAX_PRECISION)
+                ),
+                precision_step=int(
+                    split_kwargs.pop("precision_step", DEFAULT_CIM_PRECISION_STEP)
+                ),
+                vote=bool(split_kwargs.pop("vote", True)),
+                random_state=int(split_kwargs.pop("random_state", 0)),
+                **split_kwargs,
             )
         elif solver_name == "kaiwu_cim":
             max_bits = solver_kwargs.get("max_bits", DEFAULT_CIM_MAX_BITS)
