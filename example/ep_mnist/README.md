@@ -81,6 +81,11 @@ Always use a new output directory. Each epoch saves `checkpoint.pt` and
 configuration and sampler settings, takes the device from the command line,
 and writes `evaluation.json`. Checkpoints support evaluation, not training resume.
 
+Use `--nudging centered` to train with equal positive and negative output
+nudges. The update uses the energy difference between those equilibria divided
+by twice beta. The default remains `--nudging one-sided`. Accuracy in either
+mode is evaluated with the free phase.
+
 ## Reference results
 
 Kaiwu SA results on the official 10,000-image MNIST test set:

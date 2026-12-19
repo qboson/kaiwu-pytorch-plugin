@@ -67,6 +67,9 @@ python example/ep_mnist/train_mnist.py --device cuda --data-dir data --evaluate 
 评估恢复模型配置和采样设置，设备由当前命令指定，输出 `evaluation.json`。
 checkpoint 支持跨设备评估，不支持断点续训。
 
+可使用 `--nudging centered` 启用对称扰动训练。更新使用正负扰动平衡态的能量差除以
+两倍 beta。默认使用 `--nudging one-sided`；两种模式都使用自由相位评估准确率。
+
 ## 参考结果
 
 Kaiwu SA 在 MNIST 官方 10,000 张测试图像上的结果如下。
