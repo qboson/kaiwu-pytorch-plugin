@@ -11,14 +11,77 @@ a QVAE with a Boltzmann machine prior.
 
 import abc
 import logging
+import math
+import numbers
 
 import torch
 from torch import nn
 import torch.nn.functional as F
 
-from .qvae_dist_util import MixtureGeneric, FactorialBernoulliUtil
+from .qvae_dist_util import (
+    FactorialBernoulliUtil,
+    MixtureGeneric,
+    validate_smoothing_beta,
+)
 
 logger = logging.getLogger(__name__)
+
+_SUPPORTED_LOSS_TYPES = ("bernoulli", "mse")
+
+
+def _is_real_numeric_tensor(tensor):
+    """Return True if ``tensor`` has a real floating or integer dtype."""
+    return not (tensor.dtype == torch.bool or tensor.is_complex()) and (
+        tensor.is_floating_point()
+        or tensor.dtype
+        in (torch.uint8, torch.int8, torch.int16, torch.int32, torch.int64)
+    )
+
+
+def _validate_positive_int(value, name):
+    """Validate that ``value`` is a strictly positive integer scalar."""
+    if isinstance(value, bool) or not isinstance(value, numbers.Integral):
+        raise TypeError(
+            f"{name} must be a positive integer, got {type(value).__name__}."
+        )
+    int_value = int(value)
+    if int_value <= 0:
+        raise ValueError(f"{name} must be > 0, got {int_value}.")
+    return int_value
+
+
+def _validate_non_negative_real(value, name):
+    """Validate that ``value`` is a finite non-negative real scalar."""
+    if isinstance(value, bool):
+        raise TypeError(
+            f"{name} must be a finite non-negative real scalar, not bool."
+        )
+    if isinstance(value, torch.Tensor):
+        if not _is_real_numeric_tensor(value):
+            raise TypeError(
+                f"{name} must be a real numeric scalar tensor, got dtype {value.dtype}."
+            )
+        if value.ndim != 0:
+            raise ValueError(
+                f"{name} must be a scalar tensor, got shape {tuple(value.shape)}."
+            )
+        float_value = float(value.item())
+    elif isinstance(value, numbers.Real):
+        float_value = float(value)
+    else:
+        raise TypeError(
+            f"{name} must be a finite non-negative real scalar, got {type(value).__name__}."
+        )
+    if not math.isfinite(float_value) or float_value < 0.0:
+        raise ValueError(f"{name} must be finite and >= 0, got {value!r}.")
+    return float_value
+
+
+def _validate_loss_type(loss_type):
+    """Validate that ``loss_type`` is one of the supported QVAE loss types."""
+    if not isinstance(loss_type, str) or loss_type not in _SUPPORTED_LOSS_TYPES:
+        raise ValueError(f"Unsupported loss type: {loss_type}")
+    return loss_type
 
 
 # Base Class for all AutoEncoder models
@@ -40,29 +103,36 @@ class AutoEncoderBase(nn.Module):
     ):
         super().__init__(**kwargs)
 
-        # Validate and normalize input dimension
+        # Validate and normalize input dimension without relying on assert
         if isinstance(input_dimension, list):
-            assert (
-                len(input_dimension) > 0
-            ), "Input dimension not defined, needed for model structure"
+            if len(input_dimension) == 0:
+                raise ValueError("Input dimension list must not be empty.")
+            normalized_dims = [
+                _validate_positive_int(dim, "input_dimension")
+                for dim in input_dimension
+            ]
         else:
-            assert (
-                input_dimension > 0
-            ), "Input dimension not defined, needed for model structure"
-            input_dimension = [input_dimension]  # wrap in list for consistent handling
+            normalized_dims = [
+                _validate_positive_int(input_dimension, "input_dimension")
+            ]
 
-        assert config is not None, "Config not defined"
-        assert (
-            config.num_latent_units is not None and config.num_latent_units > 0
-        ), "Latent dimension must be >0"
-        assert hasattr(
-            config, "loss_type"
-        ), "Config must contain loss_type (e.g., 'bernoulli' or 'mse')"
+        if config is None:
+            raise ValueError("Config must not be None.")
+        if not hasattr(config, "num_latent_units"):
+            raise ValueError("Config must define num_latent_units.")
+        latent_dimensions = _validate_positive_int(
+            config.num_latent_units, "config.num_latent_units"
+        )
+        if not hasattr(config, "loss_type"):
+            raise ValueError(
+                "Config must contain loss_type (e.g., 'bernoulli' or 'mse')."
+            )
+        _validate_loss_type(config.loss_type)
 
         self._model_type = None
         self.config = config
-        self._latent_dimensions = config.num_latent_units
-        self._input_dimension = input_dimension[0]  # single input dimension
+        self._latent_dimensions = latent_dimensions
+        self._input_dimension = normalized_dims[0]  # single input dimension
         self._activation_fct = activation_fct
         # Extra state persists the optional mean, including its unset state.
         self.register_buffer("_dataset_mean", None, persistent=False)
@@ -82,6 +152,37 @@ class AutoEncoderBase(nn.Module):
         """Forward pass. Must be implemented in subclasses."""
         raise NotImplementedError
 
+    def _validate_feature_mean(self, mean, name="Dataset mean"):
+        """Validate a scalar or 1-D per-feature mean tensor with finite values."""
+        if isinstance(mean, bool):
+            raise TypeError(
+                f"{name} must be a real numeric scalar or 1-D tensor, not bool."
+            )
+        if isinstance(mean, torch.Tensor):
+            tensor = mean.detach().clone()
+        else:
+            try:
+                tensor = torch.as_tensor(mean).detach().clone()
+            except (TypeError, ValueError, RuntimeError) as exc:
+                raise TypeError(
+                    f"{name} must be convertible to a real numeric tensor."
+                ) from exc
+
+        if not _is_real_numeric_tensor(tensor):
+            raise TypeError(
+                f"{name} must contain real numeric values, got dtype {tensor.dtype}."
+            )
+        if tensor.ndim > 1 or (
+            tensor.ndim == 1 and tensor.shape[0] not in (1, self._input_dimension)
+        ):
+            raise ValueError(
+                f"{name} must be a scalar or 1-D tensor of length 1 or "
+                f"{self._input_dimension}, got shape {tuple(tensor.shape)}."
+            )
+        if not bool(torch.isfinite(tensor).all().item()):
+            raise ValueError(f"{name} must contain only finite values.")
+        return tensor
+
     def set_dataset_mean(self, mean):
         """
         Set nontrainable dataset statistics for encoder centering.
@@ -90,9 +191,14 @@ class AutoEncoderBase(nn.Module):
             mean (torch.Tensor or scalar): Mean of the training data. ``None``
                 disables centering. The mean is included in model checkpoints.
         """
+        validated_mean = (
+            None
+            if mean is None
+            else self._validate_feature_mean(mean, "Dataset mean")
+        )
         self.register_buffer(
             "_dataset_mean",
-            None if mean is None else torch.as_tensor(mean).detach().clone(),
+            validated_mean,
             persistent=False,
         )
 
@@ -106,7 +212,15 @@ class AutoEncoderBase(nn.Module):
         """Restore the mean; an empty tensor represents disabled centering."""
         if not isinstance(state, torch.Tensor):
             raise TypeError("Dataset-mean checkpoint state must be a tensor")
-        self.set_dataset_mean(None if state.numel() == 0 else state)
+        if state.numel() == 0:
+            if state.ndim != 1:
+                raise ValueError(
+                    "Empty dataset-mean checkpoint state must be 1-D with shape (0,), "
+                    f"got shape {tuple(state.shape)}."
+                )
+            self.set_dataset_mean(None)
+            return
+        self.set_dataset_mean(state)
 
     def _load_from_state_dict(
         self, state_dict, prefix, local_metadata, strict,
@@ -172,9 +286,17 @@ class QVAE(AutoEncoderBase):
         self.sampler_type = sampler_type or getattr(self.config, "sampler_type", "sa")
 
         # Parameters from config
+        for attr in ("dist_beta", "kl_beta", "weight_decay"):
+            if not hasattr(self.config, attr):
+                raise ValueError(f"Config must define {attr}.")
+        validate_smoothing_beta(self.config.dist_beta)
         self.dist_beta = self.config.dist_beta
-        self.kl_beta = self.config.kl_beta
-        self.weight_decay = self.config.weight_decay
+        self.kl_beta = _validate_non_negative_real(
+            self.config.kl_beta, "config.kl_beta"
+        )
+        self.weight_decay = _validate_non_negative_real(
+            self.config.weight_decay, "config.weight_decay"
+        )
 
         # Explicitly supplied components take precedence over subclass factories.
         self.encoder = encoder
@@ -245,18 +367,20 @@ class QVAE(AutoEncoderBase):
     # -------- Public methods --------
     def set_train_bias(self, mean):
         """Compute train bias from dataset mean for Bernoulli reconstruction."""
-        mean = torch.as_tensor(
-            mean,
+        if mean is None:
+            raise TypeError("Dataset mean for train bias must not be None.")
+        validated_mean = self._validate_feature_mean(mean, "Dataset mean")
+        mean_tensor = validated_mean.to(
             dtype=self._train_bias.dtype,
             device=self._train_bias.device,
         )
-        if mean.numel() == 1:
-            mean = mean.expand(self._input_dimension)
-        elif mean.numel() != self._input_dimension:
+        if not bool(torch.isfinite(mean_tensor).all().item()):
             raise ValueError(
-                "Dataset mean must be a scalar or match the input dimension."
+                "Dataset mean overflows to a non-finite value in train bias precision."
             )
-        clipped_mean = torch.clamp(mean.reshape(-1), 0.001, 0.999).detach()
+        if mean_tensor.numel() == 1:
+            mean_tensor = mean_tensor.reshape(()).expand(self._input_dimension)
+        clipped_mean = torch.clamp(mean_tensor, 0.001, 0.999).detach()
         self._train_bias.copy_(-torch.log(1 / clipped_mean - 1))
 
     def forward(self, x):
@@ -287,7 +411,7 @@ class QVAE(AutoEncoderBase):
             raise ValueError(f"Unsupported loss type: {self.config.loss_type}")
 
         q = self.encoder(encoder_x)  # encoder must implement forward
-        posterior, zeta = self.posterior(q, self.config.dist_beta)
+        posterior, zeta = self.posterior(q, self.dist_beta)
 
         recon_x = self.decoder(zeta)  # decoder must implement forward
 
@@ -296,6 +420,75 @@ class QVAE(AutoEncoderBase):
             recon_x = recon_x + self._train_bias
 
         return recon_x, posterior, q, zeta
+
+    def _validate_latent_logits(self, q_logits, name="q_logits"):
+        """Validate a 2-D non-empty latent logit tensor."""
+        if not isinstance(q_logits, torch.Tensor):
+            raise TypeError(
+                f"{name} must be a torch.Tensor, got {type(q_logits).__name__}."
+            )
+        if not _is_real_numeric_tensor(q_logits):
+            raise TypeError(
+                f"{name} must be a real numeric tensor, got dtype {q_logits.dtype}."
+            )
+        if q_logits.ndim != 2:
+            raise ValueError(
+                f"{name} must be a 2-D tensor of shape "
+                f"(batch_size, {self._latent_dimensions}), got shape {tuple(q_logits.shape)}."
+            )
+        if q_logits.size(0) == 0:
+            raise ValueError(f"{name} must have a non-empty batch dimension.")
+        if q_logits.size(1) != self._latent_dimensions:
+            raise ValueError(
+                f"{name} latent dimension must match {self._latent_dimensions}, "
+                f"got {q_logits.size(1)}."
+            )
+        return q_logits
+
+    def _validate_loss_inputs(self, x, recon_x, posterior):
+        """Validate batch/feature shapes for ``QVAE.loss`` and return flattened ``x``."""
+        if not isinstance(x, torch.Tensor):
+            raise TypeError(f"x must be a torch.Tensor, got {type(x).__name__}.")
+        if not isinstance(recon_x, torch.Tensor):
+            raise TypeError(
+                f"recon_x must be a torch.Tensor, got {type(recon_x).__name__}."
+            )
+        if x.ndim < 2:
+            raise ValueError(
+                f"x must have at least 2 dimensions (batch_size, ...), "
+                f"got shape {tuple(x.shape)}."
+            )
+        batch_size = x.size(0)
+        if batch_size == 0:
+            raise ValueError("x must have a non-empty batch dimension.")
+        if math.prod(x.shape[1:]) != self._input_dimension:
+            raise ValueError(
+                f"x feature count must match input_dimension {self._input_dimension}, "
+                f"got shape {tuple(x.shape)}."
+            )
+        expected_recon_shape = (batch_size, self._input_dimension)
+        if recon_x.ndim != 2 or tuple(recon_x.shape) != expected_recon_shape:
+            raise ValueError(
+                f"recon_x must have shape {expected_recon_shape}, "
+                f"got {tuple(recon_x.shape)}."
+            )
+        if (
+            posterior is None
+            or not hasattr(posterior, "logit_mu")
+            or not callable(getattr(posterior, "entropy", None))
+        ):
+            raise TypeError(
+                "posterior must provide a logit_mu tensor and an entropy() method."
+            )
+        logit_mu = self._validate_latent_logits(
+            posterior.logit_mu, "posterior.logit_mu"
+        )
+        if logit_mu.size(0) != batch_size:
+            raise ValueError(
+                f"posterior batch size ({logit_mu.size(0)}) must match "
+                f"x batch size ({batch_size})."
+            )
+        return x.reshape(batch_size, self._input_dimension)
 
     def loss(self, x, recon_x, posterior):
         """Compute reconstruction + weighted KL gradient surrogate + weight decay.
@@ -311,29 +504,31 @@ class QVAE(AutoEncoderBase):
             x (torch.Tensor): Input tensor (batch_size, input_dim).
             recon_x (torch.Tensor): Reconstructed logits (batch_size, input_dim).
             posterior (MixtureGeneric): Posterior distribution object.
-            q (torch.Tensor): Encoder logits (batch_size, latent_dim).
-            zeta (torch.Tensor): Latent sample (batch_size, latent_dim).
 
         Returns:
             torch.Tensor: Total loss scalar.
 
         Raises:
-            ValueError: If loss_type is not supported.
+            TypeError: If tensor/posterior inputs or scalar weights have invalid types.
+            ValueError: If loss_type is unsupported, weights are invalid, or batch/feature
+                shapes are empty or mismatched.
         """
-        if self.config.loss_type == "mse":
+        loss_type = _validate_loss_type(self.config.loss_type)
+        kl_beta = _validate_non_negative_real(self.kl_beta, "kl_beta")
+        x_flat = self._validate_loss_inputs(x, recon_x, posterior)
+
+        if loss_type == "mse":
             recon_loss = F.mse_loss(
-                recon_x, x.view(-1, self._input_dimension), reduction="sum"
-            ) / x.size(0)
-        elif self.config.loss_type == "bernoulli":  # bernoulli
+                recon_x, x_flat, reduction="sum"
+            ) / x_flat.size(0)
+        else:  # bernoulli
             # recon_loss = F.binary_cross_entropy_with_logits(
             #     recon_x,
             #     x.view(-1, self._input_dimension),
             #     reduction='sum'
             # ) / x.size(0)
             output_dist = FactorialBernoulliUtil(recon_x)
-            recon_loss = -output_dist.log_prob_per_var(x).sum(dim=1).mean()
-        else:
-            raise ValueError(f"Unsupported loss type: {self.config.loss_type}")
+            recon_loss = -output_dist.log_prob_per_var(x_flat).sum(dim=1).mean()
 
         # KL gradient surrogate; its scalar value is not a normalized divergence.
         kl_loss = self._kl_dist_from(posterior).mean()
@@ -342,7 +537,7 @@ class QVAE(AutoEncoderBase):
         wd_loss = self._weight_decay_loss()
 
         # Total loss
-        total_loss = recon_loss + self.kl_beta * kl_loss + wd_loss
+        total_loss = recon_loss + kl_beta * kl_loss + wd_loss
         self.last_recon_loss = recon_loss.detach()
         self.last_kl_loss = kl_loss.detach()
         return total_loss
@@ -359,6 +554,10 @@ class QVAE(AutoEncoderBase):
         Returns:
             torch.Tensor: BM loss scalar.
         """
+        self._validate_latent_logits(q, "q")
+        bm_weight_decay = _validate_non_negative_real(
+            bm_weight_decay, "bm_weight_decay"
+        )
         # Use hard binary samples from q (threshold 0) or sampling from sigmoid(q)
         # positive_state = (q.detach() > 0).float()
         # loss = self.bm.objective(positive_state, self.bm.sample(self.sampler))
@@ -383,6 +582,8 @@ class QVAE(AutoEncoderBase):
         Returns:
             tuple: Posterior distribution and reparameterized latent sample.
         """
+        self._validate_latent_logits(q_logits, "q_logits")
+        validate_smoothing_beta(beta)
         posterior_dist = MixtureGeneric(q_logits, beta)
         zeta = posterior_dist.reparameterize(self.training)
         return posterior_dist, zeta
@@ -425,9 +626,12 @@ class QVAE(AutoEncoderBase):
         Returns:
             torch.Tensor: Weight decay loss scalar.
         """
+        weight_decay = _validate_non_negative_real(
+            self.weight_decay, "weight_decay"
+        )
         wd = 0.0
         if hasattr(self.bm, "quadratic_coef"):
-            wd += self.weight_decay * torch.sum(self.bm.quadratic_coef**2)
+            wd += weight_decay * torch.sum(self.bm.quadratic_coef**2)
         if hasattr(self.bm, "linear_bias"):
-            wd += self.weight_decay * 0.5 * torch.sum(self.bm.linear_bias**2)
+            wd += weight_decay * 0.5 * torch.sum(self.bm.linear_bias**2)
         return wd
