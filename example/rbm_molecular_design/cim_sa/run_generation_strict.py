@@ -129,9 +129,17 @@ def atomic_csv(rows: List[Dict], path: Path, columns: List[str] | None = None) -
 
 def main() -> None:
     args = parse_args()
-    os.environ["QC_QUBO_SOLVER"] = args.solver
+    fixed_sa = args.solver == "kaiwu" and args.lambda_mode == "fixed"
+    from qc_mol_design.config import CFG, ATOM_FEATURE_SCHEMA, validate_unprepared_sa
 
-    from qc_mol_design.config import CFG, ATOM_FEATURE_SCHEMA
+    if fixed_sa:
+        validate_unprepared_sa(
+            CFG.sa_reads if args.reads is None else args.reads,
+            CFG.sa_sweeps if args.sweeps is None else args.sweeps,
+            args.lambda_mode,
+        )
+
+    os.environ["QC_QUBO_SOLVER"] = args.solver
     from qc_mol_design.data import (
         load_zinc12k, split_dataset, load_reference_manifest,
         select_references, manifest_sha256,
@@ -255,7 +263,7 @@ def main() -> None:
         quality = generation_quality_metrics(all_raw, train_smiles) if all_raw else {}
         meta = {
             "protocol_version": 5,
-            "tuning_protocol": "matched_integer_inputs_validity_selection_v1",
+            "tuning_protocol": (None if fixed_sa else "matched_integer_inputs_validity_selection_v1"),
             "hardware_adapted_objective": args.lambda_mode == "cim_precision",
             "property": args.prop,
             "solver": args.solver,
@@ -299,7 +307,7 @@ def main() -> None:
                 "spin_encoding": os.environ.get("QC_SPIN_ENCODING", "none"),
                 "candidate_selection_policy": os.environ.get("QC_CANDIDATE_SELECTION", "energy"),
                 "solver_repeats": int(os.environ.get("QC_SOLVER_REPEATS", "1")),
-                "both_solvers_use_14bit_integer_matrix": True,
+                "both_solvers_use_14bit_integer_matrix": not fixed_sa,
                 "n_explore": CFG.n_explore,
                 "n_optimize": CFG.n_optimize,
                 "reads": CFG.sa_reads,
@@ -322,7 +330,7 @@ def main() -> None:
             "counts": {
                 "raw": len(all_raw),
                 "trajectory": len(all_trajectory),
-                "solver_reads": len(all_solver_reads),
+                "solver_reads": sum(condition["solver_reads"] for condition in condition_meta),
                 "valid": len(valid_raw),
                 "unique_global": len(unique_global),
             },
@@ -418,12 +426,18 @@ def main() -> None:
                 ),
                 **ref_stats,
             })
+            # The audit pool repeats the count on every candidate and includes
+            # replayed inputs. Only samples_raw has one selected row per step.
+            solver_reads = (
+                sum(row["solver_returned_reads"] for row in result.samples_raw)
+                if fixed_sa else len(result.solver_reads)
+            )
             condition_meta.append({
                 "reference_id": reference.reference_id,
                 "target_band_index": band_index,
                 "seed": condition_seed,
                 "selected_candidates": len(result.samples_raw),
-                "solver_reads": len(result.solver_reads),
+                "solver_reads": solver_reads,
                 "trajectory_steps": len(result.trajectory),
                 "valid_unique_per_reference": len(result.samples_unique),
             })

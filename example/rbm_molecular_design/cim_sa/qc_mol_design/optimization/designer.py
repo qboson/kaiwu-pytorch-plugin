@@ -39,7 +39,7 @@ import torch
 import torch.nn.functional as F
 from sklearn.linear_model import LinearRegression
 
-from qc_mol_design.config import CFG, ATOM_VALENCY, PROP_BINS, N_BINS_PER_PROP
+from qc_mol_design.config import CFG, ATOM_VALENCY, PROP_BINS, N_BINS_PER_PROP, validate_unprepared_sa
 from qc_mol_design.data.featurizer import graph_from_atoms_adj, mol_to_graph
 from qc_mol_design.data.loader import discretize
 from qc_mol_design.models.crbm import CRBM
@@ -709,6 +709,8 @@ class MolecularDesigner:
         n_opt = CFG.n_optimize if n_optimize is None else int(n_optimize)
         sa_r = CFG.sa_reads if sa_reads is None else int(sa_reads)
         sa_s = CFG.sa_sweeps if sa_sweeps is None else int(sa_sweeps)
+        if os.environ.get("QC_QUBO_SOLVER") == "kaiwu" and CFG.lambda_mode == "fixed":
+            validate_unprepared_sa(sa_r, sa_s, CFG.lambda_mode)
 
         mol = Chem.MolFromSmiles(ref_smiles)
         if mol is None:
@@ -933,6 +935,15 @@ class MolecularDesigner:
                     previous_solutions.pop(0)
                 best_fe = min(best_fe, free_energy)
 
+            repeats = int(os.environ.get("QC_SOLVER_REPEATS", "1"))
+            if prepared is None and os.environ.get("QC_QUBO_SOLVER") == "kaiwu":
+                # A fixed SA call can return a partial pool. Replay has an audit
+                # row, but it consumes neither a solver read nor a batch.
+                returned_reads, batches = (len(samples), 1) if forced_bitstring is None else (0, 0)
+            else:
+                returned_reads = len(samples)
+                batches = cim_call.get("feasibility_batches", len(samples) // (sa_r * repeats))
+
             selected_raw = None
             for rank, (q_energy, _sample, adj, bvec) in enumerate(evaluated):
                 connected = _is_connected(adj)
@@ -978,9 +989,9 @@ class MolecularDesigner:
                     "global_step": global_step,
                     "sample_rank": rank,
                     "candidate_selection_policy": selection_policy,
-                    "solver_repeats": cim_call.get("solver_repeats", int(os.environ.get("QC_SOLVER_REPEATS", "1"))),
-                    "solver_returned_reads": len(samples),
-                    "feasibility_batches": cim_call.get("feasibility_batches", len(samples) // (sa_r * int(os.environ.get("QC_SOLVER_REPEATS", "1")))),
+                    "solver_repeats": cim_call.get("solver_repeats", repeats),
+                    "solver_returned_reads": returned_reads,
+                    "feasibility_batches": batches,
                     "selected_for_trajectory": rank == 0,
                     "A_bitstring": "".join(str(int(v)) for v in bvec),
                     "Qc": structural_energy,
@@ -1089,7 +1100,7 @@ class MolecularDesigner:
         ]
         print(
             f"[DESIGN] completed trajectory={len(trajectory)} "
-            f"raw={len(raw)} solver_reads={len(solver_reads)} "
+            f"raw={len(raw)} solver_reads={sum(row['solver_returned_reads'] for row in raw)} "
             f"valid={sum(r['valid'] for r in raw)} "
             f"unique={len(unique)}"
         )

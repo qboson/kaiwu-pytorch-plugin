@@ -11,7 +11,7 @@
 代码在示例目录内按用途组织：
 
 ```text
-molecular_design/
+rbm_molecular_design/
 ├── README.md
 ├── cim_sa/                 # CIM／SA 生成入口与 Python 包
 ├── sqa/                    # SQA 生成入口与 Python 包
@@ -98,7 +98,7 @@ python scripts/verify_results.py
 
 原实验版本为 Python 3.10.20、PyTorch 2.6.0、RDKit 2026.3.2、Kaiwu 1.0.33a0、dwave-samplers 1.8.0。本次在该环境中加载上述真实 KPP 源码，验证模型与本地采样接口。此处复现说明采用的 KPP 依赖组合为 PyTorch 2.7.0、NumPy 2.2.6、Kaiwu 1.3.1；本次未验证该完整依赖组合及其 CIM 硬件接口。
 
-在 KPP 仓库的 `example/molecular_design/` 目录内，按仓库依赖安装插件及示例依赖，然后运行方法测试：
+在 KPP 仓库的 `example/rbm_molecular_design/` 目录内，按仓库依赖安装插件及示例依赖，然后运行方法测试：
 
 ```bash
 conda create -n qc-mol-reproduction python=3.10.20 pip
@@ -134,6 +134,10 @@ python cim_sa/run_generation_strict.py \
   --reads 10 --sweeps 1000 --n-explore 10 --n-optimize 90 \
   --run-seed 42 --save-dir results/new_sa/qed_b0_R00_s42
 ```
+
+Kaiwu SA 默认使用固定 λ 模式（`--lambda-mode fixed`）。`--reads` 和 `--sweeps` 必须为正整数。上例中的多次采样、gauge 编码和自适应采样选项需要 `--lambda-mode cim_precision`。即使所有输入都通过 `--exploration-file` 回放，固定模式也会在加载数据前检查这些设置。
+
+在固定 λ 的 Kaiwu SA 模式下，`--reads` 指定每步保留的候选数上限。`run_meta.json` 中的 `conditions[].solver_reads` 和 `counts.solver_reads` 分别按条件和整次运行统计求解器实际返回的候选数。通过 `--exploration-file` 回放的输入会保留在 `solver_reads.csv` 中，每次回放计为 0。例如，回放 1 条输入后求解器返回 2 个候选，CSV 有 3 行明细，实际返回数为 2。
 
 SA 需预先激活 Kaiwu 授权，或设置 `KAIWU_USER_ID` 和 `KAIWU_SDK_CODE`。要进行新的单次采样 CIM 运行，将上例改为 `--solver kaiwu_cim`、`QC_SOLVER_REPEATS=1`，换用新的输出目录，并设置：
 
