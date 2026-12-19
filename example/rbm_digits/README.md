@@ -92,6 +92,12 @@ Classification quality is measured by test accuracy and the per-class
 `classification_report` of logistic regression on RBM hidden features versus
 logistic regression on raw pixels.
 
+The comparison also reports how many held-out images only one method
+classified correctly, the RBM-minus-baseline accuracy difference, and the
+two-sided exact McNemar p-value. Each pair refers to the same original test
+image. When both classifiers have identical correctness on every image,
+the reported p-value is 1.
+
 ## Key Parameters
 
 `RBMRunner` (defaults):

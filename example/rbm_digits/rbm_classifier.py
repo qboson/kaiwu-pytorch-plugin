@@ -19,6 +19,7 @@ random.seed(seed)
 np.random.seed(seed)
 
 from rbm_digits import RBMRunner
+from paired_evaluation import paired_accuracy
 import kaiwu as kw
 
 
@@ -80,4 +81,5 @@ def train_classifier(n_iter=2, use_cim=False):
         % (classification_report(y_test, log_pred))
     )
     print(f"Test Accuracy: {log_acc:.4f}")
+    print("Paired test-set comparison:", paired_accuracy(y_test, pip_pred, log_pred))
     return rbm, y_test, log_pred
