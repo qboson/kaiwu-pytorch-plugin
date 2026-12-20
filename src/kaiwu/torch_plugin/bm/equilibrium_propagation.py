@@ -455,6 +455,18 @@ class EquilibriumPropagation(nn.Module):
                 Ising matrix size.
         """
         batch_size = inputs.shape[0]
+        if batch_size == 0:
+            if float(beta) > 0.0 and target is None:
+                raise ValueError("the nudged phase requires a target")
+            parameter = self.layers[0].weight
+            return [
+                torch.empty(
+                    (0, layer.out_features),
+                    dtype=parameter.dtype,
+                    device=parameter.device,
+                )
+                for layer in self.layers
+            ]
         shared = (
             type(self).ising_matrix is EquilibriumPropagation.ising_matrix
             and batch_size > 0
@@ -497,7 +509,6 @@ class EquilibriumPropagation(nn.Module):
                     pools, fields, [len(p) for p in pools]
                 )
             return list(torch.split(states, list(self.layer_sizes[1:]), dim=1))
-
         rows: list[np.ndarray] = []
         for index in range(batch_size):
             row_target = None if target is None else target[index]
@@ -549,10 +560,13 @@ class EquilibriumPropagation(nn.Module):
         Raises:
             ValueError: If ``beta`` is not strictly positive.
         """
-        if float(beta) <= 0.0:
+        beta = float(beta)
+        if beta <= 0.0:
             raise ValueError("objective requires a strictly positive beta")
         free = [state.detach() for state in free_states]
         nudged = [state.detach() for state in nudged_states]
-        return (
-            (self.energy(inputs, nudged) - self.energy(inputs, free)) / float(beta)
-        ).mean()
+        values = (self.energy(inputs, nudged) - self.energy(inputs, free)) / beta
+        # mean() of an empty batch is NaN and would poison the optimizer.
+        if values.numel() == 0:
+            return values.sum()
+        return values.mean()
