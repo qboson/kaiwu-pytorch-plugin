@@ -165,6 +165,27 @@ def test_ising_matrix_transfers_to_cpu_before_float64_promotion(
     np.testing.assert_array_equal(actual, expected)
 
 
+@pytest.mark.parametrize("factory, width", [(_build_linear_model, 3), (_build_conv_model, 2)])
+@pytest.mark.parametrize("beta", [0.0, 1.3])
+def test_equilibrate_batch_transfers_to_cpu_before_float64_promotion(
+    factory, width: int, beta: float
+) -> None:
+    """CPU-only CI regression: batched Ising path must move to CPU before float64."""
+    reference = factory(dtype=torch.float32)
+    guarded = EquilibriumPropagation(
+        [_AcceleratorGuardLayer(copy.deepcopy(layer)) for layer in reference.layers]
+    )
+    inputs_plain = torch.linspace(-0.7, 0.9, 2 * width, dtype=torch.float32).reshape(2, width)
+    target_plain = torch.tensor([[1.0, -1.0], [-1.0, 1.0]], dtype=torch.float32)
+    sampler = _EnumerateSampler()
+
+    expected = reference.equilibrate(inputs_plain, sampler, target_plain, beta=beta)
+    actual = guarded.equilibrate(inputs_plain, sampler, target_plain, beta=beta)
+
+    for actual_layer, expected_layer in zip(actual, expected):
+        torch.testing.assert_close(actual_layer, expected_layer, rtol=0.0, atol=0.0)
+
+
 def test_ising_matrix_passes_layer_device_and_dtype_to_first_layer_input() -> None:
     """First-layer drive must receive inputs aligned to both layer.weight.device and dtype."""
     recorded: list[tuple[torch.device | None, torch.dtype | None]] = []

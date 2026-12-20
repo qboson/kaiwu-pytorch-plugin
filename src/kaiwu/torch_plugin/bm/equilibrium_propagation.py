@@ -346,8 +346,8 @@ class EquilibriumPropagation(nn.Module):
                     * self.layers[index]
                     .coupling()
                     .detach()
-                    .to(torch.float64)
                     .cpu()
+                    .to(torch.float64)
                     .numpy()
                 )
                 rows = slice(starts[index - 1], starts[index])
@@ -379,7 +379,7 @@ class EquilibriumPropagation(nn.Module):
                     .reshape(inputs.shape[0], -1)
                 )
                 fields[:, -classes:].add_(target_tensor, alpha=0.5 * beta)
-            fields_cpu = fields.to(torch.float64).cpu().numpy()
+            fields_cpu = fields.cpu().to(torch.float64).numpy()
         return template, fields, fields_cpu
 
     def _select_best_candidates(
