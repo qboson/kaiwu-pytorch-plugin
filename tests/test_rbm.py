@@ -71,6 +71,26 @@ class TestRestrictedBoltzmannMachine(unittest.TestCase):
                 (-x @ ising_mat @ x.T - (-x2 @ ising_mat @ x2.T)).item(),
             )
 
+    def test_ising_preserves_double_precision_energy_gap(self):
+        # With the hidden unit on, the visible bias nearly cancels the coupling.
+        rbm = RBM(
+            1,
+            1,
+            quadratic_coef=torch.tensor([[1.0 + 2**-30]], dtype=torch.float64),
+            linear_bias=torch.tensor([-1.0, 0.0], dtype=torch.float64),
+            device="cpu",
+        )
+        states = torch.tensor([[0, 1], [1, 1]], dtype=torch.float64)
+        energies = rbm(states)
+        matrix = rbm.get_ising_matrix()
+        spins = np.array([[-1, 1, 1], [1, 1, 1]], dtype=np.float64)
+        ising_energies = np.diag(-spins @ matrix @ spins.T)
+
+        self.assertEqual(
+            ising_energies[0] - ising_energies[1], (energies[0] - energies[1]).item()
+        )
+        self.assertEqual(matrix.dtype, np.float64)
+
     def test_register_forward_pre_hook(self):
         with self.subTest("forward"):
             h_true = torch.FloatTensor([-3, 0, 1, 2])
