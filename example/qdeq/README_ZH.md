@@ -59,6 +59,7 @@ python example/qdeq/simple/simple_forecast_example.py --sampler sa
 - `simple/etth1_common.py`：数据切分、模型、sampler 构建和 Anderson 对照组
 - `simple/simple_train_example.py`：训练并保存 checkpoint
 - `simple/simple_forecast_example.py`：加载 checkpoint，用指定的求解器在测试集上评估
+- `simple/equilibrium_check.py`：自包含的 CPU 检查，不依赖数据集与 license；用精确枚举的 Ising 采样器验证标量映射 `f(z, x) = 0.5 * z + x` 的平衡点、隐函数梯度（含 `last_jac_loss` 正则项）和一次 SGD 更新与解析值一致
 
 模型参照 iTransformer：每个变量的历史序列嵌入为一个 token，编码器是一个 `QDEQ`
 层，层内为一个权重共享的变量间注意力块。为了几分钟内跑完，训练窗口按步长 4 抽样，
