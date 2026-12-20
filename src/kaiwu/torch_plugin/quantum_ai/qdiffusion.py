@@ -14,6 +14,7 @@ import torch
 from torch import nn
 
 from ..bm.full_boltzmann_machine import BoltzmannMachine
+from ._qdiffusion_config import parse_decoding_strategy, validate_qdiffusion_config
 from ._qdiffusion_sampling import (
     restore_candidate_context,
     stochastic_sample_from_categorical,
@@ -87,6 +88,9 @@ class QDiffusionConfig:
     resample_ratio: float = 0.25
     resample_top_p: float = 0.95
     decoding_strategy: str = "reparam-uncond-deterministic-linear"
+
+    def __post_init__(self) -> None:
+        validate_qdiffusion_config(self)
 
 
 class EnergyModel(nn.Module):
@@ -234,7 +238,8 @@ class QDiffusion(nn.Module):
         self.proposal_model = proposal_model
         self.energy_model = energy_model
         self.token_spec = token_spec
-        self.config = config or QDiffusionConfig()
+        self.config = QDiffusionConfig() if config is None else config
+        validate_qdiffusion_config(self.config)
         self.dtype = dtype
 
         if freeze_proposal:
@@ -344,6 +349,7 @@ class QDiffusion(nn.Module):
             supervision masks, loss weights, and the EBM objective term.
         """
         target = batch["targets"]
+        validate_qdiffusion_config(self.config)
         first_timestep, second_timestep = torch.randint(
             1,
             self.config.num_diffusion_timesteps + 1,
@@ -456,6 +462,7 @@ class QDiffusion(nn.Module):
         Returns:
             dict[str, Any]: The updated decode state after one iteration.
         """
+        validate_qdiffusion_config(self.config)
         partial_masks = (
             partial_masks if partial_masks is not None else state.get("partial_masks")
         )
@@ -727,10 +734,11 @@ class QDiffusion(nn.Module):
             tuple[torch.Tensor, torch.Tensor]: A tuple ``(tokens, scores)`` shaped as
             ``[batch, num_candidates, seq_len]``.
         """
+        validated = validate_qdiffusion_config(self.config)
         samples, scores = stochastic_sample_from_categorical_n(
             logits,
             temperature=self.config.proposal_temperature,
-            noise_scale=self.config.proposal_noise_scale,
+            noise_scale=validated.proposal_noise_scale,
             n=num_candidates,
         )
         batch_size = logits.size(0)
@@ -805,6 +813,7 @@ class QDiffusion(nn.Module):
             scores: Candidate score tensor updated in place.
             editable_token_mask: Positions eligible for repetition resampling.
         """
+        validated = validate_qdiffusion_config(self.config)
         to_be_resampled = []
         resample_input = []
         resample_masks = []
@@ -814,7 +823,7 @@ class QDiffusion(nn.Module):
         token_rows = tokens.tolist()
         editable_rows = editable_token_mask.tolist()
         for batch_index, (token_row, editable) in enumerate(zip(token_rows, editable_rows)):
-            threshold = sum(editable) * self.config.resample_ratio
+            threshold = sum(editable) * validated.resample_ratio
             token_positions = {}
             max_frequency = -1
             for position, token in enumerate(token_row):
@@ -848,7 +857,7 @@ class QDiffusion(nn.Module):
         resample_scores = torch.stack(resample_scores, dim=0).type_as(scores)
         resample_masks = torch.stack(resample_masks, dim=0).bool()
         logits = self._mask_logits(self.forward(resample_input))
-        logits = top_k_top_p_filtering(logits, top_p=self.config.resample_top_p)
+        logits = top_k_top_p_filtering(logits, top_p=validated.resample_top_p)
         new_tokens, new_scores = stochastic_sample_from_categorical(
             logits, temperature=0.0
         )
@@ -935,32 +944,23 @@ class QDiffusion(nn.Module):
             ``(new_mask, new_tokens, new_scores)`` describing the next decode
             state.
         """
-        _, condition, topk_mode, schedule = decoding_strategy.split("-")
+        condition, noise_scale, schedule = parse_decoding_strategy(decoding_strategy)
 
-        if schedule == "linear":
-            rate = 1 - t / max_step
-        elif schedule == "cosine":
-            rate = np.cos(t / max_step * np.pi * 0.5)
-        else:
-            raise NotImplementedError(f"Unknown schedule: {schedule}")
-
+        rate = (
+            1 - t / max_step
+            if schedule == "linear"
+            else np.cos(t / max_step * np.pi * 0.5)
+        )
         cutoff_len = (
             editable_token_mask.sum(1, keepdim=True).type_as(output_scores) * rate
         ).long()
         scores_for_topk = step_scores.masked_fill(~editable_token_mask, 1000.0)
-
-        if topk_mode.startswith("stochastic"):
-            noise_scale = float(topk_mode.replace("stochastic", ""))
-            lowest_k_mask = topk_masking(
-                scores_for_topk,
-                cutoff_len,
-                stochastic=True,
-                temp=noise_scale * rate,
-            )
-        elif topk_mode == "deterministic":
-            lowest_k_mask = topk_masking(scores_for_topk, cutoff_len, stochastic=False)
-        else:
-            raise NotImplementedError(f"Unknown topk mode: {topk_mode}")
+        lowest_k_mask = topk_masking(
+            scores_for_topk,
+            cutoff_len,
+            stochastic=noise_scale is not None,
+            temp=0.0 if noise_scale is None else noise_scale * rate,
+        )
 
         if condition == "cond":
             keep_masked_from_previous = (
@@ -968,10 +968,8 @@ class QDiffusion(nn.Module):
                 & (step_scores < output_scores)
                 & lowest_k_mask
             )
-        elif condition == "uncond":
-            keep_masked_from_previous = lowest_k_mask
         else:
-            raise NotImplementedError(f"Unknown condition mode: {condition}")
+            keep_masked_from_previous = lowest_k_mask
 
         keep_masked_this_step = lowest_k_mask
         masked_to_noise = (~still_noisy_mask & keep_masked_from_previous) | (

@@ -145,12 +145,12 @@ The wrapper exposes both training and decoding APIs:
 | `num_diffusion_timesteps` | 500 | Number of discrete noising steps in the objective. |
 | `num_candidates` | 1 | Proposal candidates sampled per decode step. |
 | `proposal_temperature` | 0.0 | Temperature for proposal-side sampling. |
-| `proposal_noise_scale` | 1.0 | Gumbel noise scale during proposal sampling. |
+| `proposal_noise_scale` | 1.0 | Gumbel noise scale during proposal sampling (finite real `>= 0`). |
 | `energy_temperature` | 1.0 | Temperature converting energies into rerank weights. |
 | `disable_resample` | False | Disables repetition-collapse resampling. |
-| `resample_ratio` | 0.25 | Frequency threshold that triggers resampling. |
-| `resample_top_p` | 0.95 | Top-p cutoff used during resampling. |
-| `decoding_strategy` | "reparam-uncond-deterministic-linear" | Skeptical-remasking strategy string. |
+| `resample_ratio` | 0.25 | Frequency threshold in `[0, 1]` that triggers resampling. |
+| `resample_top_p` | 0.95 | Top-p cutoff in `(0, 1]` used during resampling. |
+| `decoding_strategy` | "reparam-uncond-deterministic-linear" | Skeptical-remasking strategy string (`<prefix>-<cond\|uncond>-<deterministic\|stochastic<scale>>-<linear\|cosine>`). |
 
 The Quick Start passes `num_candidates=4`, overriding the default of 1. The remaining defaults are kept.
 
