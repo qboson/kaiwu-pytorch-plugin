@@ -10,7 +10,7 @@ import kaiwu as kw
 import numpy as np
 import pytest
 
-from kaiwu.torch_plugin.maifs import qubo
+from kaiwu.torch_plugin.optimization import qubo
 
 
 def _sdk_minimum(matrix: np.ndarray) -> np.ndarray:
