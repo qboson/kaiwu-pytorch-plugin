@@ -70,6 +70,7 @@ python example/qdeq/simple/simple_forecast_example.py --sampler sa
 - `simple/etth1_common.py`: data split, model, sampler construction and the Anderson baseline
 - `simple/simple_train_example.py`: trains and saves a checkpoint
 - `simple/simple_forecast_example.py`: loads the checkpoint and evaluates the test split with the chosen solver
+- `simple/equilibrium_check.py`: self-contained CPU check with no dataset or license; uses an exact Ising enumerator to compare the scalar map `f(z, x) = 0.5 * z + x` equilibrium, implicit gradient (including the `last_jac_loss` term) and one SGD step against the analytic values
 
 The model follows iTransformer: the history of each variable is embedded as one
 token and the encoder is one `QDEQ` layer around a weight-tied
