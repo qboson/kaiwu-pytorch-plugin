@@ -42,12 +42,14 @@ preprocessing (`--crop --normalize`), Adam (`--optimizer adam`), and batched
 GPU acceleration. For a quick check, use `--limit-train 20 --limit-eval 20`
 with a separate `--output-dir`. See
 [example/ep_mnist/README.md](ep_mnist/README.md) for commands and reference
-results (>90% test accuracy).
+results (>90% test accuracy). Run [plot_training_history.py](ep_mnist/plot_training_history.py)
+to export a local run's training and validation accuracy as PNG and CSV.
 
 **Dependencies**
 
 ```
 torchvision
+matplotlib
 ```
 
 ---
