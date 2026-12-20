@@ -2,6 +2,7 @@
 
 import types
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import torch
@@ -137,6 +138,54 @@ class TestQVAE(unittest.TestCase):
         torch.testing.assert_close(self.qvae.energy(x, loss_type="bernoulli"), energy)
         with self.assertRaises(ValueError):
             self.qvae.energy(x, loss_type="mse")
+
+    def test_fp16_weight_decay_reduction_in_joint_loss(self):
+        """Unit weights overflow an FP16 sum even when decay is disabled."""
+        model = self.qvae.cpu().half().eval()
+        model.bm = RestrictedBoltzmannMachine(256, 256, device="cpu").half()
+        model.kl_beta = 0.0
+        with torch.no_grad():
+            model.bm.quadratic_coef.fill_(1)
+            model.bm.linear_bias.zero_()
+        inputs = torch.zeros(1, self.input_dim, dtype=torch.float16)
+        logits = torch.zeros(1, 512, dtype=torch.float16)
+        posterior, _ = model.posterior(logits, self.config.dist_beta)
+        with patch.object(model.bm, "sample", return_value=torch.zeros_like(logits)):
+            for decay in (0.0, 0.01):
+                with self.subTest(decay=decay):
+                    model.weight_decay = decay
+                    loss = model.loss(inputs, inputs, posterior)
+                    self.assertTrue(torch.isfinite(model.last_kl_loss))
+                    expected = model.last_recon_loss.item() + decay * 65536
+                    self.assertAlmostEqual(loss.item(), expected, places=3)
+
+    def test_separate_bm_decay_preserves_gradients_and_precision(self):
+        """Isolate L2 with zero phase states and check two consecutive steps."""
+        for dtype in (torch.float16, torch.bfloat16, torch.float32, torch.float64):
+            with self.subTest(dtype=dtype):
+                model = self.qvae.to(device="cpu", dtype=dtype)
+                bm = model.bm
+                with torch.no_grad():
+                    bm.quadratic_coef.fill_(256)
+                    bm.linear_bias.fill_(-256)
+                optimizer = torch.optim.SGD(bm.parameters(), lr=0.5)
+                logits = torch.full((1, self.latent_dim), -1000., dtype=dtype, requires_grad=True)
+                for _ in range(2):
+                    optimizer.zero_grad()
+                    with patch.object(bm, "sample", return_value=torch.zeros_like(logits)):
+                        loss = model.bm_loss(logits, bm_weight_decay=0.25)
+                    weights = bm.quadratic_coef.detach().to(torch.float64, copy=True)
+                    biases = bm.linear_bias.detach().to(torch.float64, copy=True)
+                    expected = weights.square().sum() / 4 + biases.square().sum() / 8
+                    expected_dtype = torch.float64 if dtype == torch.float64 else torch.float32
+                    torch.testing.assert_close(loss, expected.to(expected_dtype))
+                    loss.backward()
+                    self.assertIsNone(logits.grad)
+                    torch.testing.assert_close(bm.quadratic_coef.grad, bm.quadratic_coef / 2)
+                    torch.testing.assert_close(bm.linear_bias.grad, bm.linear_bias / 4)
+                    optimizer.step()
+                    torch.testing.assert_close(bm.quadratic_coef, (weights * 0.75).to(dtype))
+                    torch.testing.assert_close(bm.linear_bias, (biases * 0.875).to(dtype))
 
     def test_mse_forward_and_loss(self):
         """The MSE configuration bypasses Bernoulli centering and bias."""

@@ -339,7 +339,7 @@ class QVAE(AutoEncoderBase):
         kl_loss = self._kl_dist_from(posterior).mean()
 
         # Weight decay
-        wd_loss = self._weight_decay_loss()
+        wd_loss = self._weight_decay_loss(self.weight_decay)
 
         # Total loss
         total_loss = recon_loss + self.kl_beta * kl_loss + wd_loss
@@ -367,10 +367,8 @@ class QVAE(AutoEncoderBase):
             torch.sigmoid(q.detach()), self.bm.sample(self.sampler)
         )
         if bm_weight_decay > 0:
-            if hasattr(self.bm, "quadratic_coef"):
-                loss += bm_weight_decay * torch.sum(self.bm.quadratic_coef**2)
-            if hasattr(self.bm, "linear_bias"):
-                loss += bm_weight_decay * 0.5 * torch.sum(self.bm.linear_bias**2)
+            # In-place addition would cast the penalty back to the phase dtype.
+            return loss + self._weight_decay_loss(bm_weight_decay)
         return loss
 
     def posterior(self, q_logits, beta):
@@ -419,15 +417,19 @@ class QVAE(AutoEncoderBase):
         negative = self.bm(neg_samples).mean()
         return positive - negative
 
-    def _weight_decay_loss(self):
-        """Compute L2 regularization on BM parameters.
+    def _weight_decay_loss(self, decay):
+        """Compute BM regularization before rounding can overflow the square or sum."""
+        if decay == 0:
+            return 0.0
 
-        Returns:
-            torch.Tensor: Weight decay loss scalar.
-        """
-        wd = 0.0
+        def squared_norm(parameter):
+            if parameter.dtype in (torch.float16, torch.bfloat16):
+                parameter = parameter.float()
+            return parameter.square().sum()
+
+        penalty = 0.0
         if hasattr(self.bm, "quadratic_coef"):
-            wd += self.weight_decay * torch.sum(self.bm.quadratic_coef**2)
+            penalty = decay * squared_norm(self.bm.quadratic_coef)
         if hasattr(self.bm, "linear_bias"):
-            wd += self.weight_decay * 0.5 * torch.sum(self.bm.linear_bias**2)
-        return wd
+            penalty = penalty + 0.5 * decay * squared_norm(self.bm.linear_bias)
+        return penalty
