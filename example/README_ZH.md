@@ -146,8 +146,11 @@ pandas
 
 `example/ep_mnist/` 在 MNIST 上训练 ±1 自旋的均衡传播网络（支持 `EPConv2d` 卷积和 `EPLinear` 全连接两种结构），由 Kaiwu 模拟退火求解 Ising 矩阵，支持平方 one-hot 输出惩罚（`--output-penalty`）、裁剪标准化（`--crop --normalize`）、Adam 优化器及整批 GPU 加速。快速验证可使用 `--limit-train 20 --limit-eval 20`，并用 `--output-dir` 指定独立输出目录。命令与参考结果（测试准确率 >90%）见 [example/ep_mnist/README_ZH.md](ep_mnist/README_ZH.md)。
 
+运行 [plot_training_history.py](ep_mnist/plot_training_history.py) 可将本地训练和验证准确率导出为 PNG 曲线图和 CSV 表格。
+
 **依赖项**
 
 ```
 torchvision
+matplotlib
 ```

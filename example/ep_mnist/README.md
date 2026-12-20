@@ -81,6 +81,26 @@ Always use a new output directory. Each epoch saves `checkpoint.pt` and
 configuration and sampler settings, takes the device from the command line,
 and writes `evaluation.json`. Checkpoints support evaluation, not training resume.
 
+### Plot a local training run
+
+After the first epoch, use Matplotlib to plot the completed epochs from
+`summary_conv.json` (convolutional) or `summary.json` (fully connected).
+This works offline, including for `--validation-only` runs.
+
+```sh
+python example/ep_mnist/plot_training_history.py runs/ep-conv12-cuda/summary_conv.json --output-dir runs/ep-conv12-cuda/plots
+```
+
+`training_history.png` shows training and validation accuracy as percentages.
+`training_history.csv` keeps the original fractions for each epoch. The final
+test accuracy, when available, stays in the summary.
+
+To try the plot with Matplotlib alone, use the bundled CPU run from the repository root.
+
+```sh
+python example/ep_mnist/plot_training_history.py example/ep_mnist/reference_results/ep-full-cpu/summary.json --output-dir runs/ep-cpu-preview
+```
+
 ## Reference results
 
 Kaiwu SA results on the official 10,000-image MNIST test set:
