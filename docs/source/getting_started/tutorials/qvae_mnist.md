@@ -128,6 +128,12 @@ Key training details:
 - KL term: pulls encoder posterior toward QBM prior
 - Sampler: switch between SA and CIM via `--sampler-type` flag
 
+Both `QVAE.loss` and `QVAE.bm_loss` compute the BM weight penalty in FP32
+for FP16 and BF16 parameters. For example, a 256 × 256 matrix of ones has a
+squared norm of 65,536, which exceeds the FP16 range even though a decay
+coefficient of 0.01 gives a penalty of only 655.36. Zero decay skips the
+penalty. This does not change the optimizer's own weight decay.
+
 ### 3. Downstream Classification on Learned Representations
 
 After training the Q-VAE, the encoder's hidden representations can be fed to a downstream classifier for supervised evaluation:
