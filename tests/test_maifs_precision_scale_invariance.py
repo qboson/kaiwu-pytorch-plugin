@@ -13,8 +13,8 @@ import numpy as np
 import pytest
 import torch
 
-from kaiwu.torch_plugin.maifs import qubo
-from kaiwu.torch_plugin.maifs.plugin import FeatureSelectionWrapper
+from kaiwu.torch_plugin.optimization import qubo
+from kaiwu.torch_plugin.optimization.plugin import FeatureSelectionWrapper
 
 
 def _sdk_minimum(matrix: np.ndarray) -> np.ndarray:

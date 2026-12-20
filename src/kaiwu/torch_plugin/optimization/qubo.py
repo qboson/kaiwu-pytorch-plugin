@@ -1,4 +1,4 @@
-"""QUBO and Ising helpers for MAIFS feature selection."""
+"""QUBO and Ising helpers for Alternating Ising Feature Selection (AIFS)."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import tempfile
 from dataclasses import dataclass
 from numbers import Integral
 from pathlib import Path
+from threading import Lock
 from time import time_ns
 from typing import Any, Callable, cast
 
@@ -22,6 +23,7 @@ from .._kaiwu_compat import normalize_task_mode
 AVAILABLE_SOLVERS = (
     "local_search",
     "sa",
+    "split_sa",
     "kaiwu_cim",
 )
 
@@ -31,6 +33,8 @@ DEFAULT_CIM_MAX_PRECISION = 32
 DEFAULT_CIM_PRECISION_STEP = 4
 DEFAULT_CIM_SAMPLE_NUMBER = 1
 DEFAULT_CIM_TASK_MODE = "optimization"
+
+_CIM_CHECKPOINT_LOCK = Lock()
 
 
 def _get_kaiwu_precision_helpers() -> tuple[Any, Any]:
@@ -686,6 +690,70 @@ def _solve_ising_sa(
     return np.asarray(result, dtype=int)
 
 
+def _solve_ising_split_sa(
+    ising_matrix: np.ndarray,
+    target_precision: int = DEFAULT_CIM_TARGET_PRECISION,
+    max_bits: int | None = DEFAULT_CIM_MAX_BITS,
+    max_precision: int = DEFAULT_CIM_MAX_PRECISION,
+    precision_step: int = DEFAULT_CIM_PRECISION_STEP,
+    vote: bool = True,
+    random_state: int = 0,
+    **optimizer_kwargs: object,
+) -> np.ndarray:
+    """Split an Ising problem and solve it with Kaiwu simulated annealing.
+
+    Args:
+        ising_matrix: Square Ising objective with one auxiliary spin.
+        target_precision: Target precision after variable splitting.
+        max_bits: Maximum number of variables after splitting.
+        max_precision: Maximum source precision to try.
+        precision_step: Step size for the coarse precision search.
+        vote: Whether to use voting when restoring split variables.
+        random_state: Seed applied to NumPy before invoking the solver.
+        **optimizer_kwargs: Keyword arguments for the Kaiwu optimizer.
+
+    Returns:
+        The lowest-energy restored spin solution as a single-row array.
+
+    Raises:
+        ValueError: If the Ising objective contains non-finite values or the
+            precision settings are invalid.
+        RuntimeError: If no feasible split or solver solution is found.
+    """
+    if not np.all(np.isfinite(ising_matrix)):
+        raise ValueError("ising_matrix must contain only finite values")
+
+    explorer = PrecisionSplitExplorer(
+        target_precision=target_precision,
+        max_bits=max_bits,
+        max_precision=max_precision,
+        precision_step=precision_step,
+    )
+    plan = explorer.search(_to_kaiwu_ising_matrix(ising_matrix))
+    submit_matrix = np.asarray(np.round(plan.split_matrix), dtype=int)
+
+    resolved_kwargs = {"size_limit": 1}
+    resolved_kwargs.update(optimizer_kwargs)
+    resolved_kwargs.pop("max_iter", None)
+    optimizer = kw.classical.SimulatedAnnealingOptimizer(**resolved_kwargs)
+
+    np.random.seed(int(random_state))
+    result = optimizer.solve(submit_matrix)
+    if result is None:
+        raise RuntimeError("SimulatedAnnealingOptimizer did not return a solution.")
+    solutions = np.asarray(result, dtype=int)
+    solutions = solutions.reshape(1, -1) if solutions.ndim == 1 else solutions
+    if solutions.shape[0] == 0:
+        raise RuntimeError("SimulatedAnnealingOptimizer returned no solutions.")
+
+    restored = [
+        np.asarray(explorer.restore_solution(row, vote=vote), dtype=int)
+        for row in solutions
+    ]
+    best = min(restored, key=lambda spins: float(spins @ ising_matrix @ spins))
+    return best.reshape(1, -1)
+
+
 def _solve_ising_kaiwu_cim(
     ising_matrix: np.ndarray,
     target_precision: int = DEFAULT_CIM_TARGET_PRECISION,
@@ -711,8 +779,13 @@ def _solve_ising_kaiwu_cim(
         max_precision: Maximum source precision to test.
         precision_step: Coarse-search precision step.
         sample_number: Requested solution count for Kaiwu CIM.
-        save_dir: Optional directory used by Kaiwu checkpoint records.
-        cleanup_records: Whether to delete generated checkpoint records.
+        save_dir: Optional checkpoint base directory. Each invocation creates a
+            unique child directory for its records. When omitted, uses the
+            existing SDK checkpoint directory or a temporary default base.
+        cleanup_records: Whether to remove the current job directory after a
+            successful solve, restoration and spin validation. Failed-job
+            records are retained for inspection, including when this option
+            is True.
         project_no: Optional Kaiwu project number.
         task_mode: Kaiwu CIM task mode.
         interval: Optional Kaiwu polling interval.
@@ -722,7 +795,7 @@ def _solve_ising_kaiwu_cim(
 
     Raises:
         ImportError: If the optional Kaiwu package is unavailable.
-        RuntimeError: If Kaiwu CIM does not return a solution.
+        RuntimeError: If Kaiwu CIM does not return a valid spin solution.
     """
 
 
@@ -735,15 +808,6 @@ def _solve_ising_kaiwu_cim(
     plan = explorer.search(_to_kaiwu_ising_matrix(ising_matrix))
 
     submit_matrix = np.asarray(np.round(plan.split_matrix), dtype=int)
-    resolved_save_dir = Path(
-        save_dir
-        if save_dir is not None
-        else Path(tempfile.gettempdir()) / "feature_selection_kaiwu_cim"
-    )
-    resolved_save_dir.mkdir(parents=True, exist_ok=True)
-    if save_dir is not None or kw.common.CheckpointManager.save_dir is None:
-        kw.common.CheckpointManager.save_dir = str(resolved_save_dir)
-
     task_hash = hashlib.md5(
         np.ascontiguousarray(submit_matrix).tobytes()
     ).hexdigest()
@@ -758,23 +822,39 @@ def _solve_ising_kaiwu_cim(
         cim_kwargs["task_mode"] = normalize_task_mode(task_mode)
     if interval is not None:
         cim_kwargs["interval"] = int(interval)
-    optimizer = kw.cim.CIMOptimizer(**cim_kwargs)
 
-    result = optimizer.solve(submit_matrix)
+    # The SDK looks up its process-wide setting while the optimizer runs.
+    with _CIM_CHECKPOINT_LOCK:
+        checkpoint_manager = kw.common.CheckpointManager
+        previous_save_dir = checkpoint_manager.save_dir
+        checkpoint_base = save_dir if save_dir is not None else previous_save_dir
+        resolved_save_dir = Path(
+            checkpoint_base
+            if checkpoint_base is not None
+            else Path(tempfile.gettempdir()) / "feature_selection_kaiwu_cim"
+        ).resolve()
+        resolved_save_dir.mkdir(parents=True, exist_ok=True)
+        job_save_dir = Path(
+            tempfile.mkdtemp(prefix="feature_selection_cim_", dir=resolved_save_dir)
+        )
+        try:
+            checkpoint_manager.save_dir = str(job_save_dir)
+            optimizer = kw.cim.CIMOptimizer(**cim_kwargs)
+            result = optimizer.solve(submit_matrix)
+        finally:
+            checkpoint_manager.save_dir = previous_save_dir
+
     if result is None:
         raise RuntimeError("CIMOptimizer did not return a solution.")
     result = np.asarray(result)
     result = result.reshape(1, -1) if result.ndim == 1 else result
     if result.shape[0] == 0:
         raise RuntimeError("CIMOptimizer returned no solutions.")
-    restored = explorer.restore_solution(result[0])
+    restored = np.asarray(explorer.restore_solution(result[0])).reshape(1, -1)
+    _binary_from_solver_solution(restored, ising_matrix.shape[0] - 1)
     if cleanup_records:
-        for child in resolved_save_dir.iterdir():
-            if child.is_dir():
-                shutil.rmtree(child, ignore_errors=True)
-            elif child.exists():
-                child.unlink()
-    return np.asarray(restored).reshape(1, -1)
+        shutil.rmtree(job_save_dir, ignore_errors=True)
+    return restored
 
 
 def _binary_from_solver_solution(
@@ -813,7 +893,7 @@ def solve_qubo(
     Args:
         quadratic_matrix: QUBO quadratic term.
         linear_vector: QUBO linear term.
-        initial_state: Initial binary state used by local solvers.
+        initial_state: Binary state used as the starting point for local search.
         solver: Built-in solver name. Supported values are listed in
             ``AVAILABLE_SOLVERS``.
         **solver_kwargs: Solver-specific keyword arguments.
@@ -856,6 +936,25 @@ def solve_qubo(
                 random_state=random_state,
                 **sa_kwargs,
             )
+        elif solver_name == "split_sa":
+            split_kwargs = dict(solver_kwargs)
+            max_bits = split_kwargs.pop("max_bits", DEFAULT_CIM_MAX_BITS)
+            spin_solutions = _solve_ising_split_sa(
+                ising_matrix,
+                target_precision=int(
+                    split_kwargs.pop("target_precision", DEFAULT_CIM_TARGET_PRECISION)
+                ),
+                max_bits=None if max_bits is None else int(max_bits),
+                max_precision=int(
+                    split_kwargs.pop("max_precision", DEFAULT_CIM_MAX_PRECISION)
+                ),
+                precision_step=int(
+                    split_kwargs.pop("precision_step", DEFAULT_CIM_PRECISION_STEP)
+                ),
+                vote=bool(split_kwargs.pop("vote", True)),
+                random_state=int(split_kwargs.pop("random_state", 0)),
+                **split_kwargs,
+            )
         elif solver_name == "kaiwu_cim":
             max_bits = solver_kwargs.get("max_bits", DEFAULT_CIM_MAX_BITS)
             spin_solutions = _solve_ising_kaiwu_cim(
@@ -891,7 +990,7 @@ def solve_qubo(
         raise
     except Exception as exc:
         raise RuntimeError(
-            f"MAIFS solver '{solver_name}' failed. "
+            f"AIFS solver '{solver_name}' failed. "
             f"Original error: {type(exc).__name__}: {exc}"
         ) from exc
 
