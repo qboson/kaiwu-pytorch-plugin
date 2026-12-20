@@ -101,7 +101,7 @@ class FeatureSelectionWrapper(nn.Module):
         mask_update_epochs: int | None = None,
         input_feature_axis: int = -1,
         solver_kwargs: dict[str, object] | None = None,
-        cardinality_penalty: float = _CARDINALITY_PENALTY,
+        cardinality_penalty: float | None = None,
         learnable_replacement: bool = False,
         ema_decay: float | None = None,
         max_support_changes: int | None = None,
@@ -109,6 +109,7 @@ class FeatureSelectionWrapper(nn.Module):
 
         super().__init__()
         explicit_min = min_selected_features is not None
+        explicit_penalty = cardinality_penalty is not None
         feature_dim = int(feature_dim)
         max_selected_features = (
             feature_dim
@@ -125,7 +126,9 @@ class FeatureSelectionWrapper(nn.Module):
             resolved_ema_decay,
             resolved_max_changes,
         ) = self._validate_update_options(
-            cardinality_penalty,
+            _CARDINALITY_PENALTY
+            if cardinality_penalty is None
+            else cardinality_penalty,
             ema_decay,
             max_support_changes,
         )
@@ -146,6 +149,7 @@ class FeatureSelectionWrapper(nn.Module):
         self.ema_decay = resolved_ema_decay
         self.max_support_changes = resolved_max_changes
         self._min_selected_features_explicit = explicit_min
+        self._cardinality_penalty_explicit = explicit_penalty
         self._trained_epochs = 0
         self._gradient_ema: np.ndarray | None = None
         self._hessian_ema: np.ndarray | None = None
@@ -497,6 +501,28 @@ class FeatureSelectionWrapper(nn.Module):
             remaining = np.delete(remaining, best_pos)
         return accepted
 
+    @staticmethod
+    def _cardinality_penalty_scale(
+        quadratic_matrix: np.ndarray,
+        linear_vector: np.ndarray,
+    ) -> float:
+        """Scale the cardinality penalty to dominate single-bit objective flips."""
+        if linear_vector.size == 0:
+            return _CARDINALITY_PENALTY
+        sym_quad = 0.5 * quadratic_matrix + 0.5 * quadratic_matrix.T
+        diag = np.diag(sym_quad)
+        off_diag_abs = np.abs(sym_quad) - np.diag(np.abs(diag))
+        max_flip_gain = float(
+            np.max(
+                np.abs(linear_vector + 0.5 * diag) + np.sum(off_diag_abs, axis=1)
+            )
+        )
+        if np.isfinite(max_flip_gain) and max_flip_gain > 0.0:
+            scaled_penalty = _CARDINALITY_PENALTY * max_flip_gain
+            if np.isfinite(scaled_penalty):
+                return scaled_penalty
+        return _CARDINALITY_PENALTY
+
     def _build_qubo(
         self,
         gradient: np.ndarray,
@@ -519,10 +545,15 @@ class FeatureSelectionWrapper(nn.Module):
             + self.lambda_reg
         )
         if self.cardinality_k is not None:
-            quadratic_matrix += (
-                2.0 * self.cardinality_penalty * np.ones_like(quadratic_matrix)
+            penalty = (
+                self.cardinality_penalty
+                if self._cardinality_penalty_explicit
+                else self._cardinality_penalty_scale(
+                    quadratic_matrix, linear_vector
+                )
             )
-            linear_vector -= 2.0 * self.cardinality_penalty * self.cardinality_k
+            quadratic_matrix += 2.0 * penalty * np.ones_like(quadratic_matrix)
+            linear_vector -= 2.0 * penalty * self.cardinality_k
         return quadratic_matrix, linear_vector
 
     def _project_selected_feature_count(
