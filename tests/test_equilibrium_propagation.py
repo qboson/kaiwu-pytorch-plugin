@@ -115,12 +115,21 @@ def test_energy_keeps_a_single_spin_difference_in_a_wide_layer(device, dtype):
 
     # Every common spin contributes -16. Flipping the last spin adds exactly 2.
     expected = torch.tensor([-65537.0, -65535.0], device=device, dtype=torch.float32)
-    energies = model(inputs.expand(2, -1), [torch.cat((free, nudged))])
+    states = torch.cat((free, nudged))
+    energies = model(inputs.expand(2, -1), [states])
     torch.testing.assert_close(energies, expected, atol=0, rtol=0)
     loss = model.objective(inputs, [free], [nudged], beta=2.0)
     torch.testing.assert_close(loss, expected.new_tensor(1.0), atol=0, rtol=0)
     loss.backward()
     torch.testing.assert_close(layer.bias.grad, (free - nudged).squeeze(0) / 2)
+
+    # Negation reverses the field energy. The all-negative row incurs a
+    # penalty of (-2)^2 while the row with one positive spin incurs none.
+    model.output_penalty = 1.0
+    penalized = model(inputs.expand(2, -1), [-states])
+    torch.testing.assert_close(
+        penalized, -expected + expected.new_tensor([4.0, 0.0]), atol=0, rtol=0
+    )
 
 
 class TestEquilibriumPropagation(unittest.TestCase):
@@ -207,6 +216,16 @@ class TestEquilibriumPropagation(unittest.TestCase):
         inputs = torch.tensor([[0.3, -0.7, 0.5]], dtype=torch.float64)
         target = torch.tensor([[1.0, -1.0]], dtype=torch.float64)
         for beta in (0.0, 0.7):
+            self.assert_ising_matches_energy(model, inputs, target, beta)
+
+    def test_output_penalty_ising_matrix_matches_energy(self):
+        """The one-hot output penalty matches ``E + beta * C`` across all spin states."""
+        model = randomize(
+            EquilibriumPropagation(layer_sizes=(3, 3, 2), output_penalty=1.5, dtype=torch.float64)
+        )
+        inputs = torch.tensor([[0.3, -0.7, 0.5]], dtype=torch.float64)
+        target = torch.tensor([[1.0, -1.0]], dtype=torch.float64)
+        for beta in (0.0, 1.2):
             self.assert_ising_matches_energy(model, inputs, target, beta)
 
     def test_conv_ising_matrix_matches_energy(self):
