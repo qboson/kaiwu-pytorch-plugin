@@ -38,6 +38,8 @@ from kaiwu.torch_plugin import EPConv2d, EPLinear, EquilibriumPropagation
 
 def _crop_images(raw_images, padding=2):
     """Center-crop each digit to its bounding box and resize back to 28x28."""
+    if padding < 0:
+        raise ValueError("padding must be nonnegative")
     images = raw_images.numpy()
     out = np.empty((len(images), 28, 28), dtype=np.float32)
     for idx, img in enumerate(images):
@@ -45,15 +47,16 @@ def _crop_images(raw_images, padding=2):
         if len(ys) == 0:
             out[idx] = img.astype(np.float32) / 255.0
             continue
-        cy = (int(ys.min()) + int(ys.max())) // 2
-        cx = (int(xs.min()) + int(xs.max())) // 2
-        size = max(
-            int(ys.max() - ys.min()) + 1 + 2 * padding,
-            int(xs.max() - xs.min()) + 1 + 2 * padding,
-        )
-        half = size // 2
-        patch = img[max(0, cy - half) : min(28, cy + half), max(0, cx - half) : min(28, cx + half)]
-        tensor = torch.from_numpy(patch.astype(np.float32) / 255.0)[None, None]
+        y_min, y_max = int(ys.min()), int(ys.max())
+        x_min, x_max = int(xs.min()), int(xs.max())
+        bbox = img[y_min : y_max + 1, x_min : x_max + 1].astype(np.float32) / 255.0
+        height, width = bbox.shape
+        side = max(height, width) + 2 * padding
+        canvas = np.zeros((side, side), dtype=np.float32)
+        y_offset = (side - height) // 2
+        x_offset = (side - width) // 2
+        canvas[y_offset : y_offset + height, x_offset : x_offset + width] = bbox
+        tensor = torch.from_numpy(canvas)[None, None]
         out[idx] = torch.nn.functional.interpolate(
             tensor, size=(28, 28), mode="bilinear", align_corners=False
         )[0, 0].numpy()
