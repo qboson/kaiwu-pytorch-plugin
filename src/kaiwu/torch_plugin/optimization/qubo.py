@@ -399,6 +399,49 @@ class PrecisionSplitExplorer:
         return _restore_kaiwu_split_solution(solution, self.plan.last_var_idx, vote)
 
 
+def _get_kaiwu_error_types() -> tuple[type[Exception], ...]:
+    """Return the Kaiwu SDK error class when exposed by the installed package."""
+    error_type = getattr(getattr(kw, "core", None), "KaiwuError", None)
+    if isinstance(error_type, type) and issubclass(error_type, Exception):
+        return (error_type,)
+    return ()
+
+
+def _vote_restore_split_solution(
+    solution: np.ndarray,
+    last_var_idx: Any,
+) -> np.ndarray:
+    """Restore a split spin vector by Z2-equivariant majority vote per block."""
+    spins = np.asarray(solution)
+    indices = np.asarray(last_var_idx, dtype=int)
+    if spins.ndim != 1 or indices.ndim != 1 or indices.size == 0:
+        raise ValueError("solution and last_var_idx must be non-empty 1-D arrays")
+    if spins.size != int(indices[-1]) + 1:
+        raise ValueError(
+            f"solution length {spins.size} does not match split size {int(indices[-1]) + 1}"
+        )
+    if not np.all((spins == -1) | (spins == 1)):
+        raise ValueError("solution must contain only -1/1 spin values")
+
+    restored = np.empty(indices.size, dtype=int)
+    start = 0
+    for var_pos, end_idx in enumerate(indices):
+        stop = int(end_idx) + 1
+        if stop <= start:
+            raise ValueError("last_var_idx must be strictly increasing")
+        block = spins[start:stop]
+        vote_sum = float(np.sum(block))
+        if vote_sum > 0.0:
+            restored[var_pos] = 1
+        elif vote_sum < 0.0:
+            restored[var_pos] = -1
+        else:
+            # Tie-break via the first copy to preserve Z2 gauge equivariance (-s -> -r).
+            restored[var_pos] = int(block[0])
+        start = stop
+    return restored
+
+
 def _restore_kaiwu_split_solution(
     solution: np.ndarray,
     last_var_idx: Any,
@@ -417,7 +460,12 @@ def _restore_kaiwu_split_solution(
         Callable[[np.ndarray, Any], np.ndarray],
         getattr(preprocess_module, "restore_split_solution"),
     )
-    return restore_without_vote(solution, last_var_idx)
+    try:
+        return restore_without_vote(solution, last_var_idx)
+    except _get_kaiwu_error_types():
+        if not vote:
+            raise
+        return _vote_restore_split_solution(solution, last_var_idx)
 
 
 class QuadraticLinearSolver:
@@ -702,10 +750,20 @@ def _solve_ising_split_sa(
     if solutions.shape[0] == 0:
         raise RuntimeError("SimulatedAnnealingOptimizer returned no solutions.")
 
-    restored = [
-        np.asarray(explorer.restore_solution(row, vote=vote), dtype=int)
-        for row in solutions
-    ]
+    kaiwu_errors = _get_kaiwu_error_types()
+    restored: list[np.ndarray] = []
+    last_restore_error: Exception | None = None
+    for row in solutions:
+        try:
+            restored.append(
+                np.asarray(explorer.restore_solution(row, vote=vote), dtype=int)
+            )
+        except kaiwu_errors as exc:
+            last_restore_error = exc
+    if not restored:
+        raise RuntimeError(
+            "No feasible split solutions could be restored."
+        ) from last_restore_error
     best = min(restored, key=lambda spins: float(spins @ ising_matrix @ spins))
     return best.reshape(1, -1)
 
