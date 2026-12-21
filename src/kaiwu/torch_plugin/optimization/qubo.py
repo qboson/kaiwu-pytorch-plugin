@@ -308,6 +308,9 @@ class PrecisionSplitExplorer:
     ) -> PrecisionSplitPlan:
         """Search for the highest feasible split precision under ``max_bits``.
 
+        A new search invalidates the prior variable mapping. If it fails,
+        ``history`` retains only completed attempts from this search.
+
         Args:
             ising_matrix: Original Ising matrix.
 
@@ -319,13 +322,14 @@ class PrecisionSplitExplorer:
                 ``max_bits``.
             RuntimeError: If no feasible precision is found.
         """
+        self.plan = None
+        self.history = []
         ising_matrix = np.asarray(ising_matrix)
         if ising_matrix.ndim != 2 or ising_matrix.shape[0] != ising_matrix.shape[1]:
             raise ValueError("ising_matrix must be a square matrix")
         if ising_matrix.shape[0] > self.max_bits:
             raise ValueError("The original matrix size cannot be larger than max_bits")
 
-        self.history = []
         best_plan = None
         previous_coarse_precision = None
         source_precision = self.start_precision
@@ -391,7 +395,7 @@ class PrecisionSplitExplorer:
             Restored solution over the original variables.
 
         Raises:
-            ValueError: If ``search`` has not been called.
+            ValueError: If there is no successful current search.
             ImportError: If the Kaiwu restoration helper is unavailable.
         """
         if self.plan is None:
