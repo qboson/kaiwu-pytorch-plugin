@@ -136,6 +136,10 @@ After training the Q-VAE, the encoder's hidden representations can be fed to a d
 :pyobject: MLPClassifier.fit
 ```
 
+To generate from the prior, `generate_qvae_samples(model, dist_beta, n_images, batch_size)` draws binary BM samples and applies the same truncated exponential smoothing as training. Each zero bit uses the sampled noise and each one bit uses its reflection about 0.5. The helper returns exactly `n_images` rows of 784 pixels. Bernoulli output uses the training bias and sigmoid. MSE output uses the decoder values directly. The helper counts actual BM samples across calls and caps each decoder batch at `batch_size`. Both counts must be positive integers and `dist_beta` must be finite and positive. An empty sampler response raises an error. Numerical precision at very small rates follows the core `Exponential` implementation.
+
+`generate_qvae_images(model, save_path, grid_size)` uses the same procedure in evaluation mode without gradient tracking. It writes `generated_x.png` from exactly `grid_size ** 2` images and accepts any positive integer grid size, including one.
+
 ## Training and Evaluation
 
 - **Training curves**: `plot_training_curves` tracks reconstruction loss, KL gradient surrogate, and validation accuracy over epochs.
