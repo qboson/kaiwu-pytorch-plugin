@@ -54,7 +54,7 @@ def main() -> None:
         solver_kwargs=kaiwu_cim_solver_kwargs,
         mask_update_epochs=5,
     )
-    cnn_optimizer = torch.optim.Adam(cnn_selector.model.parameters(), lr=0.01)
+    cnn_optimizer = torch.optim.Adam(cnn_selector.parameters(), lr=0.01)
     cnn_selector.fit_weights(cnn_dataset.loader, loss_fn, cnn_optimizer, train_epochs=20)
     cnn_logits = cnn_selector(cnn_dataset.inputs)
     cnn_accuracy = (
@@ -78,7 +78,7 @@ def main() -> None:
         solver_kwargs=kaiwu_cim_solver_kwargs,
         mask_update_epochs=5,
     )
-    rnn_optimizer = torch.optim.Adam(rnn_selector.model.parameters(), lr=0.01)
+    rnn_optimizer = torch.optim.Adam(rnn_selector.parameters(), lr=0.01)
     rnn_selector.fit_weights(
         sequence_dataset.loader,
         loss_fn,
@@ -110,7 +110,7 @@ def main() -> None:
         solver_kwargs=kaiwu_cim_solver_kwargs,
         mask_update_epochs=5,
     )
-    lstm_optimizer = torch.optim.Adam(lstm_selector.model.parameters(), lr=0.01)
+    lstm_optimizer = torch.optim.Adam(lstm_selector.parameters(), lr=0.01)
     lstm_selector.fit_weights(
         sequence_dataset.loader,
         loss_fn,

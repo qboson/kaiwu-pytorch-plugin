@@ -147,6 +147,42 @@ def test_learnable_replacement_masks_and_trains_excluded_values() -> None:
     assert selector.replacement.requires_grad
 
 
+def test_fit_requires_optimizer_to_include_trainable_replacement() -> None:
+    """A base-model optimizer silently leaves the replacement at its initial value."""
+    import pytest
+
+    model = nn.Linear(2, 1, bias=False)
+    nn.init.ones_(model.weight)
+    selector = FeatureSelectionWrapper(model, feature_dim=2, learnable_replacement=True)
+    selector.mask[1] = 0
+    selector.eval()
+    batch = [(torch.tensor([[1.0, 2.0]]), torch.tensor([[3.0]]))]
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
+    with pytest.raises(ValueError, match="replacement"):
+        selector.fit_weights(batch, nn.MSELoss(), optimizer)
+    assert not selector.training
+    assert selector.replacement.grad is None
+    torch.testing.assert_close(model.weight, torch.ones(1, 2))
+
+    optimizer.add_param_group({"params": [selector.replacement], "lr": 0.05})
+    selector.fit_weights(batch, nn.MSELoss(), optimizer)
+    torch.testing.assert_close(selector.replacement, torch.tensor([0.0, 0.2]))
+
+
+def test_fit_accepts_an_explicitly_frozen_replacement() -> None:
+    """A frozen replacement does not require its own optimizer entry."""
+    model = nn.Linear(2, 1, bias=False)
+    nn.init.ones_(model.weight)
+    selector = FeatureSelectionWrapper(model, feature_dim=2, learnable_replacement=True)
+    selector.mask[1] = 0
+    selector.replacement.requires_grad_(False)
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
+    batch = [(torch.tensor([[1.0, 2.0]]), torch.tensor([[3.0]]))]
+    selector.fit_weights(batch, nn.MSELoss(), optimizer)
+    torch.testing.assert_close(model.weight, torch.tensor([[1.4, 1.0]]))
+    assert selector.replacement.grad is None
+
+
 def test_chunked_hessian_and_first_order_mode() -> None:
     """测试分块 Hessian、对角模式与一阶模式的结果一致性。"""
     model = nn.Sequential(nn.Linear(5, 4), nn.Tanh(), nn.Linear(4, 1))

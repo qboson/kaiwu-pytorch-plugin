@@ -48,7 +48,7 @@ def main() -> None:
         mask_update_epochs=train_epochs,
     )
     local_search_optimizer = torch.optim.SGD(
-        local_search_selector.model.parameters(),
+        local_search_selector.parameters(),
         lr=0.05,
     )
     local_search_selector.fit_weights(
@@ -83,7 +83,7 @@ def main() -> None:
         solver_kwargs=sa_solver_kwargs,
         mask_update_epochs=train_epochs,
     )
-    sa_optimizer = torch.optim.SGD(sa_selector.model.parameters(), lr=0.05)
+    sa_optimizer = torch.optim.SGD(sa_selector.parameters(), lr=0.05)
     sa_selector.fit_weights(
         dataset.loader,
         loss_fn,
@@ -120,7 +120,7 @@ def main() -> None:
         mask_update_epochs=train_epochs,
     )
     kaiwu_cim_optimizer = torch.optim.SGD(
-        kaiwu_cim_selector.model.parameters(),
+        kaiwu_cim_selector.parameters(),
         lr=0.05,
     )
     kaiwu_cim_selector.fit_weights(
