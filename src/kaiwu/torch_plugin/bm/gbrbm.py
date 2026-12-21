@@ -6,6 +6,8 @@ This module implements a restricted Boltzmann machine with one Gaussian
 partition and one Bernoulli partition.
 """
 
+from contextlib import nullcontext
+
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -145,6 +147,18 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             init.normal_(self.linear_bias, 0, std)
             self.linear_bias.data.clip_(-bound, bound)
 
+    def _energy_autocast(self):
+        """Avoid reusing no-grad weight casts while preserving the caller's AMP dtype."""
+        device_type = self.quadratic_coef.device.type
+        if (
+            torch.amp.autocast_mode.is_autocast_available(device_type)
+            and torch.is_autocast_enabled(device_type)
+        ):
+            return torch.autocast(
+                device_type, dtype=torch.get_autocast_dtype(device_type), cache_enabled=False
+            )
+        return nullcontext()
+
     def forward(self, s_all: torch.Tensor) -> torch.Tensor:
         """Compute the Hamiltonian.
 
@@ -170,7 +184,7 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             torch.tensor: Hamiltonian of shape (B,).
 
         """
-        with torch.set_grad_enabled(enable_grad):
+        with torch.set_grad_enabled(enable_grad), self._energy_autocast():
             s_gaussian = s_all[:, : self.num_gaussian]
             s_bernoulli = s_all[:, self.num_gaussian :]
             return (
@@ -193,7 +207,7 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         Returns:
             torch.tensor: Free Hamiltonian of Gaussian nodes.
         """
-        with torch.no_grad():
+        with torch.no_grad(), self._energy_autocast():
             return 0.5 * torch.sum(
                 (s_gaussian - self.mu).square() / self.var, dim=-1
             ) - torch.sum(
@@ -396,10 +410,10 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         Returns:
             torch.tensor: Expected Hamiltonian values.
         """
-        prob_bernoulli = self.infer_from_gaussian(s_gaussian, binarize=False)[
-            :, self.num_gaussian :
-        ]
-        with torch.set_grad_enabled(enable_grad):
+        with torch.set_grad_enabled(enable_grad), self._energy_autocast():
+            prob_bernoulli = self.infer_from_gaussian(s_gaussian, binarize=False)[
+                :, self.num_gaussian :
+            ]
             return (
                 0.5 * torch.sum((s_gaussian - self.mu).square() / self.var, dim=-1)
                 - torch.sum(
