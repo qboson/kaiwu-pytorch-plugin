@@ -206,6 +206,8 @@ def _parse_args() -> argparse.Namespace:
         value = getattr(args, name)
         if not math.isfinite(value) or value <= 0:
             parser.error(f"--{name.replace('_', '-')} must be finite and positive")
+    if not math.isfinite(args.output_penalty) or args.output_penalty < 0:
+        parser.error("--output-penalty must be finite and nonnegative")
     if args.seed < 0 or args.split_seed < 0:
         parser.error("seeds must be nonnegative")
     return args
