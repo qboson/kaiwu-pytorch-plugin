@@ -88,6 +88,24 @@ def sample_from_categorical(
     return tokens, scores
 
 
+def _stochastic_sample(
+    logits: torch.Tensor,
+    temperature: float,
+    noise_scale: float,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Sample with Gumbel noise at the requested logit temperature."""
+    gumbel_noise = -torch.log(-torch.log(torch.rand_like(logits) + 1e-8) + 1e-8)
+    if temperature and noise_scale and temperature > 0 and noise_scale > 0:
+        # Tempered Gumbel-max: argmax(logits / T + noise_scale * Gumbel).
+        # Dividing the already-noisy logits inside a second categorical draw
+        # would sample from a different, non-tempered distribution.
+        tempered_logits = logits.div(temperature) + noise_scale * gumbel_noise
+        scores, tokens = tempered_logits.log_softmax(dim=-1).max(dim=-1)
+        return tokens, scores
+    noisy_logits = logits + noise_scale * gumbel_noise
+    return sample_from_categorical(noisy_logits, temperature)
+
+
 def stochastic_sample_from_categorical(
     logits: torch.Tensor,
     temperature: float = 1.0,
@@ -97,17 +115,17 @@ def stochastic_sample_from_categorical(
 
     Args:
         logits: Unnormalized categorical logits.
-        temperature: Sampling temperature forwarded to
-            :func:`sample_from_categorical`.
+        temperature: Positive sampling temperature applied to ``logits`` before
+            the Gumbel noise. A falsy value keeps the Gumbel-max path.
         noise_scale: Multiplicative scale for the sampled Gumbel noise.
+            With zero noise, a positive temperature uses
+            :func:`sample_from_categorical` directly.
 
     Returns:
         tuple[torch.Tensor, torch.Tensor]: A tuple ``(tokens, scores)``
         sampled from the perturbed categorical distribution.
     """
-    gumbel_noise = -torch.log(-torch.log(torch.rand_like(logits) + 1e-8) + 1e-8)
-    noisy_logits = logits + noise_scale * gumbel_noise
-    return sample_from_categorical(noisy_logits, temperature)
+    return _stochastic_sample(logits, temperature, noise_scale)
 
 
 def stochastic_sample_from_categorical_n(
@@ -121,9 +139,11 @@ def stochastic_sample_from_categorical_n(
     Args:
         logits: Unnormalized categorical logits shaped as
             ``[batch, seq_len, vocab]`` or similar.
-        temperature: Sampling temperature forwarded to
-            :func:`sample_from_categorical`.
+        temperature: Positive sampling temperature applied to ``logits`` before
+            the Gumbel noise. A falsy value keeps the Gumbel-max path.
         noise_scale: Multiplicative scale for the sampled Gumbel noise.
+            With zero noise, a positive temperature uses
+            :func:`sample_from_categorical` directly.
         n: Number of independent noisy candidate sets to draw.
 
     Returns:
@@ -131,11 +151,7 @@ def stochastic_sample_from_categorical_n(
         whose leading dimension indexes the sampled candidate set.
     """
     expanded_logits = logits.unsqueeze(0).expand(n, *logits.shape)
-    gumbel_noise = -torch.log(
-        -torch.log(torch.rand_like(expanded_logits) + 1e-8) + 1e-8
-    )
-    noisy_logits = expanded_logits + noise_scale * gumbel_noise
-    return sample_from_categorical(noisy_logits, temperature)
+    return _stochastic_sample(expanded_logits, temperature, noise_scale)
 
 
 # Logit filtering helpers.
