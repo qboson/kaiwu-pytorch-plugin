@@ -102,6 +102,10 @@ Kaiwu CIM 后端和经典的 Anderson 求解器做前向求解。设置如下：
 - `solve_context()`：包住整个不动点求解过程，这一阶段不计算梯度
 - `reattach_context()`：包住在不动点处的最后一次层调用，梯度从这里传回
 
+可以在 `solve_context()` 中使用 `torch.inference_mode()`，也可以将缓存的推理张量
+作为 `z0`。启用梯度时，如果求得的不动点是推理张量，QDEQ 会在最后一次层调用前
+复制该张量。将整个前向过程放在 `torch.inference_mode()` 中仍会禁用隐式求导。
+
 例如，在重新挂接梯度时让共享层使用 W8A8 伪量化（8 位权重和 8 位激活）：
 
 ```python

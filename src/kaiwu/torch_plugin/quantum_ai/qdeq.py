@@ -399,7 +399,12 @@ class QDEQ(nn.Module):
         with self.reattach_context():
             if not torch.is_grad_enabled() or torch.is_inference_mode_enabled():
                 return self.layer(z_star, x)
-            z_star = z_star.detach().requires_grad_()
+            z_star = z_star.detach()
+            # Detaching a cached or solver-produced inference tensor keeps
+            # its inference status. Only those states need a normal copy.
+            if z_star.is_inference():
+                z_star = z_star.clone()
+            z_star.requires_grad_()
             new_z = self.layer(z_star, x)
         if self.training and cfg.jac_loss_vecs > 0:
             self.last_jac_loss = self.jacobian_loss(new_z, z_star, cfg.jac_loss_vecs)

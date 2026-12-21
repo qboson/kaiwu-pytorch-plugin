@@ -119,6 +119,11 @@ the shared layer:
 - `reattach_context()`: entered around the final layer call at the fixed point,
   which carries the gradient
 
+You can use `torch.inference_mode()` inside `solve_context()` or pass a cached
+inference tensor as `z0`. When gradients are enabled, QDEQ copies an inference
+fixed point before the final layer call. Wrapping the entire forward pass in
+`torch.inference_mode()` still disables implicit differentiation.
+
 For example, to run the shared layer with W8A8 fake quantization (8-bit
 weights and activations) when re-attaching the gradient:
 

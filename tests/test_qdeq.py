@@ -120,6 +120,38 @@ class TestImplicitGradient(unittest.TestCase):
         self.assertIsNotNone(self.layer.weight.grad)
         self.assertGreater(deq.get_last_stats()["backward_nstep"], 0)
 
+    def test_exact_inference_warm_start_retains_implicit_gradient(self):
+        """A cached fixed point can be reused by a differentiable evaluation."""
+        deq = QDEQ(self.layer, LocalSearchSampler(), solve_config()).eval()
+        with torch.inference_mode():
+            eye = torch.eye(6, dtype=torch.float64)
+            cached = torch.linalg.solve(eye - self.layer.weight, self.x.T).T
+        out = deq(self.x, z0=cached)
+        self.assertEqual(deq.get_last_stats()["forward_nstep"], 0)
+        torch.testing.assert_close(out, cached)
+        (out * self.weight).sum().backward()
+        torch.testing.assert_close(self.x.grad, self.expected, rtol=1e-5, atol=1e-5)
+        self.assertTrue(cached.is_inference())
+        self.assertFalse(cached.requires_grad)
+
+    def test_inference_solve_context_retains_training_gradients(self):
+        """Only the solver uses inference mode, not the final layer call."""
+        class InferenceSolve(QDEQ):
+            def solve_context(self):
+                return torch.inference_mode()
+
+            def solve_fixed_point(self, func, z0):
+                for _ in range(60):
+                    z0 = func(z0)
+                return z0, {"nstep": 60}
+
+        deq = InferenceSolve(self.layer, None, solve_config())
+        out = deq(self.x)
+        (out * self.weight).sum().backward()
+        torch.testing.assert_close(self.x.grad, self.expected, rtol=1e-5, atol=1e-5)
+        expected_weight = self.expected.T @ out.detach()
+        torch.testing.assert_close(self.layer.weight.grad, expected_weight, rtol=1e-5, atol=1e-5)
+
     def test_eval_mode_builds_no_implicit_graph(self):
         """Evaluation without gradients attaches no backward hook."""
         deq = QDEQ(self.layer, LocalSearchSampler(), solve_config()).eval()
