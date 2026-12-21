@@ -139,6 +139,38 @@ class TestQDiffusionDummy(unittest.TestCase):
         self.assertGreaterEqual(scorer_model_energy.num_score_calls, 2)
         self.assertEqual(outputs["energy_objective"].shape, (2, 1))
 
+    def test_objective_preserves_reused_score_buffers(self):
+        """A second scoring call may reuse the first call's storage."""
+        class BufferedScorer(EnergyModel):
+            def __init__(self):
+                super().__init__()
+                self.scale = nn.Parameter(torch.tensor(1.0))
+                self.register_buffer("scratch", torch.zeros(4, 1))
+                self.register_buffer("rows", torch.zeros(()))
+
+            def score_conditioned(self, noisy_tokens, candidate_tokens, attention_mask):
+                count = len(candidate_tokens)
+                self.rows.fill_(count)
+                self._last_stats["rows"] = self.rows
+                result = self.scratch[:count].detach()
+                return result.copy_(self.scale * (count / 2))
+
+        scorer = BufferedScorer()
+        self.model.energy_model = scorer
+        outputs = self.model.objective({"targets": self.targets})
+        # Two positive rows score 1 each. Four negative candidates score 2 each.
+        self.assertEqual(outputs["positive_energy_mean"].item(), 1.0)
+        self.assertEqual(outputs["negative_energy_mean"].item(), 2.0)
+        expected = nn.functional.softplus(scorer.scale) + nn.functional.softplus(-2 * scorer.scale)
+        actual = outputs["energy_objective"].mean()
+        torch.testing.assert_close(actual, expected)
+        torch.testing.assert_close(
+            torch.autograd.grad(actual, scorer.scale), torch.autograd.grad(expected, scorer.scale)
+        )
+        scorer.rows.zero_()
+        self.assertEqual(outputs["positive_rows"].item(), 2.0)
+        self.assertEqual(outputs["negative_rows"].item(), 4.0)
+
     def test_objective_fields(self):
         outputs = self.model.objective({"targets": self.targets})
         self.assertEqual(outputs["logits"].shape, (2, 5, 8))

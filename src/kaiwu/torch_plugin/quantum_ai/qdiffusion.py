@@ -379,7 +379,9 @@ class QDiffusion(nn.Module):
         negative_tokens = restore_candidate_context(
             noisy_tokens, negative_tokens, self.get_non_special_symbol_mask(noisy_tokens)
         )
-        positive_energy = self.energy(noisy_tokens, target, target.ne(self.pad_id))
+        # The scorer can reuse its output buffer for the negative candidates.
+        # Keep a differentiable copy of the positive scores before that call.
+        positive_energy = self.energy(noisy_tokens, target, target.ne(self.pad_id)).clone()
         positive_stats = self._collect_energy_model_stats()
         negative_energy = self._score_candidates(noisy_tokens, negative_tokens).mean(
             dim=1, keepdim=True
@@ -405,7 +407,7 @@ class QDiffusion(nn.Module):
             ("negative", negative_stats),
         ):
             for key, value in stats.items():
-                outputs[f"{prefix}_{key}"] = value.detach()
+                outputs[f"{prefix}_{key}"] = value
         return outputs
 
     def initialize_state(
@@ -551,7 +553,7 @@ class QDiffusion(nn.Module):
         get_last_stats = getattr(self.energy_model, "get_last_stats", None)
         if not callable(get_last_stats):
             return {}
-        return get_last_stats()
+        return {key: value.detach().clone() for key, value in get_last_stats().items()}
 
     def _initialize_output_tokens(
         self, input_tokens: torch.Tensor, partial_masks: torch.Tensor | None = None
