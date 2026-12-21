@@ -322,7 +322,9 @@ class QVAE(AutoEncoderBase):
         """
         if self.config.loss_type == "mse":
             recon_loss = F.mse_loss(
-                recon_x, x.view(-1, self._input_dimension), reduction="sum"
+                recon_x.float(),
+                x.view(-1, self._input_dimension).float(),
+                reduction="sum",
             ) / x.size(0)
         elif self.config.loss_type == "bernoulli":  # bernoulli
             # recon_loss = F.binary_cross_entropy_with_logits(
@@ -330,8 +332,11 @@ class QVAE(AutoEncoderBase):
             #     x.view(-1, self._input_dimension),
             #     reduction='sum'
             # ) / x.size(0)
-            output_dist = FactorialBernoulliUtil(recon_x)
-            recon_loss = -output_dist.log_prob_per_var(x).sum(dim=1).mean()
+            output_dist = FactorialBernoulliUtil(recon_x.float())
+            log_prob_per_var = output_dist.log_prob_per_var(
+                x.view(-1, self._input_dimension).float()
+            )
+            recon_loss = -log_prob_per_var.sum(dim=1).mean()
         else:
             raise ValueError(f"Unsupported loss type: {self.config.loss_type}")
 
