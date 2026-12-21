@@ -60,6 +60,8 @@ python example/qdeq/simple/simple_forecast_example.py --sampler sa
 - `simple/simple_train_example.py`：训练并保存 checkpoint
 - `simple/simple_forecast_example.py`：加载 checkpoint，用指定的求解器在测试集上评估
 
+使用自定义数据加载器调用 `evaluate` 时，预测值和目标值的形状 `(批大小, 预测步数, 变量数)` 必须一致。单步标签不能代替整个预测区间的标签。
+
 模型参照 iTransformer：每个变量的历史序列嵌入为一个 token，编码器是一个 `QDEQ`
 层，层内为一个权重共享的变量间注意力块。为了几分钟内跑完，训练窗口按步长 4 抽样，
 每个 epoch 只训练 60 个 batch。
