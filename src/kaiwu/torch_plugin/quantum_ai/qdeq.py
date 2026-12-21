@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import contextlib
 import math
+import numbers
 import time
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -36,6 +37,21 @@ from .._kaiwu_compat import qubo_matrix_to_ising_matrix
 from ..usage_stats import kpp_caller_context
 
 __all__ = ["QDEQ", "QDEQConfig"]
+
+
+def _validate_probe_count(value: Any, name: str, *, allow_zero: bool = False) -> int:
+    """Validate a Jacobian probe count and return it as a Python ``int``."""
+    requirement = "non-negative integer" if allow_zero else "positive integer"
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Integral):
+        raise ValueError(f"{name} must be a {requirement}")
+    try:
+        count = value.item() if isinstance(value, np.integer) else int(value)
+    except (OverflowError, TypeError, ValueError) as exc:
+        raise ValueError(f"{name} must be a {requirement}") from exc
+    minimum = 0 if allow_zero else 1
+    if count < minimum:
+        raise ValueError(f"{name} must be a {requirement} (>= {minimum}), got {count}")
+    return count
 
 
 @dataclass
@@ -70,8 +86,12 @@ class QDEQConfig:
 
         anderson_lam: Regularisation of the backward Anderson mixing problem.
 
-        jac_loss_vecs: Probe vectors for the Jacobian regulariser stored in
-            ``QDEQ.last_jac_loss``; ``0`` disables it.
+        jac_loss_vecs: Non-negative integer number of probe vectors for the
+            Jacobian regulariser stored in ``QDEQ.last_jac_loss``; ``0``
+            disables it.
+
+    Raises:
+        ValueError: If ``jac_loss_vecs`` is not a non-negative integer.
     """
 
     f_thres: int = 12
@@ -87,6 +107,9 @@ class QDEQConfig:
     anderson_m: int = 6
     anderson_lam: float = 1e-4
     jac_loss_vecs: int = 0
+
+    def __post_init__(self) -> None:
+        _validate_probe_count(self.jac_loss_vecs, "jac_loss_vecs", allow_zero=True)
 
 
 def _residual_norms(residual: torch.Tensor, f_value: torch.Tensor) -> tuple[float, float]:
@@ -355,7 +378,8 @@ class QDEQ(nn.Module):
         config: Solver configuration. Defaults to ``QDEQConfig()``.
 
     Raises:
-        ValueError: If ``config.stop_mode`` is not ``"rel"`` or ``"abs"``.
+        ValueError: If ``config.stop_mode`` is not ``"rel"`` or ``"abs"``, or
+            if ``config.jac_loss_vecs`` is not a non-negative integer.
     """
 
     def __init__(
@@ -367,9 +391,10 @@ class QDEQ(nn.Module):
         super().__init__()
         self.layer = layer
         self.sampler = sampler
-        self.config = config or QDEQConfig()
+        self.config = QDEQConfig() if config is None else config
         if self.config.stop_mode not in ("rel", "abs"):
             raise ValueError("stop_mode must be 'rel' or 'abs'")
+        _validate_probe_count(self.config.jac_loss_vecs, "jac_loss_vecs", allow_zero=True)
         self.last_jac_loss = None
         self._last_stats: dict[str, float] = {}
 
@@ -382,9 +407,16 @@ class QDEQ(nn.Module):
 
         Returns:
             torch.Tensor: ``layer(z*, x)``.
+
+        Raises:
+            ValueError: If ``self.config.jac_loss_vecs`` is not a non-negative
+                integer.
         """
-        z0 = torch.zeros_like(x) if z0 is None else z0
         cfg = self.config
+        jac_loss_vecs = _validate_probe_count(
+            cfg.jac_loss_vecs, "jac_loss_vecs", allow_zero=True
+        )
+        z0 = torch.zeros_like(x) if z0 is None else z0
         def func(z):
             return self.layer(z, x)
 
@@ -401,8 +433,8 @@ class QDEQ(nn.Module):
                 return self.layer(z_star, x)
             z_star = z_star.detach().requires_grad_()
             new_z = self.layer(z_star, x)
-        if self.training and cfg.jac_loss_vecs > 0:
-            self.last_jac_loss = self.jacobian_loss(new_z, z_star, cfg.jac_loss_vecs)
+        if self.training and jac_loss_vecs > 0:
+            self.last_jac_loss = self.jacobian_loss(new_z, z_star, jac_loss_vecs)
         # 3. Replace the one-step gradient with the implicit-function gradient.
         if new_z.requires_grad:
             return self._attach_implicit_backward(new_z, z_star)
@@ -485,18 +517,22 @@ class QDEQ(nn.Module):
         Args:
             new_z: Layer output at the fixed point.
             z_star: Fixed point with ``requires_grad`` set.
-            vecs: Number of random probe vectors.
+            vecs: Positive integer number of random probe vectors.
 
         Returns:
             torch.Tensor: Differentiable scalar to add to the training loss.
+
+        Raises:
+            ValueError: If ``vecs`` is not a positive integer.
         """
+        n_vecs = _validate_probe_count(vecs, "vecs", allow_zero=False)
         # E_p ||J^T p||^2 = ||J||_F^2 for standard normal probes p.
         total = 0
-        for _ in range(vecs):
+        for _ in range(n_vecs):
             probe = torch.randn_like(z_star)
             vjp = torch.autograd.grad(new_z, z_star, probe, retain_graph=True, create_graph=True)[0]
             total = total + vjp.norm() ** 2
-        return total / vecs / z_star.numel()
+        return total / n_vecs / z_star.numel()
 
     def get_last_stats(self) -> dict[str, float]:
         """Returns solver statistics from the last forward and backward pass.
