@@ -251,3 +251,17 @@ def test_local_search_keeps_correct_existing_results_from_every_initial_state(
     for initial in states:
         result = qubo.solve_qubo(2 * coefficients, linear, initial, solver="local_search")
         assert polynomial([result], coefficients, linear)[0] == pytest.approx(expected.min())
+
+
+@pytest.mark.parametrize("value,expected", [
+    (" False ", False), ("0", False), ("true", True), (1, True),
+    (np.bool_(False), False), (True, True),
+])
+def test_split_sa_vote_setting_reaches_solver(monkeypatch, value, expected):
+    """The restoration policy must respect explicit settings from config files."""
+    def solve(matrix, *, vote, **kwargs):
+        assert vote is expected
+        return np.ones((1, len(matrix)))
+
+    monkeypatch.setattr(qubo, "_solve_ising_split_sa", solve)
+    qubo.solve_qubo(np.eye(2), np.zeros(2), np.ones(2), solver="split_sa", vote=value)

@@ -837,6 +837,17 @@ def _binary_from_solver_solution(
     return binary.astype(int)
 
 
+def _solver_flag(name: str, value: object) -> bool:
+    """Read an explicit boolean without treating the string "false" as true."""
+    if isinstance(value, (bool, np.bool_, int, np.integer)) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        flag = value.strip().lower()
+        if flag in ("true", "false", "1", "0"):
+            return flag in ("true", "1")
+    raise ValueError(f"{name} must be a boolean, true/false or 1/0")
+
+
 def solve_qubo(
     quadratic_matrix: np.ndarray,
     linear_vector: np.ndarray,
@@ -852,7 +863,9 @@ def solve_qubo(
         initial_state: Binary state used as the starting point for local search.
         solver: Built-in solver name. Supported values are listed in
             ``AVAILABLE_SOLVERS``.
-        **solver_kwargs: Solver-specific keyword arguments.
+        **solver_kwargs: Solver-specific keyword arguments. For CIM
+            ``cleanup_records`` and split SA ``vote``, pass a boolean, 1/0,
+            or the corresponding text (true/false, 1/0). Both default to True.
 
     Returns:
         Binary state returned by the selected optimization backend.
@@ -907,7 +920,7 @@ def solve_qubo(
                 precision_step=int(
                     split_kwargs.pop("precision_step", DEFAULT_CIM_PRECISION_STEP)
                 ),
-                vote=bool(split_kwargs.pop("vote", True)),
+                vote=_solver_flag("vote", split_kwargs.pop("vote", True)),
                 random_state=int(split_kwargs.pop("random_state", 0)),
                 **split_kwargs,
             )
@@ -932,7 +945,9 @@ def solve_qubo(
                     solver_kwargs.get("sample_number", DEFAULT_CIM_SAMPLE_NUMBER)
                 ),
                 save_dir=cast(str | Path | None, solver_kwargs.get("save_dir", None)),
-                cleanup_records=bool(solver_kwargs.get("cleanup_records", True)),
+                cleanup_records=_solver_flag(
+                    "cleanup_records", solver_kwargs.get("cleanup_records", True)
+                ),
                 project_no=cast(str | None, solver_kwargs.get("project_no", None)),
                 task_mode=solver_kwargs.get("task_mode", DEFAULT_CIM_TASK_MODE),
                 interval=cast(int | None, solver_kwargs.get("interval", None)),
