@@ -147,6 +147,31 @@ def test_learnable_replacement_masks_and_trains_excluded_values() -> None:
     assert selector.replacement.requires_grad
 
 
+def test_integer_inputs_keep_fractional_replacement_and_its_gradient() -> None:
+    """Integer-valued features must not quantize a learned fill value."""
+    selector = FeatureSelectionWrapper(nn.Identity(), 2, learnable_replacement=True).double()
+    with torch.no_grad():
+        selector.mask[1] = 0
+        selector.replacement[1] = 0.25
+    inputs = torch.tensor([[3, 7]], dtype=torch.uint8)
+    optimizer = torch.optim.SGD(selector.parameters(), lr=0.5)
+    target = torch.tensor([[3.0, 0.75]], dtype=torch.float64)
+    torch.testing.assert_close(selector(inputs), target.new_tensor([[3.0, 0.25]]), check_dtype=False)
+    selector.fit_weights([(inputs, target)], nn.MSELoss(), optimizer)
+    torch.testing.assert_close(selector.replacement, target.new_tensor([0.0, 0.5]))
+
+
+def test_integer_mask_derivatives_match_float_without_changing_hard_mask_dtype() -> None:
+    """A continuous mask needs differentiable arithmetic even on count data."""
+    selector = FeatureSelectionWrapper(nn.Identity(), 2).double()
+    inputs = torch.tensor([[1, 2], [3, 0]])
+    target = torch.zeros_like(inputs, dtype=torch.float64)
+    assert selector(inputs).dtype == inputs.dtype
+    gradient, hessian = selector.compute_mask_derivatives([(inputs, target)], nn.MSELoss())
+    np.testing.assert_allclose(gradient, [5.0, 2.0])
+    np.testing.assert_allclose(hessian, np.diag([5.0, 2.0]))
+
+
 def test_chunked_hessian_and_first_order_mode() -> None:
     """测试分块 Hessian、对角模式与一阶模式的结果一致性。"""
     model = nn.Sequential(nn.Linear(5, 4), nn.Tanh(), nn.Linear(4, 1))
