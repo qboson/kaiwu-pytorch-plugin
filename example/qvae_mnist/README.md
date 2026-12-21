@@ -144,6 +144,13 @@ fid_results.txt                  # FID evaluation result (notebook)
 results.json                     # Config + losses, or test accuracy (CLI)
 ```
 
+When the downstream `MLPClassifier` has a `save_path`, it replaces
+`best_mlp_classifier.pth` once training and plotting succeed. The file
+contains the same state dictionary as the fitted model, using the earliest
+epoch with the highest validation accuracy. A failed refit preserves the
+previous model and checkpoint. It does not roll back training plots or save
+intermediate epochs for resumption.
+
 ## Evaluation
 
 - **Generation quality (FID)**: `train_qvae.ipynb` computes the FID score
