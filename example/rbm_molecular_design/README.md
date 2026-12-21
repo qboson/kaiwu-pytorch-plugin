@@ -11,7 +11,7 @@
 代码在示例目录内按用途组织：
 
 ```text
-molecular_design/
+rbm_molecular_design/
 ├── README.md
 ├── cim_sa/                 # CIM／SA 生成入口与 Python 包
 ├── sqa/                    # SQA 生成入口与 Python 包
@@ -98,7 +98,7 @@ python scripts/verify_results.py
 
 原实验版本为 Python 3.10.20、PyTorch 2.6.0、RDKit 2026.3.2、Kaiwu 1.0.33a0、dwave-samplers 1.8.0。本次在该环境中加载上述真实 KPP 源码，验证模型与本地采样接口。此处复现说明采用的 KPP 依赖组合为 PyTorch 2.7.0、NumPy 2.2.6、Kaiwu 1.3.1；本次未验证该完整依赖组合及其 CIM 硬件接口。
 
-在 KPP 仓库的 `example/molecular_design/` 目录内，按仓库依赖安装插件及示例依赖，然后运行方法测试：
+在 KPP 仓库的 `example/rbm_molecular_design/` 目录内，按仓库依赖安装插件及示例依赖，然后运行方法测试：
 
 ```bash
 conda create -n qc-mol-reproduction python=3.10.20 pip
