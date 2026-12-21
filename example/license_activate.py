@@ -25,6 +25,7 @@ file by this script.
 import getpass
 import os
 import sys
+import warnings
 
 try:
     # Private SDK helper that reads the locally cached license.  It is not
@@ -75,18 +76,16 @@ def _running_in_notebook() -> bool:
 
 
 def _hidden_input(prompt: str) -> str:
-    """Read a credential without echo where possible.
-
-    ``getpass`` hides the echo on a real terminal and in notebook
-    frontends that support hidden kernel input; where it cannot, it
-    degrades to visible input, which still works inside a notebook cell
-    (the kernel delivers the input box).  If no input can be read at all
-    the underlying error propagates instead of hanging.
-    """
+    """Read a credential only when the input backend can hide it."""
     try:
-        return getpass.getpass(prompt)
-    except Exception:  # pylint: disable=broad-except
-        return input(prompt)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            return getpass.getpass(prompt)
+    except (getpass.GetPassWarning, EOFError, OSError, NotImplementedError):
+        raise SystemExit(
+            "Hidden credential input is unavailable. Use a terminal that "
+            "supports hidden input, or set USER_ID and SDK_CODE in the environment."
+        ) from None
 
 
 def acquire_credentials() -> tuple[str, str]:
@@ -152,10 +151,9 @@ def ensure_license() -> str:
     Reuses a valid locally cached license when one can be read, so the
     examples run without re-activation.  Otherwise falls back to the
     explicit activation flow: environment credentials when present,
-    hidden prompts in a terminal, in-cell prompts inside a Jupyter
-    notebook (the kernel delivers the input boxes), and fail-fast with
-    instructions on non-interactive runs (piped scripts, CI) instead of
-    letting the SDK crash with ``ValueError: EOF when reading a line``.
+    hidden prompts in a supported terminal or Jupyter notebook, and
+    actionable instructions when hidden input is unavailable or on
+    non-interactive runs (piped scripts, CI).
 
     Prints the outcome centrally — ``[license] OK (cached)`` when a valid
     cached license was reused, ``[license] OK (activated)`` after a fresh
