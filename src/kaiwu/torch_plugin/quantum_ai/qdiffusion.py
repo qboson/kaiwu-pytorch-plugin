@@ -477,13 +477,15 @@ class QDiffusion(nn.Module):
             noise=self.mask_id,
         )
 
+        history = list(state["history"])
+        history.append(result_tokens.clone())
         new_state = dict(state)
         new_state.update(
             output_tokens=result_tokens,
             output_scores=result_scores,
             output_masks=output_masks,
             step=state["step"] + 1,
-            history=step_outputs["history"],
+            history=history,
             partial_masks=partial_masks,
         )
         return new_state
