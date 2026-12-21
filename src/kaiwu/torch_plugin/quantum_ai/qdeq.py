@@ -342,6 +342,8 @@ class QDEQ(nn.Module):
     ``layer`` must behave identically while solving and during the final
     call. Subclasses can override ``solve_context`` and ``reattach_context``
     to switch state such as dropout or fake quantisation between the two.
+    Reverse-mode autograd is supported; passing forward-mode dual tensors
+    raises ``NotImplementedError`` instead of returning an incomplete tangent.
 
     Args:
         layer: Weight-tied layer ``layer(z, x) -> z_next``.
@@ -384,6 +386,15 @@ class QDEQ(nn.Module):
             torch.Tensor: ``layer(z*, x)``.
         """
         z0 = torch.zeros_like(x) if z0 is None else z0
+        forward_ad = torch.autograd.forward_ad
+        has_tangent = any(
+            forward_ad.unpack_dual(tensor).tangent is not None
+            for tensor in (x, z0, *self.parameters())
+        )
+        if has_tangent:
+            raise NotImplementedError(
+                "QDEQ supports reverse-mode autograd only; forward-mode AD is not implemented."
+            )
         cfg = self.config
         def func(z):
             return self.layer(z, x)
@@ -422,6 +433,10 @@ class QDEQ(nn.Module):
         cfg = self.config
 
         def backward_hook(grad):
+            if grad is None:
+                # Autograd can invoke a hook with an undefined gradient (for
+                # example torch.autograd.gradcheck with check_undefined_grad).
+                return None
             # y -> J^T y + g, evaluated with one vector-Jacobian product per call.
             def backward_map(y):
                 vjp = torch.autograd.grad(new_z, z_star, y, retain_graph=True, allow_unused=True)[0]
