@@ -61,3 +61,24 @@ def test_reverse_mode_gradient_is_unchanged():
     torch.testing.assert_close(
         x.grad, torch.full_like(x, 5.0), rtol=1e-5, atol=1e-4
     )
+
+
+def test_scalar_fixed_point_supports_reverse_mode():
+    """A 0-dim state has a valid fixed point and gradient x / (1 - 0.5) = 2x."""
+
+    class ScalarLayer(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.weight = nn.Parameter(torch.tensor(0.5, dtype=torch.float64))
+
+        def forward(self, z, x):
+            return self.weight * z + x
+
+    x = torch.tensor(2.0, dtype=torch.float64, requires_grad=True)
+    out = IteratedQDEQ(ScalarLayer(), None, QDEQConfig())(x)
+    out.backward()
+    torch.testing.assert_close(out.detach(), torch.tensor(4.0, dtype=torch.float64))
+    torch.testing.assert_close(
+        x.grad, torch.tensor(2.0, dtype=torch.float64), rtol=1e-3, atol=1e-3
+    )
+    assert out.grad_fn is not None

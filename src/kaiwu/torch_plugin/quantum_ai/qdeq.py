@@ -125,14 +125,27 @@ def _anderson_solver(
     """
     # Ring buffers of the last m iterates x_i and their images f(x_i), one row
     # per sample; each sample is mixed independently.
-    bsz, m = z0.shape[0], max(config.anderson_m, 2)
-    x_hist = torch.zeros(bsz, m, z0[0].numel(), dtype=z0.dtype, device=z0.device)
+    if z0.ndim <= 1:
+        flat_z0 = z0.reshape(1, -1)
+
+        def unflatten(value):
+            return value.reshape(z0.shape)
+    else:
+        flat_z0 = z0.flatten(1)
+
+        def unflatten(value):
+            return value.reshape_as(z0)
+
+    bsz, m = flat_z0.shape[0], max(config.anderson_m, 2)
+    x_hist = torch.zeros(
+        bsz, m, flat_z0.shape[1], dtype=z0.dtype, device=z0.device
+    )
     f_hist = torch.zeros_like(x_hist)
     # Two plain fixed-point steps seed the history.
-    x_hist[:, 0] = z0.reshape(bsz, -1)
+    x_hist[:, 0] = flat_z0
     f_hist[:, 0] = func(z0).reshape(bsz, -1)
     x_hist[:, 1] = f_hist[:, 0]
-    f_hist[:, 1] = func(f_hist[:, 0].reshape_as(z0)).reshape(bsz, -1)
+    f_hist[:, 1] = func(unflatten(f_hist[:, 0])).reshape(bsz, -1)
 
     # Bordered system whose solution gives mixing weights summing to one.
     h_mat = torch.zeros(bsz, m + 1, m + 1, dtype=z0.dtype, device=z0.device)
@@ -150,14 +163,14 @@ def _anderson_solver(
         alpha = torch.linalg.solve(h_mat[:, : n + 1, : n + 1], rhs[:, : n + 1])[:, 1 : n + 1, 0]
         # The next iterate mixes the stored images and overwrites the oldest slot.
         x_hist[:, k % m] = (alpha[:, None] @ f_hist[:, :n])[:, 0]
-        f_hist[:, k % m] = func(x_hist[:, k % m].reshape_as(z0)).reshape(bsz, -1)
+        f_hist[:, k % m] = func(unflatten(x_hist[:, k % m])).reshape(bsz, -1)
 
         nstep = k - 1
         abs_res, rel_res = _residual_norms(f_hist[:, k % m] - x_hist[:, k % m], f_hist[:, k % m])
         tracked = rel_res if config.stop_mode == "rel" else abs_res
         # Iterations are not monotone, so the best iterate seen is returned.
         if tracked < best_res:
-            best_res, best_z = tracked, x_hist[:, k % m].reshape_as(z0).clone()
+            best_res, best_z = tracked, unflatten(x_hist[:, k % m]).clone()
         if tracked < eps:
             break
     return best_z, {"nstep": nstep, "residual": best_res}
