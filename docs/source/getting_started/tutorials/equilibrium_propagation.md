@@ -86,8 +86,11 @@ candidate scoring on the model device. Excluding solver time (`batch_size=64`,
 [Per-epoch CSV](../../../_static/ep-mnist/training_curves.csv)
 
 Reference summaries are in `example/ep_mnist/reference_results/`.
-Regenerate the figure and CSV from the repository root with:
+Install Matplotlib to regenerate the figure and CSV from the bundled
+reference summary. This only reads the recorded results and does not
+need the Kaiwu SDK or MNIST data. Run from the repository root:
 
 ```sh
+python -m pip install matplotlib
 python example/ep_mnist/plot_reference_results.py --output-dir docs/_static/ep-mnist
 ```
