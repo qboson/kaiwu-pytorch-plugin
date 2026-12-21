@@ -52,7 +52,8 @@ class FeatureSelectionWrapper(nn.Module):
         solver_kwargs: Optional keyword arguments passed to the solver.
         cardinality_penalty: Quadratic penalty weight for ``cardinality_k``.
         learnable_replacement: If ``True``, replace excluded features with a
-            learned vector instead of zeros.
+            learned vector instead of zeros. Integer features are promoted to
+            the replacement dtype to retain its values and gradients.
         ema_decay: Optional exponential moving average decay in ``[0, 1)`` for
             mask gradients and Hessians across updates.
         max_support_changes: Optional cap on the number of mask bit flips
@@ -225,6 +226,10 @@ class FeatureSelectionWrapper(nn.Module):
             The masked input tensor.
         """
         resolved_mask = self.mask if mask is None else mask
+        if self.replacement is not None and not (
+            input_feature.is_floating_point() or input_feature.is_complex()
+        ):
+            input_feature = input_feature.to(dtype=self.replacement.dtype)
         mask_view = self._mask_view(input_feature, resolved_mask)
         if self.replacement is None:
             return input_feature * mask_view
@@ -350,6 +355,9 @@ class FeatureSelectionWrapper(nn.Module):
         if max_samples is not None:
             input_all = input_all[:max_samples]
             target_all = target_all[:max_samples]
+        # Soft-mask derivatives need floating point, even for integer counts.
+        if not (input_all.is_floating_point() or input_all.is_complex()):
+            input_all = input_all.to(dtype=self.mask.dtype)
         input_all = input_all.to(self.mask.device)
         target_all = target_all.to(self.mask.device)
         was_training = self.training
