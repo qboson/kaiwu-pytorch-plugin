@@ -72,7 +72,8 @@ def sample_from_categorical(
     Args:
         logits: Unnormalized categorical logits.
         temperature: Sampling temperature. A falsy value switches to greedy
-            argmax decoding.
+            argmax decoding. Positive temperatures promote FP16/BF16 logits to
+            FP32 before scaling and return FP32 scores.
 
     Returns:
         tuple[torch.Tensor, torch.Tensor]: A tuple ``(tokens, scores)``
@@ -80,6 +81,10 @@ def sample_from_categorical(
         the associated log-probability-style scores.
     """
     if temperature:
+        if temperature > 0 and logits.dtype in (torch.float16, torch.bfloat16):
+            # Finite low-precision logits can overflow when divided by a positive
+            # temperature. Normalize in FP32; the cast remains differentiable.
+            logits = logits.float()
         dist = torch.distributions.Categorical(logits=logits.div(temperature))
         tokens = dist.sample()
         scores = dist.log_prob(tokens)
