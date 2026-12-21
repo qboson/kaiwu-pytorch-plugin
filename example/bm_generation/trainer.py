@@ -43,27 +43,41 @@ class CosineScheduleWithWarmup(LambdaLR):
         )
 
 
+def _sample_rows(model, sampler, visible):
+    """Keep the number of conditional states returned for each observation."""
+    groups = []
+    counts = []
+    for row in visible.split(1):
+        states = model.condition_sample(sampler, row)
+        if states.size(0) == 0:
+            raise ValueError("Each input requires at least one conditional sample")
+        groups.append(states)
+        counts.append(states.size(0))
+    return torch.cat(groups), counts
+
+
 def process_solve_graph_worker(params):
-    """子进程执行的具体采样逻辑。
-
-    Args:
-        params (tuple): 包含共享模型、采样器、可见层数据分片、输出维度、起始索引的元组。
-
-    Returns:
-        tuple: (state_v_chunk, state_vi_chunk) 采样后的张量结果。
-    """
+    """Return packed states and row counts for each conditioning phase."""
     bm_shared, sampler, s_visible_chunk, num_output = params
     kw.common.set_log_level("ERROR")
-    # 在不计算梯度的情况下进行采样
     with torch.no_grad():
-        # 正相位采样 (Condition Sample)
-        state_v_chunk = bm_shared.condition_sample(sampler, s_visible_chunk).detach()
-        # 输入条件采样
-        state_vi_chunk = bm_shared.condition_sample(
-            sampler, s_visible_chunk[:, :-num_output]
-        ).detach()
+        positive = _sample_rows(bm_shared, sampler, s_visible_chunk)
+        conditional = _sample_rows(bm_shared, sampler, s_visible_chunk[:, :-num_output])
+    return positive, conditional
 
-    return state_v_chunk, state_vi_chunk
+
+def _combine_chunks(chunks, device):
+    """Restore batch order without giving small worker chunks extra weight."""
+    states, counts = zip(*chunks)
+    return torch.cat(states).to(device), [size for chunk in counts for size in chunk]
+
+
+def _mean_energy(model, states, counts):
+    """Give every input equal weight, regardless of its sampler pool size."""
+    energies = model(states)
+    if min(counts) == max(counts):
+        return energies.mean()
+    return torch.stack([group.mean() for group in energies.split(counts)]).mean()
 
 
 class Trainer:
@@ -161,6 +175,8 @@ class Trainer:
         """执行模型训练主循环。
 
         通过多进程并行采样并结合 Adam 优化器更新玻尔兹曼机参数。
+        两种条件采样均先对每条输入的候选能量取平均，再对输入等权取平均。
+        若某条输入没有返回候选，则抛出 ValueError，不执行该批次的参数更新。
 
         Args:
             max_steps (int): 最大训练步数。
@@ -180,12 +196,19 @@ class Trainer:
         )
 
         t_start = time.time()
-        step = 0
         self.saver.save_info(self.bm_net, save_path, 0, 0.0)
 
         # 预先分配 Pool 以减少重复创建开销
-        pool = mp.Pool(processes=num_processes)
+        with mp.Pool(processes=num_processes) as pool:
+            self._train_steps(
+                pool, num_processes, optimizer, scheduler, max_steps, save_path, t_start
+            )
 
+    def _train_steps(
+        self, pool, num_processes, optimizer, scheduler, max_steps, save_path, t_start
+    ):
+        """Run the synchronous sampling and optimization loop."""
+        step = 0
         while step < max_steps:
             for batch_data in self.data:
                 if step >= max_steps:
@@ -216,20 +239,13 @@ class Trainer:
                 # 并行执行采样
                 all_results = pool.map(process_solve_graph_worker, sd_args)
 
-                # 3. 汇总结果并计算 Loss
-                kl_divergence = torch.tensor(0.0, device=state_all.device)
-                ncl = torch.tensor(0.0, device=state_all.device)
+                positive, conditional = zip(*all_results)
+                combined_v, counts_v = _combine_chunks(positive, self.bm_net.device)
+                combined_vi, counts_vi = _combine_chunks(conditional, self.bm_net.device)
 
-                # 收集所有进程的采样状态
-                combined_v = torch.cat([res[0] for res in all_results], dim=0).to(
-                    self.bm_net.device
-                )
-                combined_vi = torch.cat([res[1] for res in all_results], dim=0).to(
-                    self.bm_net.device
-                )
-
-                # 计算 KL 散度项
-                kl_divergence = self.bm_net.objective(combined_v, state_all)
+                kl_divergence = _mean_energy(
+                    self.bm_net, combined_v, counts_v
+                ) - self.bm_net(state_all).mean()
 
                 # 计算 NCL (Non-Contrastive Loss) 类似项
                 # 保持原逻辑：将输出部分置零后计算 objective
@@ -237,7 +253,9 @@ class Trainer:
                 vi_ncl = combined_vi.clone()
                 v_ncl[:, -self.num_output :] = 0.0
                 vi_ncl[:, -self.num_output :] = 0.0
-                ncl = self.bm_net.objective(v_ncl, vi_ncl)
+                ncl = _mean_energy(self.bm_net, v_ncl, counts_v) - _mean_energy(
+                    self.bm_net, vi_ncl, counts_vi
+                )
 
                 # 组合目标函数
                 obj = (
@@ -270,6 +288,3 @@ class Trainer:
                 if step % 10 == 0:
                     t_now = time.time()
                     self.saver.save_info(self.bm_net, save_path, step, t_now - t_start)
-
-        pool.close()
-        pool.join()
