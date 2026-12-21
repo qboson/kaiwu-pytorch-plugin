@@ -1,0 +1,13 @@
+# QAC_V1 marginal calibration parameters (frozen).
+algorithm_id: QAC_V1
+nodes: [0.00, 0.01, 0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95, 0.99, 1.00]
+shrinkage: 0.5
+pooled_horizons: 4
+per_horizon_maps: 0
+minimum_fit_pits: 1000
+fit_partition: QAC_FIT_327
+assessment_partition: ASSESSMENT_327
+note:
+  - One map per GPU/backend, pooled across four horizons; fixed nodes and shrinkage, no search.
+  - Redistributes mass over existing physical atoms only; no new support is added.
+  - Marginal calibration only; QAC_JOINT_DISTRIBUTION=NOT_ESTABLISHED.

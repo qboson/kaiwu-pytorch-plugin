@@ -1,0 +1,40 @@
+# Data, time partitions and condition features (explicit example/registration).
+# The package also has these defaults in code; an installed wheel does not require this file.
+gpus:
+  - A10-P01
+  - A100-P00
+  - A800-P00
+  - GPU1-P00
+  - GPU2-P01
+  - H800-P00
+horizons: 4
+bin_seconds: 3600
+target_definition: hourly_peak_active_gcu
+window:
+  A10-P01: 24
+  A100-P00: 12
+  A800-P00: 12
+  GPU1-P00: 12
+  GPU2-P01: 24
+  H800-P00: 12
+condition_dim:
+  A10-P01: 443
+  A100-P00: 227
+  A800-P00: 227
+  GPU1-P00: 227
+  GPU2-P01: 443
+  H800-P00: 227
+# A10-P01 and GPU2-P01 use W24/443; the other four GPUs use W12/227.
+partitions:
+  train_origins: [47, 3086]
+  validation_origins: [3091, 3748]
+  reused_primary_origins: [3549, 3748]
+  qac_fit_origins: [3091, 3417]
+  qac_embargo_origins: [3418, 3421]
+  assessment_origins: [3422, 3748]
+  historical_test_origins: [3753, 4412]
+notes:
+  - Condition vector length is 18W+11: submitted GCU, submitted job count and target history each 6 channels x W hours, plus 6 active-GCU channels and 5 calendar features.
+  - Anchor is the target GPU demand at the origin hour; targets are origin+1..origin+4.
+  - Validation-658 and Historical-Test-660 are historically exposed ranges, not new unseen Test sets.
+  - Evaluation/calibration anchors use raw Y[origin,gpu]; only the frozen Train replay retains the historical float32 inverse anchor path.

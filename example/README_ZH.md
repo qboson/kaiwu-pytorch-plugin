@@ -4,6 +4,10 @@
 
 在仓库根目录运行 `python -m pip install .`，即可安装与这份示例配套的 KPP。如果已安装兼容版本，按各示例的说明补装额外依赖即可。
 
+### 时间序列概率预测：基于玻尔兹曼机的需求预测
+
+`example/gpu_demand_forecasting/` 提供基于条件受限玻尔兹曼机（CRBM）、DDA-H/Gray 残差编码、Gibbs/Exact/可选 Ising SA 后端、边际 QAC 校准与配对概率评价的时序概率预测应用工程。已完成验证的应用案例为四小时时距 GPU 需求预测。工程包含离线合成快速开始、单元测试、命令行入口以及架构/复现/限制说明；业务数据、模型权重与冻结科研结果不随本仓库分发。
+
 ### BoltzmannMachine 与 RestrictedBoltzmannMachine 的使用示例
 
 * `run_bm.py`：演示如何使用 `BoltzmannMachine` 类进行模型实例化、采样、目标函数计算和参数优化。适用于理解玻尔兹曼机（Boltzmann Machine）的基本训练流程，包括采样和梯度反向传播。

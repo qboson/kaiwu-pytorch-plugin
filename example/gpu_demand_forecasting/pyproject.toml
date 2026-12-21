@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gpu-demand-forecasting"
+version = "1.2.3"
+description = "Boltzmann machine-based probabilistic time series forecasting with CRBM, Ising/Gibbs/Exact/SA backends and QAC calibration (GPU demand forecasting application case)"
+readme = {file = "README.md", content-type = "text/markdown"}
+license = {text = "Apache-2.0"}
+requires-python = ">=3.10"
+authors = [{name = "GPU Demand Forecasting Research"}]
+keywords = ["CRBM", "Ising", "Gibbs sampling", "probabilistic forecasting", "GPU demand", "Boltzmann machine"]
+classifiers = [
+  "Programming Language :: Python :: 3.10",
+  "Intended Audience :: Science/Research",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+dependencies = [
+  "numpy>=2.0,<3",
+  "scipy>=1.10,<2",
+  "pandas>=2.0,<3",
+  "PyYAML>=5.4,<7",
+]
+
+[project.optional-dependencies]
+lstm = ["torch>=2.0"]
+dev = ["pytest>=7"]
+
+[project.scripts]
+gpu-forecast = "gpu_forecasting.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+gpu_forecasting = ["py.typed"]

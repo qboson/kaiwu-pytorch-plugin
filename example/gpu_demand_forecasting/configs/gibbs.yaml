@@ -1,0 +1,10 @@
+# Gibbs training and inference parameters (frozen).
+train_k: 5
+n_chains: 32
+samples_per_chain: 64
+burn_in: 200
+thinning: 10
+inference_samples: 2048
+seed: 42
+retain_duplicates: true
+note: Inference chains retain 64 samples each (32x64=2048); duplicates are retained without energy screening.

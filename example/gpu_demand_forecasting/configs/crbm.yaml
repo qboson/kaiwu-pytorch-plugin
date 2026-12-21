@@ -1,0 +1,16 @@
+# Conditional CRBM structure (frozen defaults).
+visible_dim: 28
+hidden_dim: 8
+states_per_horizon: 128
+bits_per_horizon: 7
+zero_state: 64
+parameter_init_scale: 0.01
+energy:
+  formula: "E(v,h|c) = -A(c)^T v - B(c)^T h - v^T W h"
+  fields: "A(c)=a+Uc; B(c)=b+Vc"
+encoding:
+  scheme: DDA_H_V1
+  bit_order: little_endian
+  gray_map: "g = k ^ (k >> 1)"
+  physical_decode: "max(0, anchor + centre)"
+note: Customer models are reported as CRBM; training and inference backends are configured separately.

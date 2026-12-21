@@ -1,0 +1,20 @@
+# Kaiwu SA embedding and frozen budgets (real SDK is not included).
+n_spins: 37
+initial_temperature: 1.0
+alpha: 0.5
+cutoff_temperature: 0.50000000005
+iterations_per_t: 256
+size_limit: 32
+process_num: 32
+executed_temperatures: [0.5]
+effective_target_temperature: 1.0
+samples_per_call: 32
+calls_per_origin: 64
+training_samples_per_condition: 32
+training_calls_per_condition: 1
+kaiwu_expected_version: 1.4.4
+plugin_env: GPU_FORECASTING_SA_SOLVER
+note:
+  - 28 visible spins + 8 hidden spins + 1 fixed +1 auxiliary spin; J is 37x37.
+  - Training negative phase uses 1 call x 32 samples per condition; inference uses 64 calls x 32 samples = 2048 per origin/seed, without deduplication or screening.
+  - Real SDK availability, license and hardware access must be confirmed separately; default performs no call.

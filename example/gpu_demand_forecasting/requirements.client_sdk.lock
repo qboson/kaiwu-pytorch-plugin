@@ -1,0 +1,26 @@
+# Optional client SDK runtime lock (Python 3.10.12 / Linux x86_64).
+#
+# Purpose: reproduce the licensed Kaiwu 1.4.4 runtime in the same isolated
+# Python environment as the package, without system-site-packages or internal
+# research source code.
+#
+# Scientific stack:
+#   numpy/scipy/torch match the original real-SA environment.
+#   pandas/matplotlib follow kaiwu 1.4.4 declarations for Python 3.10.
+#   PyYAML 6.0.1 is used because PyYAML 5.4.1 has no cp310 wheel; the package
+#   dependency range is >=5.4,<7 and only safe_load is used.
+numpy==2.2.6
+scipy==1.15.3
+pandas==2.2.3
+PyYAML==6.0.1
+matplotlib==3.10.3
+requests==2.32.3
+PyJWT[crypto]==2.10.1
+portion==2.6.1
+Deprecated==1.2.18
+httpx==0.28.1
+nest-asyncio==1.6.0
+pytest==8.4.2
+# torch==2.7.0+cpu is installed separately from the PyTorch CPU index.
+# kaiwu==1.4.4 and kaiwu-community==1.0.8 are installed from reviewed wheels;
+# the SDK wheel, license and credentials are not included in this package.

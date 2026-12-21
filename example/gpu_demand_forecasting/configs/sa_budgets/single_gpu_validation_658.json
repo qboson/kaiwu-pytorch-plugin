@@ -1,0 +1,17 @@
+{
+  "schema": "GPU_FORECASTING_SA_BUDGET_CONFIG_V1",
+  "contract_id": "SINGLE_GPU_FULL_VALIDATION_658",
+  "description": "Single-GPU full Validation-658 real SA prediction: 658 origins x 64 calls = 42112 calls, plus 256 failure/recovery calls. Assessment-327 is a subset of Validation and is not double-counted.",
+  "category_caps": {
+    "prediction": 42112,
+    "training": 0,
+    "research_comparison": 0,
+    "diagnostic_recovery": 256
+  },
+  "primary_cap": 42112,
+  "hard_cap": 42368,
+  "contract": {
+    "cap": 42368,
+    "registry_path": "SA_BUDGET_REGISTRY.json"
+  }
+}

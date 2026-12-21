@@ -1,0 +1,13 @@
+# Optional historical empirical Copula module (independent of CRBM-SA and QAC).
+module_id: EMPIRICAL_DISTRIBUTIONAL_TRANSFORM_COPULA_V3_0
+enabled_by_default: false
+scenario_budget: 4096
+groups: 2
+marginal_source: RESIDUAL_LSTM_PMF
+dependence_source: TRAIN_PERSISTENCE_RESIDUAL_ROWWISE_EMPIRICAL_PIT
+status: OPTIONAL_HISTORICAL_EXPLORATORY_MODULE
+note:
+  - Marginal law uses Residual-LSTM conditional PMF; dependence uses rowwise empirical PIT intervals and inversion of Train Persistence residuals.
+  - Not a default step for CRBM or QAC; do not mix its 4096-scenario budget with the 2048-scenario benchmark.
+  - No new fit or SA+Copula/QAC+Copula experiment is performed by this package.
+  - Large scenario files are not shipped; frozen residual interval reconstruction requires licensed residual data.

@@ -1,0 +1,11 @@
+# Reproducible dependency lock for the core NumPy path.
+# Verified on Python 3.10.12 / Linux x86_64.
+# Optional LSTM/gradient diagnostics extra is recorded separately because its
+# wheel depends on the target environment and is not a default dependency.
+numpy==2.2.6
+scipy==1.15.3
+pandas==2.3.3
+PyYAML==5.4.1
+# Optional:
+# torch==2.7.0+cpu
+# pytest==8.3.4
