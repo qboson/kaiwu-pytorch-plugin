@@ -123,6 +123,10 @@ class AutoEncoderBase(nn.Module):
             and mean_state.numel() > 0
         ):
             parameter = next(self.parameters(), None)
+            if parameter is None:
+                # Parameterless injected components still have QVAE's reconstruction
+                # buffer, which defines the destination dtype/device for extra state.
+                parameter = getattr(self, "_train_bias", None)
             if parameter is not None:
                 state_dict[extra_key] = mean_state.to(parameter)
         super()._load_from_state_dict(
