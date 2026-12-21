@@ -142,6 +142,25 @@ scgraph
 pandas
 ```
 
+```
+
+
+---
+
+### 约束生成：固定序列中的一部分
+
+`QDiffusion.generate(..., partial_masks=...)` 会保持输入序列中被标记的位置不变，
+只解码其余位置。本示例使用玩具提议模型与玩具能量模型，无需 checkpoint 或 Kaiwu
+许可证即可离线运行，并打印固定位置与可编辑位置的结果。
+
+请通过 `python example/qdiffusion_constrained/constrained_generate.py` 运行该示例。
+
+**依赖项**
+
+```
+torch
+```
+
 ### 均衡传播：MNIST 分类
 
 `example/ep_mnist/` 在 MNIST 上训练 ±1 自旋的均衡传播网络（支持 `EPConv2d` 卷积和 `EPLinear` 全连接两种结构），由 Kaiwu 模拟退火求解 Ising 矩阵，支持平方 one-hot 输出惩罚（`--output-penalty`）、裁剪标准化（`--crop --normalize`）、Adam 优化器及整批 GPU 加速。快速验证可使用 `--limit-train 20 --limit-eval 20`，并用 `--output-dir` 指定独立输出目录。命令与参考结果（测试准确率 >90%）见 [example/ep_mnist/README_ZH.md](ep_mnist/README_ZH.md)。
