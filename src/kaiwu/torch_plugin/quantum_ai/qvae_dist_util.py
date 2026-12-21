@@ -146,6 +146,17 @@ class DistUtil:
         raise NotImplementedError
 
 
+def _is_dense_real_tensor(tensor: torch.Tensor) -> bool:
+    """Return True if ``tensor`` is a dense, non-nested, non-quantized real tensor."""
+    return (
+        tensor.layout == torch.strided
+        and not tensor.is_nested
+        and not tensor.is_quantized
+        and tensor.dtype != torch.bool
+        and not tensor.is_complex()
+    )
+
+
 def sigmoid_cross_entropy_with_logits(logits, labels):
     """Compute sigmoid cross-entropy loss.
 
@@ -209,15 +220,61 @@ class FactorialBernoulliUtil(DistUtil):
         ent = sigmoid_cross_entropy_with_logits(logits=self.logit_mu, labels=mu)
         return ent
 
-    def log_prob_per_var(self, samples):
+    def _validate_log_prob_samples(self, samples: torch.Tensor) -> None:
+        """Validate the 2-D sample matrix passed to ``log_prob_per_var``."""
+        if not isinstance(samples, torch.Tensor):
+            raise TypeError(
+                f"samples must be a torch.Tensor, got {type(samples).__name__}"
+            )
+        if not _is_dense_real_tensor(samples):
+            raise ValueError(
+                "samples must be a dense real-valued torch.Tensor, "
+                f"got dtype={samples.dtype}, layout={samples.layout}"
+            )
+        if not isinstance(self.logit_mu, torch.Tensor):
+            raise ValueError(
+                "logit_mu must be a 1-D or 2-D dense real-valued torch.Tensor, "
+                f"got {type(self.logit_mu).__name__}"
+            )
+        if not _is_dense_real_tensor(self.logit_mu):
+            raise ValueError(
+                "logit_mu must be a 1-D or 2-D dense real-valued torch.Tensor, "
+                f"got dtype={self.logit_mu.dtype}, layout={self.logit_mu.layout}"
+            )
+        if self.logit_mu.ndim not in (1, 2):
+            raise ValueError(
+                "logit_mu must be a 1-D or 2-D dense real-valued torch.Tensor, "
+                f"got shape {tuple(self.logit_mu.shape)}"
+            )
+        num_vars = self.logit_mu.shape[-1]
+        if samples.ndim != 2 or samples.shape[1] != num_vars:
+            raise ValueError(
+                f"samples must be a 2-D tensor of shape (num_samples, {num_vars}), "
+                f"got shape {tuple(samples.shape)}"
+            )
+        if self.logit_mu.ndim == 2 and self.logit_mu.shape[0] not in (1, samples.shape[0]):
+            raise ValueError(
+                f"samples batch size {samples.shape[0]} does not match "
+                f"logit_mu batch size {self.logit_mu.shape[0]}"
+            )
+
+    def log_prob_per_var(self, samples: torch.Tensor) -> torch.Tensor:
         """Compute log probability of samples under the distribution.
 
         Args:
-            samples (torch.Tensor): Sample matrix, shape (num_samples, num_vars).
+            samples (torch.Tensor): Dense real-valued sample matrix with shape
+                ``(num_samples, num_vars)``.
 
         Returns:
-            torch.Tensor: Log probability matrix, shape (num_samples, num_vars).
+            torch.Tensor: Log probability matrix, shape ``(num_samples, num_vars)``.
+
+        Raises:
+            TypeError: If ``samples`` is not a ``torch.Tensor``.
+            ValueError: If ``samples`` is not a dense real-valued 2-D tensor
+                matching ``logit_mu``'s variable width and batch size, or if
+                ``logit_mu`` is not a 1-D or 2-D dense real-valued ``torch.Tensor``.
         """
+        self._validate_log_prob_samples(samples)
         log_prob = -sigmoid_cross_entropy_with_logits(
             logits=self.logit_mu, labels=samples
         )
@@ -290,11 +347,19 @@ class MixtureGeneric(FactorialBernoulliUtil):
         """Compute log probability of samples under the mixture of overlapping distributions.
 
         Args:
-            samples (torch.Tensor): Sample matrix, shape (num_samples, num_vars).
+            samples (torch.Tensor): Dense real-valued sample matrix with shape
+                ``(num_samples, num_vars)``.
 
         Returns:
-            torch.Tensor: Log probability matrix, shape (num_samples, num_vars).
+            torch.Tensor: Log probability matrix, shape ``(num_samples, num_vars)``.
+
+        Raises:
+            TypeError: If ``samples`` is not a ``torch.Tensor``.
+            ValueError: If ``samples`` is not a dense real-valued 2-D tensor
+                matching ``logit_mu``'s variable width and batch size, or if
+                ``logit_mu`` is not a 1-D or 2-D dense real-valued ``torch.Tensor``.
         """
+        self._validate_log_prob_samples(samples)
         q = torch.sigmoid(self.logit_mu)
         pdf_0 = self.smoothing_dist.pdf(samples)
         pdf_1 = self.smoothing_dist.pdf(1.0 - samples)
