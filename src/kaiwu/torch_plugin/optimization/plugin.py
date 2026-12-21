@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from math import ceil
+import numbers
 
 import numpy as np
 import torch
@@ -33,6 +34,85 @@ def _tensor_to_numpy(
     if dtype is not None:
         return array.astype(dtype)
     return array
+
+
+def _normalize_mask_sequence(
+    mask: list[object] | tuple[object, ...],
+    expected_dim: int,
+    name: str,
+) -> list[object]:
+    """Unwrap 0-D PyTorch tensor items without triggering the NumPy bridge."""
+    if len(mask) != expected_dim:
+        raise ValueError(f"{name} must have shape ({expected_dim},)")
+    unwrapped: list[object] = []
+    for item in mask:
+        if isinstance(item, torch.Tensor):
+            if item.ndim != 0:
+                raise ValueError(f"{name} must have shape ({expected_dim},)")
+            unwrapped.append(item.detach().cpu().tolist())
+        else:
+            unwrapped.append(item)
+    return unwrapped
+
+
+def _validate_binary_mask(
+    mask: object,
+    expected_dim: int,
+    name: str = "candidate_mask",
+) -> np.ndarray:
+    """Validate mask shape and exact binary 0/1 values without silent truncation.
+
+    Args:
+        mask: Candidate binary mask as a NumPy array, sequence, or PyTorch tensor.
+        expected_dim: Expected one-dimensional length of the mask.
+        name: Parameter name included in error messages.
+
+    Returns:
+        A fresh writable one-dimensional integer NumPy array containing only 0 and 1.
+
+    Raises:
+        ValueError: If ``mask`` does not have shape ``(expected_dim,)`` or contains
+            non-binary, non-finite, masked, or non-real values.
+    """
+    if isinstance(mask, torch.Tensor):
+        raw = _tensor_to_numpy(mask)
+    else:
+        source = (
+            _normalize_mask_sequence(mask, expected_dim, name)
+            if isinstance(mask, (list, tuple))
+            else mask
+        )
+        try:
+            raw = np.asarray(source)
+        except (ValueError, TypeError) as exc:
+            raise ValueError(f"{name} must have shape ({expected_dim},)") from exc
+
+    if raw.shape != (expected_dim,):
+        raise ValueError(f"{name} must have shape ({expected_dim},)")
+
+    if np.ma.is_masked(mask):
+        raise ValueError(f"{name} must contain only binary 0/1 values")
+
+    if raw.dtype.kind == "b":
+        return raw.astype(int, copy=True)
+
+    if raw.dtype.kind in {"i", "u", "f"}:
+        if not np.all((raw == 0) | (raw == 1)):
+            raise ValueError(f"{name} must contain only binary 0/1 values")
+        return raw.astype(int, copy=True)
+
+    if raw.dtype.kind == "O":
+        normalized: list[int] = []
+        for item in raw.tolist():
+            if isinstance(item, (bool, np.bool_)):
+                normalized.append(int(item))
+            elif isinstance(item, numbers.Real) and item in (0, 1):
+                normalized.append(int(item))
+            else:
+                raise ValueError(f"{name} must contain only binary 0/1 values")
+        return np.array(normalized, dtype=int)
+
+    raise ValueError(f"{name} must contain only binary 0/1 values")
 
 
 class FeatureSelectionWrapper(nn.Module):
@@ -475,12 +555,25 @@ class FeatureSelectionWrapper(nn.Module):
         Returns:
             The proposal if it is within the limit, otherwise the current
             mask with up to ``max_changes`` improving flips toward the proposal.
+
+        Raises:
+            ValueError: If ``current_mask`` or ``proposed_mask`` has the wrong
+                shape or contains non-binary values.
         """
-        accepted = np.asarray(current_mask, dtype=int).copy()
-        proposed = np.asarray(proposed_mask, dtype=int)
+        expected_dim = int(quadratic_matrix.shape[0])
+        accepted = _validate_binary_mask(
+            current_mask,
+            expected_dim,
+            name="current_mask",
+        )
+        proposed = _validate_binary_mask(
+            proposed_mask,
+            expected_dim,
+            name="proposed_mask",
+        )
         remaining = np.flatnonzero(accepted != proposed)
         if remaining.size <= max_changes:
-            return proposed.copy()
+            return proposed
 
         quadratic = 0.5 * (quadratic_matrix + quadratic_matrix.T)
         diagonal = np.diag(quadratic)
@@ -545,11 +638,11 @@ class FeatureSelectionWrapper(nn.Module):
             ValueError: If ``candidate_mask`` has the wrong shape or contains
                 non-binary values.
         """
-        projected = np.asarray(candidate_mask, dtype=int).copy()
-        if projected.shape != (self.feature_dim,):
-            raise ValueError(f"candidate_mask must have shape ({self.feature_dim},)")
-        if not np.all((projected == 0) | (projected == 1)):
-            raise ValueError("candidate_mask must contain only binary 0/1 values")
+        projected = _validate_binary_mask(
+            candidate_mask,
+            self.feature_dim,
+            name="candidate_mask",
+        )
 
         def objective_after_change(index: int, value: int) -> float:
             """Evaluate the QUBO objective after flipping one projected bit.
@@ -616,9 +709,15 @@ class FeatureSelectionWrapper(nn.Module):
             The newly selected binary mask as a NumPy array.
 
         Raises:
-            ValueError: If derivative computation or projection validation fails.
+            ValueError: If ``self.mask`` is invalid, derivative computation fails,
+                or candidate mask validation fails.
             RuntimeError: If the configured QUBO solver fails.
         """
+        current_mask = _validate_binary_mask(
+            self.mask,
+            self.feature_dim,
+            name="current_mask",
+        )
         gradient, hessian = self.compute_mask_derivatives(
             data_loader,
             loss_fn,
@@ -628,7 +727,6 @@ class FeatureSelectionWrapper(nn.Module):
         if self.ema_decay is not None:
             gradient, hessian = self._apply_derivative_ema(gradient, hessian)
         quadratic_matrix, linear_vector = self._build_qubo(gradient, hessian)
-        current_mask = _tensor_to_numpy(self.mask, dtype=int)
         selected = solve_qubo(
             quadratic_matrix,
             linear_vector,
