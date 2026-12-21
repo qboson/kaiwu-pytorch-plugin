@@ -278,6 +278,11 @@ def evaluate(model: DEQForecaster, loader: DataLoader) -> dict[str, float]:
     squared, absolute, count, steps = 0.0, 0.0, 0, []
     for history, target in loader:
         forecast = model(history)
+        if forecast.shape != target.shape:
+            raise ValueError(
+                f"forecast shape {tuple(forecast.shape)} must match "
+                f"target shape {tuple(target.shape)}"
+            )
         squared += torch.sum((forecast - target) ** 2).item()
         absolute += torch.sum(torch.abs(forecast - target)).item()
         count += target.numel()
