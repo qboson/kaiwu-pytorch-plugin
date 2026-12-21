@@ -232,6 +232,12 @@ class EquilibriumPropagation(nn.Module):
         Returns:
             Energies of shape ``(B,)``.
         """
+        # Autograd saves the phase spins and clamped features for weight
+        # gradients. Detaching a tensor created in inference mode is not enough.
+        if torch.is_grad_enabled():
+            if inputs.is_inference():
+                inputs = inputs.clone()
+            states = [state.clone() if state.is_inference() else state for state in states]
         total = inputs.new_zeros(inputs.shape[0])
         previous = inputs
         for layer, state in zip(self.layers, states):
@@ -536,6 +542,8 @@ class EquilibriumPropagation(nn.Module):
         The solver states are constants. Differentiating the energies gives
         the free-minus-nudged correlation difference, so
         minimising it with any PyTorch optimizer applies the EP update.
+        Both phases can run in inference mode. Leave that context before
+        computing the objective to obtain gradients.
 
         Args:
             inputs: Clamped inputs of shape ``(B, n_in)``.
