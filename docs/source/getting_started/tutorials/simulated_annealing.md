@@ -67,6 +67,22 @@ samples = rbm.sample(sampler)
 
 Here, `samples` is the state tensor returned by the model; KPP calls `sampler.solve(ising_mat)` internally, rather than `sampler.sample(hamiltonian)`.
 
+## MAIFS simulated annealing seeds
+
+For `solve_qubo(..., solver="sa")` and `FeatureSelectionWrapper(solver="sa")`,
+`random_state` defaults to `0` and is passed to the SDK optimizer as `rand_seed`.
+For example, use `solver_kwargs={"random_state": 17}` on the wrapper to seed its
+SA calls. MAIFS does not reseed NumPy's global RNG. With SDK 1.3.1 and the default
+`process_num=1`, an integer seed selects a local optimizer RNG, preserving the
+caller’s NumPy random stream on both successful and failed solver calls.
+
+An explicit SDK `rand_seed` takes precedence over `random_state`; other SDK
+optimizer options also keep their supplied values. This includes
+`rand_seed=None`, which asks SDK 1.3.1 to choose a seed from NumPy's global RNG.
+SDK multi-process execution may also reseed that global RNG. These explicitly
+requested SDK behaviors are preserved, so the random-stream guarantee applies
+to single-process calls with an integer seed.
+
 ## Relationship to Quantum Sampling
 
 SA is a suitable starting point for local development, debugging, and baseline experiments. Quantum annealers and Coherent Ising Machines (CIMs) are distinct hardware realizations with different physical mechanisms and access requirements: credentials, task queueing, and quota. Whether either provides a benefit must be evaluated on the specific model, sample-quality metrics, and end-to-end latency. See the side-by-side comparison in [Integrating Quantum Samplers into PyTorch](quantum_sampling_pytorch.md) in the next chapter.
