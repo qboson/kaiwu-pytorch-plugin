@@ -45,6 +45,9 @@ example/qdeq/data/ETTh1.csv
 
 Use `--data-path` for another location.
 
+The loader standardises each channel using the training split's mean and standard
+deviation in float64, then passes float32 windows to the model for all three splits.
+
 ## Quick start
 
 Run these commands from the repository root. If you already have a compatible version of KPP, skip the first command.
