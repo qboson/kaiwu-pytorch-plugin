@@ -5,6 +5,7 @@ import numpy as np
 import torch
 
 from ..usage_stats import kpp_caller_context
+from ._clip_ranges import clip_bm_parameters
 from .abstract_boltzmann_machine import AbstractBoltzmannMachine
 
 
@@ -49,14 +50,24 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
         return quadratic_coef + quadratic_coef.transpose(0, 1)
 
     def clip_parameters(self, h_range, j_range) -> None:
-        """Clip linear and quadratic bias weights in-place.
+        """Clip linear bias and quadratic coupling weights in-place.
+
+        Both ranges are validated before either parameter is modified.
 
         Args:
-            h_range (tuple[float, float]): Range for quadratic weights. for example, [-1, 1]
-            j_range (tuple[float, float]): Range for linear weights. for example, [-1, 1]
+            h_range (Sequence[float]): Range of 1 or 2 finite real bounds for
+                ``linear_bias``, for example ``(-1.0, 1.0)`` or ``(-1.0,)``.
+                When two bounds are given, ``min <= max`` is required.
+            j_range (Sequence[float]): Range of 1 or 2 finite real bounds for
+                ``quadratic_coef``, for example ``(-1.0, 1.0)`` or ``(-1.0,)``.
+                When two bounds are given, ``min <= max`` is required.
+
+        Raises:
+            ValueError: If ``h_range`` or ``j_range`` does not contain 1 or 2
+                finite real bounds, has ``min > max``, or exceeds the finite
+                range of the corresponding parameter dtype.
         """
-        self.get_parameter("linear_bias").data.clamp_(*h_range)
-        self.get_parameter("quadratic_coef").data.clamp_(*j_range)
+        clip_bm_parameters(self, h_range, j_range)
 
     def hidden_bias(self, num_hidden: int) -> torch.Tensor:
         """Get the hidden bias.
