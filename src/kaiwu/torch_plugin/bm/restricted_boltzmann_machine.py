@@ -80,40 +80,31 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         """
         context = torch.enable_grad if requires_grad else torch.no_grad
         with context():
-            s_all = torch.zeros(
-                s_visible.size(0),
-                self.num_hidden + self.num_visible,
-                device=self.device,
-            )
-            s_all[:, : self.num_visible] = s_visible
             prob = torch.sigmoid(
                 s_visible @ self.quadratic_coef + self.linear_bias[self.num_visible :]
             )
             if bernoulli:
-                s_all[:, self.num_visible :] = (prob > torch.rand_like(prob)).float()
+                hidden = (prob > torch.rand_like(prob)).to(dtype=prob.dtype)
             else:
-                s_all[:, self.num_visible :] = prob
-            return s_all
+                hidden = prob
+            visible = s_visible.to(device=hidden.device, dtype=hidden.dtype)
+            return torch.cat([visible, hidden], dim=-1)
 
     def get_visible(
         self, s_hidden: torch.Tensor, bernoulli: bool = False
     ) -> torch.Tensor:
         """Propagate hidden spins to the visible layer."""
         with torch.no_grad():
-            s_all = torch.zeros(
-                s_hidden.size(0), self.num_hidden + self.num_visible
-            ).to(self.device)
-            s_all[:, self.num_visible :] = s_hidden
             prob = torch.sigmoid(
                 s_hidden @ self.quadratic_coef.t()
                 + self.linear_bias[: self.num_visible]
             )
-
             if bernoulli:
-                s_all[:, : self.num_visible] = (prob > torch.rand_like(prob)).float()
+                visible = (prob > torch.rand_like(prob)).to(dtype=prob.dtype)
             else:
-                s_all[:, : self.num_visible] = prob
-            return s_all
+                visible = prob
+            hidden = s_hidden.to(device=visible.device, dtype=visible.dtype)
+            return torch.cat([visible, hidden], dim=-1)
 
     def forward(self, s_all: torch.Tensor) -> torch.Tensor:
         """Compute the Hamiltonian.
