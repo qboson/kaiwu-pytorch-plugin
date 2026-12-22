@@ -44,6 +44,8 @@ example/qdeq/data/ETTh1.csv
 ```
 
 Use `--data-path` for another location.
+The CSV header must include `date` and a name for each sensor. Extra readings
+without a heading can shift the column labels, so the loader rejects them.
 
 ## Quick start
 
