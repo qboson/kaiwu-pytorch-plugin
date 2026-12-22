@@ -18,6 +18,7 @@ import numpy as np
 import kaiwu as kw
 
 from .._kaiwu_compat import normalize_task_mode
+from ._solver_options import validate_solver_options
 
 AVAILABLE_SOLVERS = (
     "local_search",
@@ -858,12 +859,19 @@ def solve_qubo(
         Binary state returned by the selected optimization backend.
 
     Raises:
-        ValueError: If inputs or the solver name are invalid.
+        ValueError: If inputs, the solver name, or solver options are invalid.
         ImportError: If ``solver="kaiwu_cim"`` is requested without Kaiwu.
         RuntimeError: If solver execution fails or returns an invalid solution.
     """
-    initial_state = np.asarray(initial_state, dtype=int)
     solver_name = str(solver)
+    if solver_name not in AVAILABLE_SOLVERS:
+        choices = ", ".join(AVAILABLE_SOLVERS)
+        raise ValueError(
+            f"Unsupported solver {solver_name!r}. Available solvers: {choices}"
+        )
+    validate_solver_options(solver_name, solver_kwargs, kaiwu_module=kw)
+
+    initial_state = np.asarray(initial_state, dtype=int)
 
     try:
         ising_matrix = QuadraticLinearSolver().solve(
@@ -911,7 +919,7 @@ def solve_qubo(
                 random_state=int(split_kwargs.pop("random_state", 0)),
                 **split_kwargs,
             )
-        elif solver_name == "kaiwu_cim":
+        else:
             max_bits = solver_kwargs.get("max_bits", DEFAULT_CIM_MAX_BITS)
             spin_solutions = _solve_ising_kaiwu_cim(
                 ising_matrix,
@@ -936,11 +944,6 @@ def solve_qubo(
                 project_no=cast(str | None, solver_kwargs.get("project_no", None)),
                 task_mode=solver_kwargs.get("task_mode", DEFAULT_CIM_TASK_MODE),
                 interval=cast(int | None, solver_kwargs.get("interval", None)),
-            )
-        else:
-            choices = ", ".join(AVAILABLE_SOLVERS)
-            raise ValueError(
-                f"Unsupported solver {solver_name!r}. Available solvers: {choices}"
             )
     except (ImportError, ValueError):
         raise
