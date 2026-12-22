@@ -22,6 +22,8 @@ python -c "from rbm_classifier import train_classifier; train_classifier(n_iter=
 
 [分类脚本](rbm_classifier.py) 输出两种模型的测试准确率，以及各数字类别的精确率、召回率和 F1。混淆矩阵显示哪些数字容易被误判为其他数字。绘图时设置 `save_pdf=True` 可将图保存到 `results/`。
 
+`RBMRunner.fit` 和 `transform` 支持 `X[::-1]`、`X[:, ::-1]` 等反向 NumPy 切片。转换为张量前会复制负步长视图，保留传入的样本和特征顺序。
+
 ## 依赖与主要参数
 
 已有兼容版本的 KPP 时，可在安装示例依赖时固定当前 PyTorch 版本，例如 `python -m pip install -r requirements/requirements_example.txt "torch==2.7.0"`。使用定制 CPU 或 CUDA 构建时，先从相同的 PyTorch 软件源安装匹配的 TorchVision，例如 PyTorch 2.6.0 对应 TorchVision 0.21.0。
