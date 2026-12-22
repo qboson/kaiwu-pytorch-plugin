@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import math
+
 import torch
 
 
@@ -94,14 +96,30 @@ def _stochastic_sample(
     noise_scale: float,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Sample with Gumbel noise at the requested logit temperature."""
-    gumbel_noise = -torch.log(-torch.log(torch.rand_like(logits) + 1e-8) + 1e-8)
-    if temperature and noise_scale and temperature > 0 and noise_scale > 0:
+    tempered = temperature and noise_scale and temperature > 0 and noise_scale > 0
+    if tempered and not (math.isfinite(temperature) and math.isfinite(noise_scale)):
+        raise ValueError("positive temperature and noise_scale must be finite")
+
+    sampling_logits = logits
+    if tempered and logits.dtype in (torch.float16, torch.bfloat16):
+        sampling_logits = logits.float()
+    gumbel_noise = -torch.log(-torch.log(torch.rand_like(sampling_logits) + 1e-8) + 1e-8)
+    if tempered:
         # Tempered Gumbel-max: argmax(logits / T + noise_scale * Gumbel).
-        # Dividing the already-noisy logits inside a second categorical draw
-        # would sample from a different, non-tempered distribution.
-        tempered_logits = logits.div(temperature) + noise_scale * gumbel_noise
+        # Apply the magnitude-reducing operation first. At small temperatures,
+        # centering prevents positive overflow; at large temperatures, scaling
+        # first avoids overflow when subtracting opposite-sign extreme logits.
+        if temperature < 1.0:
+            centered = sampling_logits - sampling_logits.amax(dim=-1, keepdim=True)
+            scaled = centered.div(temperature)
+        else:
+            scaled = sampling_logits.div(temperature)
+            scaled = scaled - scaled.amax(dim=-1, keepdim=True)
+        tempered_logits = scaled + noise_scale * gumbel_noise
         scores, tokens = tempered_logits.log_softmax(dim=-1).max(dim=-1)
-        return tokens, scores
+        if not torch.isfinite(scores).all():
+            raise ValueError("tempered sampling requires finite scores for every logit row")
+        return tokens, scores.to(logits.dtype)
     noisy_logits = logits + noise_scale * gumbel_noise
     return sample_from_categorical(noisy_logits, temperature)
 
@@ -115,15 +133,19 @@ def stochastic_sample_from_categorical(
 
     Args:
         logits: Unnormalized categorical logits.
-        temperature: Positive sampling temperature applied to ``logits`` before
-            the Gumbel noise. A falsy value keeps the Gumbel-max path.
-        noise_scale: Multiplicative scale for the sampled Gumbel noise.
-            With zero noise, a positive temperature uses
-            :func:`sample_from_categorical` directly.
+        temperature: Scales the logits before Gumbel noise. For positive
+            temperature ``T`` and positive noise scale ``s``, the marginal
+            token distribution is ``softmax(logits / (T * s))``. A falsy
+            temperature keeps the untempered noisy argmax path.
+        noise_scale: Multiplicative Gumbel scale. Zero noise with a positive
+            temperature retains ordinary tempered categorical sampling as a
+            separate mode with marginal law ``softmax(logits / T)``.
 
     Returns:
-        tuple[torch.Tensor, torch.Tensor]: A tuple ``(tokens, scores)``
-        sampled from the perturbed categorical distribution.
+        tuple[torch.Tensor, torch.Tensor]: Token IDs and per-token scores.
+        In Gumbel-max modes, scores are the winning perturbed log-softmax
+        values used as remasking confidence. The marginal token law is given
+        by the formula above.
     """
     return _stochastic_sample(logits, temperature, noise_scale)
 
@@ -139,16 +161,18 @@ def stochastic_sample_from_categorical_n(
     Args:
         logits: Unnormalized categorical logits shaped as
             ``[batch, seq_len, vocab]`` or similar.
-        temperature: Positive sampling temperature applied to ``logits`` before
-            the Gumbel noise. A falsy value keeps the Gumbel-max path.
-        noise_scale: Multiplicative scale for the sampled Gumbel noise.
-            With zero noise, a positive temperature uses
-            :func:`sample_from_categorical` directly.
+        temperature: Scales the logits before Gumbel noise. With positive
+            temperature ``T`` and noise scale ``s`` the marginal token law is
+            ``softmax(logits / (T * s))``. A falsy temperature keeps the
+            untempered noisy argmax path.
+        noise_scale: Multiplicative Gumbel scale. Zero noise with a positive
+            temperature retains the separate ordinary categorical mode.
         n: Number of independent noisy candidate sets to draw.
 
     Returns:
-        tuple[torch.Tensor, torch.Tensor]: A tuple ``(tokens, scores)``
-        whose leading dimension indexes the sampled candidate set.
+        tuple[torch.Tensor, torch.Tensor]: Token IDs and scores with a leading
+        candidate dimension. Scores in Gumbel-max modes are perturbed
+        log-softmax confidence values for remasking.
     """
     expanded_logits = logits.unsqueeze(0).expand(n, *logits.shape)
     return _stochastic_sample(expanded_logits, temperature, noise_scale)
