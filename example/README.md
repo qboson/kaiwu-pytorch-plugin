@@ -12,6 +12,7 @@ From the repository root, run `python -m pip install .` to use the KPP version t
 Both scripts showcase the complete steps of model initialization, sampling, objective function calculation, gradient descent, and parameter updating. They can serve as quick-start references for working with Boltzmann Machine-related models.
 
 * `run_exact_likelihood.py`: Verifies the exact likelihood gradient of `BoltzmannMachine` by CPU enumeration over all four states of a two-node model. It is a numerical check of the `objective` contract, not a training example.
+* `bm_sampling_diagnostics/run_sampling_diagnostics.py`: Compares KPP's SA and built-in Gibbs samples with the exact Boltzmann law of an eight-spin model. It reports coverage, total-variation distance, energy bias, and an energy-matched inverse temperature, then checks energy-scale calibration on held-out solver seeds. This is a classical CPU numerical diagnostic; see `bm_sampling_diagnostics/README.md`.
 
 ### Q-Diffusion
 
