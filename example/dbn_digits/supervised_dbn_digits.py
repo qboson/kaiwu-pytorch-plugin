@@ -1,6 +1,7 @@
 # Copyright (C) 2022-2025 Beijing QBoson Quantum Technology Co., Ltd.
 #
 # SPDX-License-Identifier: Apache-2.0
+from contextlib import nullcontext
 import os
 import numpy as np
 from scipy.ndimage import shift
@@ -446,8 +447,16 @@ class SupervisedDBNClassification(AbstractSupervisedDBNClassifier, ClassifierMix
         X_tensor = torch.FloatTensor(X).to(self.unsupervised_dbn.device)
         y_tensor = torch.LongTensor(y).to(self.unsupervised_dbn.device)
 
-        # 训练微调网络
-        self._train_fine_tune_network(X_tensor, y_tensor)
+        # A caller's autocast scope can span many SGD updates. Recast the
+        # weights on each forward without changing the chosen compute dtype.
+        device_type = X_tensor.device.type
+        context = nullcontext()
+        if torch.is_autocast_enabled(device_type):
+            context = torch.autocast(
+                device_type, dtype=torch.get_autocast_dtype(device_type), cache_enabled=False
+            )
+        with context:
+            self._train_fine_tune_network(X_tensor, y_tensor)
 
     def _build_fine_tune_network(self):
         """构建微调网络"""
@@ -539,6 +548,9 @@ class SupervisedDBNClassification(AbstractSupervisedDBNClassifier, ClassifierMix
 
         with torch.no_grad():
             outputs = self.fine_tune_network(X_tensor)
+            # NumPy cannot represent PyTorch BF16 probabilities.
+            if outputs.dtype == torch.bfloat16:
+                outputs = outputs.float()
             return torch.softmax(outputs, dim=1).cpu().numpy()
 
     def get_network_structure(self):
