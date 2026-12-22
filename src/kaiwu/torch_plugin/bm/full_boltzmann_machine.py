@@ -147,20 +147,32 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
     ) -> torch.Tensor:
         """Sample from the Boltzmann Machine.
 
+        Exactly one of ``s_visible`` and ``num_sample`` must be provided.
+
         Args:
             num_steps (int): Number of Gibbs sampling steps.
 
             s_visible (torch.Tensor, optional): State of the visible layer,
-                shape (B, num_visible). If ``None``, randomly initialize visible layer.
+                shape (B, num_visible). Mutually exclusive with ``num_sample``.
 
-            num_sample (int, optional): Number of samples.
-                If ``None``, uses batch size of s_visible.
+            num_sample (int, optional): Number of randomly initialized samples.
+                Mutually exclusive with ``s_visible``.
+
+        Returns:
+            torch.Tensor: Sampled full-state tensor of shape ``(B, num_nodes)``.
+
+        Raises:
+            ValueError: If neither or both of ``s_visible`` and ``num_sample``
+                are provided.
         """
         with torch.no_grad():
-            # Initialization: If neither visible unit state nor sample number is provided,
-            # raise error
+            # Initialization: require exactly one of s_visible or num_sample
             if s_visible is None and num_sample is None:
                 raise ValueError("Either s_visible or num_sample must be provided.")
+            if s_visible is not None and num_sample is not None:
+                raise ValueError(
+                    "Provide either s_visible or num_sample, not both."
+                )
             if s_visible is not None:
                 # Initialize all units (visible + hidden) with Bernoulli(0.5)
                 s_all = torch.bernoulli(
