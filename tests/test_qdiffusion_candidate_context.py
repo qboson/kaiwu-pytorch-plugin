@@ -217,3 +217,33 @@ def test_generate_all_fixed_sequences_score_unchanged_context(ordinary_fixed):
     torch.testing.assert_close(generated, targets)
     torch.testing.assert_close(energy.calls[0][1], targets.repeat_interleave(2, dim=0))
     assert len(proposal.inputs) == 1
+
+
+def test_tempered_fp16_proposal_keeps_objective_negatives_ordinary():
+    """Half-precision logits must not silently insert PAD into negative examples."""
+    generator, proposal, energy = make_generator(num_candidates=2, proposal_temperature=0.001)
+    proposal.half()
+    targets = torch.tensor([[1, 6, 2, 0]])
+    torch.manual_seed(7)
+
+    outputs = generator.objective({"targets": targets})
+
+    expected = torch.tensor([[1, 5, 2, 0], [1, 5, 2, 0]])
+    assert outputs["logits"].dtype == torch.float16
+    assert torch.isfinite(outputs["energy_objective"]).all()
+    torch.testing.assert_close(energy.calls[1][1], expected)
+    torch.testing.assert_close(energy.calls[1][2], expected.ne(0))
+
+
+def test_positive_proposal_temperature_produces_finite_final_decode_scores():
+    """The public iterative decoder can consume the tempered confidence scores."""
+    generator, _, _ = make_generator(num_candidates=2, proposal_temperature=0.3)
+    targets = torch.tensor([[1, 7, 6, 2, 0]])
+    fixed = torch.tensor([[False, True, False, False, False]])
+    torch.manual_seed(13)
+
+    state = generator.generate(targets, max_steps=3, partial_masks=fixed, return_state=True)
+
+    torch.testing.assert_close(state["output_tokens"], torch.tensor([[1, 7, 5, 2, 0]]))
+    assert torch.isfinite(state["output_scores"][0, 2])
+    assert not state["output_masks"].any()
