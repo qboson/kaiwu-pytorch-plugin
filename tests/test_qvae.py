@@ -150,6 +150,69 @@ class TestQVAE(unittest.TestCase):
         torch.testing.assert_close(self.encoder.inputs[-1], x)
         self.assertGreater(self.qvae.loss(x, recon_x, posterior).item(), 0.0)
 
+    def test_loss_flattens_shapes_and_noncontiguous_inputs(self):
+        """Bernoulli and MSE losses match after flattening any input layout."""
+        torch.manual_seed(7)
+        base = torch.rand(4, 2, 4)
+        candidates = [
+            base.reshape(4, self.input_dim),
+            base.reshape(4, 1, self.input_dim),
+            base.reshape(4, 1, 2, 4),
+            base.transpose(1, 2),
+        ]
+        self.qvae.eval()
+
+        for loss_type in ("bernoulli", "mse"):
+            self.config.loss_type = loss_type
+            for candidate in candidates:
+                x = candidate.detach().requires_grad_(True)
+                recon_x, posterior, _, _ = self.qvae(x)
+                actual = self.qvae.loss(x, recon_x, posterior)
+
+                flat = candidate.detach().reshape(-1, self.input_dim)
+                flat.requires_grad_(True)
+                flat_recon, flat_posterior, _, _ = self.qvae(flat)
+                expected = self.qvae.loss(flat, flat_recon, flat_posterior)
+
+                torch.testing.assert_close(actual, expected)
+                actual.backward()
+                expected.backward()
+                torch.testing.assert_close(
+                    x.grad.reshape(-1, self.input_dim), flat.grad
+                )
+
+    def test_unbatched_input_matches_single_sample_batch(self):
+        """An unbatched (D,) input is treated as a batch of one in both modes."""
+        torch.manual_seed(11)
+        self.qvae.eval()
+        x = torch.rand(self.input_dim)
+        batched = x.unsqueeze(0)
+
+        for loss_type in ("bernoulli", "mse"):
+            self.config.loss_type = loss_type
+            recon, posterior, _, _ = self.qvae(x)
+            batch_recon, batch_posterior, _, _ = self.qvae(batched)
+            self.assertEqual(recon.shape, (1, self.input_dim))
+            torch.testing.assert_close(recon, batch_recon)
+            torch.testing.assert_close(
+                self.qvae.loss(x, recon, posterior),
+                self.qvae.loss(batched, batch_recon, batch_posterior),
+            )
+
+    def test_energy_accepts_noncontiguous_multi_dimensional_input(self):
+        """Energy uses the same flattening path as forward for both loss types."""
+        torch.manual_seed(13)
+        base = torch.rand(4, 2, 4)
+        self.qvae.eval()
+        noncontiguous = base.transpose(1, 2)
+        flat = noncontiguous.reshape(-1, self.input_dim)
+
+        for loss_type in ("bernoulli", "mse"):
+            self.config.loss_type = loss_type
+            torch.testing.assert_close(
+                self.qvae.energy(noncontiguous), self.qvae.energy(flat)
+            )
+
     def test_unsupported_loss_type_is_rejected(self):
         """Unsupported loss types fail at the public computation boundary."""
         self.config.loss_type = "unsupported"
