@@ -59,6 +59,22 @@ def test_energy_scale_multiplies_the_hamiltonian(diagnostics):
     torch.testing.assert_close(scaled_energy, 1.5 * energy, rtol=0, atol=2e-6)
 
 
+@pytest.mark.parametrize("scale", [float("nan"), float("inf"), 1e100])
+def test_toy_model_rejects_scales_producing_nonfinite_parameters(diagnostics, scale):
+    with pytest.raises(ValueError, match="finite"):
+        diagnostics.build_toy_model(energy_scale=scale)
+
+
+@pytest.mark.parametrize("scale", [float("nan"), float("inf")])
+def test_scale_grid_is_validated_before_any_sa_solve(diagnostics, monkeypatch, scale):
+    def unexpected_sampler(*args, **kwargs):
+        pytest.fail("the whole scale grid must be validated before an SA solve")
+
+    monkeypatch.setattr(diagnostics, "make_sa_sampler", unexpected_sampler)
+    with pytest.raises(ValueError, match="finite"):
+        diagnostics.run_diagnostics(energy_scales=[1.0, scale], solves=1, include_gibbs=False)
+
+
 def test_distribution_metrics_on_uniform_exact_law(diagnostics):
     """With a perfect empirical law, coverage is one and TV/KL are zero."""
     probabilities = np.full(4, 0.25)
@@ -98,6 +114,14 @@ def test_distribution_metrics_retain_duplicates_and_expose_cold_bias(diagnostics
     assert metrics["beta_eff"] == pytest.approx(diagnostics.MAX_BETA)
 
 
+@pytest.mark.parametrize("width", [7, 9])
+def test_distribution_metrics_require_the_exact_state_width(diagnostics, width):
+    """Even in-range indices from an incorrectly sized bit row are invalid."""
+    _, energies, probabilities = diagnostics.enumerate_exact(diagnostics.build_toy_model())
+    with pytest.raises(ValueError):
+        diagnostics.distribution_metrics(np.zeros((2, width)), energies, probabilities)
+
+
 def test_gibbs_reference_is_reproducible_and_close_to_exact(diagnostics):
     """KPP's built-in Gibbs sampler is a license-free CPU reference path."""
     model = diagnostics.build_toy_model()
@@ -116,6 +140,30 @@ def test_gibbs_reference_is_reproducible_and_close_to_exact(diagnostics):
     assert metrics["tv"] < 0.25
     assert metrics["energy_bias"] < 0.05
     assert abs(metrics["beta_eff"] - 1.0) < 0.08
+
+
+def test_gibbs_reference_preserves_cpu_rng(diagnostics):
+    model = diagnostics.build_toy_model()
+    state = torch.random.get_rng_state()
+    try:
+        diagnostics.gibbs_reference(model, seed=2026, num_samples=8, num_steps=2)
+        assert torch.equal(torch.random.get_rng_state(), state)
+    finally:
+        torch.random.set_rng_state(state)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA unavailable")
+def test_cpu_gibbs_reference_preserves_cuda_rng(diagnostics):
+    """A CPU-only experiment must not reseed an active CUDA generator."""
+    model = diagnostics.build_toy_model()
+    original_state = torch.cuda.get_rng_state()
+    try:
+        torch.cuda.manual_seed(31415)
+        state = torch.cuda.get_rng_state()
+        diagnostics.gibbs_reference(model, seed=2026, num_samples=8, num_steps=2)
+        assert torch.equal(torch.cuda.get_rng_state(), state)
+    finally:
+        torch.cuda.set_rng_state(original_state)
 
 
 def test_sample_adapter_decodes_gauge_spin_and_keeps_all_rows(diagnostics, monkeypatch):
@@ -139,14 +187,37 @@ def test_sample_adapter_decodes_gauge_spin_and_keeps_all_rows(diagnostics, monke
     assert samples.shape == (2, 8)
 
 
-def test_seed_blocks_must_not_overlap(diagnostics):
+def test_sa_adapter_rejects_nonbinary_decoded_samples(diagnostics, monkeypatch):
+    """An invalid Ising spin decodes to 0.5 and must not be truncated to zero."""
+    model = diagnostics.build_toy_model()
+
+    class InvalidSpinOptimizer:
+        def __init__(self, **kwargs):
+            pass
+
+        def solve(self, ising_matrix):
+            spins = np.ones((1, ising_matrix.shape[0]))
+            spins[0, 0] = 0.0
+            return spins
+
+    monkeypatch.setattr(diagnostics, "SimulatedAnnealingOptimizer", InvalidSpinOptimizer)
+    with pytest.raises(ValueError, match="binary"):
+        diagnostics.draw_sa_samples(model, seed=123, solves=1, size_limit=1)
+
+
+@pytest.mark.parametrize("validation_seed", [1000, 1001])
+def test_seed_blocks_must_not_overlap(diagnostics, monkeypatch, validation_seed):
     with pytest.raises(ValueError, match="overlap"):
         diagnostics._check_seed_blocks("calibration", [1000, 1001], 4)
 
+    def unexpected_sampler(*args, **kwargs):
+        pytest.fail("overlapping seed blocks must be rejected before an SA solve")
+
+    monkeypatch.setattr(diagnostics, "make_sa_sampler", unexpected_sampler)
     with pytest.raises(ValueError, match="overlap"):
         diagnostics.run_diagnostics(
             calibration_seeds=[1000],
-            validation_seeds=[1001],
+            validation_seeds=[validation_seed],
             solves=4,
             size_limit=1,
             include_gibbs=False,

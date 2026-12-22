@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 from statistics import fmean, pstdev
 import sys
@@ -66,17 +67,21 @@ def build_toy_model(
     value by ``s``.  Thus ``s`` is an inverse-temperature factor relative to
     the target model (whose exact distribution uses ``s = 1``).
     """
-    if energy_scale <= 0:
-        raise ValueError("energy_scale must be positive")
+    if not math.isfinite(energy_scale) or energy_scale <= 0:
+        raise ValueError("energy_scale must be positive and finite")
     generator = torch.Generator(device="cpu").manual_seed(int(seed))
     raw = torch.randn((NUM_NODES, NUM_NODES), generator=generator) * 0.4
     coupling = torch.triu(raw, diagonal=1)
     coupling = coupling + coupling.t()
     bias = torch.randn(NUM_NODES, generator=generator)
+    coupling = coupling * float(energy_scale)
+    bias = bias * float(energy_scale)
+    if not (torch.isfinite(coupling).all() and torch.isfinite(bias).all()):
+        raise ValueError("energy_scale must produce finite model parameters")
     return BoltzmannMachine(
         NUM_NODES,
-        quadratic_coef=coupling.clone() * float(energy_scale),
-        linear_bias=bias.clone() * float(energy_scale),
+        quadratic_coef=coupling,
+        linear_bias=bias,
         device="cpu",
     )
 
@@ -128,15 +133,21 @@ def enumerate_exact(
     return states.astype(np.uint8), energies.astype(np.float64), probabilities
 
 
-def _bits_to_indices(bits: np.ndarray) -> np.ndarray:
+def _binary_rows(bits: np.ndarray, num_nodes: int) -> np.ndarray:
+    """Validate decoded states before converting them to integer bit rows."""
     bits = np.asarray(bits)
-    if bits.ndim != 2:
-        raise ValueError("samples must have shape (batch, num_nodes)")
+    if bits.ndim != 2 or bits.shape[1] != num_nodes:
+        raise ValueError(f"samples must have shape (batch, {num_nodes})")
     if not np.isin(bits, (0, 1)).all():
         raise ValueError("samples must be binary 0/1 states")
+    return bits.astype(np.int64, copy=False)
+
+
+def _bits_to_indices(bits: np.ndarray) -> np.ndarray:
+    """Encode binary rows in the same bit order as the exact enumeration."""
     num_nodes = bits.shape[1]
     weights = np.asarray(1 << np.arange(num_nodes - 1, -1, -1), dtype=np.int64)
-    return bits.astype(np.int64) @ weights
+    return bits @ weights
 
 
 def effective_beta(
@@ -198,14 +209,15 @@ def distribution_metrics(
     samples = np.asarray(samples)
     probabilities = np.asarray(probabilities, dtype=np.float64)
     energies = np.asarray(energies, dtype=np.float64)
-    num_states = len(probabilities)
-    if len(energies) != num_states or samples.ndim != 2:
+    if probabilities.ndim != 1 or energies.shape != probabilities.shape or samples.ndim != 2:
         raise ValueError("incompatible sample, energy, or probability shape")
+    num_states = len(probabilities)
+    num_nodes = samples.shape[1]
+    if num_states != (1 << num_nodes):
+        raise ValueError("sample width does not match the exact state space")
     if samples.shape[0] == 0:
         raise ValueError("at least one sample is required")
-    indices = _bits_to_indices(samples)
-    if indices.size and (indices.min() < 0 or indices.max() >= num_states):
-        raise ValueError("sample index is outside the exact state space")
+    indices = _bits_to_indices(_binary_rows(samples, num_nodes))
     counts = np.bincount(indices, minlength=num_states).astype(np.float64)
     n = int(counts.sum())
     q = counts / n
@@ -235,13 +247,10 @@ def distribution_metrics(
 def _check_seed_blocks(name: str, seeds: Sequence[int], block_size: int) -> None:
     if block_size <= 0:
         raise ValueError("solves must be positive")
-    seen: set[int] = set()
-    for seed in seeds:
-        block = range(int(seed), int(seed) + block_size)
-        overlap = seen.intersection(block)
-        if overlap:
-            raise ValueError(f"{name} seed blocks overlap ({min(overlap)} repeated)")
-        seen.update(block)
+    starts = sorted(int(seed) for seed in seeds)
+    for left, right in zip(starts, starts[1:]):
+        if right < left + block_size:
+            raise ValueError(f"{name} seed blocks overlap ({right} repeated)")
 
 
 def aggregate_runs(runs: Sequence[dict[str, float]]) -> dict[str, dict[str, float]]:
@@ -267,7 +276,7 @@ def draw_sa_samples(
     for offset in range(int(solves)):
         sampler = make_sa_sampler(size_limit=size_limit, seed=int(seed) + offset)
         samples = model.sample(sampler)
-        blocks.append(samples.detach().cpu().to(torch.int64).numpy())
+        blocks.append(_binary_rows(samples.detach().cpu().numpy(), model.num_nodes))
     return np.concatenate(blocks, axis=0)
 
 
@@ -279,11 +288,14 @@ def gibbs_reference(
         raise ValueError("num_samples and num_steps must be positive")
     state = torch.random.get_rng_state()
     try:
-        torch.manual_seed(int(seed))
+        # Re-seed the CPU generator alone. torch.manual_seed also resets
+        # accelerator generators even when this model runs on CPU.
+        generator = torch.Generator(device="cpu").manual_seed(int(seed))
+        torch.random.set_rng_state(generator.get_state())
         samples = model.gibbs_sample(num_steps=int(num_steps), num_sample=int(num_samples))
     finally:
         torch.random.set_rng_state(state)
-    return samples.detach().cpu().to(torch.int64).numpy()
+    return _binary_rows(samples.detach().cpu().numpy(), model.num_nodes)
 
 
 def _evaluate_sa_scales(
@@ -337,18 +349,12 @@ def run_diagnostics(
     energy_scales = tuple(float(scale) for scale in energy_scales)
     calibration_seeds = tuple(int(seed) for seed in calibration_seeds)
     validation_seeds = tuple(int(seed) for seed in validation_seeds)
-    if not energy_scales or any(scale <= 0 for scale in energy_scales):
-        raise ValueError("energy_scales must contain positive values")
+    if not energy_scales or any(not math.isfinite(scale) or scale <= 0 for scale in energy_scales):
+        raise ValueError("energy_scales must contain positive and finite values")
     if not calibration_seeds or not validation_seeds:
         raise ValueError("calibration and validation seeds must be non-empty")
-    _check_seed_blocks("calibration", calibration_seeds, solves)
-    _check_seed_blocks("validation", validation_seeds, solves)
-    combined = set(calibration_seeds) | set(validation_seeds)
-    # Each seed owns the block [seed, seed + solves).
-    for left in combined:
-        for right in combined:
-            if left < right < left + solves:
-                raise ValueError("calibration and validation seed blocks overlap")
+    # Keep repeated starting seeds so the same block in both splits is rejected.
+    _check_seed_blocks("calibration and validation", calibration_seeds + validation_seeds, solves)
 
     base_model = build_toy_model(seed=model_seed, energy_scale=1.0)
     states, energies, probabilities = enumerate_exact(base_model)

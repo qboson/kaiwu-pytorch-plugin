@@ -62,18 +62,22 @@ No CIM machine, checkpoint directory, or GPU is needed.
   `iterations_per_t=10`, and `size_limit=16`. Each returned row is treated as
   one sample; duplicates are retained (they are real probability mass). The
   optimizer can occasionally return fewer rows than `size_limit`; the actual
-  per-seed count is stored as `n`.
+  per-seed count is stored as `n`. Every decoded row must contain exactly
+  eight binary values, verified before conversion to integer counts.
 * **Calibration and validation.** The energy-scale grid is
   `0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0`. Calibration uses solver seeds
   `1000, 2000, 3000`; the scale with the lowest mean total-variation distance
   on those seeds is selected. Held-out validation uses solver seeds
   `7000, 8000, 9000`, which never enter selection. Baseline `s = 1` and the
-  selected scale are both re-evaluated on the same validation seeds.
+  selected scale are both re-evaluated on the same validation seeds. The
+  script rejects overlapping solve-seed intervals, including identical
+  starting seeds across the two splits.
 * **Gibbs reference.** KPP's `BoltzmannMachine.gibbs_sample()` is run at the
   target scale with `num_steps=200` and `num_sample=4096` for each validation
   seed. It is a built-in, CPU-only reference path that needs no external
-  solver. Its chains are still finite and initialized randomly; this is not a
-  proof of mixing.
+  solver. The CPU RNG state is restored after each run, with accelerator RNG
+  states preserved. Its chains are finite and initialized randomly, so the
+  comparison is empirical.
 
 ## Metrics
 
@@ -135,6 +139,15 @@ coverage threshold alone would therefore not mean that the sampler matches the
 Boltzmann distribution. The built-in Gibbs reference is much closer on this
 tiny model; it is not evidence that this remains true for larger models or
 that the same SA schedule is optimal elsewhere.
+
+Empirical TV and coverage depend on sample count. Using the same 200 Gibbs
+sweeps and validation seeds, a matched budget of 1,024 rows (the unscaled SA
+budget) gives a mean TV of 0.1707. Independent draws from the exact law with
+the same sample count and NumPy seeds give 0.1719. At 4,096 rows these values
+are 0.0871 and 0.0866, respectively. The exact-law reference can be reproduced
+by indexing the enumerated `states` with
+`np.random.default_rng(seed).choice(len(states), size=n, p=probabilities)`.
+This comparison shows the typical finite-sample TV fluctuation on the fixed toy model.
 
 ## Files
 
