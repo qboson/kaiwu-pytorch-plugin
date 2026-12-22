@@ -14,6 +14,7 @@ import torch
 from torch import nn
 
 from ..bm.full_boltzmann_machine import BoltzmannMachine
+from ._qdiffusion_objective import validate_objective_targets
 from ._qdiffusion_sampling import (
     restore_candidate_context,
     stochastic_sample_from_categorical,
@@ -342,8 +343,9 @@ class QDiffusion(nn.Module):
         Returns:
             dict[str, torch.Tensor]: A dictionary containing proposal logits,
             supervision masks, loss weights, and the EBM objective term.
+            Raises TypeError or ValueError if ``batch["targets"]`` is invalid or empty.
         """
-        target = batch["targets"]
+        target = validate_objective_targets(batch["targets"])
         first_timestep, second_timestep = torch.randint(
             1,
             self.config.num_diffusion_timesteps + 1,
