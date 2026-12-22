@@ -60,6 +60,10 @@ rbm_digits/
 The example uses `sklearn.datasets.load_digits` (8x8 images, 10 classes).
 Original images are split into 80% train and 20% test (`random_state=42`). Only training images are augmented with four one-pixel shifts. MinMaxScaler is fitted on the augmented training set and applied to both sets.
 
+`RBMRunner.fit` and `transform` accept reversed NumPy views such as
+`X[::-1]` and `X[:, ::-1]`. They copy views with negative strides before
+converting them to tensors, preserving the supplied row and feature order.
+
 ## Training
 
 Run from inside `example/rbm_digits/` (the notebook and scripts import the

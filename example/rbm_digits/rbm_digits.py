@@ -32,6 +32,13 @@ def _ensure_result_dir():
     os.makedirs("results", exist_ok=True)
 
 
+def _visible_tensor(data, device):
+    """保留 NumPy 切片的逻辑顺序，仅复制 PyTorch 不支持的负步长视图。"""
+    if isinstance(data, np.ndarray) and any(stride < 0 for stride in data.strides):
+        data = data.copy()
+    return torch.FloatTensor(data).to(device)
+
+
 class RBMRunner(TransformerMixin, BaseEstimator):
     """
     RBMRunner类用于训练和使用受限玻尔兹曼机（RBM）模型。
@@ -121,7 +128,7 @@ class RBMRunner(TransformerMixin, BaseEstimator):
         batch_slices = list(
             gen_even_slices(n_batches * self.batch_size, n_batches, n_samples=n_samples)
         )
-        X_torch = torch.FloatTensor(X).to(self.device)  # 转为torch张量并移动到设备
+        X_torch = _visible_tensor(X, self.device)
         idx = 0
 
         # 训练循环
@@ -251,7 +258,7 @@ class RBMRunner(TransformerMixin, BaseEstimator):
         """
         if self.rbm is None:
             raise ValueError("RBM model not trained yet. Call fit first.")
-        X_torch = torch.FloatTensor(X).to(self.device)
+        X_torch = _visible_tensor(X, self.device)
         with torch.no_grad():
             hidden_output = self.rbm.get_hidden(X_torch)
             features = hidden_output[:, self.rbm.num_visible :]
