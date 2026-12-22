@@ -21,6 +21,7 @@ from ._qdiffusion_sampling import (
     top_k_top_p_filtering,
     topk_masking,
 )
+from ._qdiffusion_token_spec import validate_sequence_token_spec
 
 __all__ = ["EnergyModel", "QDiffusion", "QDiffusionConfig"]
 
@@ -34,8 +35,7 @@ class SequenceTokenSpec:
         pad_id: Token id used for sequence padding.
         bos_id: Token id used for beginning-of-sequence markers.
         eos_id: Token id used for end-of-sequence markers.
-        x_id: Optional token id reserved by some backbones and excluded from
-            proposal sampling.
+        x_id: Optional backbone-reserved token id excluded from proposal sampling.
         tokenizer: Optional tokenization helper used for encoding and decoding.
     """
 
@@ -45,6 +45,9 @@ class SequenceTokenSpec:
     eos_id: int
     x_id: int | None = None
     tokenizer: Any | None = None
+
+    def __post_init__(self) -> None:
+        validate_sequence_token_spec(self)
 
 
 @dataclass
