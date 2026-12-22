@@ -1,11 +1,25 @@
 # -*- coding: utf-8 -*-
 """Boltzmann Machine"""
 
+from contextlib import nullcontext
+
 import numpy as np
 import torch
 
 from ..usage_stats import kpp_caller_context
 from .abstract_boltzmann_machine import AbstractBoltzmannMachine
+
+
+def _gibbs_precision(states, coefficients):
+    """Preserve FP32 conditional fields without changing mixed-dtype matmuls."""
+    device_type = states.device.type
+    if (
+        states.dtype == coefficients.dtype == torch.float32
+        and torch.amp.autocast_mode.is_autocast_available(device_type)
+        and torch.is_autocast_enabled(device_type)
+    ):
+        return torch.autocast(device_type, enabled=False)
+    return nullcontext()
 
 
 class BoltzmannMachine(AbstractBoltzmannMachine):
@@ -179,21 +193,24 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
             # Number of visible units
             n_vis = s_visible.shape[-1] if s_visible is not None else 0
             q_coef = self.symmetrized_quadratic_coef()
-            for _ in range(num_steps):
-                # Random update order (Gibbs sampling)
-                update_order = torch.randperm(self.num_nodes, device=self.device)
-                for unit in update_order:
-                    if unit < n_vis:
-                        # Skip visible units (only sample hidden units)
-                        continue
-                    # Compute activation value (logit of conditional probability)
-                    activation = (
-                        torch.matmul(s_all, q_coef[:, unit]) + self.linear_bias[unit]
-                    )
-                    # Get activation probability via sigmoid
-                    prob = torch.sigmoid(activation)
-                    # Sample current unit state according to probability
-                    s_all[:, unit] = (prob > torch.rand_like(prob)).float()
+            # Rounding the interactions before summation can change the
+            # transition probability even when the final field is small.
+            with _gibbs_precision(s_all, q_coef):
+                for _ in range(num_steps):
+                    # Random update order (Gibbs sampling)
+                    update_order = torch.randperm(self.num_nodes, device=self.device)
+                    for unit in update_order:
+                        if unit < n_vis:
+                            # Skip visible units (only sample hidden units)
+                            continue
+                        # Compute activation value (logit of conditional probability)
+                        activation = (
+                            torch.matmul(s_all, q_coef[:, unit]) + self.linear_bias[unit]
+                        )
+                        # Get activation probability via sigmoid
+                        prob = torch.sigmoid(activation)
+                        # Sample current unit state according to probability
+                        s_all[:, unit] = (prob > torch.rand_like(prob)).float()
             # Return sampled states of all units
             return s_all
 
