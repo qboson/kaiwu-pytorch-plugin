@@ -1,31 +1,47 @@
+"""Feature extraction wrapper around a trained QVAE model."""
+
 import numpy as np
 import torch
 
+VALID_FEATURE_TYPES = ("q", "zeta")
+
+
+def _validate_feature_type(feature_type):
+    """Validate that ``feature_type`` is ``'q'`` or ``'zeta'``."""
+    if not isinstance(feature_type, str) or feature_type not in VALID_FEATURE_TYPES:
+        raise ValueError(
+            f"feature_type must be 'q' or 'zeta', got {feature_type!r}."
+        )
+    return "q" if feature_type == "q" else "zeta"
+
+
 class FeatureExtractor:
-    def __init__(self, qvae_model, feature_type='q'):
-        """
+    """Extract latent ``q`` or ``zeta`` representations from a trained QVAE model."""
+
+    def __init__(self, qvae_model, feature_type="q"):
+        """Initialize the feature extractor.
+
         Args:
-            qvae_model: 训练好的 QVAE 模型
-            feature_type: 'q' 或 'zeta'
+            qvae_model: Trained QVAE model returning ``(recon_x, posterior, q, zeta)``.
+            feature_type: Representation to extract, either ``'q'`` or ``'zeta'``.
+
+        Raises:
+            ValueError: If ``feature_type`` is not ``'q'`` or ``'zeta'``.
         """
+        self.feature_type = _validate_feature_type(feature_type)
         self.model = qvae_model
-        self.feature_type = feature_type
         self.device = next(qvae_model.parameters()).device
 
     def extract(self, dataloader, return_labels=True):
-        """提取特征和标签"""
+        """Extract features (and optionally labels) across a dataloader."""
+        feature_type = _validate_feature_type(self.feature_type)
         self.model.eval()
         features, labels = [], []
         with torch.no_grad():
             for data, label in dataloader:
                 data = data.to(self.device)
                 _, _, q, zeta = self.model(data)  # 返回四个值
-                if self.feature_type == 'q':
-                    feat = q.cpu()
-                elif self.feature_type == 'zeta':
-                    feat = zeta.cpu()
-                else:
-                    raise ValueError("feature_type must be 'q' or 'zeta'")
+                feat = q.cpu() if feature_type == "q" else zeta.cpu()
                 features.append(feat)
                 if return_labels:
                     labels.append(label)
@@ -36,21 +52,26 @@ class FeatureExtractor:
         return features
 
     def transform(self, X):
+        """Transform a NumPy array or PyTorch tensor into latent NumPy features.
+
+        Args:
+            X: Input array or tensor of shape ``(n_samples, input_dim)``.
+
+        Returns:
+            numpy.ndarray: Extracted latent features of shape ``(n_samples, latent_dim)``.
+
+        Raises:
+            ValueError: If ``self.feature_type`` is not ``'q'`` or ``'zeta'``.
         """
-        X: numpy array of shape (n_samples, input_dim) 或 torch Tensor
-        返回: numpy array of shape (n_samples, latent_dim)
-        """
+        feature_type = _validate_feature_type(self.feature_type)
         self.model.eval()
         if isinstance(X, np.ndarray):
-            X_tensor = torch.FloatTensor(X).to(self.device)
+            x_tensor = torch.FloatTensor(X).to(self.device)
         else:
-            X_tensor = X.to(self.device)
+            x_tensor = X.to(self.device)
 
         with torch.no_grad():
             # QVAE forward 返回: (recon_x, posterior, q, zeta)
-            _, _, q, zeta = self.model(X_tensor)
-            if self.feature_type == 'q':
-                feat = q.cpu().numpy()
-            else:
-                feat = zeta.cpu().numpy()
+            _, _, q, zeta = self.model(x_tensor)
+            feat = q.cpu().numpy() if feature_type == "q" else zeta.cpu().numpy()
         return feat
