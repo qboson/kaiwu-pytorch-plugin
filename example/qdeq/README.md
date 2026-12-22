@@ -134,6 +134,22 @@ static weight storage by 4.3×–12.8× compared with the explicit multi-layer
 model. An iTransformer example with W8A8 quantization will be added in a
 follow-up.
 
+## Shared-layer assumptions
+
+The fixed-point solver calls the shared layer repeatedly without gradients, and
+its finite-difference probes assume every call evaluates the same deterministic
+function. A shared layer that keeps state or randomizes each call breaks that
+assumption:
+
+- Do not put training-mode `Dropout` inside the shared layer: a probe can use a
+  different mask from the residual it is compared against. Apply dropout once
+  to the input before the `QDEQ` solve, or keep the shared layer in eval mode
+  during the solve.
+- Training-mode `BatchNorm` updates running statistics during the no-grad
+  solve, including on trial iterates. Use a norm that does not update state
+  during the solve (the shipped ETTh1 example uses `LayerNorm`), or manage the
+  layer state with the `solve_context()` / `reattach_context()` hooks.
+
 ## How the Ising solver works
 
 Each forward step:
