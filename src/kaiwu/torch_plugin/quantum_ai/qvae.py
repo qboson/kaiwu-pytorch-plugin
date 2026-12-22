@@ -11,6 +11,8 @@ a QVAE with a Boltzmann machine prior.
 
 import abc
 import logging
+from contextlib import nullcontext
+from itertools import chain
 
 import torch
 from torch import nn
@@ -214,8 +216,27 @@ class QVAE(AutoEncoderBase):
     def _create_bm(self):
         pass
 
+    def _energy_encoder_context(self, x):
+        """Keep FP32 logits from rounding across the hard latent threshold."""
+        device_type = x.device.type
+        if (
+            x.dtype == torch.float32
+            and torch.amp.autocast_mode.is_autocast_available(device_type)
+            and torch.is_autocast_enabled(device_type)
+            and isinstance(self.encoder, nn.Module)
+        ):
+            # Mixed encoders may rely on autocast to align operands.
+            state = chain(self.encoder.parameters(), self.encoder.buffers())
+            if all(t.dtype == torch.float32 for t in state if t.is_floating_point()):
+                return torch.autocast(device_type, enabled=False)
+        return nullcontext()
+
     def energy(self, x, loss_type=None):
         """Compute the Boltzmann-machine energy for each input sample.
+
+        For FP32 inputs and an FP32 encoder, disable autocast during encoding
+        so small positive logits survive the strict zero threshold. The
+        Boltzmann machine still runs under the caller's precision policy.
 
         Args:
             x (torch.Tensor): Input samples with the input feature dimension.
@@ -235,7 +256,8 @@ class QVAE(AutoEncoderBase):
         elif configured_loss_type != "mse":
             raise ValueError(f"Unsupported loss type: {configured_loss_type}")
 
-        q = self.encoder(x)
+        with self._energy_encoder_context(x):
+            q = self.encoder(x)
         return self.bm((q > 0).float())
 
     @abc.abstractmethod
