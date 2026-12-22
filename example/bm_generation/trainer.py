@@ -33,6 +33,8 @@ class CosineScheduleWithWarmup(LambdaLR):
 
     def lr_lambda(self, current_step):
         """带有warmup的cosine schedule学习率生成器"""
+        if current_step >= self.num_training_steps:
+            return 0.0
         if current_step < self.num_warmup_steps:
             return float(current_step) / float(max(1, self.num_warmup_steps))
         descent_steps = float(max(1, self.num_training_steps - self.num_warmup_steps))
