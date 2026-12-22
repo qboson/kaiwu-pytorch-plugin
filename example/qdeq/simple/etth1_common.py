@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numbers
 from pathlib import Path
 
 import numpy as np
@@ -27,21 +28,43 @@ TRAIN_ROWS, VAL_ROWS, TEST_ROWS = 12 * 30 * 24, 4 * 30 * 24, 4 * 30 * 24
 # Data.
 
 
+def _validate_positive_int(name: str, value: object) -> int:
+    """Validate that a sliding-window parameter is a strictly positive integer."""
+    if isinstance(value, bool) or not isinstance(value, numbers.Integral):
+        raise TypeError(
+            f"{name} must be a positive integer, got {type(value).__name__}."
+        )
+    normalized = int(value)
+    if normalized <= 0:
+        raise ValueError(f"{name} must be a positive integer, got {normalized}.")
+    return normalized
+
+
 class ETTh1Windows(Dataset):
     """Sliding windows over one split of ETTh1, scaled with training statistics.
 
     Args:
         values: Scaled series of shape (time, variables).
-        seq_len: Look-back length.
-        pred_len: Forecast horizon.
-        stride: Step between consecutive window starts.
+        seq_len: Positive integer look-back length.
+        pred_len: Positive integer forecast horizon.
+        stride: Positive integer step between consecutive window starts.
+
+    Raises:
+        TypeError: If ``seq_len``, ``pred_len``, or ``stride`` is not an integer
+            (booleans are rejected).
+        ValueError: If ``seq_len``, ``pred_len``, or ``stride`` is ``<= 0``.
     """
 
     def __init__(self, values: np.ndarray, seq_len: int, pred_len: int, stride: int = 1):
+        valid_seq_len = _validate_positive_int("seq_len", seq_len)
+        valid_pred_len = _validate_positive_int("pred_len", pred_len)
+        valid_stride = _validate_positive_int("stride", stride)
         self.values = torch.as_tensor(values, dtype=torch.float32)
-        self.seq_len = seq_len
-        self.pred_len = pred_len
-        self.starts = list(range(0, len(values) - seq_len - pred_len + 1, stride))
+        self.seq_len = valid_seq_len
+        self.pred_len = valid_pred_len
+        self.starts = list(
+            range(0, len(self.values) - valid_seq_len - valid_pred_len + 1, valid_stride)
+        )
 
     def __len__(self) -> int:
         return len(self.starts)
