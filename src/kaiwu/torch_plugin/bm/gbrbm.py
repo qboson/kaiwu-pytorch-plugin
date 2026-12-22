@@ -171,6 +171,12 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
 
         """
         with torch.set_grad_enabled(enable_grad):
+            if (
+                enable_grad
+                and not torch.is_inference_mode_enabled()
+                and s_all.is_inference()
+            ):
+                s_all = s_all.clone()
             s_gaussian = s_all[:, : self.num_gaussian]
             s_bernoulli = s_all[:, self.num_gaussian :]
             return (
@@ -400,6 +406,11 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             :, self.num_gaussian :
         ]
         with torch.set_grad_enabled(enable_grad):
+            if enable_grad and not torch.is_inference_mode_enabled():
+                if s_gaussian.is_inference():
+                    s_gaussian = s_gaussian.clone()
+                if prob_bernoulli.is_inference():
+                    prob_bernoulli = prob_bernoulli.clone()
             return (
                 0.5 * torch.sum((s_gaussian - self.mu).square() / self.var, dim=-1)
                 - torch.sum(
