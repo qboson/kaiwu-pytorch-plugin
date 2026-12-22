@@ -146,6 +146,9 @@ results.json                     # Config + losses, or test accuracy (CLI)
 
 ## Evaluation
 
+- **Energy checks during training**: `Trainer.compute_energy(model, loader)`
+  temporarily evaluates the model without gradients. It restores each module's
+  previous training mode even if reading a batch or computing its energy fails.
 - **Generation quality (FID)**: `train_qvae.ipynb` computes the FID score
   between generated and real test images (flattened 28x28 inputs) using
   `torchmetrics` and writes the result to `fid_results.txt`.
