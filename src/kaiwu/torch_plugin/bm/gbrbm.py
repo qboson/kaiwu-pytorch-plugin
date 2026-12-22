@@ -247,23 +247,22 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
 
         """
         with torch.no_grad():
-            n_sample = s_gaussian.shape[0]
-            s_all = torch.zeros(
-                n_sample, self.num_nodes, device=self.device, dtype=self.dtype
-            )
-            s_all[:, : self.num_gaussian] = s_gaussian
             prob = torch.sigmoid(
                 (s_gaussian / self.var) @ self.quadratic_coef + self.linear_bias
             )
             if not binarize:
-                s_all[:, self.num_gaussian :] = prob
+                s_bernoulli = prob
             elif no_random:
-                s_all[:, self.num_gaussian :] = (prob >= 0.5).to(self.dtype)
+                s_bernoulli = (prob >= 0.5).to(self.dtype)
             else:
-                s_all[:, self.num_gaussian :] = (prob > torch.rand_like(prob)).to(
-                    self.dtype
-                )
-            return s_all
+                s_bernoulli = (prob > torch.rand_like(prob)).to(self.dtype)
+            return torch.cat(
+                [
+                    s_gaussian.to(device=self.device, dtype=self.dtype),
+                    s_bernoulli.to(device=self.device, dtype=self.dtype),
+                ],
+                dim=-1,
+            )
 
     def infer_from_bernoulli(
         self,
@@ -282,17 +281,18 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
 
         """
         with torch.no_grad():
-            n_sample = s_bernoulli.shape[0]
-            s_all = torch.zeros(
-                n_sample, self.num_nodes, device=self.device, dtype=self.dtype
-            )
-            s_all[:, self.num_gaussian :] = s_bernoulli
             mu = s_bernoulli @ self.quadratic_coef.t() + self.mu
             if no_random:
-                s_all[:, : self.num_gaussian] = mu
+                s_gaussian = mu
             else:
-                s_all[:, : self.num_gaussian] = mu + torch.randn_like(mu) * self.std
-            return s_all
+                s_gaussian = mu + torch.randn_like(mu) * self.std
+            return torch.cat(
+                [
+                    s_gaussian.to(device=self.device, dtype=self.dtype),
+                    s_bernoulli.to(device=self.device, dtype=self.dtype),
+                ],
+                dim=-1,
+            )
 
     def gibbs_sample(
         self,
