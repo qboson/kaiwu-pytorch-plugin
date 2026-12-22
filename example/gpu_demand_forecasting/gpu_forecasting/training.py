@@ -3,9 +3,9 @@
 The positive and negative hidden states are conditional hidden expectations
 (Visible-RB) formed under ``torch.no_grad``: they are fixed sufficient
 statistics, so autograd differentiates the KPP energy through parameters but
-does not add a derivative of the hidden expectation itself. This preserves the
-customer 1.2.3 Visible-RB update semantics while replacing the hand-written
-NumPy statistics with KPP's ``objective`` and a standard PyTorch optimizer.
+does not add a derivative of the hidden expectation itself. Parameter updates
+therefore use KPP's ``objective`` and a standard PyTorch optimizer without
+hand-written NumPy statistics.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ def train_cd_k(
     Each update starts from a data-visible batch, runs ``k`` conditional
     full-block Gibbs transitions to obtain negative visible states, then
     minimizes ``mean(E_pos) - mean(E_neg)`` using plain SGD. Returns a small
-    JSON-friendly history dictionary; no checkpoint/audit machinery is needed.
+    dictionary containing the step count and per-epoch mean loss.
     """
     cfg = config or TrainingConfig()
     if int(cfg.k) < 1:

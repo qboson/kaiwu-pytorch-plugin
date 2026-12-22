@@ -13,7 +13,7 @@ import numpy as np
 import torch
 
 from . import sampling
-from .config import HORIZONS, SamplingConfig
+from .config import HORIZONS, STATES_PER_HORIZON, SamplingConfig
 from .encoding import gray_bits_to_codes, physical_to_gray_table
 from .metrics import (
     aggregate_duplicate_atoms,
@@ -49,8 +49,10 @@ def samples_to_pmfs(values) -> list[tuple[np.ndarray, np.ndarray]]:
 def exact_marginal_pmfs(model, condition, codec, anchor: float):
     """Return exact per-horizon physical PMFs (diagnostic, not default backend)."""
     gray = model.exact_marginal_gray(condition)
-    if tuple(gray.shape) != (1, HORIZONS, 128):
-        raise ForecastError("exact marginal must have shape [1,4,128] for one origin")
+    if tuple(gray.shape) != (1, HORIZONS, STATES_PER_HORIZON):
+        raise ForecastError(
+            f"exact marginal must have shape [1,{HORIZONS},{STATES_PER_HORIZON}] for one origin"
+        )
     gray_array = gray.detach().cpu().numpy()[0]
     atoms = codec.physical_atoms(float(anchor))
     output = []

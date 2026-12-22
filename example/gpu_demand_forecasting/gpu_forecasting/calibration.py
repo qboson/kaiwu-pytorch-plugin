@@ -18,6 +18,12 @@ from .metrics import aggregate_duplicate_atoms
 
 QAC_ALGORITHM_ID = "QAC_V1"
 PIT_COINCIDENCE_ULPS = 64
+# A normalized float64 PMF with at most 128 atoms can have a partial sum
+# slightly outside [0, 1] purely from summation rounding (bounded by a small
+# multiple of machine epsilon, ~1e-14 here). Only endpoints within this
+# representation tolerance are snapped; substantive out-of-range input is
+# still rejected.
+PIT_BOUNDARY_ATOL = 256.0 * float(np.finfo(np.float64).eps)
 
 
 class CalibrationError(RuntimeError):
@@ -38,9 +44,34 @@ def validate_nodes(nodes) -> np.ndarray:
     return values
 
 
+def _snap_unit_endpoint(value: float, *, name: str) -> float:
+    """Snap only float-rounding endpoint excursions, rejecting real outliers."""
+    number = float(value)
+    if not np.isfinite(number):
+        raise CalibrationError(f"{name} is non-finite")
+    if -PIT_BOUNDARY_ATOL <= number < 0.0:
+        return 0.0
+    if 1.0 < number <= 1.0 + PIT_BOUNDARY_ATOL:
+        return 1.0
+    if number < 0.0 or number > 1.0:
+        raise CalibrationError(f"{name} falls outside [0,1]")
+    return number
+
+
+def _snap_unit_array(values, *, name: str) -> np.ndarray:
+    """Validate a unit-interval array, snapping only rounding-level endpoints."""
+    array = np.asarray(values, dtype=np.float64)
+    if not np.all(np.isfinite(array)):
+        raise CalibrationError(f"{name} contains non-finite values")
+    if np.any(array < -PIT_BOUNDARY_ATOL) or np.any(array > 1.0 + PIT_BOUNDARY_ATOL):
+        raise CalibrationError(f"{name} falls outside [0,1]")
+    snapped = np.where(array < 0.0, 0.0, array)
+    return np.where(snapped > 1.0, 1.0, snapped)
+
+
 def monotone_map(u, nodes, values=None) -> np.ndarray:
     """Piecewise-linear monotone CDF map; identity when ``values is None``."""
-    x = np.asarray(u, dtype=np.float64)
+    x = _snap_unit_array(u, name="mapping input")
     grid = validate_nodes(nodes)
     mapped = grid.copy() if values is None else np.asarray(values, dtype=np.float64)
     if mapped.shape != grid.shape:
@@ -51,7 +82,7 @@ def monotone_map(u, nodes, values=None) -> np.ndarray:
         raise CalibrationError("mapping endpoints must be fixed at 0 and 1")
     if np.any(np.diff(mapped) < 0.0):
         raise CalibrationError("mapping is not monotone")
-    return np.interp(np.clip(x, 0.0, 1.0), grid, mapped)
+    return np.interp(x, grid, mapped)
 
 
 def pit_interval(
@@ -77,9 +108,22 @@ def pit_interval(
         raise CalibrationError("coincidence_ulps must be non-negative")
     scale = max(1.0, abs(observation), float(np.max(np.abs(values))))
     tolerance = 0.0 if ulps == 0 else float(ulps) * float(np.spacing(scale))
-    f_less = float(np.sum(probability[values < observation - tolerance]))
-    f_le = float(np.sum(probability[values <= observation + tolerance]))
-    return f_less, f_le, float(f_le - f_less)
+    below = values < observation - tolerance
+    coincident = (values >= observation - tolerance) & (
+        values <= observation + tolerance
+    )
+    f_less = _snap_unit_endpoint(
+        float(np.sum(probability[below])), name="PIT lower endpoint"
+    )
+    jump_sum = float(np.sum(probability[coincident]))
+    f_le = _snap_unit_endpoint(f_less + jump_sum, name="PIT upper endpoint")
+    jump = f_le - f_less
+    if jump < 0.0:
+        if jump >= -PIT_BOUNDARY_ATOL:
+            jump = 0.0
+        else:
+            raise CalibrationError("PIT probability jump is negative")
+    return f_less, f_le, jump
 
 
 def analytic_pit_cdf(f_less: float, jump: float, u: float) -> float:
@@ -105,10 +149,15 @@ def fit_raw_map(
         raise CalibrationError("PIT interval shapes do not match")
     if not (np.all(np.isfinite(lower)) and np.all(np.isfinite(width))):
         raise CalibrationError("PIT intervals contain non-finite values")
-    if np.any(lower < 0.0) or np.any(lower > 1.0) or np.any(width < 0.0):
-        raise CalibrationError("PIT intervals fall outside [0,1]")
-    if np.any(lower + width > 1.0 + 1e-12):
+    if np.any(width < 0.0):
+        raise CalibrationError("PIT intervals contain negative width")
+    lower = _snap_unit_array(lower, name="PIT lower endpoint")
+    upper = lower + width
+    if np.any(upper > 1.0 + PIT_BOUNDARY_ATOL):
         raise CalibrationError("PIT interval upper bound exceeds 1")
+    # Absorb only summation-roundoff overshoot at the upper endpoint.
+    upper = np.where(upper > 1.0, 1.0, upper)
+    width = np.maximum(upper - lower, 0.0)
     if int(min_fit_pits) < 1 or lower.size < int(min_fit_pits):
         raise CalibrationError(
             f"Fit PIT count {lower.size} is below the minimum {min_fit_pits}"

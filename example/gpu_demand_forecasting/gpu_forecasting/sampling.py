@@ -5,8 +5,10 @@ sampler for a conditioned model, and the full ``BoltzmannMachine`` Gibbs
 method updates single nodes and cannot take an external continuous condition.
 This module is therefore the single conditional-Gibbs implementation shared by
 training and forecasting. External Ising solving is delegated to KPP's
-``conditioned_rbm().sample(sampler)`` contract; no real SDK call happens unless
-the caller explicitly builds/passes a sampler.
+``conditioned_rbm().sample(sampler)`` contract. The default path does not
+instantiate or call a solver; ``build_kaiwu_sampler`` imports solver classes
+only when called explicitly. Normal KPP package import may still load
+available Kaiwu modules through Kaiwu's package initialization.
 """
 
 from __future__ import annotations
@@ -158,12 +160,16 @@ def sample_with_kpp_sampler(model, condition, sampler) -> torch.Tensor:
 
 
 def build_kaiwu_sampler(kind: str, **kwargs):
-    """Build a Kaiwu sampler lazily for explicit use with KPP's ``sample``.
+    """Build a Kaiwu sampler for explicit use with KPP's ``sample``.
 
     Supported ``kind`` values are ``"sa"`` (Kaiwu simulated annealing) and
-    ``"cim"`` (Kaiwu CIM, optionally wrapped by ``PrecisionReducer`` through
-    ``precision=<bits>`` and configured with ``save_dir=...``). Importing this
-    module never imports Kaiwu solver classes or requests a license.
+    ``"cim"`` (Kaiwu CIM). For CIM, ``task_name`` is required by
+    ``CIMOptimizer``; ``wait``, ``interval``, ``project_no``, ``task_mode``
+    and ``sample_number`` are forwarded to it. ``save_dir`` sets Kaiwu's
+    checkpoint cache directory and ``precision`` optionally wraps the solver
+    with KPP's ``PrecisionReducer``. This helper does not request a license
+    or submit a task; constructing/calling a remote CIM optimizer requires
+    the user's authorized SDK configuration.
     """
     name = str(kind).lower()
     if name == "sa":
@@ -172,10 +178,13 @@ def build_kaiwu_sampler(kind: str, **kwargs):
         return SimulatedAnnealingOptimizer(**kwargs)
 
     if name == "cim":
+        options = dict(kwargs)
+        task_name = options.get("task_name")
+        if not isinstance(task_name, str) or not task_name.strip():
+            raise ValueError("CIM sampler requires a non-empty task_name=...")
         import kaiwu as kw
         from kaiwu.cim import CIMOptimizer
 
-        options = dict(kwargs)
         save_dir = options.pop("save_dir", None)
         precision = options.pop("precision", None)
         if save_dir is not None:

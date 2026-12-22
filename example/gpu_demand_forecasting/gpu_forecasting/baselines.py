@@ -2,8 +2,8 @@
 
 The baseline uses the empirical distribution of training residuals
 ``target - anchor`` for each horizon and shifts it by the current origin
-anchor, clamping at zero. It intentionally replaces the historical ETS,
-Residual-LSTM and frozen-asset baseline systems.
+anchor, clamping at zero. It uses only training data and requires no external
+model or asset.
 """
 
 from __future__ import annotations

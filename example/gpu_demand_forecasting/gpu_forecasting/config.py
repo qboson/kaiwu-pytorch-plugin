@@ -1,8 +1,16 @@
-"""Single configuration source for the KPP-native GPU demand example."""
+"""Single configuration source for the KPP-native GPU demand example.
+
+The DDA-H representation is fixed to four horizons and seven reflected Gray
+bits per horizon (128 residual states, zero-residual state 64, fixed central
+integer centres -16..16). These geometry values are module constants so the
+encoder, model, data bundles and demo cannot silently disagree. User-tunable
+model fields are limited to the hidden width and initialization scale.
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import math
 from typing import Tuple
 
 HORIZONS: int = 4
@@ -15,26 +23,37 @@ NEGATIVE_STATES: int = ZERO_STATE
 POSITIVE_STATES: int = STATES_PER_HORIZON - ZERO_STATE - 1
 FIXED_CENTER_RADIUS: int = 16
 NUM_GPU_STREAMS: int = 6
+CALENDAR_FEATURES: int = 5
 DEFAULT_GPU: str = "A100-P00"
+
+
+def condition_dim_for_window(window: int) -> int:
+    """Condition-R1 feature dimension for one window length.
+
+    Three six-stream windows contribute ``3 * 6 * W`` features, followed by
+    six active-GPU values and five calendar values.
+    """
+    value = int(window)
+    if value < 1:
+        raise ValueError("window must be positive")
+    return (3 * NUM_GPU_STREAMS) * value + NUM_GPU_STREAMS + CALENDAR_FEATURES
 
 
 @dataclass(frozen=True)
 class GPUProfile:
-    """One GPU demand stream definition.
-
-    The condition vector stores three windows of six GPU streams plus six
-    active-GPU values and five calendar values:
-    ``[submitted_gcu(W*6), submitted_count(W*6), target_demand(W*6),
-    active_gcu(6), calendar(5)]``.
-    """
+    """One GPU demand stream definition."""
 
     name: str
     window: int
 
+    def __post_init__(self) -> None:
+        if int(self.window) < 1:
+            raise ValueError("GPU profile window must be positive")
+
     @property
     def condition_dim(self) -> int:
         """Condition-R1 feature dimension ``18 * W + 11``."""
-        return 18 * int(self.window) + 11
+        return condition_dim_for_window(self.window)
 
 
 GPU_PROFILES = {
@@ -57,27 +76,32 @@ GPU_ORDER: Tuple[str, ...] = (
 
 @dataclass(frozen=True)
 class ModelConfig:
-    """Conditional RBM dimensions and initialization."""
+    """Tunable conditional RBM fields; DDA-H geometry is fixed in config."""
 
-    horizons: int = HORIZONS
-    bits_per_horizon: int = BITS_PER_HORIZON
     hidden_dim: int = HIDDEN_DIM
-    states_per_horizon: int = STATES_PER_HORIZON
-    zero_state: int = ZERO_STATE
-    fixed_center_radius: int = FIXED_CENTER_RADIUS
     init_scale: float = 0.01
+
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.hidden_dim, bool)
+            or not isinstance(self.hidden_dim, int)
+            or self.hidden_dim < 1
+        ):
+            raise ValueError("hidden_dim must be a positive integer")
+        if not math.isfinite(float(self.init_scale)) or float(self.init_scale) <= 0.0:
+            raise ValueError("init_scale must be finite and positive")
 
     @property
     def visible_dim(self) -> int:
         """Number of visible bits: four horizons times seven Gray bits."""
-        return int(self.horizons) * int(self.bits_per_horizon)
+        return VISIBLE_DIM
 
 
 @dataclass(frozen=True)
 class SyntheticDataConfig:
     """Synthetic hourly series and causal train/validation/test origin ranges.
 
-    An Origin ``h`` uses the history through hour ``h`` and targets hours
+    An Origin ``h`` uses history through hour ``h`` and targets hours
     ``h+1..h+horizons``. The gaps between split Origin ranges exceed the
     four-hour target span and prevent future labels from leaking into another
     split. Validation is used only for optional calibration fitting; test is
@@ -96,6 +120,41 @@ class SyntheticDataConfig:
     max_validation_origins: int = 32
     max_test_origins: int = 16
 
+    def __post_init__(self) -> None:
+        if isinstance(self.seed, bool) or not isinstance(self.seed, int) or self.seed < 0:
+            raise ValueError("synthetic data seed must be a non-negative integer")
+        if int(self.total_hours) <= HORIZONS:
+            raise ValueError("total_hours must exceed the forecast horizon")
+        for name in (
+            "train_start_origin",
+            "train_end_origin",
+            "validation_start_origin",
+            "validation_end_origin",
+            "test_start_origin",
+            "test_end_origin",
+        ):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
+        for name in (
+            "max_train_origins",
+            "max_validation_origins",
+            "max_test_origins",
+        ):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f"{name} must be a positive integer")
+        if self.train_end_origin < self.train_start_origin:
+            raise ValueError("train origin range is reversed")
+        if self.validation_end_origin < self.validation_start_origin:
+            raise ValueError("validation origin range is reversed")
+        if self.test_end_origin < self.test_start_origin:
+            raise ValueError("test origin range is reversed")
+        if self.validation_start_origin <= self.train_end_origin + HORIZONS:
+            raise ValueError("validation split must follow train targets with a gap")
+        if self.test_start_origin <= self.validation_end_origin + HORIZONS:
+            raise ValueError("test split must follow validation targets with a gap")
+
 
 @dataclass(frozen=True)
 class TrainingConfig:
@@ -107,6 +166,16 @@ class TrainingConfig:
     learning_rate: float = 0.01
     seed: int = 42
 
+    def __post_init__(self) -> None:
+        for name in ("k", "epochs", "batch_size"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f"{name} must be a positive integer")
+        if not math.isfinite(float(self.learning_rate)) or float(self.learning_rate) <= 0.0:
+            raise ValueError("learning_rate must be finite and positive")
+        if isinstance(self.seed, bool) or not isinstance(self.seed, int) or self.seed < 0:
+            raise ValueError("training seed must be a non-negative integer")
+
 
 @dataclass(frozen=True)
 class SamplingConfig:
@@ -117,6 +186,20 @@ class SamplingConfig:
     burn_in: int = 40
     thinning: int = 4
     seed: int = 123
+
+    def __post_init__(self) -> None:
+        for name in ("n_chains", "samples_per_chain", "thinning"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f"{name} must be a positive integer")
+        if (
+            isinstance(self.burn_in, bool)
+            or not isinstance(self.burn_in, int)
+            or self.burn_in < 0
+        ):
+            raise ValueError("burn_in must be a non-negative integer")
+        if isinstance(self.seed, bool) or not isinstance(self.seed, int) or self.seed < 0:
+            raise ValueError("sampling seed must be a non-negative integer")
 
 
 @dataclass(frozen=True)
@@ -141,6 +224,36 @@ class CalibrationConfig:
     mass_atol: float = 1e-12
     pit_coincidence_ulps: int = 64
 
+    def __post_init__(self) -> None:
+        try:
+            nodes = tuple(float(x) for x in self.nodes)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("calibration nodes must be numeric") from exc
+        if len(nodes) < 3:
+            raise ValueError("calibration nodes must contain at least 3 values")
+        if any(not math.isfinite(x) for x in nodes):
+            raise ValueError("calibration nodes must be finite")
+        if nodes[0] != 0.0 or nodes[-1] != 1.0:
+            raise ValueError("calibration node endpoints must be 0 and 1")
+        if any(right <= left for left, right in zip(nodes, nodes[1:])):
+            raise ValueError("calibration nodes must be strictly increasing")
+        if not math.isfinite(float(self.shrinkage)) or not 0.0 <= float(self.shrinkage) <= 1.0:
+            raise ValueError("calibration shrinkage must lie in [0, 1]")
+        if (
+            isinstance(self.min_fit_pits, bool)
+            or not isinstance(self.min_fit_pits, int)
+            or self.min_fit_pits < 1
+        ):
+            raise ValueError("min_fit_pits must be a positive integer")
+        if not math.isfinite(float(self.mass_atol)) or float(self.mass_atol) <= 0.0:
+            raise ValueError("mass_atol must be finite and positive")
+        if (
+            isinstance(self.pit_coincidence_ulps, bool)
+            or not isinstance(self.pit_coincidence_ulps, int)
+            or self.pit_coincidence_ulps < 0
+        ):
+            raise ValueError("pit_coincidence_ulps must be a non-negative integer")
+
 
 @dataclass(frozen=True)
 class Config:
@@ -153,11 +266,13 @@ class Config:
     sampling: SamplingConfig = field(default_factory=SamplingConfig)
     calibration: CalibrationConfig = field(default_factory=CalibrationConfig)
 
+    def __post_init__(self) -> None:
+        if self.gpu not in GPU_PROFILES:
+            raise ValueError(f"Unknown GPU profile: {self.gpu!r}")
+
     @property
     def profile(self) -> GPUProfile:
         """Selected GPU profile for the demo."""
-        if self.gpu not in GPU_PROFILES:
-            raise ValueError(f"Unknown GPU profile: {self.gpu!r}")
         return GPU_PROFILES[self.gpu]
 
     @property

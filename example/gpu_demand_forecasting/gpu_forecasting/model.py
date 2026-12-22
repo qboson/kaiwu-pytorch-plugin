@@ -12,19 +12,21 @@ Energy convention (visible ``v``, hidden ``h``, condition ``c``)::
     A(c) = a + U c,    B(c) = b + V c
 
 ``W = quadratic_coef`` has shape ``[V, H]`` and ``linear_bias`` is KPP's
-concatenation ``[a, b]``. The condition projections keep the customer layout:
-``visible_condition_coef`` U has shape ``[V, C]`` and
-``hidden_condition_coef`` V has shape ``[H, C]``.
+concatenation ``[a, b]``. The condition projections use the layout
+``visible_condition_coef`` U with shape ``[V, C]`` and
+``hidden_condition_coef`` V with shape ``[H, C]``.
 """
 
 from __future__ import annotations
+
+import math
 
 import torch
 import torch.nn.functional as F
 
 from kaiwu.torch_plugin import RestrictedBoltzmannMachine
 
-from .config import BITS_PER_HORIZON, HORIZONS
+from .config import BITS_PER_HORIZON, HORIZONS, STATES_PER_HORIZON, VISIBLE_DIM
 
 
 class ConditionalRBM(RestrictedBoltzmannMachine):
@@ -51,12 +53,26 @@ class ConditionalRBM(RestrictedBoltzmannMachine):
     ):
         if condition_dim < 1:
             raise ValueError("condition_dim must be positive")
+        if not math.isfinite(float(init_scale)) or float(init_scale) <= 0.0:
+            raise ValueError("init_scale must be finite and positive")
+        resolved_device = (
+            device
+            if device is not None
+            else torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        )
+        if quadratic_coef is None:
+            quadratic_coef = (
+                torch.randn(
+                    (num_visible, num_hidden), device=resolved_device, dtype=torch.float32
+                )
+                * float(init_scale)
+            )
         super().__init__(
             num_visible,
             num_hidden,
             quadratic_coef=quadratic_coef,
             linear_bias=linear_bias,
-            device=device,
+            device=resolved_device,
         )
         self.condition_dim = int(condition_dim)
         dtype = self.linear_bias.dtype
@@ -294,8 +310,8 @@ class ConditionalRBM(RestrictedBoltzmannMachine):
         """Exact per-horizon Gray PMF over 128 states, shape ``[B,4,128]``.
 
         This enumerates all ``2**H`` hidden states (256 for H=8). It is a small
-        diagnostic/reference helper, not the default forecast backend; it does
-        not reproduce historical Exact-IID RNG streams.
+        diagnostic/reference helper, not the default forecast backend; it is a
+        deterministic marginal enumeration without a joint sampling contract.
         """
         c = self._prepare_condition(condition)
         batch = c.shape[0]
@@ -310,11 +326,11 @@ class ConditionalRBM(RestrictedBoltzmannMachine):
         log_weights = hidden_bias @ hidden_table.t() + F.softplus(
             visible_logits
         ).sum(dim=1)
-        if self.num_visible != HORIZONS * BITS_PER_HORIZON:
+        if self.num_visible != VISIBLE_DIM:
             raise ValueError(
                 "exact_marginal_gray expects the configured 4x7 visible layout"
             )
-        words = torch.arange(1 << BITS_PER_HORIZON, device=c.device)[:, None]
+        words = torch.arange(STATES_PER_HORIZON, device=c.device)[:, None]
         bit_shifts = torch.arange(BITS_PER_HORIZON, device=c.device)[None, :]
         word_bits = ((words >> bit_shifts) & 1).to(self.linear_bias.dtype)
         marginals = []
@@ -333,6 +349,6 @@ class ConditionalRBM(RestrictedBoltzmannMachine):
                 torch.softmax(torch.logsumexp(log_weights_word, dim=2), dim=1)
             )
         result = torch.stack(marginals, dim=1)
-        if result.shape != (batch, HORIZONS, 1 << BITS_PER_HORIZON):
+        if result.shape != (batch, HORIZONS, STATES_PER_HORIZON):
             raise RuntimeError("unexpected exact marginal shape")
         return result

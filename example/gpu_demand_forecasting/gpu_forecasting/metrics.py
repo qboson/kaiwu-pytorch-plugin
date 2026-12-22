@@ -4,8 +4,7 @@ All metrics place probability mass on physical demand atoms and merge
 duplicate atoms first (clamping decoded demand at zero can map several residual
 states to the same value). CRPS uses its exact discrete closed form
 ``E|X-y| - 0.5 E|X-X'|``; no Monte Carlo approximation is used. This module
-keeps one implementation of the basic metrics and excludes historical
-multi-GPU tables, composite indices and bootstrap machinery.
+keeps one implementation of the basic single-distribution metrics.
 """
 
 from __future__ import annotations

@@ -1,8 +1,8 @@
 """Synthetic GPU-demand data, conditions and causal time splits.
 
 No external files are read. The generator creates six synthetic hourly GPU
-streams with workload-like variation; condition vectors use the same general
-Condition-R1 layout as the research method::
+streams with workload-like variation; condition vectors use the Condition-R1
+feature layout::
 
     [submitted_gcu(W*6), submitted_count(W*6), target_demand(W*6),
      active_gcu(6), calendar(5)]
@@ -23,11 +23,12 @@ from .config import (
     Config,
     DEFAULT_CONFIG,
     GPU_ORDER,
-    GPU_PROFILES,
     GPUProfile,
     HORIZONS,
     NUM_GPU_STREAMS,
     SyntheticDataConfig,
+    VISIBLE_DIM,
+    condition_dim_for_window,
 )
 from .encoding import DDAHCodec, construct_ddah
 
@@ -158,7 +159,7 @@ class ConditionPreprocessor:
 
     def __init__(self, window: int):
         self.window = int(window)
-        self.condition_dim = 18 * self.window + 11
+        self.condition_dim = condition_dim_for_window(self.window)
         self.window_means = None
         self.window_stds = None
         self.count_means = None
@@ -260,8 +261,8 @@ class OriginBundle:
             raise DataError(f"targets shape must be [{count},{HORIZONS}]")
         if self.bits is not None:
             self.bits = np.asarray(self.bits, dtype=np.float32)
-            if self.bits.shape != (count, 28):
-                raise DataError(f"bits shape must be [{count},28]")
+            if self.bits.shape != (count, VISIBLE_DIM):
+                raise DataError(f"bits shape must be [{count},{VISIBLE_DIM}]")
 
     @property
     def residuals(self) -> np.ndarray:

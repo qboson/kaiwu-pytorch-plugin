@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Run the complete synthetic KPP-native forecasting example.
 
-No customer data, frozen model or Kaiwu license is required. The default run
-trains a ConditionalRBM with KPP's objective and conditional block Gibbs,
+No external data, pretrained model or Kaiwu license is required. The default
+run trains a ConditionalRBM with KPP's objective and conditional block Gibbs,
 predicts per-horizon demand distributions on a held-out synthetic test split,
 and compares them with a minimal Persistence baseline. Pass ``--calibrate`` to
 also fit the compact QAC marginal map on validation origins and report the
-calibrated test scores.
+calibrated test scores. The returned dictionary includes the trained ``model``
+and ``prepared`` synthetic data for optional downstream sampling.
 """
 
 from __future__ import annotations
@@ -115,6 +116,8 @@ def run_demo(
         "test_metrics": test_metrics,
         "persistence_metrics": persistence_metrics,
         "calibration": None,
+        "model": model,
+        "prepared": prepared,
     }
 
     if calibrate:
@@ -210,22 +213,21 @@ def _print_summary(result: dict[str, Any]) -> None:
 
 
 def _build_config(args: argparse.Namespace) -> Config:
-    training = replace(
-        DEFAULT_CONFIG.training,
-        epochs=args.epochs,
-        batch_size=DEFAULT_CONFIG.training.batch_size,
-        seed=args.seed,
-    )
+    training = replace(DEFAULT_CONFIG.training, epochs=args.epochs)
     sampling = replace(
-        DEFAULT_CONFIG.sampling,
-        samples_per_chain=args.samples,
-        seed=args.seed,
+        DEFAULT_CONFIG.sampling, samples_per_chain=args.samples
     )
     data = replace(
         DEFAULT_CONFIG.data,
         max_test_origins=args.test_origins,
         max_validation_origins=args.validation_origins,
     )
+    if args.seed is not None:
+        # Explicit --seed overrides all three stochastic configuration seeds;
+        # omitting it preserves each component's own default seed.
+        training = replace(training, seed=int(args.seed))
+        sampling = replace(sampling, seed=int(args.seed))
+        data = replace(data, seed=int(args.seed))
     return replace(
         DEFAULT_CONFIG,
         training=training,
@@ -236,7 +238,15 @@ def _build_config(args: argparse.Namespace) -> Config:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--seed", type=int, default=DEFAULT_CONFIG.training.seed)
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help=(
+            "override the data, training and sampling seeds with one value; "
+            "omit to keep each configuration default"
+        ),
+    )
     parser.add_argument("--epochs", type=int, default=DEFAULT_CONFIG.training.epochs)
     parser.add_argument(
         "--samples",
@@ -268,6 +278,8 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("epochs, samples and test-origins must be positive")
     if args.validation_origins < 1:
         raise SystemExit("validation-origins must be positive")
+    if args.seed is not None and args.seed < 0:
+        raise SystemExit("seed must be non-negative")
     cfg = _build_config(args)
     run_demo(cfg, calibrate=bool(args.calibrate))
     return 0

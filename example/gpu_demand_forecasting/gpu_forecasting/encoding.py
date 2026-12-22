@@ -85,14 +85,33 @@ def integers_to_bits(values: np.ndarray, bits: int = BITS_PER_HORIZON) -> np.nda
     return ((array[..., None] >> shifts) & 1).astype(np.float32)
 
 
+def _validated_binary_bits(bits: np.ndarray) -> np.ndarray:
+    """Validate binary values before any integer conversion."""
+    raw = np.asarray(bits)
+    if raw.ndim < 1:
+        raise EncodingError("bits must have at least one dimension")
+    if raw.dtype.kind not in ("b", "i", "u", "f"):
+        raise EncodingError("Gray bits must be numeric 0/1 values")
+    if raw.dtype.kind == "f" and not np.all(np.isfinite(raw)):
+        raise EncodingError("Gray bits contain non-finite values")
+    if not np.all((raw == 0) | (raw == 1)):
+        raise EncodingError("Gray bits must be 0 or 1")
+    return raw.astype(np.int64)
+
+
 def bits_to_integers(bits: np.ndarray, bits_per_value: int = BITS_PER_HORIZON) -> np.ndarray:
-    """Fold little-endian bits into integers."""
-    array = np.asarray(bits, dtype=np.int64)
-    if array.shape[-1] % bits_per_value != 0:
+    """Fold validated little-endian binary bits into integers."""
+    if int(bits_per_value) < 1:
+        raise EncodingError("bits_per_value must be positive")
+    raw = np.asarray(bits)
+    if raw.ndim < 1:
+        raise EncodingError("bits must have at least one dimension")
+    if raw.shape[-1] % int(bits_per_value) != 0:
         raise EncodingError("Bit dimension is not divisible by bits_per_value")
-    shape = array.shape[:-1] + (array.shape[-1] // bits_per_value, bits_per_value)
+    array = _validated_binary_bits(raw)
+    shape = array.shape[:-1] + (array.shape[-1] // int(bits_per_value), int(bits_per_value))
     grouped = array.reshape(shape)
-    shifts = np.arange(bits_per_value, dtype=np.int64)
+    shifts = np.arange(int(bits_per_value), dtype=np.int64)
     return (grouped * (1 << shifts)).sum(axis=-1)
 
 
@@ -109,12 +128,11 @@ def codes_to_gray_bits(codes: np.ndarray) -> np.ndarray:
 
 def gray_bits_to_codes(bits: np.ndarray, n_horizons: int = HORIZONS) -> np.ndarray:
     """Map 28 visible Gray bits ``[N,28]`` to physical state codes ``[N,4]``."""
-    array = np.asarray(bits, dtype=np.int64)
-    expected = n_horizons * BITS_PER_HORIZON
-    if array.ndim != 2 or array.shape[1] != expected:
-        raise EncodingError(f"bits shape must be [N,{expected}], got {array.shape}")
-    if np.any((array != 0) & (array != 1)):
-        raise EncodingError("Gray bits must be 0 or 1")
+    raw = np.asarray(bits)
+    expected = int(n_horizons) * BITS_PER_HORIZON
+    if raw.ndim != 2 or raw.shape[1] != expected:
+        raise EncodingError(f"bits shape must be [N,{expected}], got {raw.shape}")
+    array = _validated_binary_bits(raw)
     gray = bits_to_integers(array)
     return gray_to_physical(gray)
 
