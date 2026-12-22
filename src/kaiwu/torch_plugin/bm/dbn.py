@@ -8,9 +8,9 @@ This module contains the DBN class and functions for training the DBN+model
 or only the model. Training the DBN+model will save the likelihood values
 and prediction accuracy during the training process.
 """
+from numbers import Integral
+
 import numpy as np
-
-
 import torch
 from torch import nn
 
@@ -31,17 +31,40 @@ class UnsupervisedDBN(nn.Module):
 
     def __init__(self, hidden_layers_structure=None):
         super().__init__()
-        self.hidden_layers_structure = (
-            hidden_layers_structure
-            if hidden_layers_structure is not None
-            else [100, 100]
+        self.hidden_layers_structure = list(
+            [100, 100] if hidden_layers_structure is None else hidden_layers_structure
         )
+        if not self.hidden_layers_structure:
+            raise ValueError("at least one hidden layer is required")
+        if any(
+            not isinstance(size, Integral) or isinstance(size, bool) or size <= 0
+            for size in self.hidden_layers_structure
+        ):
+            raise ValueError("hidden layer sizes must be positive integers")
 
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.register_buffer(
+            "_placement",
+            torch.empty(0, device="cuda" if torch.cuda.is_available() else "cpu"),
+            persistent=False,
+        )
 
         self.rbm_layers = None
         self.input_dim = None
         self._is_trained = False
+
+    @property
+    def device(self):
+        """Return the current layer device, including after ``module.to()``."""
+        if self.rbm_layers:
+            parameter = next(self.rbm_layers[0].parameters(), None)
+            if parameter is not None:
+                return parameter.device
+        return self._placement.device
+
+    @device.setter
+    def device(self, device):
+        """Keep explicit placement requests aligned with the child modules."""
+        self.to(device=device)
 
     def create_rbm_layer(self, input_dim):
         """Creates the layers of RBMs for the DBN.
@@ -52,6 +75,14 @@ class UnsupervisedDBN(nn.Module):
         Returns:
             UnsupervisedDBN: The instance itself with the RBM layers created.
         """
+        if (
+            not isinstance(input_dim, Integral)
+            or isinstance(input_dim, bool)
+            or input_dim <= 0
+        ):
+            raise ValueError("input_dim must be a positive integer")
+        parameter = next(self.parameters(), self._placement)
+        device, dtype = parameter.device, parameter.dtype
         self.input_dim = input_dim
         self.rbm_layers = nn.ModuleList()
 
@@ -60,9 +91,8 @@ class UnsupervisedDBN(nn.Module):
             rbm = RestrictedBoltzmannMachine(
                 num_visible=current_dim,  # Number of visible units (feature dimension)
                 num_hidden=n_hidden,  # Number of hidden units
-            ).to(
-                self.device
-            )  # Move model to specified device (CPU/GPU)
+                device=device,
+            ).to(dtype=dtype)
             self.rbm_layers.append(rbm)
             current_dim = n_hidden
 
@@ -88,15 +118,21 @@ class UnsupervisedDBN(nn.Module):
                 "Model not trained yet. Call mark_as_trained() after training."
             )
 
-        data_in = data_in.astype(np.float32)
+        data_in = np.asarray(data_in)
+        if data_in.ndim != 2 or data_in.shape[1] != self.input_dim:
+            raise ValueError(
+                f"data_in must have shape (batch, {self.input_dim}), got {data_in.shape}"
+            )
         for rbm in self.rbm_layers:
             with torch.no_grad():
-                hidden_output = rbm.get_hidden(
-                    torch.FloatTensor(data_in).to(self.device)
+                parameter = next(rbm.parameters())
+                visible = torch.as_tensor(
+                    data_in, dtype=parameter.dtype, device=parameter.device
                 )
-                data_in = (
-                    hidden_output[:, rbm.num_visible :].cpu().numpy()
-                )  # Extract only the hidden part
+                hidden_output = torch.sigmoid(
+                    visible @ rbm.quadratic_coef + rbm.hidden_bias
+                )
+                data_in = hidden_output.cpu().numpy()
         return data_in
 
     def transform(self, data_in):
@@ -128,11 +164,13 @@ class UnsupervisedDBN(nn.Module):
         if self.rbm_layers is None or len(self.rbm_layers) == 0:
             raise ValueError("No RBM layers found. Please fit the model first.")
 
-        if layer_index >= len(self.rbm_layers):
+        if not isinstance(layer_index, Integral) or isinstance(layer_index, bool):
+            raise ValueError("layer_index must be an integer")
+        if not -len(self.rbm_layers) <= layer_index < len(self.rbm_layers):
             raise ValueError(f"Layer index {layer_index} out of range.")
 
         rbm = self.rbm_layers[layer_index]
-        return self.reconstruct_with_rbm(rbm, data_in, self.device)
+        return self.reconstruct_with_rbm(rbm, data_in)
 
     def mark_as_trained(self):
         """Marks the model as trained.
@@ -152,7 +190,13 @@ class UnsupervisedDBN(nn.Module):
         Returns:
             RestrictedBoltzmannMachine or None: The RBM layer if found, otherwise None.
         """
-        if index < len(self.rbm_layers):
+        if (
+            self.rbm_layers is None
+            or not isinstance(index, Integral)
+            or isinstance(index, bool)
+        ):
+            return None
+        if -len(self.rbm_layers) <= index < len(self.rbm_layers):
             return self.rbm_layers[index]
         return None
 
@@ -173,18 +217,32 @@ class UnsupervisedDBN(nn.Module):
                 - The reconstructed visible layer data.
                 - The reconstruction error for each sample.
         """
-        if device is None:
-            device = rbm.device
+        parameter = next(rbm.parameters(), None)
+        if parameter is None:
+            raise ValueError("RBM must have at least one parameter")
 
-        # Convert to PyTorch tensor
-        data_in = torch.FloatTensor(data_in).to(device)
+        if device is None:
+            device = parameter.device
+        if torch.empty(0, device=device).device != parameter.device:
+            raise ValueError(
+                "device must match the RBM parameter device; move the RBM first"
+            )
+
+        # Keep inputs aligned with the model precision.  FloatTensor would
+        # silently force float32 and break double-precision RBMs.
+        data_in = torch.as_tensor(
+            data_in, dtype=parameter.dtype, device=torch.device(device)
+        )
+        if data_in.ndim != 2 or data_in.shape[1] != rbm.num_visible:
+            raise ValueError(
+                f"data_in must have shape (batch, {rbm.num_visible}), "
+                f"got {tuple(data_in.shape)}"
+            )
 
         with torch.no_grad():
-            # Get hidden representation using RBM's get_hidden
-            hidden_act = rbm.get_hidden(data_in)
-            hidden_part = hidden_act[
-                :, rbm.num_visible :
-            ]  # Extract only the hidden part
+            hidden_part = torch.sigmoid(
+                data_in @ rbm.quadratic_coef + rbm.hidden_bias
+            )
 
             # Reconstruct visible layer (using transposed weights)
             visible_recon = torch.sigmoid(
@@ -206,7 +264,7 @@ class UnsupervisedDBN(nn.Module):
         Returns:
             int: The number of layers.
         """
-        return len(self.rbm_layers)
+        return len(self.rbm_layers) if self.rbm_layers is not None else 0
 
     @property
     def output_dim(self):
@@ -215,6 +273,6 @@ class UnsupervisedDBN(nn.Module):
         Returns:
             int: The dimension of the final hidden layer.
         """
-        if len(self.rbm_layers) > 0:
+        if self.rbm_layers:
             return self.rbm_layers[-1].num_hidden
         return self.input_dim
