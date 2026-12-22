@@ -5,9 +5,70 @@
 
 
 """Abstract base class for Boltzmann Machines."""
+import numbers
+from typing import Optional
+
 import torch
 
 from ..usage_stats import kpp_caller_context
+
+
+def _validate_state_batch(
+    states: torch.Tensor,
+    name: str,
+    expected_width: Optional[int],
+) -> None:
+    """Validate a 2-D non-empty Boltzmann machine state batch.
+
+    Args:
+        states: Candidate state tensor of shape ``(batch_size, num_units)``.
+        name: Argument name included in error messages.
+        expected_width: Expected number of units, or ``None`` when the subclass
+            does not expose a node count.
+
+    Raises:
+        TypeError: If ``states`` is not a ``torch.Tensor``.
+        ValueError: If ``states`` is sparse, nested, quantized, non-real, not
+            2-D, empty, or does not match ``expected_width``.
+    """
+    if not isinstance(states, torch.Tensor):
+        raise TypeError(
+            f"{name} must be a torch.Tensor, got {type(states).__name__}"
+        )
+    if states.is_nested or states.layout != torch.strided or states.is_quantized:
+        raise ValueError(
+            f"{name} must be a dense unquantized strided torch.Tensor"
+        )
+    if states.dtype == torch.bool or states.is_complex():
+        raise ValueError(
+            f"{name} must have a real numeric dtype, got {states.dtype}"
+        )
+    if states.ndim != 2:
+        expected_desc = (
+            f"(batch_size, {expected_width})"
+            if expected_width is not None
+            else "(batch_size, num_units)"
+        )
+        raise ValueError(
+            f"{name} must be a 2-D tensor with shape {expected_desc}, "
+            f"got shape {tuple(states.shape)}"
+        )
+    if expected_width is not None:
+        if states.shape[1] != expected_width:
+            raise ValueError(
+                f"{name} must have width {expected_width} (matching num_nodes), "
+                f"got shape {tuple(states.shape)}"
+            )
+    elif states.shape[1] == 0:
+        raise ValueError(
+            f"{name} must have at least one state unit, "
+            f"got shape {tuple(states.shape)}"
+        )
+    if states.shape[0] == 0:
+        raise ValueError(
+            f"{name} must contain at least one sample, "
+            f"got shape {tuple(states.shape)}"
+        )
 
 
 class AbstractBoltzmannMachine(torch.nn.Module):
@@ -76,6 +137,41 @@ class AbstractBoltzmannMachine(torch.nn.Module):
         """
         raise NotImplementedError("Subclasses must implement _ising method")
 
+    def _expected_num_nodes(self) -> Optional[int]:
+        """Return the expected state width declared by the subclass, if any.
+
+        Raises:
+            ValueError: If declared ``num_nodes`` or ``num_visible`` /
+                ``num_hidden`` counts are non-positive.
+        """
+        num_nodes = getattr(self, "num_nodes", None)
+        if isinstance(num_nodes, numbers.Integral) and not isinstance(num_nodes, bool):
+            width = int(num_nodes)
+            if width <= 0:
+                raise ValueError(
+                    f"Expected a positive num_nodes on {type(self).__name__}, "
+                    f"got {width}"
+                )
+            return width
+        num_visible = getattr(self, "num_visible", None)
+        num_hidden = getattr(self, "num_hidden", None)
+        if (
+            isinstance(num_visible, numbers.Integral)
+            and not isinstance(num_visible, bool)
+            and isinstance(num_hidden, numbers.Integral)
+            and not isinstance(num_hidden, bool)
+        ):
+            visible = int(num_visible)
+            hidden = int(num_hidden)
+            if visible <= 0 or hidden <= 0:
+                raise ValueError(
+                    f"Expected positive num_visible and num_hidden on "
+                    f"{type(self).__name__}, got num_visible={visible}, "
+                    f"num_hidden={hidden}"
+                )
+            return visible + hidden
+        return None
+
     def objective(
         self,
         s_positive: torch.Tensor,
@@ -97,7 +193,20 @@ class AbstractBoltzmannMachine(torch.nn.Module):
 
         Returns:
             torch.Tensor: Scalar difference between data and model average energy.
+
+        Raises:
+            TypeError: If ``s_positive`` or ``s_negative`` is not a ``torch.Tensor``.
+            ValueError: If either state batch is not a non-empty 2-D dense real
+                tensor matching the model's state width.
         """
+        expected_width = self._expected_num_nodes()
+        _validate_state_batch(s_positive, "s_positive", expected_width)
+        _validate_state_batch(s_negative, "s_negative", expected_width)
+        if expected_width is None and s_positive.shape[1] != s_negative.shape[1]:
+            raise ValueError(
+                "s_positive and s_negative must have the same state width, "
+                f"got {s_positive.shape[1]} and {s_negative.shape[1]}"
+            )
         return self(s_positive).mean() - self(s_negative).mean()
 
     def sample(self, sampler) -> torch.Tensor:
