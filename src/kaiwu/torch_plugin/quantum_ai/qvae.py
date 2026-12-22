@@ -21,6 +21,17 @@ from .qvae_dist_util import MixtureGeneric, FactorialBernoulliUtil
 logger = logging.getLogger(__name__)
 
 
+def _to_autograd_tensor(tensor: torch.Tensor) -> torch.Tensor:
+    """Return an autograd-safe tensor when grad recording is active outside inference mode."""
+    if (
+        torch.is_grad_enabled()
+        and not torch.is_inference_mode_enabled()
+        and tensor.is_inference()
+    ):
+        return tensor.clone()
+    return tensor
+
+
 # Base Class for all AutoEncoder models
 class AutoEncoderBase(nn.Module):
     """
@@ -229,7 +240,7 @@ class QVAE(AutoEncoderBase):
         if loss_type is not None and loss_type != configured_loss_type:
             raise ValueError("loss_type must match model.config.loss_type")
 
-        x = x.view(-1, self._input_dimension)
+        x = _to_autograd_tensor(x).view(-1, self._input_dimension)
         if configured_loss_type == "bernoulli" and self._dataset_mean is not None:
             x = x - torch.as_tensor(self._dataset_mean, dtype=x.dtype, device=x.device)
         elif configured_loss_type != "mse":
@@ -270,7 +281,7 @@ class QVAE(AutoEncoderBase):
             tuple: Reconstructed logits, posterior distribution, encoder logits,
                 and reparameterized latent sample.
         """
-        x = x.view(-1, self._input_dimension)
+        x = _to_autograd_tensor(x).view(-1, self._input_dimension)
 
         # For Bernoulli data, we optionally subtract dataset mean
         if self.config.loss_type == "bernoulli":
@@ -320,6 +331,7 @@ class QVAE(AutoEncoderBase):
         Raises:
             ValueError: If loss_type is not supported.
         """
+        x = _to_autograd_tensor(x)
         if self.config.loss_type == "mse":
             recon_loss = F.mse_loss(
                 recon_x, x.view(-1, self._input_dimension), reduction="sum"
@@ -364,7 +376,8 @@ class QVAE(AutoEncoderBase):
         # loss = self.bm.objective(positive_state, self.bm.sample(self.sampler))
         # Alternatively, use the probabilities from sigmoid(q) for a softer loss signal to BM
         loss = self.bm.objective(
-            torch.sigmoid(q.detach()), self.bm.sample(self.sampler)
+            torch.sigmoid(_to_autograd_tensor(q.detach())),
+            self.bm.sample(self.sampler),
         )
         if bm_weight_decay > 0:
             if hasattr(self.bm, "quadratic_coef"):
