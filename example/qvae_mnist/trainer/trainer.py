@@ -366,14 +366,20 @@ class Trainer:
         return extractor.extract(dataloader)
 
     def compute_energy(self, model, dataloader):
-        """Compute BM energy for each sample in dataloader."""
-        model.eval()
+        """Compute per-sample BM energies without changing the caller's training modes."""
+        modes = [(module, module.training) for module in model.modules()]
         energies = []
-        with torch.no_grad():
-            for x, _ in dataloader:
-                x = x.to(next(model.parameters()).device)
-                energy = model.energy(x, self.config.loss_type)
-                energies.extend(energy.cpu().numpy().tolist())
+        try:
+            model.eval()
+            with torch.no_grad():
+                for x, _ in dataloader:
+                    x = x.to(next(model.parameters()).device)
+                    energy = model.energy(x, self.config.loss_type)
+                    energies.extend(energy.cpu().numpy().tolist())
+        finally:
+            # model.train(...) alone would also switch deliberately frozen children.
+            for module, training in modes:
+                module.training = training
         return energies
 
     # def get_classifier_pipeline(self, feature_type='q', **classifier_kwargs):
