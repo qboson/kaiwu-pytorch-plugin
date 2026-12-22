@@ -92,6 +92,25 @@ def test_invalid_arguments_create_no_output(entry, monkeypatch, tmp_path, flag, 
     assert not output.exists()
 
 
+@pytest.mark.parametrize("payload", [
+    None, [], {"state_dict": {}},
+    {"config": {}, "state_dict": {}, "eval_sampler": None, "epoch": 1},
+])
+def test_invalid_evaluation_checkpoint_never_trains(entry, monkeypatch, tmp_path, payload):
+    """Invalid evaluation input must not start training or reserve the output path."""
+    checkpoint = tmp_path / "invalid.pt"
+    torch.save(payload, checkpoint)
+    output = tmp_path / "evaluation"
+    monkeypatch.setattr(sys, "argv", [
+        "train_mnist", "--evaluate", str(checkpoint), "--output-dir", str(output),
+    ])
+    monkeypatch.setattr(entry, "_train", lambda *_: pytest.fail("unexpected training"))
+    monkeypatch.setattr(entry, "_loaders", lambda *_: pytest.fail("unexpected data access"))
+    with pytest.raises(ValueError, match="evaluation checkpoint"):
+        entry.main()
+    assert not output.exists()
+
+
 def test_training_refuses_existing_output(entry, monkeypatch, tmp_path):
     """The training CLI protects prior results before doing any work."""
     marker = tmp_path / "keep.txt"
