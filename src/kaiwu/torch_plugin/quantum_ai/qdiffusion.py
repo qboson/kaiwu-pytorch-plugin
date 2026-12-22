@@ -18,6 +18,7 @@ from ._qdiffusion_sampling import (
     restore_candidate_context,
     stochastic_sample_from_categorical,
     stochastic_sample_from_categorical_n,
+    to_autograd_tensor,
     top_k_top_p_filtering,
     topk_masking,
 )
@@ -114,9 +115,9 @@ class EnergyModel(nn.Module):
     ) -> torch.Tensor | None:
         """Runs conditioned energy scoring through the PyTorch module API."""
         return self.score_conditioned(
-            noisy_tokens=noisy_tokens,
-            candidate_tokens=candidate_tokens,
-            attention_mask=attention_mask,
+            noisy_tokens=to_autograd_tensor(noisy_tokens),
+            candidate_tokens=to_autograd_tensor(candidate_tokens),
+            attention_mask=to_autograd_tensor(attention_mask),
         )
 
     def score_conditioned(
@@ -288,7 +289,7 @@ class QDiffusion(nn.Module):
             TypeError: If the proposal model does not implement ``forward``.
         """
         if hasattr(self.proposal_model, "forward"):
-            return self.proposal_model.forward(noisy_tokens, **kwargs)
+            return self.proposal_model.forward(to_autograd_tensor(noisy_tokens), **kwargs)
         raise TypeError("proposal_model must implement forward().")
 
     def proposal(self, noisy_tokens: torch.Tensor, **kwargs: Any) -> torch.Tensor:
@@ -321,13 +322,13 @@ class QDiffusion(nn.Module):
         Returns:
             torch.Tensor: A tensor of scalar energies with shape ``[batch, 1]``.
         """
+        candidate_tokens = to_autograd_tensor(candidate_tokens)
         if attention_mask is None:
             attention_mask = candidate_tokens.ne(self.pad_id)
-
         return self.energy_model.score_conditioned(
-            noisy_tokens=noisy_tokens,
+            noisy_tokens=to_autograd_tensor(noisy_tokens),
             candidate_tokens=candidate_tokens,
-            attention_mask=attention_mask,
+            attention_mask=to_autograd_tensor(attention_mask),
         )
 
     def objective(
@@ -343,7 +344,7 @@ class QDiffusion(nn.Module):
             dict[str, torch.Tensor]: A dictionary containing proposal logits,
             supervision masks, loss weights, and the EBM objective term.
         """
-        target = batch["targets"]
+        target = to_autograd_tensor(batch["targets"])
         first_timestep, second_timestep = torch.randint(
             1,
             self.config.num_diffusion_timesteps + 1,

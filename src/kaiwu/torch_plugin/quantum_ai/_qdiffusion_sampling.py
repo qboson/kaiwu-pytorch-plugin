@@ -8,6 +8,17 @@ from __future__ import annotations
 import torch
 
 
+def to_autograd_tensor(tensor: torch.Tensor) -> torch.Tensor:
+    """Return an autograd-safe tensor when grad recording is active outside inference mode."""
+    if (
+        torch.is_grad_enabled()
+        and not torch.is_inference_mode_enabled()
+        and tensor.is_inference()
+    ):
+        return tensor.clone()
+    return tensor
+
+
 def restore_candidate_context(
     noisy_tokens: torch.Tensor,
     candidate_tokens: torch.Tensor,
