@@ -76,6 +76,17 @@ class AbstractBoltzmannMachine(torch.nn.Module):
         """
         raise NotImplementedError("Subclasses must implement _ising method")
 
+    @staticmethod
+    def _to_autograd_tensor(tensor: torch.Tensor) -> torch.Tensor:
+        """Convert an inference tensor into a normal tensor when recording gradients."""
+        if (
+            torch.is_grad_enabled()
+            and not torch.is_inference_mode_enabled()
+            and tensor.is_inference()
+        ):
+            return tensor.clone()
+        return tensor
+
     def objective(
         self,
         s_positive: torch.Tensor,
@@ -98,6 +109,8 @@ class AbstractBoltzmannMachine(torch.nn.Module):
         Returns:
             torch.Tensor: Scalar difference between data and model average energy.
         """
+        s_positive = self._to_autograd_tensor(s_positive)
+        s_negative = self._to_autograd_tensor(s_negative)
         return self(s_positive).mean() - self(s_negative).mean()
 
     def sample(self, sampler) -> torch.Tensor:
