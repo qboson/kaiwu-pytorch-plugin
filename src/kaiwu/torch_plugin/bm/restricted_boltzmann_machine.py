@@ -80,6 +80,7 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         """
         context = torch.enable_grad if requires_grad else torch.no_grad
         with context():
+            s_visible = self._to_autograd_tensor(s_visible)
             s_all = torch.zeros(
                 s_visible.size(0),
                 self.num_hidden + self.num_visible,
@@ -125,6 +126,7 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         Returns:
             torch.tensor: Hamiltonian of shape (B,).
         """
+        s_all = self._to_autograd_tensor(s_all)
         tmp = s_all[:, : self.num_visible].matmul(self.quadratic_coef)
         return -s_all @ self.linear_bias - torch.sum(
             tmp * s_all[:, self.num_visible :], dim=-1
