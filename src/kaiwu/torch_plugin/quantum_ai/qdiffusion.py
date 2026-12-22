@@ -14,6 +14,7 @@ import torch
 from torch import nn
 
 from ..bm.full_boltzmann_machine import BoltzmannMachine
+from ._qdiffusion_energy import validate_energy_sample, validate_energy_splits
 from ._qdiffusion_sampling import (
     restore_candidate_context,
     stochastic_sample_from_categorical,
@@ -136,29 +137,26 @@ class EnergyModel(nn.Module):
         return torch.sigmoid(visible_logits)
 
     def sample_hidden_state(
-        self,
-        visible_state: torch.Tensor,
+        self, visible_state: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        """Samples BM hidden states for each visible assignment."""
+        """Samples BM hidden states; raises RuntimeError on missing BM/sampler or empty output."""
         if not hasattr(self, "energy_bm") or self.sampler is None:
             raise RuntimeError(
                 "BM hidden-state sampling requires bm_num_visible, "
                 "bm_num_hidden, and sampler."
             )
-        batched_states = []
-        split_sizes = []
+        batched_states, split_sizes = [], []
         for sample_index in range(visible_state.size(0)):
             sampled_states = self.energy_bm.condition_sample(
                 self.sampler,
                 visible_state[sample_index : sample_index + 1],
                 dtype=visible_state.dtype,
             )
+            validate_energy_sample(self, sampled_states, sample_index)
             batched_states.append(sampled_states)
             split_sizes.append(sampled_states.size(0))
         return torch.cat(batched_states, dim=0), torch.tensor(
-            split_sizes,
-            device=visible_state.device,
-            dtype=torch.long,
+            split_sizes, device=visible_state.device, dtype=torch.long
         )
 
     def _set_last_stats(
@@ -182,19 +180,22 @@ class EnergyModel(nn.Module):
         return dict(self._last_stats)
 
     def score_visible_logits(self, visible_logits: torch.Tensor) -> torch.Tensor:
-        """Scores visible logits under the conditioned BM energy model."""
+        """Scores visible logits under the BM; raises RuntimeError on empty/invalid samples."""
         if self.bm_num_visible is None:
             raise RuntimeError("BM visible-logit scoring requires bm_num_visible.")
         visible_state = self.discretize_visible_state(visible_logits)
         full_states, split_sizes = self.sample_hidden_state(visible_state)
-        hidden_state = full_states[:, self.bm_num_visible :]
-        self._set_last_stats(
-            visible_state=full_states[:, : self.bm_num_visible],
-            hidden_state=hidden_state,
+        split_counts = validate_energy_splits(
+            self, full_states, split_sizes, visible_state.size(0)
         )
         flat_energy = self.energy_bm(full_states).unsqueeze(-1)
-        split_energy = torch.split(flat_energy, split_sizes.tolist())
-        return torch.stack([energy.mean(dim=0) for energy in split_energy], dim=0)
+        split_energy = torch.split(flat_energy, split_counts)
+        scores = torch.stack([energy.mean(dim=0) for energy in split_energy], dim=0)
+        self._set_last_stats(
+            visible_state=full_states[:, : self.bm_num_visible],
+            hidden_state=full_states[:, self.bm_num_visible :],
+        )
+        return scores
 
 
 class QDiffusion(nn.Module):
