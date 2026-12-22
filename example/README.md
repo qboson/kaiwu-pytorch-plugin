@@ -4,16 +4,19 @@
 
 From the repository root, run `python -m pip install .` to use the KPP version that ships with these examples. If you already have a compatible KPP version, keep it and follow the individual example’s instructions for any extra dependencies.
 
-### Probabilistic Time Series Forecasting: Boltzmann Machine-Based Demand Prediction
+### Probabilistic Time Series Forecasting with a Conditional RBM
 
-`example/gpu_demand_forecasting/` provides an application package for
-probabilistic time-series forecasting with conditional Restricted Boltzmann
-Machines (CRBM), DDA-H/Gray residual encoding, Gibbs/Exact/optional Ising SA
-backends, marginal QAC calibration and paired probabilistic evaluation.  The
-validated application case is four-hour-horizon GPU demand forecasting.  It
-includes a synthetic offline quick start, unit tests, CLI entry points and
-architecture/reproduction/limitation documentation; business data, model
-weights and frozen research results are not included in this repository.
+`example/gpu_demand_forecasting/` is a compact KPP-native example that extends
+`kaiwu.torch_plugin.RestrictedBoltzmannMachine` with condition-dependent
+biases. It trains a conditional RBM on synthetic GPU-demand data using KPP's
+energy-difference objective and conditional Gibbs sampling, forecasts
+four-horizon probability distributions, and evaluates CRPS and interval
+metrics against a minimal Persistence baseline. Optional Kaiwu SA/CIM sampling
+reuses KPP's Ising conversion and sampler decoding and is only called when
+explicitly selected. No customer data, pretrained weights or SDK license are
+required; the `kaiwu` package is required for normal KPP imports. See
+`example/gpu_demand_forecasting/README.md` for the synthetic demo and optional
+QAC calibration.
 
 ### Examples of BoltzmannMachine and RestrictedBoltzmannMachine
 
