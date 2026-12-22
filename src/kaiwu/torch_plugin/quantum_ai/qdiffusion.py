@@ -14,6 +14,7 @@ import torch
 from torch import nn
 
 from ..bm.full_boltzmann_machine import BoltzmannMachine
+from ._qdiffusion_energy_inputs import validate_energy_inputs
 from ._qdiffusion_sampling import (
     restore_candidate_context,
     stochastic_sample_from_categorical,
@@ -313,14 +314,14 @@ class QDiffusion(nn.Module):
 
         Args:
             noisy_tokens: Noisy token tensor used as conditioning input.
-
             candidate_tokens: Candidate clean token tensor to score.
-
             attention_mask: Optional attention mask for the energy model.
 
         Returns:
             torch.Tensor: A tensor of scalar energies with shape ``[batch, 1]``.
+            Raises TypeError or ValueError on invalid token batches or mask shapes.
         """
+        validate_energy_inputs(noisy_tokens, candidate_tokens, attention_mask)
         if attention_mask is None:
             attention_mask = candidate_tokens.ne(self.pad_id)
 
