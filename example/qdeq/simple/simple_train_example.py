@@ -11,6 +11,8 @@ The script keeps only the smallest useful training path:
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
+import math
 from pathlib import Path
 import time
 
@@ -27,7 +29,26 @@ from etth1_common import (
 )
 
 
-def parse_args() -> argparse.Namespace:
+def _positive_finite_float(raw_value: str) -> float:
+    """Parses a CLI value as a strictly positive finite float."""
+    if isinstance(raw_value, bool):
+        raise argparse.ArgumentTypeError(
+            f"learning rate must be a finite positive float, got {raw_value!r}"
+        )
+    try:
+        value = float(raw_value)
+    except (TypeError, ValueError) as exc:
+        raise argparse.ArgumentTypeError(
+            f"learning rate must be a finite positive float, got {raw_value!r}"
+        ) from exc
+    if not math.isfinite(value) or value <= 0.0:
+        raise argparse.ArgumentTypeError(
+            f"learning rate must be a finite positive float, got {raw_value!r}"
+        )
+    return value
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     """Parses command-line options."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--data-path", type=Path, default=DEFAULT_DATA_PATH)
@@ -35,9 +56,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--sampler", choices=["sa", "anderson", "cim"], default="sa")
     parser.add_argument("--epochs", type=int, default=2)
     parser.add_argument("--max-train-batches", type=int, default=60)
-    parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--lr", type=_positive_finite_float, default=1e-3)
     parser.add_argument("--seed", type=int, default=0)
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
 def main() -> None:
