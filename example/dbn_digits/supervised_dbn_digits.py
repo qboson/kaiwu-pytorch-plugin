@@ -85,6 +85,14 @@ def load_data(plot_img=False):
     return X_train, X_test, y_train, y_test
 
 
+def _parameter_array(parameter):
+    """将参数导出为 NumPy 支持的精度，保留模型本身的数据类型。"""
+    tensor = parameter.detach().cpu()
+    if tensor.dtype == torch.bfloat16:
+        tensor = tensor.float()
+    return tensor.numpy()
+
+
 # =================== 抽象监督DBN =====================
 class AbstractSupervisedDBN(BaseEstimator, ABC):
     """
@@ -236,8 +244,8 @@ class AbstractSupervisedDBN(BaseEstimator, ABC):
         if self.unsupervised_dbn and self.unsupervised_dbn._n_layers > 0:
             for i in range(self.unsupervised_dbn._n_layers):
                 rbm = self.unsupervised_dbn.get_rbm_layer(i)  # 使用 get_rbm_layer
-                weights = rbm.quadratic_coef.detach().cpu().numpy()
-                h_bias = rbm.linear_bias[rbm.num_visible :].detach().cpu().numpy()
+                weights = _parameter_array(rbm.quadratic_coef)
+                h_bias = _parameter_array(rbm.linear_bias[rbm.num_visible :])
                 np.save(f"data/{file_prefix}_pretrain_layer{i}_weights.npy", weights)
                 np.save(f"data/{file_prefix}_pretrain_layer{i}_bias.npy", h_bias)
             print(
@@ -252,8 +260,8 @@ class AbstractSupervisedDBN(BaseEstimator, ABC):
         ):
             for i, layer in enumerate(self.fine_tune_network):
                 if isinstance(layer, nn.Linear):
-                    weights = layer.weight.detach().cpu().numpy()
-                    bias = layer.bias.detach().cpu().numpy()
+                    weights = _parameter_array(layer.weight)
+                    bias = _parameter_array(layer.bias)
                     np.save(
                         f"data/{file_prefix}_finetune_layer{i}_weights.npy", weights
                     )
