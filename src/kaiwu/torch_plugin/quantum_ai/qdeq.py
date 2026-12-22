@@ -114,7 +114,8 @@ def _anderson_solver(
 
     Args:
         func: Fixed-point map; takes and returns tensors shaped like ``z0``.
-        z0: Initial guess with the batch axis first.
+        z0: Initial guess. A scalar or vector represents one sample, while
+            higher-rank tensors use the leading axis as the batch.
         config: Supplies ``stop_mode``, ``anderson_m`` and ``anderson_lam``.
         threshold: Maximum number of iterations.
         eps: Stopping tolerance.
@@ -355,8 +356,9 @@ class QDEQ(nn.Module):
     ``layer`` must behave identically while solving and during the final
     call. Subclasses can override ``solve_context`` and ``reattach_context``
     to switch state such as dropout or fake quantisation between the two.
-    Reverse-mode autograd is supported; passing forward-mode dual tensors
-    raises ``NotImplementedError`` instead of returning an incomplete tangent.
+    Reverse-mode autograd is supported. Forward-mode dual inputs, initial
+    guesses, registered parameters, and buffers raise ``NotImplementedError``
+    instead of returning an incomplete tangent.
 
     Args:
         layer: Weight-tied layer ``layer(z, x) -> z_next``.
@@ -402,7 +404,7 @@ class QDEQ(nn.Module):
         forward_ad = torch.autograd.forward_ad
         has_tangent = any(
             forward_ad.unpack_dual(tensor).tangent is not None
-            for tensor in (x, z0, *self.parameters())
+            for tensor in (x, z0, *self.parameters(), *self.buffers())
         )
         if has_tangent:
             raise NotImplementedError(

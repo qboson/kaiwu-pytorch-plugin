@@ -46,6 +46,26 @@ def test_forward_mode_raises_instead_of_returning_wrong_tangent():
             deq(dual_x)
 
 
+def test_forward_mode_rejects_dual_layer_buffers():
+    """For z = a*z + x, a dual buffer must not report dz/da = z instead of z/(1-a)."""
+
+    class BufferedLayer(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.register_buffer("weight", torch.tensor(0.8, dtype=torch.float64))
+
+        def forward(self, z, x):
+            return self.weight * z + x
+
+    layer = BufferedLayer()
+    deq = IteratedQDEQ(layer, None, QDEQConfig())
+    x = torch.tensor([[1.0]], dtype=torch.float64)
+    with forward_ad.dual_level():
+        layer.weight = forward_ad.make_dual(layer.weight, torch.ones_like(layer.weight))
+        with pytest.raises(NotImplementedError, match="forward-mode"):
+            deq(x)
+
+
 def test_gradcheck_accepts_undefined_gradient_callbacks():
     """The reverse hook must treat an undefined incoming gradient as zero."""
     deq = _make_deq()
