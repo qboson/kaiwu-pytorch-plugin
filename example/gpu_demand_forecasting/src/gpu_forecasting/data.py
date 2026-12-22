@@ -823,12 +823,41 @@ def build_calendar_features(timestamps, is_workday: np.ndarray) -> np.ndarray:
     ).astype(np.float64)
 
 
+# Raw source labels used by the supplied job CSV for the six canonical GPU
+# streams.  These mirror the authoritative device mapping in the frozen
+# research pipeline (p2s1.paths.GPU_MODELS) and are kept in one lookup with
+# the software's short GPU_LABEL names so raw and canonical names cannot drift.
+GPU_RAW_LABEL = {
+    "A10-P01": "A10",
+    "A100-P00": "A100-SXM4-80GB",
+    "A800-P00": "A800-SXM4-80GB",
+    "GPU1-P00": "GPU-series-1",
+    "GPU2-P01": "GPU-series-2",
+    "H800-P00": "H800",
+}
+GPU_SOURCE_LABEL = {
+    label: gpu
+    for gpu in GPU_ORDER
+    for label in (GPU_LABEL[gpu], GPU_RAW_LABEL[gpu])
+}
+
+
 def build_target_curve(jobs, *, bin_seconds: int = 3600) -> tuple[np.ndarray, int]:
     """Build six GPU demand curves (GCU) from the HP job event table.
 
     Expected columns: ``job_type``, ``gpu_model``, ``gpu_request``,
     ``worker_num``, ``submit_time`` (seconds), ``duration`` (seconds).
     Returns ``(Y[N,6], N)``.
+
+    Only HP jobs enter the target curves.  ``gpu_model`` on HP rows accepts
+    the actual source labels (``A10``, ``A100-SXM4-80GB``, ``A800-SXM4-80GB``,
+    ``GPU-series-1``, ``GPU-series-2``, ``H800``) and the canonical short
+    labels (``A10``, ``A100``, ``A800``, ``GPU1``, ``GPU2``, ``H800``);
+    raw and short aliases may be mixed and are aggregated into the same
+    stream.  Unsupported or missing labels raise ``DataError`` rather than
+    being silently dropped.  A supported subset of devices is valid (absent
+    streams remain zero), and a supported device with zero GCU demand is a
+    legitimate zero curve, not a mapping error.
     """
     import pandas as pd
 
@@ -839,6 +868,16 @@ def build_target_curve(jobs, *, bin_seconds: int = 3600) -> tuple[np.ndarray, in
     hp = df[df["job_type"] == "HP"].copy()
     if hp.empty:
         raise DataError("job table contains no HP jobs")
+    source_labels = hp["gpu_model"].astype("string").str.strip()
+    if source_labels.isna().any() or (source_labels == "").any():
+        raise DataError("HP job rows contain a missing gpu_model label")
+    unknown_labels = sorted(set(source_labels.tolist()) - set(GPU_SOURCE_LABEL))
+    if unknown_labels:
+        raise DataError(
+            "Unsupported gpu_model label(s) in HP jobs: "
+            f"{unknown_labels}; expected one of {sorted(GPU_SOURCE_LABEL)}"
+        )
+    hp["_canonical_gpu"] = source_labels.map(GPU_SOURCE_LABEL)
     if not np.all(np.isfinite(hp[["submit_time", "duration", "gpu_request", "worker_num"]]
                               .astype(float).to_numpy())):
         raise DataError("job table contains non-finite HP timing or GPU fields")
@@ -848,7 +887,7 @@ def build_target_curve(jobs, *, bin_seconds: int = 3600) -> tuple[np.ndarray, in
     n_hours = int(np.floor(float(hp["submit_time"].max()) / float(bin_seconds)))
     y = np.zeros((n_hours, G), dtype=np.float64)
     for gi, g in enumerate(GPU_ORDER):
-        sub = hp[hp["gpu_model"] == GPU_LABEL[g]]
+        sub = hp[hp["_canonical_gpu"] == g]
         events: dict[float, float] = {}
         for row in sub.itertuples(index=False):
             t0 = float(row.submit_time)

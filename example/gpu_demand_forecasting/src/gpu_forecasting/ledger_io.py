@@ -89,4 +89,3 @@ class _AtomicFileLock:
         fcntl.flock(self.fh.fileno(), fcntl.LOCK_UN)
         self.fh.close()
         self.fh = None
-
