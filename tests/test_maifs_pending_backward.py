@@ -32,3 +32,12 @@ def test_external_soft_mask_remains_differentiable():
     selector.apply_mask(x, soft).sum().backward()
     torch.testing.assert_close(soft.grad, x.detach()[0])
     torch.testing.assert_close(x.grad, soft.detach()[None])
+
+
+def test_replacement_gradient_uses_mask_from_forward():
+    selector = FeatureSelectionWrapper(nn.Identity(), feature_dim=2, learnable_replacement=True)
+    selector.mask.copy_(torch.tensor([1., 0.]))
+    output = selector(torch.ones(3, 2))
+    selector.mask.fill_(1)
+    output.sum().backward()
+    torch.testing.assert_close(selector.replacement.grad, torch.tensor([0., 3.]))
