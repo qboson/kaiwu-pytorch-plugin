@@ -34,7 +34,7 @@ python example/run_exact_likelihood.py
 
 详细说明请参见 `example/qdiffusion/README_ZH.md`。
 
----
+* `run_exact_likelihood.py`：通过 CPU 穷举双节点玻尔兹曼机的全部四种状态，验证 `BoltzmannMachine` 的精确似然梯度；这是对 `objective` 契约的数值检查，不是训练示例。
 
 ### 分类任务：手写数字识别
 
@@ -157,7 +157,7 @@ pandas
 
 ### 均衡传播：MNIST 分类
 
-`example/ep_mnist/` 在完整的原版 MNIST 上训练 784-128-10 的均衡传播网络，并提供把第一层换成 `EPConv2d` 的卷积版本。每个单元都是 ±1 自旋，模型给出的 Ising 矩阵由 Kaiwu 模拟退火求解。快速验证可使用 `--limit-train 20 --limit-eval 20`，并用 `--output-dir` 指定独立输出目录。命令、结果和耗时见 [example/ep_mnist/README_ZH.md](ep_mnist/README_ZH.md)。
+`example/ep_mnist/` 在 MNIST 上训练 ±1 自旋的均衡传播网络（支持 `EPConv2d` 卷积和 `EPLinear` 全连接两种结构），由 Kaiwu 模拟退火求解 Ising 矩阵，支持平方 one-hot 输出惩罚（`--output-penalty`）、裁剪标准化（`--crop --normalize`）、Adam 优化器及整批 GPU 加速。快速验证可使用 `--limit-train 20 --limit-eval 20`，并用 `--output-dir` 指定独立输出目录。命令与参考结果（测试准确率 >90%）见 [example/ep_mnist/README_ZH.md](ep_mnist/README_ZH.md)。
 
 **依赖项**
 
