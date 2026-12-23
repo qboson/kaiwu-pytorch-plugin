@@ -4,10 +4,7 @@ import csv
 import json
 from pathlib import Path
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.figure import Figure
 
 
 def main():
@@ -20,7 +17,10 @@ def main():
     data = json.loads(source.read_text(encoding="utf-8"))
 
     rows = []
-    figure, axis = plt.subplots(figsize=(7.6, 4.4), layout="constrained")
+    # A standalone Figure can save PNGs without changing a notebook's
+    # backend or registering a window in its pyplot session.
+    figure = Figure(figsize=(7.6, 4.4), layout="constrained")
+    axis = figure.subplots()
     markers = ("o", "s", "^")
     for run, marker in zip(data["runs"], markers):
         name = run["name"]
@@ -54,7 +54,6 @@ def main():
     axis.grid(alpha=0.25)
     axis.legend(loc="lower right", fontsize=9)
     figure.savefig(args.output_dir / "training_curves.png", dpi=180)
-    plt.close(figure)
 
     with (args.output_dir / "training_curves.csv").open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
