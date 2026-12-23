@@ -29,11 +29,11 @@ print(before, matplotlib.get_backend())
     with (tmp_path / "training_curves.csv").open(encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
     expected = []
-    for name, label in (("ep-full-cpu", "CPU EP"), ("bp-full-cpu", "CPU BP")):
-        source = root / "reference_results" / name / "summary.json"
-        for row in json.loads(source.read_text(encoding="utf-8"))["history"]:
-            expected.append(dict(model=label, epoch=str(row["epoch"]),
-                                 train_error=str(1 - row["train_accuracy"]),
-                                 val_error=str(1 - row["val_accuracy"])))
+    source = root / "reference_results" / "ep-conv-sa" / "summary.json"
+    for series in json.loads(source.read_text(encoding="utf-8"))["runs"]:
+        for row in series["history"]:
+            expected.append(dict(model=series["name"], epoch=str(row["epoch"]),
+                                 train_accuracy=str(row["train_accuracy"]),
+                                 test_accuracy=str(row["test_accuracy"])))
     assert rows == expected
     assert run.stdout.strip().lower().splitlines()[-1] == "svg svg"
