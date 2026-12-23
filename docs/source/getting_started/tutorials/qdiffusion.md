@@ -205,6 +205,14 @@ The generation loop samples from the proposal model and reranks with energy:
 
 ---
 
+## Decoding score precision
+
+Q-Diffusion initializes float32 decoding scores. Both initial candidate
+sampling and repetition resampling convert proposal logits to that score
+precision before sampling. Proposal and energy model parameters retain their
+chosen precision during generation, including float16, bfloat16, and float64
+backbones.
+
 ## Summary
 
 - Q-Diffusion combines DPLM proposal models with BM energy reranking for protein generation.
