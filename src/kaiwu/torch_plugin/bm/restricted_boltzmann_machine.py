@@ -130,6 +130,22 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             tmp * s_all[:, self.num_visible :], dim=-1
         )
 
+    def objective(self, s_positive: torch.Tensor, s_negative: torch.Tensor) -> torch.Tensor:
+        """Compute the phase energy difference from mean activations and correlations."""
+        if not self._use_phase_moments(s_positive, s_negative, RestrictedBoltzmannMachine):
+            return super().objective(s_positive, s_negative)
+
+        def correlations(states):
+            visible = states[:, : self.num_visible]
+            hidden = states[:, self.num_visible :]
+            return (visible.T @ hidden) / states.shape[0]
+
+        # Normalise after summing counts so backward never accumulates B copies of 1/B.
+        with torch.autocast(device_type=s_positive.device.type, enabled=False):
+            activation = s_negative.mean(0) - s_positive.mean(0)
+            correlation = correlations(s_negative) - correlations(s_positive)
+            return activation @ self.linear_bias + torch.sum(correlation * self.quadratic_coef)
+
     def _to_ising_matrix(self):
         """Convert the Restricted Boltzmann Machine to Ising format."""
         num_nodes = self.linear_bias.shape[-1]

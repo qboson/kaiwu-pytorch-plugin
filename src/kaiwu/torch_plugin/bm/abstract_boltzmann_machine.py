@@ -76,6 +76,27 @@ class AbstractBoltzmannMachine(torch.nn.Module):
         """
         raise NotImplementedError("Subclasses must implement _ising method")
 
+    def _use_phase_moments(self, positive, negative, native_type):
+        """Use explicit correlations only for plain FP32 binary machines."""
+        if self.__class__ is not native_type or "forward" in vars(self):
+            return False
+        if any(
+            state.ndim != 2 or state.shape[1] != self.num_nodes or state.requires_grad
+            for state in (positive, negative)
+        ):
+            return False
+        tensors = (positive, negative, self.linear_bias, self.quadratic_coef)
+        if any(t.dtype != torch.float32 or t.layout != torch.strided for t in tensors):
+            return False
+        # A module hook may change the Hamiltonian or observe each phase.
+        # Keep the regular Module.__call__ path whenever hooks are registered.
+        for name in ("forward_hooks", "forward_pre_hooks", "backward_hooks", "backward_pre_hooks"):
+            if getattr(self, "_" + name, None) or getattr(
+                torch.nn.modules.module, "_global_" + name, None
+            ):
+                return False
+        return True
+
     def objective(
         self,
         s_positive: torch.Tensor,
