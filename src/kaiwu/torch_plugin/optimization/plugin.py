@@ -323,7 +323,8 @@ class FeatureSelectionWrapper(nn.Module):
 
         Raises:
             ValueError: If ``hessian_mode`` or ``hessian_chunk_size`` is
-                invalid, ``data_loader`` yields no batches, or ``loss_fn`` does
+                invalid, input and target row counts differ,
+                ``data_loader`` yields no batches, or ``loss_fn`` does
                 not return a scalar tensor.
         """
         if hessian_mode not in {"full", "diagonal", "first_order"}:
@@ -337,6 +338,11 @@ class FeatureSelectionWrapper(nn.Module):
         target_batches: list[torch.Tensor] = []
         count = 0
         for input_batch, target_batch in data_loader:
+            # Once concatenated, opposite mismatches across batches can cancel
+            # and silently pair an input with a different batch's target.
+            if (not input_batch.ndim or not target_batch.ndim
+                    or len(input_batch) != len(target_batch)):
+                raise ValueError("mask derivatives require matching input and target batch sizes")
             input_batches.append(input_batch)
             target_batches.append(target_batch)
             count += len(input_batch)
