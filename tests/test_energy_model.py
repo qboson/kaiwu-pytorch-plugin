@@ -25,7 +25,9 @@ class TestEnergyModel(unittest.TestCase):
             bm_num_hidden=2,
             sampler=DummySampler(num_solutions=2),
         )
-        visible_logits = torch.tensor([[2.0, -2.0], [-2.0, 2.0]])
+        visible_logits = torch.tensor(
+            [[2.0, -2.0], [-2.0, 2.0]], device=model.energy_bm.device
+        )
 
         energy = model.score_visible_logits(visible_logits)
         stats = model.get_last_stats()
@@ -42,7 +44,9 @@ class TestEnergyModel(unittest.TestCase):
             bm_num_hidden=2,
             sampler=DummySampler(num_solutions=3),
         )
-        visible_logits = torch.tensor([[2.0, -2.0], [-2.0, 2.0]])
+        visible_logits = torch.tensor(
+            [[2.0, -2.0], [-2.0, 2.0]], device=model.energy_bm.device
+        )
 
         energy = model.score_visible_logits(visible_logits)
         visible_state = model.discretize_visible_state(visible_logits)
