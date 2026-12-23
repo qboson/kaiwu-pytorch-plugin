@@ -46,3 +46,12 @@ def test_quadratic_matches_expansion_for_every_mask(k):
         if k is not None:
             expected += _CARDINALITY_PENALTY * ((x.sum() - k) ** 2 - k ** 2)
         assert 0.5 * x @ matrix @ x + linear @ x == pytest.approx(expected)
+
+
+def test_custom_cardinality_penalty_is_broadcast_without_a_unit_matrix():
+    wrapper = FeatureSelectionWrapper(
+        torch.nn.Identity(), 3, cardinality_k=1, cardinality_penalty=2.25, lambda_reg=0.0
+    )
+    matrix, linear = wrapper._build_qubo(np.zeros(3), np.zeros((3, 3)))
+    np.testing.assert_array_equal(matrix, np.full((3, 3), 4.5))
+    np.testing.assert_array_equal(linear, np.full(3, -4.5))
