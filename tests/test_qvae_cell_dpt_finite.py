@@ -3,6 +3,7 @@ import importlib
 import importlib.util
 import math
 import unittest
+from pathlib import Path
 
 
 def pairwise_tau_b(left, right):
@@ -34,10 +35,15 @@ class TestFiniteDptMetrics(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        # Examples are not part of the installed package. Load the exact
+        # checkout source even when CI runs with its repository path removed.
+        path = Path(__file__).resolve().parents[1] / "example/qvae_cell/evaluate_benchmark.py"
+        spec = importlib.util.spec_from_file_location("qvae_cell_dpt_benchmark", path)
+        if spec is None or spec.loader is None:
+            raise ImportError(f"Cannot load benchmark source at {path}")
+        cls.benchmark = importlib.util.module_from_spec(spec)
         try:
-            cls.benchmark = importlib.import_module(
-                "example.qvae_cell.evaluate_benchmark"
-            )
+            spec.loader.exec_module(cls.benchmark)
         except ModuleNotFoundError as error:
             if error.name in {"anndata", "scanpy"} and importlib.util.find_spec(
                 error.name
@@ -170,10 +176,14 @@ class TestFiniteDptMetrics(unittest.TestCase):
         })
         with self.subTest(invariant="finite count"):
             self.assertEqual(int(actual["n_cells_with_dpt"]), len(left_finite))
+        # Newer SciPy/NumPy may retain the float32 pseudotime dtype in
+        # the returned statistic. Compare within float32 roundoff, not
+        # double precision; the excluded-infinity effect is >0.05.
+        tolerance = float(self.np.finfo(self.np.float32).eps)
         with self.subTest(invariant="finite tau"):
-            self.assertAlmostEqual(float(actual["kendall_tau_vs_X_pca"]), expected_tau, delta=1e-12)
+            self.assertAlmostEqual(float(actual["kendall_tau_vs_X_pca"]), expected_tau, delta=tolerance)
         with self.subTest(invariant="finite trajectory"):
-            self.assertAlmostEqual(float(actual["trajectory_conservation_vs_X_pca"]), (expected_tau + 1) / 2, delta=1e-12)
+            self.assertAlmostEqual(float(actual["trajectory_conservation_vs_X_pca"]), (expected_tau + 1) / 2, delta=tolerance)
 
     def test_disconnected_representations_use_common_finite_cells(self):
         self.check_comparison(connected=False)
