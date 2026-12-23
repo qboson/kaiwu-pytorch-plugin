@@ -8,7 +8,7 @@ import torch
 from torch import nn
 
 from kaiwu.torch_plugin import FeatureSelectionWrapper
-from kaiwu.torch_plugin.maifs import plugin
+from kaiwu.torch_plugin.optimization import plugin
 
 
 class LayoutLinear(nn.Module):
