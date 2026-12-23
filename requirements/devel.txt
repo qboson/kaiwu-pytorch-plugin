@@ -8,6 +8,7 @@ isort==6.1.0; python_version < "3.14"
 isort==9.0.2; python_version >= "3.14"
 pip-licenses==5.5.0
 pylint==4.1.4
+matplotlib
 
 # 文档相关依赖
 sphinx==8.1.3
