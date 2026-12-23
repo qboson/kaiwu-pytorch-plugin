@@ -9,7 +9,7 @@ import pytest
 import torch
 from torch import nn
 
-from kaiwu.torch_plugin.maifs import FeatureSelectionWrapper, qubo
+from kaiwu.torch_plugin.optimization import FeatureSelectionWrapper, qubo
 
 
 def assert_restores_original_spins(explorer, original_size):
