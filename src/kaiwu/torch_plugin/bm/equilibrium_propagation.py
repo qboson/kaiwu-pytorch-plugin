@@ -286,7 +286,8 @@ class EquilibriumPropagation(nn.Module):
             ``n`` the number of spins.
 
         Raises:
-            ValueError: If ``beta > 0`` and ``target`` is missing.
+            ValueError: If ``beta > 0`` and ``target`` is missing, or if the
+                assembled coupling matrix contains a non-finite coefficient.
         """
         beta = float(beta)
         if beta > 0.0 and target is None:
@@ -317,7 +318,10 @@ class EquilibriumPropagation(nn.Module):
                 matrix[size, cols] = half_field
             if self.output_penalty > 0.0:
                 self._apply_output_penalty(matrix)
-        return matrix.numpy()
+        result = matrix.numpy()
+        if not np.isfinite(result).all():
+            raise ValueError("EP Ising matrix contains non-finite coefficients")
+        return result
 
     def _batch_ising_components(
         self, inputs: torch.Tensor, target: torch.Tensor | None, beta: float
@@ -463,11 +467,15 @@ class EquilibriumPropagation(nn.Module):
             template, fields, fields_cpu = self._batch_ising_components(
                 inputs, target, beta
             )
+            if not np.isfinite(template).all():
+                raise ValueError("EP Ising matrix contains non-finite coefficients")
             width = template.shape[0]
             ising_mat = template.copy()
             buffer: np.ndarray | None = None
             pools: list[np.ndarray] | None = None
             for index in range(batch_size):
+                if not np.isfinite(fields_cpu[index]).all():
+                    raise ValueError("EP Ising matrix contains non-finite coefficients")
                 ising_mat[:-1, -1] = fields_cpu[index]
                 ising_mat[-1, :-1] = fields_cpu[index]
                 with kpp_caller_context():
@@ -502,6 +510,8 @@ class EquilibriumPropagation(nn.Module):
         for index in range(batch_size):
             row_target = None if target is None else target[index]
             ising_mat = self.ising_matrix(inputs[index], row_target, beta)
+            if not np.isfinite(ising_mat).all():
+                raise ValueError("EP Ising matrix contains non-finite coefficients")
             with kpp_caller_context():
                 solution = sampler.solve(ising_mat)
             spins = np.atleast_2d(np.asarray(solution, dtype=np.float64))
