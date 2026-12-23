@@ -24,7 +24,23 @@ python -c "from rbm_classifier import train_classifier; train_classifier(n_iter=
 
 ## 依赖与主要参数
 
-已有兼容版本的 KPP 时，可在安装示例依赖时固定当前 PyTorch 版本，例如 `python -m pip install -r requirements/requirements_example.txt "torch==2.7.0"`。使用定制 CPU 或 CUDA 构建时，先从相同的 PyTorch 软件源安装匹配的 TorchVision，例如 PyTorch 2.6.0 对应 TorchVision 0.21.0。
+如果已安装 KPP，可在安装示例依赖时固定当前 PyTorch 版本，避免 pip 升级它。请按实际环境选择一条命令，在仓库根目录运行。
+
+**Python 3.10 或 3.12，已安装 PyTorch 2.7.0**
+
+```bash
+python -m pip install -r requirements/requirements_example.txt "torch==2.7.0"
+```
+
+**Python 3.14，已安装 PyTorch 2.10.0**
+
+在 Python 3.14 下，KPP 要求 PyTorch 2.9 及以上版本。
+
+```bash
+python -m pip install -r requirements/requirements_example.txt "torch==2.10.0"
+```
+
+使用定制 CPU 或 CUDA 构建时，先从相同的 PyTorch 软件源安装[匹配的 TorchVision 构建](https://pytorch.org/get-started/previous-versions/)。PyTorch 2.7.0 对应 TorchVision 0.22.0，PyTorch 2.10.0 对应 TorchVision 0.25.0。
 
 | 参数 | 用途 | RBMRunner 默认值 |
 | --- | --- | --- |
