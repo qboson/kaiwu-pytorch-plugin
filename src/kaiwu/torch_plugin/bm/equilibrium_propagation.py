@@ -149,12 +149,13 @@ class EPConv2d(nn.Module):
         """Return the ``(in_features, out_features)`` matrix of :meth:`drive`.
 
         The convolution is linear, so applying it to the identity basis gives
-        its dense matrix.
+        its dense matrix. Retain the parameter precision even under autocast.
         """
         basis = torch.eye(
             self.in_features, dtype=self.weight.dtype, device=self.weight.device
         )
-        return self.drive(basis)
+        with torch.autocast(device_type=self.weight.device.type, enabled=False):
+            return self.drive(basis)
 
     def bias_vector(self) -> torch.Tensor:
         """Return the bias of every spin, one value per output position."""
@@ -382,7 +383,8 @@ class EquilibriumPropagation(nn.Module):
         counts: list[int] | None = None,
     ) -> torch.Tensor:
         """Decode the auxiliary gauge and rank batch candidate pools on device."""
-        with torch.no_grad():
+        # Score candidate drives at the same precision used for the couplings.
+        with torch.no_grad(), torch.autocast(device_type=fields.device.type, enabled=False):
             if counts is None:
                 raw_tensor = torch.as_tensor(
                     raw, dtype=torch.int8, device=fields.device
