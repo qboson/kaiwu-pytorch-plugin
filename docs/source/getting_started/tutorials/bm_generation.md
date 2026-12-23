@@ -81,7 +81,7 @@ The `num_output` parameter designates which visible units are "outputs" (e.g. la
 
 Together they provide the positive-phase statistics. The KL term contrasts these with the negative-phase free sample (`state_all`). The conditional term estimates the gradient of $-\log p_\theta(y\mid x)$ using the difference of complete-state energy gradients from $h\mid x,y$ and $y',h\mid x$. Both samples retain all output and hidden units so their bias and coupling gradients are preserved. The logged NCL is the sampled energy difference, not the normalized log-likelihood. When `num_output=0`, the same clamped sample is reused and both the conditional loss and its gradient are zero.
 
-All sampling runs on multiple workers: each batch is split across processes, so the two conditional samplings proceed in parallel. A cosine schedule with linear warmup stabilizes early training. The sampled states are detached. Gradients flow through the energy parameters evaluated at those states.
+All sampling runs on multiple workers: each batch is split across processes, so the two conditional samplings proceed in parallel. A cosine schedule with linear warmup stabilizes early training. Sampling is a surrogate objective rather than a differentiable operation: positive- and negative-phase samples are drawn under ``torch.no_grad()`` and detached, then enter the objective as constant inputs. Gradients flow through the energy/objective to the model parameters (e.g., ``quadratic_coef`` and ``linear_bias``); the sampler itself does not participate in backpropagation.
 
 The sampler abstraction used here, i.e., swap SA ↔ CIM without touching the rest of the pipeline, is introduced in [Integrating Quantum Samplers into PyTorch](quantum_sampling_pytorch.md).
 
