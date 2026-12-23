@@ -13,6 +13,27 @@ Both scripts showcase the complete steps of model initialization, sampling, obje
 
 * `run_exact_likelihood.py`: Verifies the exact likelihood gradient of `BoltzmannMachine` by CPU enumeration over all four states of a two-node model. It is a numerical check of the `objective` contract, not a training example.
 
+### Selecting image bands with AIFS
+
+Run `python example/feature_selection/spectral_bands.py` from the repository
+root after installing KPP. This CPU example uses synthetic data and local
+search. It requires no dataset download, solver credentials or hardware access.
+
+Which two of six detector bands should a camera keep to recover a contrast
+map? Bands 1 and 4 (zero-based) share a background and carry opposite signals.
+Their difference cancels the background. AIFS uses `input_feature_axis=1`
+on images shaped `[batch, bands, height, width]`, so each decision includes
+or drops an entire channel across all pixels.
+
+The example fits one linear readout, selects a mask on separate calibration
+scenes and tests it on unseen scenes. It compares the selected pair with all
+15 pairs on calibration data using the same frozen weights. A zero
+`calibration_mse_gap` means the solver matched the best pair for that run.
+The full Hessian captures the interaction between bands. The quadratic loss
+is exact here, but local search need not find the optimum in general.
+The final report compares test MSE with all bands and the mean over the 15
+possible pairs. The latter is the expected error for a uniformly random pair.
+
 ### Q-Diffusion
 
 `example/qdiffusion/` now splits into:
