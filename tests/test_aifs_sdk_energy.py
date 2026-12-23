@@ -1,4 +1,4 @@
-"""MAIFS SDK submissions must minimize the original binary QUBO objective."""
+"""AIFS SDK submissions must minimize the original binary QUBO objective."""
 from itertools import product
 import inspect
 
@@ -7,8 +7,8 @@ import pytest
 import torch
 
 import kaiwu as kw
-from kaiwu.torch_plugin.maifs import qubo
-from kaiwu.torch_plugin.maifs.plugin import FeatureSelectionWrapper
+from kaiwu.torch_plugin.aifs import qubo
+from kaiwu.torch_plugin.aifs.plugin import FeatureSelectionWrapper
 
 
 MATH_CASES = [
@@ -194,23 +194,52 @@ def test_cim_preprocessing_and_restoration_preserve_qubo_energy_ordering(
     assert polynomial([result], coefficients, linear)[0] == pytest.approx(expected.min())
 
 
-@pytest.mark.parametrize("backend", ["local_search", "sa", "kaiwu_cim"])
+@pytest.mark.parametrize("backend", ["local_search", "sa", "split_sa", "kaiwu_cim"])
 def test_real_feature_mask_update_selects_lower_loss_and_regularization(
     offline_sa, offline_cim, tmp_path, backend
 ):
     model = torch.nn.Linear(2, 1, bias=False)
     with torch.no_grad():
         model.weight.copy_(torch.tensor([[1., 0.]]))
-    kwargs = cim_options(tmp_path, 8, 8) if backend == "kaiwu_cim" else {}
+    if backend == "kaiwu_cim":
+        kwargs = cim_options(tmp_path, 8, 8)
+    elif backend == "split_sa":
+        kwargs = {"target_precision": 4, "max_precision": 4, "max_bits": 32}
+    else:
+        kwargs = {}
     selector = FeatureSelectionWrapper(model, 2, lambda_reg=.125, solver=backend,
                                       solver_kwargs=kwargs, min_selected_features=0)
     states = binary_states(2)
-    # The true scalar loss is quadratic, so its MAIFS Taylor model is exact here.
+    # The true scalar loss is quadratic, so its AIFS Taylor model is exact here.
     objectives = [.5 * (a - 1) ** 2 + .125 * (a + b) for a, b in states]
     result = selector.update_mask([(torch.eye(2), torch.tensor([[1.], [0.]]))],
                                    torch.nn.MSELoss())
     np.testing.assert_array_equal(result, states[int(np.argmin(objectives))])
     np.testing.assert_array_equal(selector.get_support(), result.astype(bool))
+
+
+@pytest.mark.parametrize("coefficients, linear, target, precision, split", [
+    (np.zeros((2, 2)), np.array([-2., 4.]), 4, 4, False),
+    (np.array([[1., 0.], [2., -1.]]), np.array([-3., 4.]), 4, 4, False),
+    (np.zeros((2, 2)), np.array([-2., 8.]), 2, 4, True),
+], ids=["linear", "interactions", "real-variable-splitting"])
+def test_split_sa_preserves_qubo_energy_ordering(
+    offline_sa, coefficients, linear, target, precision, split
+):
+    states = binary_states(len(linear))
+    expected = polynomial(states, coefficients, linear)
+    result = qubo.solve_qubo(
+        2 * coefficients,
+        linear,
+        states[0],
+        solver="split_sa",
+        target_precision=target,
+        max_precision=precision,
+        max_bits=32,
+    )
+    submitted = offline_sa[-1].matrix
+    assert (submitted.shape[0] > len(linear) + 1) == split
+    assert polynomial([result], coefficients, linear)[0] == pytest.approx(expected.min())
 
 
 @pytest.mark.parametrize("coefficients, linear", MATH_CASES[:2])
