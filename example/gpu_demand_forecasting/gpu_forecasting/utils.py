@@ -34,8 +34,10 @@ CENTRAL_NEGATIVE: Tuple[int, ...] = tuple(range(-FIXED_CENTER_RADIUS, 0))
 CENTRAL_POSITIVE: Tuple[int, ...] = tuple(range(1, FIXED_CENTER_RADIUS + 1))
 NEGATIVE_SLOTS: int = NEGATIVE_STATES - len(CENTRAL_NEGATIVE) - 1
 POSITIVE_SLOTS: int = POSITIVE_STATES - len(CENTRAL_POSITIVE) - 1
-MIN_NEGATIVE_ENDPOINT: int = -18 - NEGATIVE_SLOTS
-MAX_POSITIVE_ENDPOINT: int = 18 + POSITIVE_SLOTS
+# Each side has slots between the endpoint and the fixed central block:
+# negative candidates are endpoint+1 .. -17, positive candidates 17 .. endpoint-1.
+MIN_NEGATIVE_ENDPOINT: int = -(FIXED_CENTER_RADIUS + 1) - NEGATIVE_SLOTS
+MAX_POSITIVE_ENDPOINT: int = (FIXED_CENTER_RADIUS + 1) + POSITIVE_SLOTS
 
 
 class EncodingError(RuntimeError):
@@ -470,6 +472,7 @@ class DDAHCodec:
     edges: np.ndarray = field(init=False)
 
     def __post_init__(self) -> None:
+        """Validate centre layout and compute midpoint bin edges."""
         values = np.asarray(self.centres, dtype=np.int64)
         if values.shape != (HORIZONS, STATES_PER_HORIZON):
             raise EncodingError(

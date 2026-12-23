@@ -89,6 +89,7 @@ class HourlyData:
     source: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        """Coerce hourly arrays to float64 and validate shapes, finiteness, and signs."""
         self.target = np.asarray(self.target, dtype=np.float64)
         self.submitted_gcu = np.asarray(self.submitted_gcu, dtype=np.float64)
         self.submitted_count = np.asarray(self.submitted_count, dtype=np.float64)
@@ -169,6 +170,7 @@ class OriginBundle:
     identity: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        """Validate origin, condition, anchor, target, bits, and centre arrays."""
         if self.gpu not in GPU_PROFILES:
             raise DataError(f"Unknown GPU stream: {self.gpu!r}")
         self.origins = np.asarray(self.origins, dtype=np.int64).reshape(-1)
@@ -672,6 +674,7 @@ class ConditionPreprocessor:
     """
 
     def __init__(self, window: int):
+        """Initialize an unfitted standardizer for history window ``W``."""
         if isinstance(window, bool) or not isinstance(window, int) or window < 1:
             raise DataError("window must be a positive integer")
         self.window = int(window)

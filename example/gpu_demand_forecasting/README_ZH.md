@@ -12,7 +12,7 @@
 python -m pip install .
 ```
 
-KPP 要求 Python `>=3.10,<3.15`，排除 `3.11.*` 与 `3.13.*`（即 3.10、3.12 或 3.14），并需要正常依赖（NumPy、PyTorch 与 `kaiwu` 包）。SA 后端使用 Kaiwu SDK 1.4.4 的官方 `kaiwu.sampler.SimulatedAnnealingSampler` 及冻结核研参数；CIM 是显式可选预测路径，需要已授权的 SDK/账号配置。导入示例或运行自动测试不会构造真实求解器、请求许可证或提交任务。选择 SA 或 CIM 但依赖不可用时不会回退到 Gibbs。
+KPP 要求 Python `>=3.10,<3.15`，排除 `3.11.*` 与 `3.13.*`（即 3.10、3.12 或 3.14），并需要正常依赖（NumPy、PyTorch 与 `kaiwu` 包）。本地数据加载器直接使用 `pandas`，需在正常运行环境中安装（测试环境中由 Kaiwu SDK 1.4.4 正常依赖解析提供）。SA 后端使用 Kaiwu SDK 1.4.4 的官方 `kaiwu.sampler.SimulatedAnnealingSampler` 及冻结核研参数；CIM 是显式可选预测路径，需要已授权的 SDK/账号配置与项目访问权限。导入示例或运行自动测试不会构造真实求解器、请求许可证或提交任务。选择 SA 或 CIM 但依赖不可用时不会回退到 Gibbs。
 
 ## 数据目录与输入格式
 
@@ -22,7 +22,7 @@ KPP 要求 Python `>=3.10,<3.15`，排除 `3.11.*` 与 `3.13.*`（即 3.10、3.1
 - `data/china_2024_calendar.csv`：需含 `date` 与 `is_workday`（可含其他日历列）。时间锚点为 `2024-03-01 00:00:00`，小时 `h` 对应 `anchor + (h+1)` 小时。
 - `data/raw/node_info_df.csv`（可选）：如提供，则按 `gpu_model`、`gpu_capacity_num`、`cpu_num`、`node_name` 校核输入完整性；权威 1.2.3 目标与 Condition-R1 公式只使用作业表和日历文件。
 
-加载器为六类 GPU 生成带 carry-in 的小时峰值活跃 GCU 需求，以及每小时提交 GCU、提交数量和小时末活跃 GCU 特征。完整真实数据为 4,417 小时 × 6 类 GPU。文件缺失、列结构错误、非有限值或不支持标签都会给出明确的 `DataError`。原始业务文件仅在本地读取，`run_demo.py` 不写入原始或派生业务数据。
+加载器使用 `pandas` 读取本地 CSV，为六类 GPU 生成带 carry-in 的小时峰值活跃 GCU 需求，以及每小时提交 GCU、提交数量和小时末活跃 GCU 特征。完整真实数据为 4,417 小时 × 6 类 GPU。文件缺失、列结构错误、非有限值或不支持标签都会给出明确的 `DataError`。原始业务文件仅在本地读取，`run_demo.py` 不写入原始或派生业务数据。
 
 ## 快速运行
 
@@ -38,7 +38,7 @@ python run_demo.py \
   --batch-size 2 --max-train-origins 4 --max-updates 1 --max-test-origins 2
 ```
 
-如果文件已放在默认 `data/` 路径，可省略 `--jobs-csv` 与 `--calendar-csv`。`--calibrate` 会在 `qac_fit` 起报点上拟合 QAC，并报告校准后的 Assessment 与 Test 指标；默认要求至少 1,000 个 Fit PIT，因此缩减 QAC 核验需显式限制切分或在 API 配置中降低 `min_fit_pits`。脚本输出各时距及总体的 Test CRPS、MAE、PICP80、IS80 与 Width80；所有预测均来自所提供本地业务文件。
+如果文件已放在默认 `data/` 路径，可省略 `--jobs-csv` 与 `--calendar-csv`。`--calibrate` 会在 `qac_fit` 起报点上拟合 QAC，并报告校准后的 Assessment 与 Test 指标。QAC 默认使用 1,000 个 Fit PIT；四时距下每个 Fit 起报点贡献 4 个 PIT，因此 CLI 默认校准路径至少需要 250 个 Fit 起报点。CLI 不提供 `min_fit_pits` 参数；更小的有界 QAC 验证必须通过 Python API 显式调低 `CalibrationConfig(min_fit_pits=...)`（例如 4 个 Fit 起报点对应 16 个 PIT）。脚本输出各时距及总体的 Test CRPS、MAE、PICP80、IS80 与 Width80；所有预测均来自所提供本地业务文件。
 
 在仓库根目录运行测试：
 
@@ -67,7 +67,7 @@ python -m pytest tests/test_gpu_demand_forecasting_example.py -v
 
 ## 主要配置
 
-`gpu_forecasting/config.py` 是唯一配置来源：GPU profile（`A10-P01`/`GPU2-P01` 窗口 24、维度 443；其余窗口 12、维度 227）、固定 4 时距 × 7 位 DDA-H 几何、冻结起报点划分（Train 47–3086、Validation 3091–3748、QAC Fit 3091–3417、embargo 3418–3421、Assessment 3422–3748、Test 3753–4412）、模型选项、训练/采样默认值与 QAC 设置均在此维护。默认 GPU 为 `A100-P00`（窗口 12、条件维度 227）。
+`gpu_forecasting/config.py` 是唯一配置来源：GPU profile（`A10-P01`/`GPU2-P01` 窗口 24、维度 443；其余窗口 12、维度 227）、固定 4 时距 × 7 位 DDA-H 几何、冻结起报点划分（Train 47–3086、Validation 3091–3748、QAC Fit 3091–3417、embargo 3418–3421、Assessment 3422–3748、Test 3753–4412）、模型选项、训练/采样默认值与 QAC 设置均在此维护。默认 GPU 为 `A100-P00`（窗口 12、条件维度 227）。合法自定义 QAC 划分必须满足 `assessment_start > fit_end + HORIZONS`，确保所有 Assessment 预测起报点都位于全部 Fit 预测目标之后；`DataConfig` 会在配置构造阶段直接拒绝隔离不足的划分，不进入数据加载、训练、校准或评分。默认划分保持不变并满足该约束。
 
 ## 代码结构
 
@@ -133,5 +133,7 @@ decoded = decode_bits_to_demand(
 )
 print(decoded["values"].shape)
 ```
+
+SA/CIM 依赖与授权边界：真实 SA 执行需要已安装 Kaiwu SDK 1.4.4 与已授权的本地运行环境；真实 CIM 执行还需要已授权的 SDK 账号、项目与网络/checkpoint 配置。本示例默认不会提交真实 CIM 或付费远程任务；测试对 SA 合同使用本地确定性伪求解器，对文档中的 CIM 路径仅使用伪 CIM 求解器验证接口。求解器依赖与授权由用户环境负责；缺少可选依赖时明确报错，不回退到 Gibbs。
 
 边界说明：公开加载器所有划分均使用原始 `Y[origin,gpu]` 锚点，并在 Train 残差上拟合 DDA-H；客户 1.2.3 冻结 Train 重放保留历史 float32 逆变换锚点路径以维持冻结检查点/码本身份，因此未使用客户冻结入口时，不宣称完整冻结 Train 位串逐字节一致。六类 GPU 的原始目标与条件特征与权威 1.2.3 定义一致。KPP RBM 的 Ising 矩阵使用原生 float32 存储，且 `sample(sampler)` 接受 gauge 等价的 `aux=-1`，客户 decoder 要求 `aux=+1`；核心 SA 参数、种子、重复样本保留与解码语义一致，但不宣称随机轨迹完全相同。训练验证的是梯度与单步更新等价，不等同于完整训练结果一致。真实 SA 执行需要已安装 Kaiwu SDK 1.4.4 与本地合法运行环境。

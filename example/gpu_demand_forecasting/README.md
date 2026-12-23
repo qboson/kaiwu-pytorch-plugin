@@ -21,12 +21,14 @@ python -m pip install .
 
 KPP requires Python `>=3.10,<3.15` excluding `3.11.*` and `3.13.*` (Python
 3.10, 3.12 or 3.14), plus its normal dependencies (NumPy, PyTorch, and the
-`kaiwu` package). The SA backend uses the official
-`kaiwu.sampler.SimulatedAnnealingSampler` from Kaiwu SDK 1.4.4 with the frozen
-research parameters; CIM is an optional explicit prediction path requiring an
-authorized SDK/account configuration. Importing the example or running its
-tests does not construct a real solver, request a license, or submit a task.
-No Gibbs fallback is performed when SA or CIM is selected but unavailable.
+`kaiwu` package). The local data loader directly uses pandas; install it in the
+normal environment (`pandas` is normally resolved with Kaiwu SDK 1.4.4). The
+SA backend uses the official `kaiwu.sampler.SimulatedAnnealingSampler` from
+Kaiwu SDK 1.4.4 with the frozen research parameters. CIM is an optional,
+explicit prediction path that requires an authorized SDK/account configuration
+and project access. Importing the example or running its tests does not
+construct a real solver, request a license, or submit a task. No Gibbs fallback
+is performed when SA or CIM is selected but unavailable.
 
 ## Data directory and input format
 
@@ -48,12 +50,12 @@ directory is git-ignored except for placeholders) or pass explicit paths:
   completeness; the authoritative 1.2.3 target and Condition-R1 formulas use
   only the job and calendar files.
 
-The loader builds hourly peak active GCU demand with carry-in (HP jobs only)
-and submitted GCU/count/end-of-hour active features for all six GPU streams.
-A complete real dataset yields 4,417 hours × 6 streams. Missing files,
-malformed columns, non-finite values, or unsupported labels raise explicit
-`DataError` messages. Raw business files are read locally and never written by
-`run_demo.py`.
+The loader uses pandas to read the local CSV files and builds hourly peak
+active GCU demand with carry-in (HP jobs only) and submitted
+GCU/count/end-of-hour active features for all six GPU streams. A complete real
+dataset yields 4,417 hours × 6 streams. Missing files, malformed columns,
+non-finite values, or unsupported labels raise explicit `DataError` messages.
+Raw business files are read locally and never written by `run_demo.py`.
 
 ## Quick run
 
@@ -72,11 +74,14 @@ python run_demo.py \
 
 If files are placed at the default `data/` paths, omit `--jobs-csv` and
 `--calendar-csv`. `--calibrate` additionally fits QAC on `qac_fit` origins and
-reports calibrated Assessment and Test metrics; its default minimum is 1,000
-Fit PITs, so reduced QAC checks must use explicit limits or an API configuration
-with a smaller `min_fit_pits`. The script prints test CRPS, MAE, PICP80, IS80,
-and Width80 per horizon and overall. All forecasts are computed from the
-supplied local business files.
+reports calibrated Assessment and Test metrics. QAC defaults to 1,000 Fit PITs;
+for four horizons each Fit origin contributes four PITs, so the CLI calibration
+default needs at least 250 Fit origins. The CLI intentionally exposes no
+`min_fit_pits` option: smaller bounded QAC validation must use the Python API
+with `CalibrationConfig(min_fit_pits=...)` explicitly lowered (for example 16
+PITs with 4 Fit origins). The script prints test CRPS, MAE, PICP80, IS80, and
+Width80 per horizon and overall. All forecasts are computed from the supplied
+local business files.
 
 Run tests from the repository root:
 
@@ -126,7 +131,11 @@ dimension 227), fixed 4-horizon × 7-bit DDA-H geometry, the frozen origin
 partitions (Train 47–3086, Validation 3091–3748, QAC Fit 3091–3417, embargo
 3418–3421, Assessment 3422–3748, Test 3753–4412), model options, training and
 sampling defaults, and QAC settings. The default GPU is `A100-P00` (window 12,
-condition dimension 227).
+condition dimension 227). Custom QAC partitions must satisfy
+`assessment_start > fit_end + HORIZONS`, so every Assessment forecast origin
+follows all Fit forecast targets; `DataConfig` rejects shorter isolation at
+configuration construction before data loading, training, calibration, or
+scoring. The default partition satisfies this requirement unchanged.
 
 ## Code structure
 
@@ -202,6 +211,15 @@ decoded = decode_bits_to_demand(
 )
 print(decoded["values"].shape)
 ```
+
+SA/CIM authorization boundary: real SA execution requires an installed Kaiwu
+SDK 1.4.4 and an authorized local execution environment; real CIM execution
+requires an authorized SDK account, project, and network/checkpoint setup. This
+example never submits a real CIM or paid remote task by default; tests use a
+local deterministic fake solver for the SA contract and a fake CIM solver only
+for the documented interface path. Solver dependencies and authorizations
+remain the user's responsibility, and missing optional dependencies raise an
+explicit error without falling back to Gibbs.
 
 Boundaries: the public loader uses raw `Y[origin,gpu]` anchors for every split
 and fits DDA-H from Train residuals; customer 1.2.3 frozen Train replay retains

@@ -194,8 +194,11 @@ def train_model(
             seeded generator is created when omitted.
 
     Returns:
-        dict: Training metadata including backend, steps, history, final loss,
-        SA call/sample counts, and optimizer/SGD conventions.
+        dict: Training metadata including backend, ``steps``, ``history``,
+        final loss, SA call/sample counts, and optimizer/SGD conventions.
+        ``epochs_completed`` counts epochs with at least one update, including
+        a final partial epoch; use ``steps`` and ``history[].steps`` for the
+        actual update count and per-epoch breakdown.
 
     Raises:
         TrainingError: If configuration, inputs, batch size, update limit, or

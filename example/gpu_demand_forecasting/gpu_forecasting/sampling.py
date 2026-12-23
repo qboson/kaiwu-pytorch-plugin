@@ -431,6 +431,7 @@ class KaiwuSASamplerAdapter:
         seed: int,
         call_index: int = 0,
     ) -> None:
+        """Initialize per-call SDK settings, seed, counters, and matrix metadata."""
         self.config = config or SAConfig()
         if isinstance(seed, bool) or int(seed) < 0:
             raise SamplingError("SA seed must be a non-negative integer")

@@ -89,6 +89,7 @@ class GPUProfile:
     short_label: str
 
     def __post_init__(self) -> None:
+        """Validate that the window is positive and both GPU labels are non-empty."""
         if int(self.window) < 1:
             raise ValueError("GPU profile window must be positive")
         if not str(self.raw_label).strip() or not str(self.short_label).strip():
@@ -133,6 +134,7 @@ class ModelConfig:
     init_scale: float = 0.01
 
     def __post_init__(self) -> None:
+        """Validate hidden width and initialization scale."""
         if (
             isinstance(self.hidden_dim, bool)
             or not isinstance(self.hidden_dim, int)
@@ -165,8 +167,10 @@ class DataConfig:
     """Authoritative data binning and causal origin partitions.
 
     Origin ranges are inclusive hour indices. Gaps between Train/Validation
-    and Validation/Test prevent target overlap; QAC Fit and Assessment are
-    separated by the four-hour embargo and are both contained in Validation.
+    and Validation/Test prevent target overlap. QAC Fit and Assessment are
+    both contained in Validation, separated by the embargo, and must satisfy
+    ``assessment_start > fit_end + HORIZONS`` so their forecast target hours
+    cannot overlap.
     """
 
     bin_seconds: int = BIN_SECONDS
@@ -179,6 +183,7 @@ class DataConfig:
     test_origins: Tuple[int, int] = TEST_ORIGIN_RANGE
 
     def __post_init__(self) -> None:
+        """Validate ranges, split target gaps, and QAC Fit/Assessment isolation."""
         if (
             isinstance(self.bin_seconds, bool)
             or not isinstance(self.bin_seconds, int)
@@ -214,6 +219,11 @@ class DataConfig:
             raise ValueError(
                 "QAC Fit, embargo, Assessment must lie in Validation in that order"
             )
+        if self.assessment_origins[0] <= self.qac_fit_origins[1] + HORIZONS:
+            raise ValueError(
+                "QAC Assessment origins must start after QAC Fit targets "
+                f"(assessment_start > fit_end + {HORIZONS})"
+            )
 
 
 @dataclass(frozen=True)
@@ -233,6 +243,7 @@ class TrainingConfig:
     sa_strategy: str = DEFAULT_SA_STRATEGY
 
     def __post_init__(self) -> None:
+        """Validate training backend, optimizer fields, seed, and strategy name."""
         if self.backend not in ("gibbs", "sa"):
             raise ValueError("training backend must be 'gibbs' or 'sa'")
         for name in ("k", "epochs", "batch_size"):
@@ -257,6 +268,7 @@ class GibbsSamplingConfig:
     thinning: int = DEFAULT_GIBBS_THINNING
 
     def __post_init__(self) -> None:
+        """Validate chain count, retained samples, thinning, and burn-in."""
         for name in ("n_chains", "samples_per_chain", "thinning"):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
@@ -307,6 +319,7 @@ class SAConfig:
     verbose: bool = False
 
     def __post_init__(self) -> None:
+        """Enforce frozen SA solver parameters and validate prediction calls."""
         expected = {
             "initial_temperature": 1.0,
             "alpha": 0.5,
@@ -353,6 +366,7 @@ class SamplingConfig:
     sa: SAConfig = field(default_factory=SAConfig)
 
     def __post_init__(self) -> None:
+        """Validate prediction backend and non-negative sampling seed."""
         if self.backend not in ("gibbs", "sa"):
             raise ValueError("prediction backend must be 'gibbs' or 'sa'")
         if isinstance(self.seed, bool) or not isinstance(self.seed, int) or self.seed < 0:
@@ -396,6 +410,7 @@ class CalibrationConfig:
     pit_coincidence_ulps: int = 64
 
     def __post_init__(self) -> None:
+        """Validate calibration nodes, shrinkage, mass tolerance, and PIT settings."""
         try:
             nodes = tuple(float(x) for x in self.nodes)
         except (TypeError, ValueError) as exc:
@@ -438,6 +453,7 @@ class Config:
     calibration: CalibrationConfig = field(default_factory=CalibrationConfig)
 
     def __post_init__(self) -> None:
+        """Validate that the selected GPU profile exists."""
         if self.gpu not in GPU_PROFILES:
             raise ValueError(f"Unknown GPU profile: {self.gpu!r}")
 

@@ -24,6 +24,11 @@ if str(EXAMPLE_ROOT) not in sys.path:
 
 from kaiwu.torch_plugin import RestrictedBoltzmannMachine  # noqa: E402
 
+try:  # Optional SDK surface used by the README CIM signature contract test.
+    from kaiwu.cim import CIMOptimizer  # noqa: E402
+except Exception:  # noqa: BLE001 - skip only the CIM signature test when absent
+    CIMOptimizer = None
+
 from gpu_forecasting import (  # noqa: E402
     config,
     data,
@@ -77,8 +82,8 @@ _FIXTURE_DATA_CONFIG = DataConfig(
     train_origins=(20, 35),
     validation_origins=(40, 50),
     qac_fit_origins=(40, 43),
-    qac_embargo_origins=(44, 44),
-    assessment_origins=(45, 50),
+    qac_embargo_origins=(44, 47),
+    assessment_origins=(48, 50),
     test_origins=(55, 60),
 )
 
@@ -590,7 +595,7 @@ def test_prepare_real_data_anchors_splits_fit_and_explicit_limits(tmp_path):
     assert prepared.train.origins.size == 16
     assert prepared.validation.origins.size == 11
     assert prepared.qac_fit.origins.size == 4
-    assert prepared.assessment.origins.size == 6
+    assert prepared.assessment.origins.size == 3
     assert prepared.test.origins.size == 6
     gpu_index = GPU_ORDER.index("A100-P00")
     for bundle in (
@@ -674,6 +679,146 @@ def test_validate_node_info_optional_file(tmp_path):
 # ---------------------------------------------------------------------------
 # Utils: DDA-H/Gray, PMF helpers, QAC
 # ---------------------------------------------------------------------------
+
+
+def test_qac_fit_assessment_isolation_validation_and_target_hour_sets(tmp_path):
+    def data_config(**overrides):
+        values = {
+            "train_origins": (20, 35),
+            "validation_origins": (40, 50),
+            "qac_fit_origins": (40, 43),
+            "qac_embargo_origins": (44, 47),
+            "assessment_origins": (48, 50),
+            "test_origins": (55, 60),
+        }
+        values.update(overrides)
+        return DataConfig(**values)
+
+    def target_hours(origin_range):
+        start, end = origin_range
+        return {origin + horizon for origin in range(start, end + 1) for horizon in range(1, HORIZONS + 1)}
+
+    # 1. The original G7-01 failure example must be rejected at construction.
+    with pytest.raises(ValueError, match="assessment_start > fit_end"):
+        DataConfig(
+            train_origins=(47, 3086),
+            validation_origins=(3091, 3748),
+            qac_fit_origins=(3091, 3419),
+            qac_embargo_origins=(3420, 3420),
+            assessment_origins=(3421, 3748),
+            test_origins=(3753, 4412),
+        )
+    # The old invalid configuration did overlap at target hours 3422 and 3423.
+    assert target_hours((3091, 3419)) & target_hours((3421, 3748)) == {3422, 3423}
+
+    # 2. One-origin-short isolation (assessment_start == fit_end + HORIZONS) fails.
+    with pytest.raises(ValueError, match="assessment_start > fit_end"):
+        data_config(qac_fit_origins=(40, 43), qac_embargo_origins=(44, 44), assessment_origins=(47, 50))
+    with pytest.raises(ValueError, match="assessment_start > fit_end"):
+        DataConfig(
+            train_origins=(47, 3086),
+            validation_origins=(3091, 3748),
+            qac_fit_origins=(3091, 3419),
+            qac_embargo_origins=(3420, 3420),
+            assessment_origins=(3423, 3748),
+            test_origins=(3753, 4412),
+        )
+
+    # 3. Minimum legal isolation passes and target hours are disjoint.
+    minimum = data_config()
+    assert minimum.assessment_origins[0] == minimum.qac_fit_origins[1] + HORIZONS + 1
+    assert target_hours(minimum.qac_fit_origins).isdisjoint(target_hours(minimum.assessment_origins))
+
+    # 4. Longer legal isolation also passes.
+    longer = data_config(qac_embargo_origins=(44, 49), assessment_origins=(50, 50))
+    assert target_hours(longer.qac_fit_origins).isdisjoint(target_hours(longer.assessment_origins))
+    assert target_hours((20, 35)).isdisjoint(target_hours(longer.validation_origins))
+    assert target_hours(longer.validation_origins).isdisjoint(target_hours(longer.test_origins))
+
+    # 5. Frozen default partition remains unchanged and valid.
+    default = DEFAULT_CONFIG.data
+    assert default.qac_fit_origins == (3091, 3417)
+    assert default.qac_embargo_origins == (3418, 3421)
+    assert default.assessment_origins == (3422, 3748)
+    assert default.assessment_origins[0] > default.qac_fit_origins[1] + HORIZONS
+    fit_targets = target_hours(default.qac_fit_origins)
+    assessment_targets = target_hours(default.assessment_origins)
+    assert (min(fit_targets), max(fit_targets)) == (3092, 3421)
+    assert (min(assessment_targets), max(assessment_targets)) == (3423, 3752)
+    assert fit_targets.isdisjoint(assessment_targets)
+    # 6. Independent target-hour sets for all valid configs never overlap.
+    for cfg in (minimum, longer):
+        assert target_hours(cfg.qac_fit_origins).isdisjoint(target_hours(cfg.assessment_origins))
+
+    # 7. Reduced legal QAC API flow executes before/with real prepared data.
+    jobs_path, calendar_path, _ = _write_fixture_files(tmp_path)
+    result = run_demo(
+        _fixture_config(min_fit_pits=4),
+        jobs_csv=jobs_path,
+        calendar_csv=calendar_path,
+        max_updates=1,
+        train_limit=4,
+        qac_fit_limit=4,
+        assessment_limit=2,
+        test_limit=1,
+        calibrate=True,
+        verbose=False,
+    )
+    assert result["calibration"] is not None
+    assert result["calibration"]["fitted_map"]["algorithm_id"] == "QAC_V1"
+    assert result["calibration"]["fitted_map"]["n_fit_pits"] == 4 * HORIZONS
+    assert result["calibration"]["assessment_origins"] == 2
+    assert result["split_sizes"]["assessment"] == 2
+    assert result["configured_split_sizes"]["assessment"] == 3
+    # Invalid overlapping configuration is rejected before files are read.
+    with pytest.raises(ValueError, match="assessment_start > fit_end"):
+        run_demo(
+            Config(
+                data=DataConfig(
+                    train_origins=(20, 35),
+                    validation_origins=(40, 50),
+                    qac_fit_origins=(40, 43),
+                    qac_embargo_origins=(44, 44),
+                    assessment_origins=(47, 50),
+                    test_origins=(55, 60),
+                )
+            ),
+            jobs_csv=tmp_path / "missing.csv",
+            calendar_csv=tmp_path / "missing.csv",
+            verbose=False,
+        )
+
+
+def test_ddah_minimum_support_boundary_and_rejection():
+    assert (utils.NEGATIVE_SLOTS, utils.POSITIVE_SLOTS) == (47, 46)
+    assert (utils.MIN_NEGATIVE_ENDPOINT, utils.MAX_POSITIVE_ENDPOINT) == (-64, 63)
+    # Exactly 47/46 tail slots exist for [-64, 63], yielding the full integer grid.
+    residuals = np.zeros((8, HORIZONS), dtype=np.float64)
+    residuals[0] = [-64.0, -64.0, -64.0, -64.0]
+    residuals[1] = [63.0, 63.0, 63.0, 63.0]
+    residuals[2] = [-1.0, 0.0, 1.0, -0.5]
+    codec = utils.construct_ddah(residuals)
+    assert codec.centres.shape == (HORIZONS, STATES_PER_HORIZON)
+    for horizon in range(HORIZONS):
+        np.testing.assert_array_equal(codec.centres[horizon], np.arange(-64, 64))
+        assert codec.centres[horizon, ZERO_STATE] == 0
+        assert np.all(np.diff(codec.centres[horizon]) > 0)
+    codes = np.array([[0, 63, 64, 127]], dtype=np.int64)
+    np.testing.assert_array_equal(
+        utils.gray_bits_to_codes(utils.codes_to_gray_bits(codes)), codes
+    )
+    assert codec.decode_codes(codes).tolist() == [[-64.0, -1.0, 0.0, 63.0]]
+    # Narrower supports no longer provide enough candidate tail slots.
+    for negative, positive in ((-63, 63), (-64, 62)):
+        bad = residuals.copy()
+        bad[:, 0] = np.clip(bad[:, 0], float(negative), float(positive))
+        bad[0, 0] = float(negative)
+        bad[1, 0] = float(positive)
+        with pytest.raises(utils.EncodingError) as excinfo:
+            utils.construct_ddah(bad)
+        message = str(excinfo.value)
+        assert "[-64, 63]" in message
+        assert f"got [{negative}, {positive}]" in message
 
 
 def test_gray_mapping_and_ddah_codec_roundtrip():
@@ -1674,6 +1819,11 @@ def test_public_example_tree_and_readme_hygiene():
             "build_cim_sampler",
             "sample_with_kpp_sampler",
             "task_name",
+            "pandas",
+            "1,000",
+            "250",
+            "min_fit_pits",
+            "assessment_start > fit_end + HORIZONS",
             "README_ZH.md" if readme_name == "README.md" else "README.md",
         ):
             assert phrase in text, (readme_name, phrase)
@@ -1685,9 +1835,8 @@ def test_public_example_tree_and_readme_hygiene():
     assert "Persistence" not in (EXAMPLE_ROOT / "run_demo.py").read_text(encoding="utf-8")
 
 
+@pytest.mark.skipif(CIMOptimizer is None, reason="Kaiwu CIMOptimizer is unavailable")
 def test_readme_sa_cim_contract_matches_installed_sdk_signature(monkeypatch):
-    from kaiwu.cim import CIMOptimizer
-
     signature = inspect.signature(CIMOptimizer)
     assert signature.parameters["task_name"].default is inspect.Parameter.empty
     for option in ("wait", "interval", "project_no", "task_mode", "sample_number"):
