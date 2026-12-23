@@ -23,6 +23,14 @@ from torch.utils.data import DataLoader, TensorDataset
 from dbn_trainer import DBNPretrainer
 
 
+def _parameter_to_numpy(parameter):
+    """Convert a PyTorch parameter to NumPy, widening unsupported bfloat16."""
+    parameter = parameter.detach().cpu()
+    if parameter.dtype == torch.bfloat16:
+        parameter = parameter.float()
+    return parameter.numpy()
+
+
 def translate_image(image, direction):
     "图片转换"
     if direction == "up":
@@ -236,8 +244,8 @@ class AbstractSupervisedDBN(BaseEstimator, ABC):
         if self.unsupervised_dbn and self.unsupervised_dbn._n_layers > 0:
             for i in range(self.unsupervised_dbn._n_layers):
                 rbm = self.unsupervised_dbn.get_rbm_layer(i)  # 使用 get_rbm_layer
-                weights = rbm.quadratic_coef.detach().cpu().numpy()
-                h_bias = rbm.linear_bias[rbm.num_visible :].detach().cpu().numpy()
+                weights = _parameter_to_numpy(rbm.quadratic_coef)
+                h_bias = _parameter_to_numpy(rbm.linear_bias[rbm.num_visible :])
                 np.save(f"data/{file_prefix}_pretrain_layer{i}_weights.npy", weights)
                 np.save(f"data/{file_prefix}_pretrain_layer{i}_bias.npy", h_bias)
             print(
@@ -252,8 +260,8 @@ class AbstractSupervisedDBN(BaseEstimator, ABC):
         ):
             for i, layer in enumerate(self.fine_tune_network):
                 if isinstance(layer, nn.Linear):
-                    weights = layer.weight.detach().cpu().numpy()
-                    bias = layer.bias.detach().cpu().numpy()
+                    weights = _parameter_to_numpy(layer.weight)
+                    bias = _parameter_to_numpy(layer.bias)
                     np.save(
                         f"data/{file_prefix}_finetune_layer{i}_weights.npy", weights
                     )
