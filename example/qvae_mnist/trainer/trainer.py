@@ -367,14 +367,19 @@ class Trainer:
 
     def compute_energy(self, model, dataloader):
         """Compute BM energy for each sample in dataloader."""
+        training_states = [(module, module.training) for module in model.modules()]
         model.eval()
         energies = []
-        with torch.no_grad():
-            for x, _ in dataloader:
-                x = x.to(next(model.parameters()).device)
-                energy = model.energy(x, self.config.loss_type)
-                energies.extend(energy.cpu().numpy().tolist())
-        return energies
+        try:
+            with torch.no_grad():
+                for x, _ in dataloader:
+                    x = x.to(next(model.parameters()).device)
+                    energy = model.energy(x, self.config.loss_type)
+                    energies.extend(energy.cpu().numpy().tolist())
+            return energies
+        finally:
+            for module, was_training in training_states:
+                module.train(was_training)
 
     # def get_classifier_pipeline(self, feature_type='q', **classifier_kwargs):
     #     extractor = FeatureExtractor(self.model, feature_type)
