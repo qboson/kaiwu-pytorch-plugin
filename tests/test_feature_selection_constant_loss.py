@@ -4,7 +4,7 @@ import pytest
 import torch
 from torch import nn
 
-from kaiwu.torch_plugin.maifs.plugin import FeatureSelectionWrapper
+from kaiwu.torch_plugin.optimization.plugin import FeatureSelectionWrapper
 
 
 class BiasOnlyPredictor(nn.Module):
