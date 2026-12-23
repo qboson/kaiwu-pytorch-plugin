@@ -1,127 +1,137 @@
 # KPP 原生概率时序预测示例
 
-本示例直接继承 KPP 的 `RestrictedBoltzmannMachine` 构建条件受限玻尔兹曼机（CRBM），并在合成 GPU 需求序列上演示四时距概率预测。它是可运行的软件与方法示例，不代表真实 GPU 预测性能，也不构成量子优势结论。
+[English](README.md)
 
-## 快速开始
+本示例直接继承 KPP 的 `RestrictedBoltzmannMachine` 构建条件受限玻尔兹曼机（CRBM），用于四时距小时级 GPU 需求概率预测。程序按客户 1.2.3 的数据结构读取本地业务文件，仅在权威 Train 起报点上拟合条件标准化器和 DDA-H 残差编码器，使用 KPP 能量差目标与普通 PyTorch SGD 训练，并支持相互独立的 Gibbs 或 Kaiwu SA 训练/预测后端。本示例是精简工程示例，不代表生产就绪或量子优势结论。
 
-先在仓库正常环境中安装 KPP（在仓库根目录执行）：
+## 安装与 SDK 边界
+
+先在仓库根目录安装 KPP：
 
 ```bash
 python -m pip install .
 ```
 
-然后运行完整合成流程：
+KPP 要求 Python `>=3.10,<3.15`，排除 `3.11.*` 与 `3.13.*`（即 3.10、3.12 或 3.14），并需要正常依赖（NumPy、PyTorch 与 `kaiwu` 包）。SA 后端使用 Kaiwu SDK 1.4.4 的官方 `kaiwu.sampler.SimulatedAnnealingSampler` 及冻结核研参数；CIM 是显式可选预测路径，需要已授权的 SDK/账号配置。导入示例或运行自动测试不会构造真实求解器、请求许可证或提交任务。选择 SA 或 CIM 但依赖不可用时不会回退到 Gibbs。
+
+## 数据目录与输入格式
+
+将本地业务文件放在 `example/gpu_demand_forecasting/data/`（该目录除占位文件外已由 Git 忽略），或显式传入路径：
+
+- `data/raw/job_info_df.csv`：原始作业表，需含 `job_type`、`gpu_model`、`gpu_request`、`worker_num`、`submit_time`（秒）与 `duration`（秒）。仅 `HP` 行进入需求曲线与条件特征。原始 GPU 标签 `A10`、`A100-SXM4-80GB`、`A800-SXM4-80GB`、`GPU-series-1`、`GPU-series-2`、`H800` 与短别名 `A10`、`A100`、`A800`、`GPU1`、`GPU2`、`H800` 采用显式映射；不支持或缺失的标签会明确报错，不再静默生成全零曲线。
+- `data/china_2024_calendar.csv`：需含 `date` 与 `is_workday`（可含其他日历列）。时间锚点为 `2024-03-01 00:00:00`，小时 `h` 对应 `anchor + (h+1)` 小时。
+- `data/raw/node_info_df.csv`（可选）：如提供，则按 `gpu_model`、`gpu_capacity_num`、`cpu_num`、`node_name` 校核输入完整性；权威 1.2.3 目标与 Condition-R1 公式只使用作业表和日历文件。
+
+加载器为六类 GPU 生成带 carry-in 的小时峰值活跃 GCU 需求，以及每小时提交 GCU、提交数量和小时末活跃 GCU 特征。完整真实数据为 4,417 小时 × 6 类 GPU。文件缺失、列结构错误、非有限值或不支持标签都会给出明确的 `DataError`。原始业务文件仅在本地读取，`run_demo.py` 不写入原始或派生业务数据。
+
+## 快速运行
+
+为便于本地快速核验，可显式传入限制参数；这些参数构成带明确标记的缩减验证运行，不代表完整科研协议：
 
 ```bash
 cd example/gpu_demand_forecasting
-python run_demo.py
-python run_demo.py --calibrate
+python run_demo.py \
+  --jobs-csv /path/to/job_info_df.csv \
+  --calendar-csv /path/to/china_2024_calendar.csv \
+  --gpu A100-P00 \
+  --train-backend gibbs --predict-backend gibbs \
+  --batch-size 2 --max-train-origins 4 --max-updates 1 --max-test-origins 2
 ```
 
-`run_demo.py` 会生成合成小时级数据，仅在训练起点上拟合条件标准化器和 DDA-H 残差编码器，使用 KPP 能量差目标训练 `ConditionalRBM`，通过条件 Gibbs 采样生成预测分布，解码物理需求并输出 CRPS、MAE、80% 区间覆盖率/区间分数与区间宽度，同时给出极简 Persistence 残差基线。指标均为合成测试集上的真实计算，不要求 CRBM 在该演示数据上优于 Persistence。传入 `--calibrate` 会在验证集上拟合可选 QAC 映射并报告校准后的测试指标。显式传入 `--seed` 会同时覆盖数据、训练与采样种子；未传入时保留各配置对象的默认种子。
+如果文件已放在默认 `data/` 路径，可省略 `--jobs-csv` 与 `--calendar-csv`。`--calibrate` 会在 `qac_fit` 起报点上拟合 QAC，并报告校准后的 Assessment 与 Test 指标；默认要求至少 1,000 个 Fit PIT，因此缩减 QAC 核验需显式限制切分或在 API 配置中降低 `min_fit_pits`。脚本输出各时距及总体的 Test CRPS、MAE、PICP80、IS80 与 Width80；所有预测均来自所提供本地业务文件。
 
-自动测试位于仓库顶层（在仓库根目录执行）：
+在仓库根目录运行测试：
 
 ```bash
 python -m pytest tests/test_gpu_demand_forecasting_example.py -v
 ```
 
-### 依赖与许可证边界
+## 训练与预测后端
 
-- KPP 的 `pyproject.toml` 要求 Python `>=3.10,<3.15`，排除 `3.11.*` 与 `3.13.*`（即 Python 3.10、3.12 或 3.14）。需要 KPP `requirements/requirements.txt` 声明的正常依赖（NumPy、PyTorch 与 `kaiwu` 包）才能导入。
-- 由于 KPP 公共包导入使用 `kaiwu`，必须安装 `kaiwu` 包；正常导入 KPP 或 `kaiwu` 时可能触发 Kaiwu 包初始化并加载其可用模块。
-- 默认 `run_demo.py` 流程与自动测试不会实例化或调用真实求解器，不请求许可证、不使用业务数据，也不产生付费调用；仅使用 CPU/NumPy/PyTorch。
-- 可选 Kaiwu SA/CIM 求解必须显式选择，需要已安装的 SDK；CIM 还需要授权项目/账号与配置好的 checkpoint 缓存。只有用户显式传入 sampler 才会调用外部求解。
+训练与预测后端相互独立配置：
 
-## 示例流程
+| 配置 | 训练后端 | 预测后端 |
+|---|---|---|
+| `--train-backend gibbs --predict-backend gibbs` | CD-k 条件 Gibbs | 多链条件 Gibbs |
+| `--train-backend gibbs --predict-backend sa` | CD-k 条件 Gibbs | 每 origin 64 次 SA 调用 × 32 样本 |
+| `--train-backend sa --predict-backend gibbs` | 每 condition 1 次 SA 调用 × 32 样本 | 多链条件 Gibbs |
+| `--train-backend sa --predict-backend sa` | 每 condition 1 次 SA 调用 × 32 样本 | 每 origin 64 次 SA 调用 × 32 样本 |
 
-1. `config.py` 是 GPU profile、窗口、条件维度（`18 * window + 11`）、固定 4 时距/7 位 DDA-H 几何、模型选项、因果训练/验证/测试时间划分及默认超参数的唯一来源；默认演示使用 `A100-P00`（窗口 12、条件维度 227）。
-2. `data.py` 生成合成 GPU 需求/工作负载小时数组并构造 Condition-R1 条件。标准化器和 DDA-H 编码器仅在训练集拟合；验证集仅用于可选校准拟合，测试集仅用于最终报告。
-3. `encoding.py` 构造四时距 DDA-H 残差网格，将物理状态码映射为 7 位反射 Gray 码，并按 `max(0, anchor + centre)` 解码物理需求。
-4. `model.py` 实现 `ConditionalRBM(RestrictedBoltzmannMachine)` 及小规模 Exact 边缘化诊断。
-5. `training.py` 使用 CD-k 条件 Gibbs 与 Visible-RB 隐层期望，通过 KPP `objective` 与 `torch.optim.SGD` 更新参数。
-6. `sampling.py` 提供训练与预测共用的唯一条件块 Gibbs 实现，以及可选的 KPP sampler 接入。
-7. `forecasting.py` 解码样本、构造各时距经验 PMF（合并 clamp 后重复的物理原子）并计算基础评价。
-8. `metrics.py` 提供基础 CRPS/Pinball/区间/覆盖指标；`calibration.py` 提供可选精简 QAC 边际校准；`baselines.py` 提供极简 Persistence 基线。
+冻结默认值与客户 1.2.3 科研协议一致：
 
-## 如何继承并复用 KPP
+- 训练：`k=5`、`epochs=10`、`batch_size=32`、`learning_rate=0.01`、`seed=42`、策略 `SA256_N32_VISIBLE_RB`，使用普通 SGD（无动量、权重衰减或梯度裁剪）。
+- Gibbs 预测：32 链 × 64 样本 = 每 origin 2,048 个样本，burn-in 200，thinning 10。
+- SA 预测：64 次调用 × 32 样本 = 每 origin 2,048 个样本，使用 `SimulatedAnnealingSampler(initial_temperature=1.0, alpha=0.5, cutoff_temperature=0.50000000005, iterations_per_t=256, size_limit=32, process_num=32, flag_evolution_history=False, verbose=False, rand_seed=...)` 和 `solve(J, negtail_flip=False, sort_solutions=False)`。保留重复样本，不做筛选或去重。
 
-`ConditionalRBM` 直接继承 `kaiwu.torch_plugin.RestrictedBoltzmannMachine`：
+显式缩减验证参数包括 `--max-updates`、`--max-train-origins`、`--max-validation-origins`、`--max-qac-fit-origins`、`--max-assessment-origins`、`--max-test-origins` 与 `--sa-prediction-calls`。它们只选择确定性的起报点子集或限制更新/调用次数；标准化器与编码器仍在完整 Train 范围上拟合。结果元数据会标记缩减配置。SA 训练种子使用冻结规则 `sha256(namespace|gpu|strategy|T|step|condition_index|SA256_N32)`；SA 预测种子使用 `C5DD|SDK|SA|gpu|T..|I..|O..|C..`。
 
-- KPP 负责参数注册 `quadratic_coef`（`W`，`[V,H]`）与 `linear_bias`（`[a,b]`，`[V+H]`）、设备同步、参数裁剪、基础能量计算、Ising 转换和自旋解码。
-- 子类仅增加条件投影 `visible_condition_coef`（`U`，`[V,C]`）与 `hidden_condition_coef`（`V`，`[H,C]`）以及少量条件方法。
-- 能量约定：
+## 主要配置
 
-  ```text
-  E(v, h | c) = -A(c)^T v - B(c)^T h - v^T W h
-  A(c) = a + U c,   B(c) = b + V c
-  ```
+`gpu_forecasting/config.py` 是唯一配置来源：GPU profile（`A10-P01`/`GPU2-P01` 窗口 24、维度 443；其余窗口 12、维度 227）、固定 4 时距 × 7 位 DDA-H 几何、冻结起报点划分（Train 47–3086、Validation 3091–3748、QAC Fit 3091–3417、embargo 3418–3421、Assessment 3422–3748、Test 3753–4412）、模型选项、训练/采样默认值与 QAC 设置均在此维护。默认 GPU 为 `A100-P00`（窗口 12、条件维度 227）。
 
-  `condition=None` 时，`forward`、`get_hidden`、`get_visible` 与 `objective` 直接委托 KPP 父类；条件可批量 `[B,C]` 或由 `[1,C]` 广播。
-- `get_hidden(..., condition=c, bernoulli=False)` 返回截断的完整状态 `[v, h_prob]`，作为 Visible-RB 固定统计量。训练前对正负相位隐层条件期望均 detach，再调用 `model.objective(...)`，因此 autograd 只通过模型参数求导，不把条件期望自身的参数导数混入统计量更新。
-- `conditioned_rbm(condition)` 将 `A(c)`、`B(c)` 折叠为冻结的 KPP `RestrictedBoltzmannMachine`，从而由 KPP 原生 `get_ising_matrix()` 与 `sample(sampler)` 完成 Ising 构造和辅助自旋解码；示例不再重复实现 Ising 矩阵或自旋解码。
-- 不使用 KPP 全连接 `BoltzmannMachine.gibbs_sample`：该接口逐节点更新且不能接受外部连续条件。二部条件块 Gibbs 只在 `sampling.py` 维护一套。
+## 代码结构
 
-## 可选 Kaiwu SA/CIM 接入
-
-下面的连续示例完成模型训练，并用同一个训练拟合的 scaler 构造单起点条件。外部 solver 由用户显式选择；请结合已安装 SDK 与访问配置替换相应分支。变量默认置为 `solver_kind = "sa"` 以便完整阅读示例；真实 SA/CIM 执行仍需满足对应求解器前提。
-
-```python
-from gpu_forecasting.data import build_condition
-from gpu_forecasting.forecasting import decode_bits_to_demand
-from gpu_forecasting.sampling import build_kaiwu_sampler, sample_with_kpp_sampler
-from run_demo import run_demo
-
-# 训练示例模型，并取得同一个训练后的 scaler、编码器与数据划分。
-result = run_demo(verbose=False)
-model = result["model"]
-prepared = result["prepared"]
-profile = prepared.profile
-
-# 使用训练拟合的 scaler 构造单行预测起点条件。
-origin = int(prepared.test.origins[0])
-raw_condition = build_condition(
-    prepared.series, origin, profile.name, profile.window
-)
-condition = prepared.preprocessor.transform(raw_condition)  # [C]，单行条件
-anchor = float(
-    prepared.series.target[origin, prepared.series.gpu_order.index(profile.name)]
-)
-
-# 显式选择一种外部求解器（需要已安装 Kaiwu SDK 及对应访问条件）。
-solver_kind = "sa"
-if solver_kind == "sa":
-    # 本地模拟退火，需显式设置本地求解预算。
-    sampler = build_kaiwu_sampler("sa", size_limit=16)
-else:
-    # 远程 CIM：task_name 必需；需配置授权项目与 checkpoint 缓存。
-    # wait=True 会按 interval 轮询等待完成；wait=False 在任务完成前返回。
-    sampler = build_kaiwu_sampler(
-        "cim",
-        task_name="gpu_demand_forecast",
-        wait=True,
-        interval=6,
-        project_no="<your-project-id>",
-        save_dir="/path/to/kaiwu-cache",
-        precision=8,
-    )
-
-# KPP 负责折叠条件后的 Ising 矩阵构造、sampler.solve 调用和辅助自旋解码。
-states = sample_with_kpp_sampler(model, condition, sampler)
-decoded = decode_bits_to_demand(
-    states[:, :model.num_visible], prepared.codec, anchor
-)
-print(decoded["values"].shape)  # [n_reads, 4]
+```text
+example/gpu_demand_forecasting/
+├── README.md, README_ZH.md
+├── run_demo.py                    # 真实数据 CLI 与有界/完整流程编排
+├── data/.gitignore, data/.gitkeep # 本地数据占位与忽略规则
+└── gpu_forecasting/
+    ├── __init__.py
+    ├── config.py                  # profile、划分与训练/采样/QAC 配置
+    ├── utils.py                   # DDA-H/Gray 编解码、PMF 通用处理、QAC
+    ├── data.py                    # 原始 CSV 加载、Condition-R1、划分与锚点
+    ├── model.py                   # ConditionalRBM(RestrictedBoltzmannMachine)
+    ├── sampling.py                # Gibbs、KPP sampler 解码、Kaiwu SA 适配与 CIM
+    ├── training.py                # Gibbs CD-k 与 SA Visible-RB 训练
+    ├── forecasting.py             # 样本解码、PMF 构造与预测评分
+    └── metrics.py                 # CRPS、Pinball、区间与覆盖率指标
 ```
 
-CIM 说明：`task_name` 是 `CIMOptimizer` 的必填参数；`project_no` 在需要时指定已授权的 CPQC 项目；`save_dir` 设置 Kaiwu 的 checkpoint 缓存目录；`wait=True` 按 `interval`（已安装 SDK 的最小值为 5 秒）等待任务完成，`wait=False` 在远程任务完成前返回；`precision=8` 可选地用 KPP `PrecisionReducer` 包装求解器。`build_kaiwu_sampler("cim")` 缺少任务名时会在构造求解器前给出明确的 `ValueError`。本地 SA 分支使用 `SimulatedAnnealingOptimizer`；真实 SA/CIM 需要已安装 SDK 及该求解器要求的账号、许可证或项目配置。
+`ConditionalRBM` 复用 KPP 的参数注册/设备管理、无条件能量、Ising 转换与 `sample(sampler)` 自旋解码。条件投影、条件概率/自由能/目标函数、条件块 Gibbs、Visible-RB 训练循环、数据加载、预测、编解码/QAC 工具及指标均为本项目代码。QAC 仅校准边际分布并保留已有物理原子。
 
-外部 sampler 的调用预算与访问控制由调用方负责。fake sampler 测试仅验证 KPP 的 `get_ising_matrix`/`solve` 合同与 gauge 解码，不等同于真实 SA/CIM 采样质量验收；优化器返回的状态只标记为来自所传 sampler，不宣称已经验证为严格玻尔兹曼样本。
+## 可选 CIM 预测与边界说明
 
-## 适用范围与限制
+以下显式 CIM 路径复用 KPP 的条件折叠、Ising 转换与采样器解码；请替换为已授权项目与本地 checkpoint 目录。`wait=True` 轮询等待完成；`wait=False` 按配置的 `interval` 在远程任务完成前返回；`precision=8` 可选地用 KPP `PrecisionReducer` 包装求解器。本示例不会调用 CIM 或任何付费远程求解器。
 
-- 合成 Gibbs 流程由配置 seed 确定，不复现任何外部数据集或模型的随机轨迹。
-- DDA-H 编码器要求训练残差有足够负/正支撑以容纳固定尾部状态；合成生成器满足该范围，否则 `construct_ddah` 会明确报错。
-- QAC 仅校准各时距的边际分布，只在已有物理原子上重分配质量，不定义联合分布；离散 PIT 的浮点重合容差用于吸收解码原子与观测之间 ULP 级舍入差异。
-- `ConditionalRBM.exact_marginal_gray` 是小隐藏层诊断（`2**H` 状态，`H=8` 时为 256），不是默认预测后端。
-- 合成指标仅用于验证软件流程与方法正确性，不构成真实 GPU 需求预测性能、生产就绪或量子优势证据。
+```python
+from gpu_forecasting.data import build_series_condition
+from gpu_forecasting.forecasting import decode_bits_to_demand
+from gpu_forecasting.sampling import build_cim_sampler, sample_with_kpp_sampler
+from run_demo import run_demo
+
+result = run_demo(
+    jobs_csv="data/raw/job_info_df.csv",
+    calendar_csv="data/china_2024_calendar.csv",
+    max_updates=1,
+    train_limit=4,
+    test_limit=1,
+    verbose=False,
+)
+model = result["model"]
+prepared = result["prepared"]
+origin = int(prepared.test.origins[0])
+raw_condition = build_series_condition(
+    prepared.series, origin, prepared.profile.window
+)
+condition = prepared.preprocessor.transform(raw_condition)
+anchor = float(
+    prepared.series.target[origin, prepared.series.gpu_order.index(prepared.profile.name)]
+)
+# sample_with_kpp_sampler 内部调用 model.conditioned_rbm(condition)。
+sampler = build_cim_sampler(
+    task_name="gpu_demand_forecast",
+    wait=True,
+    interval=6,
+    project_no="<your-project-id>",
+    save_dir="/path/to/kaiwu-cache",
+    precision=8,
+)
+states = sample_with_kpp_sampler(model, condition, sampler)
+decoded = decode_bits_to_demand(
+    states[:, : model.num_visible], prepared.codec, anchor
+)
+print(decoded["values"].shape)
+```
+
+边界说明：公开加载器所有划分均使用原始 `Y[origin,gpu]` 锚点，并在 Train 残差上拟合 DDA-H；客户 1.2.3 冻结 Train 重放保留历史 float32 逆变换锚点路径以维持冻结检查点/码本身份，因此未使用客户冻结入口时，不宣称完整冻结 Train 位串逐字节一致。六类 GPU 的原始目标与条件特征与权威 1.2.3 定义一致。KPP RBM 的 Ising 矩阵使用原生 float32 存储，且 `sample(sampler)` 接受 gauge 等价的 `aux=-1`，客户 decoder 要求 `aux=+1`；核心 SA 参数、种子、重复样本保留与解码语义一致，但不宣称随机轨迹完全相同。训练验证的是梯度与单步更新等价，不等同于完整训练结果一致。真实 SA 执行需要已安装 Kaiwu SDK 1.4.4 与本地合法运行环境。

@@ -1,10 +1,11 @@
 """Basic discrete probabilistic forecast metrics.
 
-All metrics place probability mass on physical demand atoms and merge
-duplicate atoms first (clamping decoded demand at zero can map several residual
-states to the same value). CRPS uses its exact discrete closed form
-``E|X-y| - 0.5 E|X-X'|``; no Monte Carlo approximation is used. This module
-keeps one implementation of the basic single-distribution metrics.
+All metrics operate on physical demand atoms and merge duplicate atoms first
+through :func:`gpu_forecasting.utils.aggregate_duplicate_atoms` (clamping
+decoded demand at zero can map several residual states to one physical value).
+CRPS uses its exact discrete closed form ``E|X-y| - 0.5 E|X-X'|``; no Monte
+Carlo approximation is used. This module keeps only one implementation of the
+basic single-distribution metrics.
 """
 
 from __future__ import annotations
@@ -13,60 +14,29 @@ import math
 
 import numpy as np
 
-
-class MetricError(RuntimeError):
-    """Invalid probability, atom or scoring input."""
-
-
-def aggregate_duplicate_atoms(pmf, atoms) -> tuple[np.ndarray, np.ndarray]:
-    """Merge duplicate physical atoms and normalize the resulting PMF."""
-    probability = np.asarray(pmf, dtype=np.float64)
-    values = np.asarray(atoms, dtype=np.float64)
-    if probability.shape != values.shape or probability.ndim != 1:
-        raise MetricError("PMF and atoms must be one-dimensional arrays of equal shape")
-    if probability.size == 0:
-        raise MetricError("PMF and atoms must not be empty")
-    if not (np.all(np.isfinite(probability)) and np.all(np.isfinite(values))):
-        raise MetricError("PMF or atoms contain non-finite values")
-    if np.any(probability < 0.0):
-        raise MetricError("PMF contains negative mass")
-    total = float(probability.sum())
-    if total <= 0.0:
-        raise MetricError("PMF total mass must be positive")
-    normalized = probability / total
-    unique_atoms, inverse = np.unique(values, return_inverse=True)
-    mass = np.bincount(inverse, weights=normalized, minlength=unique_atoms.size)
-    return unique_atoms, mass.astype(np.float64)
-
-
-def empirical_pmf(values, weights=None) -> tuple[np.ndarray, np.ndarray]:
-    """Return ``(atoms, pmf)`` for finite samples, merging duplicates."""
-    samples = np.asarray(values, dtype=np.float64).reshape(-1)
-    if samples.size == 0:
-        raise MetricError("Cannot form an empirical PMF from no samples")
-    if not np.all(np.isfinite(samples)):
-        raise MetricError("Samples contain non-finite values")
-    if weights is None:
-        mass = np.full(samples.size, 1.0 / samples.size, dtype=np.float64)
-    else:
-        mass = np.asarray(weights, dtype=np.float64).reshape(-1)
-        if mass.size != samples.size:
-            raise MetricError("weights length does not match samples")
-        if not np.all(np.isfinite(mass)) or np.any(mass < 0.0):
-            raise MetricError("weights must be finite and non-negative")
-        if float(mass.sum()) <= 0.0:
-            raise MetricError("weights must have positive total mass")
-        mass = mass / float(mass.sum())
-    return aggregate_duplicate_atoms(mass, samples)
+from .utils import MetricError, aggregate_duplicate_atoms
 
 
 def _quantile_from_sorted(atoms: np.ndarray, cdf: np.ndarray, tau: float) -> float:
+    """Return the first atom whose ascending CDF reaches ``tau``."""
     index = int(np.searchsorted(cdf, tau, side="left"))
     return float(atoms[min(index, atoms.size - 1)])
 
 
 def pmf_quantile(pmf, atoms, tau: float) -> float:
-    """First ascending atom whose cumulative PMF reaches ``tau``."""
+    """Return the first ascending atom whose cumulative PMF reaches ``tau``.
+
+    Args:
+        pmf (array-like): One-dimensional probability masses.
+        atoms (array-like): Matching physical atom values.
+        tau (float): Quantile level in ``[0,1]``.
+
+    Returns:
+        float: Physical demand quantile.
+
+    Raises:
+        MetricError: If PMF/atoms are invalid or ``tau`` is outside ``[0,1]``.
+    """
     values, probability = aggregate_duplicate_atoms(pmf, atoms)
     level = float(tau)
     if not 0.0 <= level <= 1.0:
@@ -76,7 +46,19 @@ def pmf_quantile(pmf, atoms, tau: float) -> float:
 
 
 def crps_pmf(pmf, atoms, y: float) -> float:
-    """Exact discrete CRPS ``E|X-y| - 0.5 E|X-X'|`` after merging atoms."""
+    """Compute exact discrete CRPS ``E|X-y| - 0.5 E|X-X'|``.
+
+    Args:
+        pmf (array-like): One-dimensional probability masses.
+        atoms (array-like): Matching physical atom values in GCU.
+        y (float): Observed demand in GCU.
+
+    Returns:
+        float: Exact discrete CRPS.
+
+    Raises:
+        MetricError: If PMF/atoms or observation are invalid.
+    """
     values, probability = aggregate_duplicate_atoms(pmf, atoms)
     observation = float(y)
     if not math.isfinite(observation):
@@ -90,7 +72,19 @@ def crps_pmf(pmf, atoms, y: float) -> float:
 
 
 def pinball(q: float, y: float, tau: float) -> float:
-    """Quantile (pinball) loss."""
+    """Compute quantile (pinball) loss.
+
+    Args:
+        q (float): Quantile forecast.
+        y (float): Observation.
+        tau (float): Quantile level in ``[0,1]``.
+
+    Returns:
+        float: Pinball loss.
+
+    Raises:
+        MetricError: If ``tau`` is outside ``[0,1]``.
+    """
     level = float(tau)
     if not 0.0 <= level <= 1.0:
         raise MetricError("tau must lie in [0, 1]")
@@ -99,7 +93,20 @@ def pinball(q: float, y: float, tau: float) -> float:
 
 
 def interval_score(q_lo: float, q_hi: float, y: float, alpha: float) -> float:
-    """Central interval score; ``alpha=0.2`` is an 80 percent interval."""
+    """Compute a central interval score; ``alpha=0.2`` is an 80% interval.
+
+    Args:
+        q_lo (float): Lower interval endpoint.
+        q_hi (float): Upper interval endpoint.
+        y (float): Observation.
+        alpha (float): Miscoverage level in ``(0,1]``.
+
+    Returns:
+        float: Interval score.
+
+    Raises:
+        MetricError: If ``alpha`` is invalid or ``q_hi < q_lo``.
+    """
     level = float(alpha)
     if not 0.0 < level <= 1.0:
         raise MetricError("alpha must lie in (0, 1]")
@@ -114,7 +121,20 @@ def interval_score(q_lo: float, q_hi: float, y: float, alpha: float) -> float:
 
 
 def pmf_metrics(pmf, atoms, y: float) -> dict:
-    """Basic marginal scores for one forecast horizon and observation."""
+    """Compute basic marginal scores for one horizon and observation.
+
+    Args:
+        pmf (array-like): One-dimensional probability masses.
+        atoms (array-like): Matching physical atom values in GCU.
+        y (float): Observed demand in GCU.
+
+    Returns:
+        dict: Scores including CRPS, MAE, SSE, IS80, PICP80, Width80,
+        coverage99_upper, pinball losses, quantiles, and mean.
+
+    Raises:
+        MetricError: If PMF/atoms or observation are invalid.
+    """
     values, probability = aggregate_duplicate_atoms(pmf, atoms)
     observation = float(y)
     if not math.isfinite(observation):
@@ -149,7 +169,18 @@ def pmf_metrics(pmf, atoms, y: float) -> dict:
 
 
 def summarize_metrics(rows: list[dict]) -> dict:
-    """Average per-origin metric dictionaries, adding RMSE from mean SSE."""
+    """Average per-origin metric dictionaries and add RMSE from mean SSE.
+
+    Args:
+        rows (list[dict]): Non-empty list of metric dictionaries with matching
+            numeric keys.
+
+    Returns:
+        dict: Averaged metric dictionary, plus ``rmse`` when ``sse`` exists.
+
+    Raises:
+        MetricError: If ``rows`` is empty.
+    """
     if not rows:
         raise MetricError("Cannot summarize an empty metric list")
     keys = list(rows[0])

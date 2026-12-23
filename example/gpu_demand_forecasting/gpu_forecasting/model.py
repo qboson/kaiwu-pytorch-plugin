@@ -1,20 +1,21 @@
 """KPP-native conditional Restricted Boltzmann Machine.
 
-The model directly inherits KPP's ``RestrictedBoltzmannMachine`` so that
-KPP owns parameter registration, device synchronization, the unconditional
-Hamiltonian, parameter clipping, Ising conversion and sampler decoding. Only
-the condition-dependent bias fields and the derived probability/objective
-methods are added here.
+``ConditionalRBM`` directly inherits KPP's ``RestrictedBoltzmannMachine`` so
+that KPP manages parameter registration, device synchronization, the
+unconditional Hamiltonian, parameter clipping, Ising conversion, and sampler
+decoding. This module adds only condition-dependent bias fields and the
+derived conditional probability, free-energy, objective, and exact-marginal
+diagnostic methods.
 
 Energy convention (visible ``v``, hidden ``h``, condition ``c``)::
 
     E(v, h | c) = -A(c)^T v - B(c)^T h - v^T W h
     A(c) = a + U c,    B(c) = b + V c
 
-``W = quadratic_coef`` has shape ``[V, H]`` and ``linear_bias`` is KPP's
-concatenation ``[a, b]``. The condition projections use the layout
-``visible_condition_coef`` U with shape ``[V, C]`` and
-``hidden_condition_coef`` V with shape ``[H, C]``.
+``W = quadratic_coef`` has shape ``[V, H]`` and KPP's ``linear_bias`` is the
+concatenation ``[a, b]``. Condition projections are ``visible_condition_coef``
+``U`` with shape ``[V, C]`` and ``hidden_condition_coef`` ``V`` with shape
+``[H, C]``.
 """
 
 from __future__ import annotations
@@ -34,8 +35,8 @@ class ConditionalRBM(RestrictedBoltzmannMachine):
 
     KPP's RBM only accepts full binary states and has no condition argument.
     The optional ``condition`` keyword in the inherited-style methods below is
-    therefore the minimal extension required by this application. When
-    ``condition is None``, the methods delegate to KPP's implementation.
+    the minimal extension required by this application. When ``condition`` is
+    ``None``, the methods delegate to KPP's implementation.
     """
 
     def __init__(
@@ -51,7 +52,34 @@ class ConditionalRBM(RestrictedBoltzmannMachine):
         init_scale: float = 0.01,
         device=None,
     ):
-        if condition_dim < 1:
+        """Initialize KPP parameters and condition projection parameters.
+
+        Args:
+            num_visible (int): Number of visible binary units.
+            num_hidden (int): Number of hidden binary units.
+            condition_dim (int): Condition vector dimension ``C``.
+            quadratic_coef (torch.Tensor, optional): Coupling matrix ``W`` with
+                shape ``[num_visible, num_hidden]``.
+            linear_bias (torch.Tensor, optional): Concatenated bias
+                ``[visible_bias, hidden_bias]`` with shape
+                ``[num_visible + num_hidden]``.
+            visible_condition_coef (torch.Tensor, optional): Matrix ``U`` with
+                shape ``[num_visible, condition_dim]``.
+            hidden_condition_coef (torch.Tensor, optional): Matrix ``V`` with
+                shape ``[num_hidden, condition_dim]``.
+            init_scale (float): Standard deviation for random initialization of
+                any omitted parameter.
+            device (torch.device, optional): Parameter device; defaults to CUDA
+                if available, otherwise CPU.
+
+        Raises:
+            ValueError: If dimensions, shapes, or ``init_scale`` are invalid.
+        """
+        if isinstance(num_visible, bool) or int(num_visible) < 1:
+            raise ValueError("num_visible must be a positive integer")
+        if isinstance(num_hidden, bool) or int(num_hidden) < 1:
+            raise ValueError("num_hidden must be a positive integer")
+        if isinstance(condition_dim, bool) or int(condition_dim) < 1:
             raise ValueError("condition_dim must be positive")
         if not math.isfinite(float(init_scale)) or float(init_scale) <= 0.0:
             raise ValueError("init_scale must be finite and positive")
@@ -74,6 +102,14 @@ class ConditionalRBM(RestrictedBoltzmannMachine):
             linear_bias=linear_bias,
             device=resolved_device,
         )
+        if tuple(self.quadratic_coef.shape) != (num_visible, num_hidden):
+            raise ValueError(
+                f"quadratic_coef must have shape ({num_visible}, {num_hidden})"
+            )
+        if tuple(self.linear_bias.shape) != (num_visible + num_hidden,):
+            raise ValueError(
+                f"linear_bias must have shape ({num_visible + num_hidden},)"
+            )
         self.condition_dim = int(condition_dim)
         dtype = self.linear_bias.dtype
         param_device = self.linear_bias.device
@@ -114,7 +150,21 @@ class ConditionalRBM(RestrictedBoltzmannMachine):
         self.hidden_condition_coef = torch.nn.Parameter(hidden_condition_coef)
 
     def _prepare_condition(self, condition, batch_size=None) -> torch.Tensor:
-        """Validate condition shape and align dtype/device with model parameters."""
+        """Validate and align a condition input with model dtype/device.
+
+        Args:
+            condition (torch.Tensor | array-like): Condition vector ``[C]``,
+                single row ``[1,C]``, or batch ``[B,C]``.
+            batch_size (int, optional): Required batch size; a single row is
+                broadcast when ``batch_size != 1``.
+
+        Returns:
+            torch.Tensor: Condition tensor of shape ``[B,C]`` on the parameter
+            device and dtype.
+
+        Raises:
+            ValueError: If shape, finiteness, or batch alignment is invalid.
+        """
         if not torch.is_tensor(condition):
             condition = torch.as_tensor(condition)
         condition = condition.to(
@@ -140,10 +190,15 @@ class ConditionalRBM(RestrictedBoltzmannMachine):
         return condition
 
     def effective_biases(self, condition) -> tuple[torch.Tensor, torch.Tensor]:
-        """Return ``A(c)`` and ``B(c)`` with shapes ``[B,V]`` and ``[B,H]``.
+        """Compute condition-dependent fields ``A(c)`` and ``B(c)``.
 
-        Note the transpose: a row condition ``c`` (shape ``[B,C]``) multiplies
-        ``U.T`` to produce visible fields, because ``U`` is stored as ``[V,C]``.
+        Args:
+            condition (torch.Tensor | array-like): Condition input broadcast
+                according to :meth:`_prepare_condition`.
+
+        Returns:
+            tuple[torch.Tensor, torch.Tensor]: ``A(c)`` with shape ``[B,V]``
+            and ``B(c)`` with shape ``[B,H]``.
         """
         c = self._prepare_condition(condition)
         visible_bias = self.visible_bias.unsqueeze(0) + c @ self.visible_condition_coef.t()
@@ -151,7 +206,17 @@ class ConditionalRBM(RestrictedBoltzmannMachine):
         return visible_bias, hidden_bias
 
     def forward(self, s_all: torch.Tensor, condition=None) -> torch.Tensor:
-        """Compute conditional energy; without a condition, use KPP's energy."""
+        """Compute conditional energy per sample, delegating base terms to KPP.
+
+        Args:
+            s_all (torch.Tensor): Full binary state ``[v,h]`` with shape
+                ``[B,V+H]``.
+            condition (torch.Tensor | array-like, optional): Condition input;
+                when omitted, KPP's unconditional RBM energy is returned.
+
+        Returns:
+            torch.Tensor: Energy tensor with shape ``[B]``.
+        """
         base_energy = super().forward(s_all)
         if condition is None:
             return base_energy
@@ -167,13 +232,31 @@ class ConditionalRBM(RestrictedBoltzmannMachine):
         )
 
     def hidden_prob(self, s_visible: torch.Tensor, condition) -> torch.Tensor:
-        """Conditional probability ``p(h_j=1 | v, c)`` with shape ``[B,H]``."""
+        """Compute conditional hidden probability ``p(h_j=1 | v, c)``.
+
+        Args:
+            s_visible (torch.Tensor): Visible bits with shape ``[B,V]``.
+            condition (torch.Tensor | array-like): Condition input aligned to
+                the visible batch.
+
+        Returns:
+            torch.Tensor: Hidden probabilities with shape ``[B,H]``.
+        """
         c = self._prepare_condition(condition, s_visible.shape[0])
         _, hidden_bias = self.effective_biases(c)
         return torch.sigmoid(s_visible @ self.quadratic_coef + hidden_bias)
 
     def visible_prob(self, s_hidden: torch.Tensor, condition) -> torch.Tensor:
-        """Conditional probability ``p(v_i=1 | h, c)`` with shape ``[B,V]``."""
+        """Compute conditional visible probability ``p(v_i=1 | h, c)``.
+
+        Args:
+            s_hidden (torch.Tensor): Hidden bits with shape ``[B,H]``.
+            condition (torch.Tensor | array-like): Condition input aligned to
+                the hidden batch.
+
+        Returns:
+            torch.Tensor: Visible probabilities with shape ``[B,V]``.
+        """
         c = self._prepare_condition(condition, s_hidden.shape[0])
         visible_bias, _ = self.effective_biases(c)
         return torch.sigmoid(s_hidden @ self.quadratic_coef.t() + visible_bias)
@@ -185,12 +268,20 @@ class ConditionalRBM(RestrictedBoltzmannMachine):
         bernoulli: bool = False,
         condition=None,
     ) -> torch.Tensor:
-        """Propagate visible states to hidden probabilities/samples.
+        """Propagate visible states to hidden probabilities or Bernoulli samples.
 
-        The output keeps KPP's full-state layout ``[v, h]``. If ``condition``
-        is omitted, KPP's RBM method is called directly. With a condition the
-        contrastive-divergence positive state uses ``bernoulli=False``, i.e.
-        the conditional hidden expectation, as a fixed Visible-RB statistic.
+        Args:
+            s_visible (torch.Tensor): Visible bits with shape ``[B,V]``.
+            requires_grad (bool): Whether gradients are enabled for the
+                conditional branch; KPP's unconditional method receives the
+                same flag.
+            bernoulli (bool): If True draw Bernoulli hidden samples; otherwise
+                return the conditional hidden expectation.
+            condition (torch.Tensor | array-like, optional): Condition input;
+                when omitted, delegate directly to KPP RBM.
+
+        Returns:
+            torch.Tensor: Full-state tensor ``[v,h]`` with shape ``[B,V+H]``.
         """
         if condition is None:
             return super().get_hidden(
@@ -220,7 +311,18 @@ class ConditionalRBM(RestrictedBoltzmannMachine):
         bernoulli: bool = False,
         condition=None,
     ) -> torch.Tensor:
-        """Propagate hidden states to visible probabilities/samples."""
+        """Propagate hidden states to visible probabilities or Bernoulli samples.
+
+        Args:
+            s_hidden (torch.Tensor): Hidden bits with shape ``[B,H]``.
+            bernoulli (bool): If True draw Bernoulli visible samples; otherwise
+                return conditional visible expectations.
+            condition (torch.Tensor | array-like, optional): Condition input;
+                when omitted, delegate directly to KPP RBM.
+
+        Returns:
+            torch.Tensor: Full-state tensor ``[v,h]`` with shape ``[B,V+H]``.
+        """
         if condition is None:
             return super().get_visible(s_hidden, bernoulli=bernoulli)
         with torch.no_grad():
@@ -241,7 +343,16 @@ class ConditionalRBM(RestrictedBoltzmannMachine):
             return s_all
 
     def free_energy(self, s_visible: torch.Tensor, condition) -> torch.Tensor:
-        """Free energy ``-log sum_h exp(-E(v,h|c))`` per sample."""
+        """Compute conditional free energy ``-log sum_h exp(-E(v,h|c))``.
+
+        Args:
+            s_visible (torch.Tensor): Visible bits with shape ``[B,V]``.
+            condition (torch.Tensor | array-like): Condition input aligned to
+                the visible batch.
+
+        Returns:
+            torch.Tensor: Free energy per sample with shape ``[B]``.
+        """
         c = self._prepare_condition(condition, s_visible.shape[0])
         visible_bias, hidden_bias = self.effective_biases(c)
         with torch.no_grad():
@@ -258,13 +369,30 @@ class ConditionalRBM(RestrictedBoltzmannMachine):
         positive_condition=None,
         negative_condition=None,
     ) -> torch.Tensor:
-        """Mean positive energy minus mean negative energy.
+        """Return mean positive energy minus mean negative energy.
 
-        For conditional training, provide both conditions. The states may
-        contain conditional hidden expectations (Visible-RB) rather than only
-        binary samples; because E is linear in h, this equals the expected
-        complete-data energy. Callers detach those states so the expectation
-        itself is not differentiated when forming the sufficient statistics.
+        For conditional training, both condition arguments must be supplied.
+        The states may contain conditional hidden expectations (Visible-RB)
+        rather than binary hidden samples; because energy is linear in visible
+        and hidden units, the expectation is represented directly. Callers
+        detach those expectations so autograd differentiates only model
+        parameters.
+
+        Args:
+            s_positive (torch.Tensor): Positive-phase full states ``[Bp,V+H]``.
+            s_negative (torch.Tensor): Negative-phase full states
+                ``[Bn,V+H]``.
+            positive_condition (torch.Tensor | array-like, optional):
+                Conditions for positive states.
+            negative_condition (torch.Tensor | array-like, optional):
+                Conditions for negative states; must be provided together with
+                ``positive_condition``.
+
+        Returns:
+            torch.Tensor: Scalar energy difference.
+
+        Raises:
+            ValueError: If exactly one condition argument is supplied.
         """
         if positive_condition is None and negative_condition is None:
             return super().objective(s_positive, s_negative)
@@ -280,16 +408,21 @@ class ConditionalRBM(RestrictedBoltzmannMachine):
         """Fold one condition into a detached KPP RBM for Ising/sampler reuse.
 
         KPP's ``sample(sampler)`` expects a model without external condition
-        inputs. Freezing ``A(c)`` and ``B(c)`` into a KPP RBM's ``linear_bias``
-        means KPP performs the Ising matrix construction, solver call and
-        auxiliary-spin decoding unchanged.
+        inputs. Freezing ``A(c)`` and ``B(c)`` into a KPP RBM's
+        ``linear_bias`` lets KPP perform Ising matrix construction, solver
+        invocation, and auxiliary-spin decoding through
+        ``folded.sample(sampler)``.
 
-        KPP maps each 0/1 bit to a spin ``s = 2*x - 1`` and appends one
-        auxiliary spin. Its fixed 1/8 coupling and 1/4 bias scaling give a
-        symmetric Ising objective ``H(s) = -s^T J s = E(x) + constant`` at
-        temperature one. KPP decodes gauge-equivalent spin rows with
-        ``x = (s[:-1] * s_aux + 1) / 2``; both auxiliary-spin orientations
-        therefore represent the same decoded binary state.
+        Args:
+            condition (torch.Tensor | array-like): A single condition vector
+                with shape ``[C]`` or ``[1,C]``.
+
+        Returns:
+            RestrictedBoltzmannMachine: Detached KPP RBM with folded effective
+            biases and copied coupling matrix.
+
+        Raises:
+            ValueError: If the condition does not have exactly one row.
         """
         c = self._prepare_condition(condition)
         if c.shape[0] != 1:
@@ -307,11 +440,19 @@ class ConditionalRBM(RestrictedBoltzmannMachine):
         return folded.requires_grad_(False)
 
     def exact_marginal_gray(self, condition) -> torch.Tensor:
-        """Exact per-horizon Gray PMF over 128 states, shape ``[B,4,128]``.
+        """Enumerate all ``2**H`` hidden states for exact per-horizon Gray PMFs.
 
-        This enumerates all ``2**H`` hidden states (256 for H=8). It is a small
-        diagnostic/reference helper, not the default forecast backend; it is a
-        deterministic marginal enumeration without a joint sampling contract.
+        Args:
+            condition (torch.Tensor | array-like): Condition rows with shape
+                ``[B,C]`` or ``[1,C]``.
+
+        Returns:
+            torch.Tensor: Exact marginal probabilities with shape
+            ``[B,4,128]`` over Gray-integer states H1..H4.
+
+        Raises:
+            ValueError: If the model visible width is not the configured 4x7
+                layout.
         """
         c = self._prepare_condition(condition)
         batch = c.shape[0]

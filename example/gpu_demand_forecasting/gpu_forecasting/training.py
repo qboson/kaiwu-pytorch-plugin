@@ -1,110 +1,343 @@
-"""CD-k training with KPP's energy-difference objective and PyTorch SGD.
+"""Gibbs CD-k and SA Visible-RB training with KPP objective and PyTorch SGD.
 
-The positive and negative hidden states are conditional hidden expectations
-(Visible-RB) formed under ``torch.no_grad``: they are fixed sufficient
-statistics, so autograd differentiates the KPP energy through parameters but
-does not add a derivative of the hidden expectation itself. Parameter updates
-therefore use KPP's ``objective`` and a standard PyTorch optimizer without
-hand-written NumPy statistics.
+Both training backends use the same conditional energy objective and plain
+``torch.optim.SGD`` update. Positive and negative hidden states are conditional
+hidden expectations formed under ``torch.no_grad`` (Visible-RB), so autograd
+differentiates the KPP energy through model parameters without adding a
+derivative of the hidden expectation itself.
+
+For the SA backend, each condition in a batch receives one frozen SA call of
+32 visible samples with a seed derived from GPU, strategy, training seed,
+1-based global step, and condition index. The ``[B,S,V]`` samples are expanded
+with their paired conditions into ``[B*S,V]`` / ``[B*S,C]`` before forming the
+negative Visible-RB states. This preserves per-condition sample pairing and
+batch averaging when the energy-difference objective is reduced.
 """
 
 from __future__ import annotations
 
 import math
 
+import numpy as np
 import torch
 
 from . import sampling
-from .config import TrainingConfig
+from .config import (
+    DEFAULT_GPU,
+    GPU_PROFILES,
+    SAConfig,
+    TrainingConfig,
+    SamplingConfig,
+)
+from .sampling import SamplingError
+
+
+class TrainingError(RuntimeError):
+    """Invalid training configuration, input, or numerical state."""
 
 
 @torch.no_grad()
 def visible_rb_state(model, visible: torch.Tensor, condition) -> torch.Tensor:
-    """Return detached ``[v, r(v,c)]`` with conditional hidden expectation."""
+    """Return detached ``[v, E[h|v,c]]`` with conditional hidden expectation.
+
+    Args:
+        model (ConditionalRBM): Conditional RBM.
+        visible (torch.Tensor): Visible bits with shape ``[B,V]``.
+        condition (torch.Tensor | array-like): Conditions broadcast to the
+            visible batch.
+
+    Returns:
+        torch.Tensor: Detached full-state tensor with shape ``[B,V+H]``;
+        hidden columns are conditional probabilities, not Bernoulli draws.
+
+    Raises:
+        ValueError: If the condition or visible shape is invalid.
+    """
+    visible_tensor = torch.as_tensor(
+        visible, dtype=model.linear_bias.dtype, device=model.linear_bias.device
+    )
+    if visible_tensor.ndim != 2 or visible_tensor.shape[1] != model.num_visible:
+        raise ValueError(
+            f"visible must have shape [B,{model.num_visible}], "
+            f"got {tuple(visible_tensor.shape)}"
+        )
     return model.get_hidden(
-        visible, requires_grad=False, bernoulli=False, condition=condition
+        visible_tensor, requires_grad=False, bernoulli=False, condition=condition
     )
 
 
-def train_cd_k(
+def _prepare_training_tensors(model, bits, conditions) -> tuple[torch.Tensor, torch.Tensor]:
+    """Validate and align bit/condition inputs for training."""
+    dtype = model.linear_bias.dtype
+    device = model.linear_bias.device
+    raw_bits = torch.as_tensor(bits)
+    raw_cond = torch.as_tensor(conditions)
+    if raw_bits.ndim != 2 or raw_bits.shape[1] != model.num_visible:
+        raise TrainingError(
+            f"bits must have shape [N,{model.num_visible}], got {tuple(raw_bits.shape)}"
+        )
+    if raw_cond.ndim != 2 or tuple(raw_cond.shape) != (
+        raw_bits.shape[0],
+        model.condition_dim,
+    ):
+        raise TrainingError(
+            "conditions shape must match "
+            f"[N,{model.condition_dim}] for every bit row"
+        )
+    if raw_bits.shape[0] < 1:
+        raise TrainingError("training data is empty")
+    bit_tensor = raw_bits.to(device=device, dtype=dtype)
+    cond_tensor = raw_cond.to(device=device, dtype=dtype)
+    if not torch.isfinite(bit_tensor).all():
+        raise TrainingError("bits contain non-finite values")
+    if not torch.isfinite(cond_tensor).all():
+        raise TrainingError("conditions contain non-finite values")
+    if not torch.all((bit_tensor == 0) | (bit_tensor == 1)):
+        raise TrainingError("bits must be binary 0/1 values")
+    return bit_tensor, cond_tensor
+
+
+def _sa_negative_visible_states(
+    model,
+    condition_batch: torch.Tensor,
+    *,
+    sa_config: SAConfig,
+    gpu: str,
+    strategy: str,
+    training_seed: int,
+    global_step: int,
+) -> tuple[torch.Tensor, dict]:
+    """Sample one frozen SA call per condition and pair samples with conditions."""
+    batch_size = int(condition_batch.shape[0])
+    visible_samples = []
+    sa_calls = 0
+    sa_samples = 0
+    sa_failures = 0
+    env = None
+    for condition_index in range(batch_size):
+        seed = sampling.sa_training_seed(
+            gpu,
+            strategy,
+            int(training_seed),
+            int(global_step),
+            int(condition_index),
+        )
+        try:
+            states, meta = sampling.sample_sa_once(
+                model,
+                condition_batch[condition_index],
+                sa_config=sa_config,
+                seed=seed,
+                call_index=condition_index,
+            )
+        except SamplingError as exc:
+            raise TrainingError(
+                f"SA training backend failed at step {global_step}, "
+                f"condition {condition_index}: {exc}"
+            ) from exc
+        sa_calls += int(meta["calls"])
+        sa_samples += int(meta["samples"])
+        sa_failures += int(meta["failures"])
+        env = meta.get("sdk_environment")
+        visible = states[:, : model.num_visible].detach()
+        visible_samples.append(visible)
+    if not visible_samples:
+        raise TrainingError("SA negative phase received an empty condition batch")
+    sample_count = int(visible_samples[0].shape[0])
+    if sample_count != 32:
+        raise TrainingError(
+            f"SA training requires 32 samples per condition, got {sample_count}"
+        )
+    if any(int(item.shape[0]) != sample_count for item in visible_samples):
+        raise TrainingError("SA training conditions returned inconsistent sample counts")
+    return torch.stack(visible_samples, dim=0), {
+        "sa_calls": sa_calls,
+        "sa_samples": sa_samples,
+        "sa_failures": sa_failures,
+        "sdk_environment": env,
+    }
+
+
+def train_model(
     model,
     bits,
     conditions,
     config: TrainingConfig | None = None,
     *,
+    sampling_config: SamplingConfig | None = None,
+    gpu: str = DEFAULT_GPU,
+    max_updates: int | None = None,
     generator: torch.Generator | None = None,
 ) -> dict:
-    """Train one conditional RBM on synthetic Gray-bit observations.
+    """Train a conditional RBM with Gibbs CD-k or SA Visible-RB phases.
 
-    Each update starts from a data-visible batch, runs ``k`` conditional
-    full-block Gibbs transitions to obtain negative visible states, then
-    minimizes ``mean(E_pos) - mean(E_neg)`` using plain SGD. Returns a small
-    dictionary containing the step count and per-epoch mean loss.
+    Only complete batches of size ``config.batch_size`` are used, matching the
+    original research protocol. Each epoch shuffles training rows with a local
+    NumPy generator seeded by ``config.seed``; epoch/update numbering for SA
+    seeds remains 1-based across the unmasked schedule even when
+    ``max_updates`` stops early.
+
+    Args:
+        model (ConditionalRBM): Model updated in place.
+        bits (array-like | torch.Tensor): Binary training bits with shape
+            ``[N,V]``.
+        conditions (array-like | torch.Tensor): Matching condition vectors with
+            shape ``[N,C]``.
+        config (TrainingConfig, optional): Training backend and optimizer
+            settings.
+        sampling_config (SamplingConfig, optional): Provides the frozen
+            ``sa`` sampler configuration when ``config.backend == "sa"``.
+        gpu (str): Canonical GPU stream name used in SA training seeds.
+        max_updates (int | None): Optional explicit positive cap on total
+            parameter updates for bounded validation runs.
+        generator (torch.Generator, optional): Optional RNG for Gibbs CD-k; a
+            seeded generator is created when omitted.
+
+    Returns:
+        dict: Training metadata including backend, steps, history, final loss,
+        SA call/sample counts, and optimizer/SGD conventions.
+
+    Raises:
+        TrainingError: If configuration, inputs, batch size, update limit, or
+            numerical state is invalid; SA SDK failures are also wrapped here.
     """
     cfg = config or TrainingConfig()
-    if int(cfg.k) < 1:
-        raise ValueError("CD-k requires k >= 1")
-    if int(cfg.epochs) < 1 or int(cfg.batch_size) < 1:
-        raise ValueError("epochs and batch_size must be positive")
-    if float(cfg.learning_rate) <= 0.0:
-        raise ValueError("learning_rate must be positive")
+    sampling_cfg = sampling_config or SamplingConfig()
+    if gpu not in GPU_PROFILES:
+        raise TrainingError(f"Unknown GPU stream for training seeds: {gpu!r}")
+    if max_updates is not None and (
+        isinstance(max_updates, bool) or not isinstance(max_updates, int) or max_updates < 1
+    ):
+        raise TrainingError("max_updates must be a positive integer or None")
 
+    bit_tensor, condition_tensor = _prepare_training_tensors(model, bits, conditions)
+    n_rows = int(bit_tensor.shape[0])
+    batch_size = int(cfg.batch_size)
+    steps_per_epoch = n_rows // batch_size
+    if steps_per_epoch < 1:
+        raise TrainingError(
+            f"training rows {n_rows} are fewer than one complete batch of {batch_size}"
+        )
+    total_planned = steps_per_epoch * int(cfg.epochs)
+    target_updates = total_planned if max_updates is None else min(int(max_updates), total_planned)
     dtype = model.linear_bias.dtype
     device = model.linear_bias.device
-    bit_tensor = torch.as_tensor(bits, dtype=dtype, device=device)
-    condition_tensor = torch.as_tensor(conditions, dtype=dtype, device=device)
-    if bit_tensor.ndim != 2 or bit_tensor.shape[1] != model.num_visible:
-        raise ValueError(
-            f"bits must have shape [N,{model.num_visible}], got {tuple(bit_tensor.shape)}"
-        )
-    if condition_tensor.ndim != 2 or condition_tensor.shape != (
-        bit_tensor.shape[0],
-        model.condition_dim,
-    ):
-        raise ValueError(
-            "conditions shape must match [N,condition_dim] for every bit row"
-        )
-    if bit_tensor.shape[0] < 1:
-        raise ValueError("training data is empty")
-
     if generator is None:
-        generator = sampling.make_generator(cfg.seed, device=device)
-    optimizer = torch.optim.SGD(model.parameters(), lr=float(cfg.learning_rate))
+        generator = sampling.make_generator(int(cfg.seed), device=device)
+    optimizer = torch.optim.SGD(
+        model.parameters(),
+        lr=float(cfg.learning_rate),
+        momentum=0.0,
+        dampening=0.0,
+        weight_decay=0.0,
+        nesterov=False,
+    )
+    order_rng = np.random.default_rng(int(cfg.seed))
     history = []
-    total_steps = 0
-    n_rows = bit_tensor.shape[0]
+    total_updates = 0
+    total_sa_calls = 0
+    total_sa_samples = 0
+    total_sa_failures = 0
+    sdk_environment = None
+    stop = False
     for epoch in range(1, int(cfg.epochs) + 1):
-        permutation = torch.randperm(n_rows, generator=generator, device=device)
+        if stop:
+            break
+        order = torch.as_tensor(
+            order_rng.permutation(n_rows), dtype=torch.long, device=device
+        )
         epoch_losses = []
         epoch_steps = 0
-        for start in range(0, n_rows, int(cfg.batch_size)):
-            index = permutation[start : start + int(cfg.batch_size)]
+        for step_in_epoch in range(steps_per_epoch):
+            if total_updates >= target_updates:
+                stop = True
+                break
+            # Frozen training seed convention uses a 1-based global step.
+            global_step = (epoch - 1) * steps_per_epoch + step_in_epoch + 1
+            start = step_in_epoch * batch_size
+            index = order[start : start + batch_size]
             v_pos = bit_tensor.index_select(0, index)
             c = condition_tensor.index_select(0, index)
-            v_neg = sampling.gibbs_cd_k(
-                model, v_pos, c, int(cfg.k), generator=generator
-            )
             s_pos = visible_rb_state(model, v_pos, c)
-            s_neg = visible_rb_state(model, v_neg, c)
+            if cfg.backend == "gibbs":
+                v_neg = sampling.gibbs_cd_k(
+                    model, v_pos, c, int(cfg.k), generator=generator
+                )
+                s_neg = visible_rb_state(model, v_neg, c)
+                negative_condition = c
+            else:
+                sa_visible, sa_meta = _sa_negative_visible_states(
+                    model,
+                    c,
+                    sa_config=sampling_cfg.sa,
+                    gpu=gpu,
+                    strategy=cfg.sa_strategy,
+                    training_seed=int(cfg.seed),
+                    global_step=int(global_step),
+                )
+                total_sa_calls += int(sa_meta["sa_calls"])
+                total_sa_samples += int(sa_meta["sa_samples"])
+                total_sa_failures += int(sa_meta["sa_failures"])
+                sdk_environment = sa_meta.get("sdk_environment")
+                sample_count = int(sa_visible.shape[1])
+                # [B,S,V] -> [B*S,V]; conditions expand to [B*S,C] in the same
+                # order so each negative sample remains paired with its own c.
+                v_neg_flat = sa_visible.reshape(
+                    batch_size * sample_count, model.num_visible
+                )
+                negative_condition = (
+                    c.unsqueeze(1)
+                    .expand(-1, sample_count, -1)
+                    .reshape(batch_size * sample_count, model.condition_dim)
+                )
+                s_neg = visible_rb_state(model, v_neg_flat, negative_condition)
             optimizer.zero_grad(set_to_none=True)
-            loss = model.objective(s_pos, s_neg, c, c)
+            loss = model.objective(s_pos, s_neg, c, negative_condition)
+            if not torch.isfinite(loss):
+                raise TrainingError(f"non-finite training objective at step {global_step}")
             loss.backward()
+            for name, parameter in model.named_parameters():
+                if parameter.grad is not None and not torch.isfinite(parameter.grad).all():
+                    raise TrainingError(
+                        f"non-finite gradient for {name} at step {global_step}"
+                    )
             optimizer.step()
             value = float(loss.detach().cpu().item())
             if not math.isfinite(value):
-                raise FloatingPointError("non-finite training objective")
+                raise TrainingError(f"non-finite loss value at step {global_step}")
             epoch_losses.append(value)
             epoch_steps += 1
-            total_steps += 1
-        history.append(
-            {
-                "epoch": epoch,
-                "steps": epoch_steps,
-                "loss": float(sum(epoch_losses) / len(epoch_losses)),
-            }
-        )
+            total_updates += 1
+        if epoch_steps > 0:
+            history.append(
+                {
+                    "epoch": int(epoch),
+                    "steps": int(epoch_steps),
+                    "loss": float(sum(epoch_losses) / len(epoch_losses)),
+                }
+            )
+    if total_updates < 1 or not history:
+        raise TrainingError("training completed without any parameter updates")
     return {
-        "steps": total_steps,
+        "backend": cfg.backend,
+        "steps": int(total_updates),
+        "planned_steps": int(total_planned),
+        "epochs_completed": len(history),
+        "steps_per_epoch": int(steps_per_epoch),
+        "batch_size": int(batch_size),
+        "k": int(cfg.k) if cfg.backend == "gibbs" else None,
+        "learning_rate": float(cfg.learning_rate),
+        "optimizer": "torch.optim.SGD",
+        "weight_decay": 0.0,
+        "momentum": 0.0,
+        "gradient_clipping": None,
         "history": history,
-        "final_loss": history[-1]["loss"],
+        "final_loss": float(history[-1]["loss"]),
+        "orders_source": "LOCAL_NUMPY_RNG_SEED",
+        "max_updates": max_updates,
+        "sa_strategy": cfg.sa_strategy if cfg.backend == "sa" else None,
+        "sa_calls": int(total_sa_calls),
+        "sa_samples": int(total_sa_samples),
+        "sa_failures": int(total_sa_failures),
+        "sdk_environment": sdk_environment,
     }

@@ -1,39 +1,63 @@
 #!/usr/bin/env python3
-"""Run the complete synthetic KPP-native forecasting example.
+"""Run the KPP-native GPU demand forecasting example on local business data.
 
-No external data, pretrained model or Kaiwu license is required. The default
-run trains a ConditionalRBM with KPP's objective and conditional block Gibbs,
-predicts per-horizon demand distributions on a held-out synthetic test split,
-and compares them with a minimal Persistence baseline. Pass ``--calibrate`` to
-also fit the compact QAC marginal map on validation origins and report the
-calibrated test scores. The returned dictionary includes the trained ``model``
-and ``prepared`` synthetic data for optional downstream sampling.
+The entry point loads real ``job_info_df.csv`` and ``china_2024_calendar.csv``
+files from explicit paths, fits the Condition-R1 scaler and DDA-H codec on the
+authoritative Train origins only, trains a ``ConditionalRBM`` with either Gibbs
+CD-k or SA Visible-RB, forecasts historical Test origins with either Gibbs or
+SA, and reports basic CRPS/interval metrics. Optional ``--calibrate`` fits QAC
+on the Fit partition and reports calibrated Assessment/Test metrics.
+
+Full protocol defaults match the frozen research settings (10 epochs, batch
+32, 32x64 Gibbs, or 64x32 SA calls). For bounded local checks, pass explicit
+optimization/origin/call limits; the result and printed summary clearly label
+reduced configurations. No raw business data or trained model is written by
+this script.
 """
 
 from __future__ import annotations
 
 import argparse
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
+import numpy as np
 import torch
 
-from gpu_forecasting.baselines import PersistenceBaseline
-from gpu_forecasting.calibration import (
-    calibrate_pmf,
-    fit_qac_from_observations,
+from gpu_forecasting import sampling, training
+from gpu_forecasting.config import (
+    DEFAULT_CONFIG,
+    GPU_ORDER,
+    Config,
+    TrainingConfig,
 )
-from gpu_forecasting.config import DEFAULT_CONFIG, Config
-from gpu_forecasting.data import prepare_synthetic_data
+from gpu_forecasting.data import (
+    DataError,
+    load_hourly_data,
+    prepare_real_data,
+)
 from gpu_forecasting.forecasting import (
+    ForecastError,
     predict_bundle,
     score_forecasts,
 )
+from gpu_forecasting.metrics import MetricError
 from gpu_forecasting.model import ConditionalRBM
-from gpu_forecasting.training import train_cd_k
+from gpu_forecasting.training import TrainingError
+from gpu_forecasting.utils import (
+    CalibrationError,
+    calibrate_pmf,
+    fit_qac_from_observations,
+)
+
+EXAMPLE_ROOT = Path(__file__).resolve().parent
+DEFAULT_JOBS_CSV = EXAMPLE_ROOT / "data" / "raw" / "job_info_df.csv"
+DEFAULT_CALENDAR_CSV = EXAMPLE_ROOT / "data" / "china_2024_calendar.csv"
 
 
 def _calibrate_predictions(predictions, fitted_map, mass_atol: float) -> list[dict]:
+    """Apply a fitted QAC map to every horizon PMF in predictions."""
     calibrated = []
     for prediction in predictions:
         pmfs = []
@@ -57,17 +81,88 @@ def _calibrate_predictions(predictions, fitted_map, mass_atol: float) -> list[di
     return calibrated
 
 
+def _configured_split_sizes(cfg: Config) -> dict[str, int]:
+    """Return full origin counts implied by configured inclusive ranges."""
+    data = cfg.data
+    return {
+        "train": int(data.train_origins[1] - data.train_origins[0] + 1),
+        "validation": int(data.validation_origins[1] - data.validation_origins[0] + 1),
+        "qac_fit": int(data.qac_fit_origins[1] - data.qac_fit_origins[0] + 1),
+        "assessment": int(data.assessment_origins[1] - data.assessment_origins[0] + 1),
+        "test": int(data.test_origins[1] - data.test_origins[0] + 1),
+    }
+
+
 def run_demo(
     config: Config | None = None,
     *,
+    jobs_csv=None,
+    calendar_csv=None,
+    node_info_csv=None,
+    max_updates: int | None = None,
+    train_limit: int | None = None,
+    validation_limit: int | None = None,
+    qac_fit_limit: int | None = None,
+    assessment_limit: int | None = None,
+    test_limit: int | None = None,
     calibrate: bool = False,
     verbose: bool = True,
 ) -> dict[str, Any]:
-    """Execute synthetic data -> train -> Gibbs predict -> evaluate."""
+    """Execute real-data load -> train -> forecast -> evaluate.
+
+    Args:
+        config (Config, optional): Complete configuration; defaults to
+            ``DEFAULT_CONFIG`` with frozen train/sampling defaults.
+        jobs_csv (str | Path, optional): Local raw job CSV; defaults to
+            ``example/gpu_demand_forecasting/data/raw/job_info_df.csv``.
+        calendar_csv (str | Path, optional): Local calendar CSV; defaults to
+            ``example/gpu_demand_forecasting/data/china_2024_calendar.csv``.
+        node_info_csv (str | Path, optional): Optional node-info CSV validated
+            for input completeness but not used in target/condition formulas.
+        max_updates (int | None): Explicit positive cap on training updates.
+        train_limit (int | None): Explicit positive cap on training origins.
+        validation_limit (int | None): Explicit positive cap on Validation.
+        qac_fit_limit (int | None): Explicit positive cap on QAC Fit origins.
+        assessment_limit (int | None): Explicit positive cap on Assessment.
+        test_limit (int | None): Explicit positive cap on Test origins.
+        calibrate (bool): Fit QAC on ``qac_fit`` and report calibrated
+            Assessment/Test metrics.
+        verbose (bool): Print a compact summary to stdout.
+
+    Returns:
+        dict[str, Any]: Configuration, split/data identity, protocol labels,
+        training metadata, test metrics, optional calibration results, trained
+        model, and prepared data.
+
+    Raises:
+        DataError: If local data files are missing/malformed or ranges fail.
+        TrainingError: If training configuration/inputs/SA calls fail.
+        ForecastError: If prediction or SA prediction fails.
+        CalibrationError: If optional QAC fitting/application fails.
+    """
     cfg = config or DEFAULT_CONFIG
-    prepared = prepare_synthetic_data(cfg)
-    # Fork the global RNG so model initialization is deterministic without
-    # changing the caller's random state.
+    resolved_jobs = DEFAULT_JOBS_CSV if jobs_csv is None else jobs_csv
+    resolved_calendar = DEFAULT_CALENDAR_CSV if calendar_csv is None else calendar_csv
+    if max_updates is not None and (
+        isinstance(max_updates, bool) or not isinstance(max_updates, int) or max_updates < 1
+    ):
+        raise ValueError("max_updates must be a positive integer or None")
+    series = load_hourly_data(
+        resolved_jobs,
+        resolved_calendar,
+        node_info_csv=node_info_csv,
+        bin_seconds=cfg.data.bin_seconds,
+        anchor=cfg.data.calendar_anchor,
+    )
+    prepared = prepare_real_data(
+        series,
+        cfg,
+        train_limit=train_limit,
+        validation_limit=validation_limit,
+        qac_fit_limit=qac_fit_limit,
+        assessment_limit=assessment_limit,
+        test_limit=test_limit,
+    )
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(int(cfg.training.seed))
         model = ConditionalRBM(
@@ -78,80 +173,164 @@ def run_demo(
             device=torch.device("cpu"),
         )
 
-    training = train_cd_k(
+    training_result = training.train_model(
         model,
-        torch.from_numpy(prepared.train.bits),
-        torch.from_numpy(prepared.train.conditions),
+        prepared.train.bits,
+        prepared.train.conditions,
         cfg.training,
+        sampling_config=cfg.sampling,
+        gpu=cfg.gpu,
+        max_updates=max_updates,
     )
-
     test_predictions = predict_bundle(
         model,
         prepared.test,
         prepared.codec,
         cfg.sampling,
-        seed=cfg.sampling.seed,
+        gpu=cfg.gpu,
+        training_seed=cfg.training.seed,
     )
     test_metrics = score_forecasts(test_predictions, prepared.test.targets)
+    max_mass_error = 0.0
+    all_values_finite = True
+    min_value = float("inf")
+    max_value = float("-inf")
+    sample_counts = set()
+    for prediction in test_predictions:
+        sample_counts.add(int(prediction["bits"].shape[0]))
+        for _, pmf in prediction["pmfs"]:
+            max_mass_error = max(max_mass_error, abs(float(pmf.sum()) - 1.0))
+        values = prediction["values"]
+        all_values_finite = all_values_finite and bool(np.all(np.isfinite(values)))
+        min_value = min(min_value, float(np.min(values)))
+        max_value = max(max_value, float(np.max(values)))
+    test_output_diagnostics = {
+        "n_origins": len(test_predictions),
+        "n_samples_per_origin": sorted(sample_counts),
+        "max_pmf_mass_error": float(max_mass_error),
+        "all_values_finite": bool(all_values_finite),
+        "min_value": float(min_value),
+        "max_value": float(max_value),
+        "first_prediction_meta": test_predictions[0]["meta"],
+    }
 
-    baseline = PersistenceBaseline.fit_from_bundle(prepared.train)
-    persistence_predictions = baseline.forecast_bundle(prepared.test)
-    persistence_metrics = score_forecasts(
-        persistence_predictions, prepared.test.targets
+    limit_kwargs = {
+        "train_limit": train_limit,
+        "validation_limit": validation_limit,
+        "qac_fit_limit": qac_fit_limit,
+        "assessment_limit": assessment_limit,
+        "test_limit": test_limit,
+    }
+    configured_sizes = _configured_split_sizes(cfg)
+    split_sizes = {
+        "train": int(prepared.train.origins.size),
+        "validation": int(prepared.validation.origins.size),
+        "qac_fit": int(prepared.qac_fit.origins.size),
+        "assessment": int(prepared.assessment.origins.size),
+        "test": int(prepared.test.origins.size),
+    }
+    training_default = (
+        cfg.training == TrainingConfig()
+        and max_updates is None
+        and split_sizes["train"] == configured_sizes["train"]
     )
+    prediction_default = bool(cfg.sampling.is_frozen_protocol)
+    reduced_validation = bool(
+        not training_default
+        or not prediction_default
+        or any(value is not None for value in limit_kwargs.values())
+    )
+    protocol = {
+        "training_backend": cfg.training.backend,
+        "prediction_backend": cfg.sampling.backend,
+        "training_mode": "frozen_default" if training_default else "custom_or_reduced",
+        "prediction_mode": "frozen_default" if prediction_default else "custom_or_reduced",
+        "reduced_validation": reduced_validation,
+        "max_updates": max_updates,
+        "limits": limit_kwargs,
+        "frozen_training_defaults": {
+            "epochs": TrainingConfig().epochs,
+            "batch_size": TrainingConfig().batch_size,
+            "k": TrainingConfig().k,
+            "learning_rate": TrainingConfig().learning_rate,
+        },
+        "configured_prediction_samples_per_origin": cfg.sampling.total_samples,
+        "frozen_prediction_samples_per_origin": 2048,
+    }
 
     result: dict[str, Any] = {
         "config": cfg,
         "profile": prepared.profile,
-        "split_sizes": {
-            "train": int(prepared.train.origins.size),
-            "validation": int(prepared.validation.origins.size),
-            "test": int(prepared.test.origins.size),
-        },
+        "split_sizes": split_sizes,
+        "configured_split_sizes": configured_sizes,
+        "data_identity": prepared.identity,
         "codec_support": {
             "low": [int(x) for x in prepared.codec.centres[:, 0]],
             "high": [int(x) for x in prepared.codec.centres[:, -1]],
         },
-        "training": training,
+        "protocol": protocol,
+        "training": training_result,
         "test_metrics": test_metrics,
-        "persistence_metrics": persistence_metrics,
+        "test_output_diagnostics": test_output_diagnostics,
         "calibration": None,
         "model": model,
         "prepared": prepared,
     }
 
     if calibrate:
-        validation_predictions = predict_bundle(
+        qac_predictions = predict_bundle(
             model,
-            prepared.validation,
+            prepared.qac_fit,
             prepared.codec,
             cfg.sampling,
-            seed=cfg.sampling.seed + 1,
+            gpu=cfg.gpu,
+            training_seed=cfg.training.seed,
         )
         pairs = []
         observations = []
-        for index, prediction in enumerate(validation_predictions):
-            for horizon in range(prepared.validation.targets.shape[1]):
+        for index, prediction in enumerate(qac_predictions):
+            for horizon in range(prepared.qac_fit.targets.shape[1]):
                 pairs.append(prediction["pmfs"][horizon])
-                observations.append(
-                    float(prepared.validation.targets[index, horizon])
-                )
+                observations.append(float(prepared.qac_fit.targets[index, horizon]))
         fitted_map = fit_qac_from_observations(
             pairs,
             observations,
             config=cfg.calibration,
         )
-        calibrated_predictions = _calibrate_predictions(
-            test_predictions,
-            fitted_map,
-            cfg.calibration.mass_atol,
+        assessment_predictions = predict_bundle(
+            model,
+            prepared.assessment,
+            prepared.codec,
+            cfg.sampling,
+            gpu=cfg.gpu,
+            training_seed=cfg.training.seed,
         )
-        calibrated_metrics = score_forecasts(
-            calibrated_predictions, prepared.test.targets
+        assessment_metrics = score_forecasts(
+            assessment_predictions, prepared.assessment.targets
+        )
+        calibrated_assessment = _calibrate_predictions(
+            assessment_predictions, fitted_map, cfg.calibration.mass_atol
+        )
+        calibrated_assessment_metrics = score_forecasts(
+            calibrated_assessment, prepared.assessment.targets
+        )
+        calibrated_test = _calibrate_predictions(
+            test_predictions, fitted_map, cfg.calibration.mass_atol
+        )
+        calibrated_test_metrics = score_forecasts(
+            calibrated_test, prepared.test.targets
         )
         result["calibration"] = {
             "fitted_map": fitted_map,
-            "test_metrics": calibrated_metrics,
+            "qac_fit_origins": int(prepared.qac_fit.origins.size),
+            "assessment_origins": int(prepared.assessment.origins.size),
+            "test_origins": int(prepared.test.origins.size),
+            "qac_fit_prediction_mode": (
+                "frozen_default" if prediction_default else "custom_or_reduced"
+            ),
+            "assessment_metrics": assessment_metrics,
+            "calibrated_assessment_metrics": calibrated_assessment_metrics,
+            "calibrated_test_metrics": calibrated_test_metrics,
         }
 
     if verbose:
@@ -160,25 +339,44 @@ def run_demo(
 
 
 def _print_summary(result: dict[str, Any]) -> None:
+    """Print a compact human-readable run summary."""
     split = result["split_sizes"]
-    print("KPP-native ConditionalRBM synthetic GPU demand forecast")
+    protocol = result["protocol"]
+    training_info = result["training"]
+    print("KPP-native ConditionalRBM real-data GPU demand forecast")
     print(
         f"profile={result['profile'].name} window={result['profile'].window} "
-        f"condition_dim={result['profile'].condition_dim}"
+        f"condition_dim={result['profile'].condition_dim} "
+        f"data_hours={result['data_identity']['n_hours']}"
     )
     print(
         f"origins: train={split['train']} validation={split['validation']} "
+        f"qac_fit={split['qac_fit']} assessment={split['assessment']} "
         f"test={split['test']}"
+    )
+    print(
+        f"fit: scaler={result['data_identity']['preprocessor_fit_count']} "
+        f"codec={result['data_identity']['codec_fit_count']} train origins; "
+        f"anchor_rule={result['data_identity']['anchor_rule']}"
+    )
+    print(
+        f"backends: train={protocol['training_backend']} "
+        f"predict={protocol['prediction_backend']}; "
+        f"protocol_mode: train={protocol['training_mode']} "
+        f"predict={protocol['prediction_mode']} "
+        f"reduced_validation={protocol['reduced_validation']}"
     )
     print(
         f"codec support: low={result['codec_support']['low']} "
         f"high={result['codec_support']['high']}"
     )
     print(
-        f"training: steps={result['training']['steps']} "
-        f"final_loss={result['training']['final_loss']:.6f}"
+        f"training: steps={training_info['steps']} "
+        f"planned_steps={training_info['planned_steps']} "
+        f"final_loss={training_info['final_loss']:.6f} "
+        f"sa_calls={training_info['sa_calls']}"
     )
-    print("test metrics (default conditional Gibbs):")
+    print(f"test metrics (backend={protocol['prediction_backend']}):")
     header = "  horizon      CRPS       MAE    PICP80      IS80   Width80"
     print(header)
     for index, metrics in enumerate(result["test_metrics"]["per_horizon"], start=1):
@@ -193,95 +391,208 @@ def _print_summary(result: dict[str, Any]) -> None:
         f"{overall['picp80']:9.4f} {overall['is80']:9.4f} "
         f"{overall['width80']:9.4f}"
     )
-    persistence = result["persistence_metrics"]["overall"]
+    diagnostics = result["test_output_diagnostics"]
     print(
-        "Persistence overall: "
-        f"CRPS={persistence['crps']:.4f} MAE={persistence['mae']:.4f} "
-        f"PICP80={persistence['picp80']:.4f} IS80={persistence['is80']:.4f} "
-        f"Width80={persistence['width80']:.4f}"
+        f"test output: origins={diagnostics['n_origins']} "
+        f"samples_per_origin={diagnostics['n_samples_per_origin']} "
+        f"max_pmf_mass_error={diagnostics['max_pmf_mass_error']:.3e} "
+        f"finite={diagnostics['all_values_finite']} "
+        f"value_range=[{diagnostics['min_value']:.4f},{diagnostics['max_value']:.4f}]"
     )
     if result["calibration"] is not None:
-        calibrated = result["calibration"]["test_metrics"]["overall"]
-        fitted = result["calibration"]["fitted_map"]
+        calibration = result["calibration"]
+        fitted = calibration["fitted_map"]
+        assessment = calibration["calibrated_assessment_metrics"]["overall"]
+        calibrated_test = calibration["calibrated_test_metrics"]["overall"]
         print(
             f"QAC calibration ({fitted['algorithm_id']}, "
-            f"fit_pits={fitted['n_fit_pits']}) test overall: "
-            f"CRPS={calibrated['crps']:.4f} MAE={calibrated['mae']:.4f} "
-            f"PICP80={calibrated['picp80']:.4f} "
-            f"IS80={calibrated['is80']:.4f}"
+            f"fit_pits={fitted['n_fit_pits']}, "
+            f"fit_origins={calibration['qac_fit_origins']}):"
+        )
+        print(
+            "  Assessment calibrated overall: "
+            f"CRPS={assessment['crps']:.4f} MAE={assessment['mae']:.4f} "
+            f"PICP80={assessment['picp80']:.4f} "
+            f"IS80={assessment['is80']:.4f}"
+        )
+        print(
+            "  Test calibrated overall: "
+            f"CRPS={calibrated_test['crps']:.4f} "
+            f"MAE={calibrated_test['mae']:.4f} "
+            f"PICP80={calibrated_test['picp80']:.4f} "
+            f"IS80={calibrated_test['is80']:.4f}"
         )
 
 
 def _build_config(args: argparse.Namespace) -> Config:
-    training = replace(DEFAULT_CONFIG.training, epochs=args.epochs)
-    sampling = replace(
-        DEFAULT_CONFIG.sampling, samples_per_chain=args.samples
+    """Build a Config from parsed CLI arguments without hidden overrides."""
+    training_cfg = replace(
+        DEFAULT_CONFIG.training,
+        backend=args.train_backend,
+        k=args.k,
+        epochs=args.epochs,
+        batch_size=args.batch_size,
     )
-    data = replace(
-        DEFAULT_CONFIG.data,
-        max_test_origins=args.test_origins,
-        max_validation_origins=args.validation_origins,
-    )
+    sampling_cfg = DEFAULT_CONFIG.sampling
+    if args.sa_prediction_calls is not None:
+        sampling_cfg = replace(
+            sampling_cfg,
+            sa=replace(
+                sampling_cfg.sa, calls_per_origin=int(args.sa_prediction_calls)
+            ),
+        )
+    sampling_cfg = replace(sampling_cfg, backend=args.predict_backend)
     if args.seed is not None:
-        # Explicit --seed overrides all three stochastic configuration seeds;
-        # omitting it preserves each component's own default seed.
-        training = replace(training, seed=int(args.seed))
-        sampling = replace(sampling, seed=int(args.seed))
-        data = replace(data, seed=int(args.seed))
+        training_cfg = replace(training_cfg, seed=int(args.seed))
+        sampling_cfg = replace(sampling_cfg, seed=int(args.seed))
     return replace(
         DEFAULT_CONFIG,
-        training=training,
-        sampling=sampling,
-        data=data,
+        gpu=args.gpu,
+        training=training_cfg,
+        sampling=sampling_cfg,
     )
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build the command-line parser with explicit paths and limits."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--jobs-csv",
+        default=str(DEFAULT_JOBS_CSV),
+        help="Local raw job_info_df.csv path",
+    )
+    parser.add_argument(
+        "--calendar-csv",
+        default=str(DEFAULT_CALENDAR_CSV),
+        help="Local china_2024_calendar.csv path",
+    )
+    parser.add_argument(
+        "--node-info-csv",
+        default=None,
+        help="Optional local node_info_df.csv path (validated, not used in formulas)",
+    )
+    parser.add_argument(
+        "--gpu",
+        choices=list(GPU_ORDER),
+        default=DEFAULT_CONFIG.gpu,
+        help="Canonical GPU stream to train and forecast",
+    )
+    parser.add_argument(
+        "--train-backend",
+        choices=("gibbs", "sa"),
+        default=DEFAULT_CONFIG.training.backend,
+        help="Training negative-phase backend",
+    )
+    parser.add_argument(
+        "--predict-backend",
+        choices=("gibbs", "sa"),
+        default=DEFAULT_CONFIG.sampling.backend,
+        help="Prediction sampling backend",
+    )
+    parser.add_argument(
+        "--epochs",
+        type=int,
+        default=DEFAULT_CONFIG.training.epochs,
+        help="Training epochs (default: frozen 10)",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=DEFAULT_CONFIG.training.batch_size,
+        help="Training batch size (default: frozen 32)",
+    )
+    parser.add_argument(
+        "--k",
+        type=int,
+        default=DEFAULT_CONFIG.training.k,
+        help="Gibbs CD-k transitions (default: frozen 5)",
+    )
     parser.add_argument(
         "--seed",
         type=int,
         default=None,
-        help=(
-            "override the data, training and sampling seeds with one value; "
-            "omit to keep each configuration default"
-        ),
-    )
-    parser.add_argument("--epochs", type=int, default=DEFAULT_CONFIG.training.epochs)
-    parser.add_argument(
-        "--samples",
-        type=int,
-        default=DEFAULT_CONFIG.sampling.samples_per_chain,
-        help="Gibbs samples retained per chain",
+        help="Override training and sampling inference seeds together; omit for defaults",
     )
     parser.add_argument(
-        "--test-origins",
+        "--max-updates",
         type=int,
-        default=DEFAULT_CONFIG.data.max_test_origins,
+        default=None,
+        help="Explicit positive cap on total training updates for bounded validation",
     )
     parser.add_argument(
-        "--validation-origins",
+        "--max-train-origins",
         type=int,
-        default=DEFAULT_CONFIG.data.max_validation_origins,
+        default=None,
+        help="Explicit cap on train origins used for updates (scaler/codec still fit full Train)",
+    )
+    parser.add_argument(
+        "--max-validation-origins",
+        type=int,
+        default=None,
+        help="Explicit cap on Validation origins",
+    )
+    parser.add_argument(
+        "--max-qac-fit-origins",
+        type=int,
+        default=None,
+        help="Explicit cap on QAC Fit origins",
+    )
+    parser.add_argument(
+        "--max-assessment-origins",
+        type=int,
+        default=None,
+        help="Explicit cap on Assessment origins",
+    )
+    parser.add_argument(
+        "--max-test-origins",
+        type=int,
+        default=None,
+        help="Explicit cap on Test origins",
+    )
+    parser.add_argument(
+        "--sa-prediction-calls",
+        type=int,
+        default=None,
+        help="Explicit SA prediction calls per origin override (default: frozen 64)",
     )
     parser.add_argument(
         "--calibrate",
         action="store_true",
-        help="fit QAC on validation origins and report calibrated test scores",
+        help="Fit QAC on qac_fit origins and report calibrated assessment/test metrics",
     )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point; returns 0 on success and 2 on input/domain errors."""
     args = build_parser().parse_args(argv)
-    if args.epochs < 1 or args.samples < 1 or args.test_origins < 1:
-        raise SystemExit("epochs, samples and test-origins must be positive")
-    if args.validation_origins < 1:
-        raise SystemExit("validation-origins must be positive")
-    if args.seed is not None and args.seed < 0:
-        raise SystemExit("seed must be non-negative")
-    cfg = _build_config(args)
-    run_demo(cfg, calibrate=bool(args.calibrate))
+    try:
+        cfg = _build_config(args)
+        run_demo(
+            cfg,
+            jobs_csv=args.jobs_csv,
+            calendar_csv=args.calendar_csv,
+            node_info_csv=args.node_info_csv,
+            max_updates=args.max_updates,
+            train_limit=args.max_train_origins,
+            validation_limit=args.max_validation_origins,
+            qac_fit_limit=args.max_qac_fit_origins,
+            assessment_limit=args.max_assessment_origins,
+            test_limit=args.max_test_origins,
+            calibrate=bool(args.calibrate),
+            verbose=True,
+        )
+    except (
+        DataError,
+        TrainingError,
+        sampling.SamplingError,
+        ForecastError,
+        CalibrationError,
+        MetricError,
+        ValueError,
+    ) as exc:
+        print(f"[ERROR] {exc}")
+        return 2
     return 0
 
 

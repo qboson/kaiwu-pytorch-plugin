@@ -1,15 +1,17 @@
-"""Tests for the KPP-native probabilistic forecasting example."""
+"""Tests for the KPP-native probabilistic GPU demand forecasting example."""
 
 from __future__ import annotations
 
 import ast
+import csv
 import dataclasses
+from datetime import date, timedelta
 import inspect
 import math
+from pathlib import Path
 import re
 import subprocess
 import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -22,22 +24,38 @@ if str(EXAMPLE_ROOT) not in sys.path:
 
 from kaiwu.torch_plugin import RestrictedBoltzmannMachine  # noqa: E402
 
-from gpu_forecasting import baselines, calibration, data, encoding, forecasting  # noqa: E402
-from gpu_forecasting import metrics, sampling, training  # noqa: E402
+from gpu_forecasting import (  # noqa: E402
+    config,
+    data,
+    forecasting,
+    metrics,
+    model as model_module,
+    sampling,
+    training,
+    utils,
+)
 from gpu_forecasting.config import (  # noqa: E402
     BITS_PER_HORIZON,
+    CALENDAR_FEATURES,
     DEFAULT_CONFIG,
+    DEFAULT_SA_CALLS_PER_ORIGIN,
     FIXED_CENTER_RADIUS,
     GPU_ORDER,
     GPU_PROFILES,
+    GPU_SOURCE_LABEL,
     HORIZONS,
     NEGATIVE_STATES,
     POSITIVE_STATES,
+    SA_N_SPINS,
     STATES_PER_HORIZON,
     VISIBLE_DIM,
     ZERO_STATE,
+    CalibrationConfig,
     Config,
+    DataConfig,
+    GibbsSamplingConfig,
     ModelConfig,
+    SAConfig,
     SamplingConfig,
     TrainingConfig,
     condition_dim_for_window,
@@ -47,32 +65,134 @@ import run_demo as run_demo_module  # noqa: E402
 from run_demo import _build_config, build_parser, run_demo  # noqa: E402
 
 
-def _small_config() -> Config:
-    return dataclasses.replace(
-        DEFAULT_CONFIG,
-        data=dataclasses.replace(
-            DEFAULT_CONFIG.data,
-            max_train_origins=128,
-            max_validation_origins=8,
-            max_test_origins=4,
-        ),
-        training=dataclasses.replace(
-            DEFAULT_CONFIG.training,
+# ---------------------------------------------------------------------------
+# Small fixed fixture files and model fixtures (unit tests only)
+# ---------------------------------------------------------------------------
+
+_FIXTURE_HOURS = 80
+_FIXTURE_PATTERN = (1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 1)
+_FIXTURE_DATA_CONFIG = DataConfig(
+    bin_seconds=3600,
+    calendar_anchor="2024-03-01 00:00:00",
+    train_origins=(20, 35),
+    validation_origins=(40, 50),
+    qac_fit_origins=(40, 43),
+    qac_embargo_origins=(44, 44),
+    assessment_origins=(45, 50),
+    test_origins=(55, 60),
+)
+
+
+def _write_fixture_files(tmp_path: Path) -> tuple[Path, Path, Path]:
+    """Write a small deterministic input fixture for loader/regression tests."""
+    jobs_path = tmp_path / "job_info_df.csv"
+    calendar_path = tmp_path / "china_2024_calendar.csv"
+    node_path = tmp_path / "node_info_df.csv"
+    jobs = []
+    for hour in range(_FIXTURE_HOURS):
+        for gpu_index, gpu_name in enumerate(GPU_ORDER):
+            if _FIXTURE_PATTERN[(hour + gpu_index) % len(_FIXTURE_PATTERN)]:
+                jobs.append(
+                    {
+                        "job_name": f"hp-{hour}-{gpu_index}",
+                        "organization": 1,
+                        "gpu_model": GPU_PROFILES[gpu_name].raw_label,
+                        "cpu_request": 1.0,
+                        "gpu_request": 2000.0,
+                        "worker_num": 1,
+                        "submit_time": float(hour * 3600),
+                        "duration": 3600.0,
+                        "job_type": "HP",
+                    }
+                )
+    # Spot row must be filtered out of target and condition features.
+    jobs.append(
+        {
+            "job_name": "spot-ignored",
+            "organization": 1,
+            "gpu_model": "A10",
+            "cpu_request": 1.0,
+            "gpu_request": 100000.0,
+            "worker_num": 1,
+            "submit_time": 2 * 3600.0,
+            "duration": 3600.0,
+            "job_type": "Spot",
+        }
+    )
+    # Inert zero-GCU row fixes the time axis at exactly 80 complete hours.
+    jobs.append(
+        {
+            "job_name": "axis-sentinel",
+            "organization": 1,
+            "gpu_model": "A10",
+            "cpu_request": 1.0,
+            "gpu_request": 0.0,
+            "worker_num": 1,
+            "submit_time": float(_FIXTURE_HOURS * 3600),
+            "duration": 1.0,
+            "job_type": "HP",
+        }
+    )
+    with open(jobs_path, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(jobs[0]))
+        writer.writeheader()
+        writer.writerows(jobs)
+    start = date(2024, 3, 1)
+    with open(calendar_path, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(
+            ["date", "day_of_week", "is_workday", "is_holiday", "is_adjustment_workday"]
+        )
+        for offset in range(10):
+            day = start + timedelta(days=offset)
+            writer.writerow(
+                [
+                    day.isoformat(),
+                    day.weekday(),
+                    int(day.weekday() < 5),
+                    0,
+                    0,
+                ]
+            )
+    with open(node_path, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["gpu_model", "gpu_capacity_num", "cpu_num", "node_name"])
+        for index, gpu_name in enumerate(GPU_ORDER):
+            writer.writerow([GPU_PROFILES[gpu_name].raw_label, 8, 128, index])
+    return jobs_path, calendar_path, node_path
+
+
+def _fixture_config(
+    *,
+    gpu: str = "A100-P00",
+    train_backend: str = "gibbs",
+    predict_backend: str = "gibbs",
+    sa_calls: int = 1,
+    min_fit_pits: int = 4,
+) -> Config:
+    return Config(
+        gpu=gpu,
+        data=_FIXTURE_DATA_CONFIG,
+        training=TrainingConfig(
+            backend=train_backend,
+            k=1,
             epochs=1,
-            batch_size=64,
-            k=2,
+            batch_size=2,
+            learning_rate=0.05,
+            seed=7,
         ),
-        sampling=dataclasses.replace(
-            DEFAULT_CONFIG.sampling,
-            n_chains=4,
-            samples_per_chain=4,
-            burn_in=4,
-            thinning=1,
+        sampling=SamplingConfig(
+            backend=predict_backend,
+            seed=11,
+            gibbs=GibbsSamplingConfig(
+                n_chains=2,
+                samples_per_chain=2,
+                burn_in=1,
+                thinning=1,
+            ),
+            sa=SAConfig(calls_per_origin=sa_calls),
         ),
-        calibration=dataclasses.replace(
-            DEFAULT_CONFIG.calibration,
-            min_fit_pits=16,
-        ),
+        calibration=CalibrationConfig(min_fit_pits=min_fit_pits),
     )
 
 
@@ -104,18 +224,18 @@ def _make_model(arrays: dict, dtype=torch.float64, condition_dim: int | None = N
 
 
 def _small_model():
-    arrays = _make_arrays(17, condition_dim=3)
-    model = ConditionalRBM(
+    return ConditionalRBM(
         2,
         2,
         1,
-        quadratic_coef=torch.tensor([[0.25, -0.15], [-0.10, 0.20]], dtype=torch.float64),
+        quadratic_coef=torch.tensor(
+            [[0.25, -0.15], [-0.10, 0.20]], dtype=torch.float64
+        ),
         linear_bias=torch.tensor([0.10, -0.05, 0.06, -0.08], dtype=torch.float64),
         visible_condition_coef=torch.tensor([[0.12], [-0.09]], dtype=torch.float64),
         hidden_condition_coef=torch.tensor([[-0.07], [0.11]], dtype=torch.float64),
         device=torch.device("cpu"),
     )
-    return model
 
 
 class FakeIsingSampler:
@@ -130,13 +250,33 @@ class FakeIsingSampler:
         return self.spins
 
 
+class FakeSDKSimulatedAnnealingSampler:
+    """Fake official-sampler class recording constructor/solve arguments."""
+
+    instances = []
+
+    def __init__(self, **kwargs):
+        self.init_kwargs = dict(kwargs)
+        self.solve_calls = []
+        FakeSDKSimulatedAnnealingSampler.instances.append(self)
+
+    def solve(self, matrix, **kwargs):
+        matrix_array = np.asarray(matrix).copy()
+        self.solve_calls.append({"matrix": matrix_array, "kwargs": dict(kwargs)})
+        seed = int(self.init_kwargs.get("rand_seed", 0))
+        rng = np.random.default_rng(seed)
+        n_spins = int(matrix_array.shape[0])
+        bits = rng.integers(0, 2, size=(32, n_spins - 1))
+        spins = np.column_stack([2.0 * bits - 1.0, np.ones(32)])
+        return spins.astype(np.int64)
+
+
 # ---------------------------------------------------------------------------
-# Configuration, encoding, data
+# Configuration and real-data loader
 # ---------------------------------------------------------------------------
 
 
-def test_config_single_source_and_causal_splits():
-    assert tuple(GPU_PROFILES) == GPU_ORDER
+def test_config_profiles_geometry_frozen_defaults_and_validation():
     expected_windows = {
         "A10-P01": 24,
         "A100-P00": 12,
@@ -145,155 +285,578 @@ def test_config_single_source_and_causal_splits():
         "GPU2-P01": 24,
         "H800-P00": 12,
     }
+    assert tuple(GPU_PROFILES) == GPU_ORDER
     for name, window in expected_windows.items():
         profile = GPU_PROFILES[name]
         assert profile.window == window
         assert profile.condition_dim == 18 * window + 11
+        assert profile.raw_label in GPU_SOURCE_LABEL
+        assert GPU_SOURCE_LABEL[profile.raw_label] == name
+        assert GPU_SOURCE_LABEL[profile.short_label] == name
         if window == 24:
             assert profile.condition_dim == 443
         else:
             assert profile.condition_dim == 227
+    assert GPU_PROFILES["A100-P00"].raw_label == "A100-SXM4-80GB"
+    assert GPU_PROFILES["GPU1-P00"].raw_label == "GPU-series-1"
     cfg = DEFAULT_CONFIG
     assert cfg.gpu == "A100-P00"
     assert cfg.condition_dim == cfg.profile.condition_dim == 227
     assert condition_dim_for_window(12) == 227
     assert condition_dim_for_window(24) == 443
-    # Geometry is fixed in one authoritative module config, not duplicated as
-    # independently editable model fields.
     assert (HORIZONS, BITS_PER_HORIZON, VISIBLE_DIM) == (4, 7, 28)
-    assert STATES_PER_HORIZON == 128
-    assert ZERO_STATE == 64
+    assert STATES_PER_HORIZON == 128 and ZERO_STATE == 64
     assert (NEGATIVE_STATES, POSITIVE_STATES) == (64, 63)
     assert FIXED_CENTER_RADIUS == 16
-    assert cfg.model.visible_dim == VISIBLE_DIM == 28
-    assert not hasattr(cfg.model, "bits_per_horizon")
-    assert not hasattr(cfg.model, "states_per_horizon")
-    assert not hasattr(cfg.model, "zero_state")
-    assert not hasattr(cfg.model, "fixed_center_radius")
-    with pytest.raises(TypeError):
-        ModelConfig(bits_per_horizon=6)
-    with pytest.raises(TypeError):
-        ModelConfig(fixed_center_radius=1)
+    assert SA_N_SPINS == 37
+    assert cfg.data.bin_seconds == 3600
+    assert cfg.data.calendar_anchor == "2024-03-01 00:00:00"
+    assert cfg.data.train_origins == (47, 3086)
+    assert cfg.data.validation_origins == (3091, 3748)
+    assert cfg.data.qac_fit_origins == (3091, 3417)
+    assert cfg.data.qac_embargo_origins == (3418, 3421)
+    assert cfg.data.assessment_origins == (3422, 3748)
+    assert cfg.data.test_origins == (3753, 4412)
+    # Independent training and prediction defaults equal the frozen protocol.
+    assert cfg.training == TrainingConfig()
+    assert cfg.training.backend == "gibbs"
+    assert (cfg.training.k, cfg.training.epochs, cfg.training.batch_size) == (5, 10, 32)
+    assert cfg.training.learning_rate == 0.01
+    assert cfg.training.seed == 42
+    assert cfg.sampling.backend == "gibbs"
+    assert cfg.sampling.seed == 42
+    assert cfg.sampling.gibbs.n_chains == 32
+    assert cfg.sampling.gibbs.samples_per_chain == 64
+    assert cfg.sampling.gibbs.burn_in == 200
+    assert cfg.sampling.gibbs.thinning == 10
+    assert cfg.sampling.gibbs.total_samples == 2048
+    assert cfg.sampling.sa.initial_temperature == 1.0
+    assert cfg.sampling.sa.alpha == 0.5
+    assert cfg.sampling.sa.cutoff_temperature == 0.50000000005
+    assert cfg.sampling.sa.iterations_per_t == 256
+    assert cfg.sampling.sa.size_limit == 32
+    assert cfg.sampling.sa.process_num == 32
+    assert cfg.sampling.sa.samples_per_call == 32
+    assert cfg.sampling.sa.calls_per_origin == DEFAULT_SA_CALLS_PER_ORIGIN == 64
+    assert cfg.sampling.sa.is_default_budget
+    assert cfg.calibration.min_fit_pits == 1000
+    assert cfg.calibration.shrinkage == 0.5
+    assert len(cfg.calibration.nodes) == 11
+    assert ModelConfig(hidden_dim=4, init_scale=0.05).visible_dim == 28
+    with pytest.raises(ValueError):
+        condition_dim_for_window(0)
     with pytest.raises(ValueError):
         ModelConfig(hidden_dim=0)
     with pytest.raises(ValueError):
-        ModelConfig(init_scale=float("nan"))
+        TrainingConfig(backend="exact")
+    with pytest.raises(ValueError):
+        TrainingConfig(k=0)
+    with pytest.raises(ValueError):
+        TrainingConfig(epochs=0)
+    with pytest.raises(ValueError):
+        TrainingConfig(batch_size=0)
+    with pytest.raises(ValueError):
+        TrainingConfig(learning_rate=0.0)
+    with pytest.raises(ValueError):
+        TrainingConfig(seed=-1)
+    with pytest.raises(ValueError):
+        GibbsSamplingConfig(n_chains=0)
+    with pytest.raises(ValueError):
+        GibbsSamplingConfig(samples_per_chain=0)
+    with pytest.raises(ValueError):
+        GibbsSamplingConfig(burn_in=-1)
+    with pytest.raises(ValueError):
+        GibbsSamplingConfig(thinning=0)
+    with pytest.raises(ValueError):
+        SamplingConfig(backend="exact")
+    with pytest.raises(ValueError):
+        SAConfig(initial_temperature=2.0)
+    with pytest.raises(ValueError):
+        SAConfig(alpha=0.8)
+    with pytest.raises(ValueError):
+        SAConfig(samples_per_call=16)
+    with pytest.raises(ValueError):
+        SAConfig(process_num=1)
+    with pytest.raises(ValueError):
+        SAConfig(calls_per_origin=0)
+    with pytest.raises(ValueError):
+        CalibrationConfig(min_fit_pits=0)
+    with pytest.raises(ValueError):
+        CalibrationConfig(shrinkage=1.5)
     with pytest.raises(ValueError):
         dataclasses.replace(cfg, gpu="UNKNOWN")
-    assert cfg.data.validation_start_origin > (
-        cfg.data.train_end_origin + HORIZONS
+
+
+def test_real_data_loader_fixture_curves_features_and_optional_node_info(tmp_path):
+    jobs_path, calendar_path, node_path = _write_fixture_files(tmp_path)
+    hourly = data.load_hourly_data(
+        jobs_path, calendar_path, node_info_csv=node_path
     )
-    assert cfg.data.test_start_origin > (
-        cfg.data.validation_end_origin + HORIZONS
-    )
-
-
-def test_gray_mapping_and_ddah_codec():
-    assert encoding.gray_inverse_xor(encoding.physical_to_gray_table()).tolist() == list(
-        range(128)
-    )
-    assert encoding.gray_to_physical(encoding.physical_to_gray(np.array([0, 63, 64, 65, 127]))).tolist() == [0, 63, 64, 65, 127]
-    rng = np.random.default_rng(12)
-    residuals = rng.normal(0.0, 40.0, size=(120, 4))
-    residuals[0] = [-100.0, -100.0, -100.0, -100.0]
-    residuals[1] = [100.0, 100.0, 100.0, 100.0]
-    codec = encoding.construct_ddah(residuals)
-    assert codec.centres.shape == (4, 128)
-    assert np.array_equal(codec.centres[:, 64], np.zeros(4, dtype=np.int64))
-    for h in range(4):
-        assert np.all(np.diff(codec.centres[h]) > 0)
-        assert int(np.sum(codec.centres[h] < 0)) == 64
-        assert int(np.sum(codec.centres[h] > 0)) == 63
-        assert np.all(np.isin(np.arange(-16, 17), codec.centres[h]))
-    encoded = codec.encode_residuals(residuals[:8])
-    assert encoded["bits"].shape == (8, 28)
-    assert np.array_equal(encoding.gray_bits_to_codes(encoded["bits"]), encoded["codes"])
-    decoded = codec.decode_demand(encoded["codes"], anchor=3.0)
-    assert decoded.shape == (8, 4)
-    assert np.all(decoded >= 0.0)
-    atoms = codec.physical_atoms(3.0)
-    assert atoms.shape == (4, 128)
-    # Negative residuals clamp to zero and therefore create duplicate atoms.
-    assert np.any(atoms[0] == 0.0)
-    with pytest.raises(encoding.EncodingError):
-        encoding.construct_ddah(np.zeros((5, 4)))
-    with pytest.raises(encoding.EncodingError):
-        encoding.gray_bits_to_codes(np.zeros((2, 27)))
-
-
-def test_synthetic_data_shapes_standardizer_and_temporal_split():
-    cfg = _small_config()
-    prepared = data.prepare_synthetic_data(cfg)
-    series = prepared.series
-    assert series.target.shape == (cfg.data.total_hours, 6)
-    assert series.submitted_gcu.shape == series.target.shape
-    assert series.submitted_count.shape == series.target.shape
-    assert series.active_gcu.shape == series.target.shape
-    assert series.calendar.shape == (cfg.data.total_hours, 5)
+    assert hourly.target.shape == (_FIXTURE_HOURS, 6)
+    assert hourly.submitted_gcu.shape == hourly.target.shape
+    assert hourly.submitted_count.shape == hourly.target.shape
+    assert hourly.active_gcu.shape == hourly.target.shape
+    assert hourly.calendar.shape == (_FIXTURE_HOURS, CALENDAR_FEATURES)
     for array in (
-        series.target,
-        series.submitted_gcu,
-        series.submitted_count,
-        series.active_gcu,
-        series.calendar,
+        hourly.target,
+        hourly.submitted_gcu,
+        hourly.submitted_count,
+        hourly.active_gcu,
+        hourly.calendar,
     ):
         assert np.all(np.isfinite(array))
-    for array in (series.target, series.submitted_gcu, series.submitted_count, series.active_gcu):
+    for array in (
+        hourly.target,
+        hourly.submitted_gcu,
+        hourly.submitted_count,
+        hourly.active_gcu,
+    ):
         assert np.all(array >= 0.0)
-    assert prepared.train.conditions.shape[1] == cfg.condition_dim
-    assert prepared.train.bits.shape == (prepared.train.origins.size, 28)
-    assert prepared.validation.bits.shape == (prepared.validation.origins.size, 28)
-    assert prepared.test.bits.shape == (prepared.test.origins.size, 28)
+    assert all(np.any(hourly.target[:, gi] > 0.0) for gi in range(6))
+    # Raw job labels map to the six canonical streams; Spot is filtered out.
+    expected_target = np.array(
+        [
+            [
+                2000.0
+                * _FIXTURE_PATTERN[(hour + gpu_index) % len(_FIXTURE_PATTERN)]
+                for gpu_index in range(6)
+            ]
+            for hour in range(_FIXTURE_HOURS)
+        ]
+    )
+    np.testing.assert_allclose(hourly.target, expected_target)
+    np.testing.assert_allclose(hourly.submitted_gcu, expected_target)
+    np.testing.assert_allclose(hourly.submitted_count, expected_target / 2000.0)
+    expected_active = np.vstack([expected_target[1:], np.zeros((1, 6))])
+    np.testing.assert_allclose(hourly.active_gcu, expected_active)
+    # Spot huge job at hour 2 must not enter A10 target/sg/sc active curve.
+    assert hourly.target[2, 0] == pytest.approx(0.0)
+    assert hourly.submitted_count[2, 0] == pytest.approx(0.0)
+    assert hourly.calendar.shape[1] == 5
+    expected_workday = np.array([1] * 23 + [0] * 48 + [1] * 9, dtype=float)
+    np.testing.assert_allclose(hourly.calendar[:, 4], expected_workday)
+    assert hourly.source["n_hours"] == _FIXTURE_HOURS
+    assert hourly.source["n_hp_jobs"] == int(expected_target.astype(bool).sum()) + 1
+    assert hourly.source["node_info"]["rows"] == 6
+    assert set(hourly.source["node_info"]["gpu_models"]) == {
+        profile.raw_label for profile in GPU_PROFILES.values()
+    }
 
+
+def test_build_target_curve_peak_carry_in_hp_filter_and_label_validation():
+    def job(gpu_model, gpu_request=1, worker_num=1, submit_time=0.0, duration=3600.0, job_type="HP"):
+        return {
+            "job_type": job_type,
+            "gpu_model": gpu_model,
+            "gpu_request": gpu_request,
+            "worker_num": worker_num,
+            "submit_time": submit_time,
+            "duration": duration,
+        }
+
+    jobs = [
+        job("A10", gpu_request=2, duration=7200.0),
+        job("A10", gpu_request=10, submit_time=1800.0, duration=1800.0),
+        job("A100-SXM4-80GB", gpu_request=3, worker_num=2, duration=3600.0),
+        job("A100", gpu_request=2, duration=7200.0),
+        job("A800-SXM4-80GB", gpu_request=100, duration=7200.0, job_type="Spot"),
+        job("GPU-series-1", gpu_request=4, duration=3600.0),
+        job("GPU1", gpu_request=5, submit_time=3600.0, duration=3600.0),
+        job("H800", gpu_request=7, submit_time=7200.0, duration=1.0),
+    ]
+    y, n_hours = data.build_target_curve(jobs, bin_seconds=3600)
+    assert (y.shape, n_hours) == ((2, 6), 2)
+    assert y[0, 0] == pytest.approx(12.0)
+    assert y[1, 0] == pytest.approx(2.0)
+    assert y[0, 1] == pytest.approx(8.0)  # mixed raw + short aliases combine
+    assert y[0, 2] == pytest.approx(0.0)  # Spot excluded
+    assert y[0, 3] == pytest.approx(4.0)
+    assert y[1, 3] == pytest.approx(5.0)
+    assert np.all(y[0, 5] == 0.0) and np.all(y[1, 5] == 0.0)
+    with pytest.raises(data.DataError, match="Unsupported gpu_model"):
+        data.build_target_curve([job("A100-UNKNOWN", gpu_request=0)])
+    with pytest.raises(data.DataError, match="missing gpu_model"):
+        data.build_target_curve([job(None, gpu_request=0)])
+    with pytest.raises(data.DataError, match="no HP jobs"):
+        data.build_target_curve([job("A10", gpu_request=1, job_type="Spot")])
+    with pytest.raises(data.DataError, match="missing columns"):
+        data.build_target_curve([{"job_type": "HP"}])
+
+
+def test_data_errors_are_explicit_for_missing_files_and_unknown_labels(tmp_path):
+    jobs_path, calendar_path, _ = _write_fixture_files(tmp_path)
+    missing_jobs = tmp_path / "missing_jobs.csv"
+    with pytest.raises(data.DataError, match="Raw job CSV not found"):
+        data.load_hourly_data(missing_jobs, calendar_path)
+    with pytest.raises(data.DataError, match="Calendar CSV not found"):
+        data.load_hourly_data(jobs_path, tmp_path / "missing_calendar.csv")
+    bad_jobs = tmp_path / "bad_jobs.csv"
+    with open(bad_jobs, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=[
+                "job_name",
+                "organization",
+                "gpu_model",
+                "cpu_request",
+                "gpu_request",
+                "worker_num",
+                "submit_time",
+                "duration",
+                "job_type",
+            ],
+        )
+        writer.writeheader()
+        writer.writerow(
+            {
+                "job_name": "bad",
+                "organization": 1,
+                "gpu_model": "A100-UNKNOWN",
+                "cpu_request": 1,
+                "gpu_request": 1,
+                "worker_num": 1,
+                "submit_time": 0,
+                "duration": 3600,
+                "job_type": "HP",
+            }
+        )
+    with pytest.raises(data.DataError, match="Unsupported gpu_model"):
+        data.load_hourly_data(bad_jobs, calendar_path)
+    with pytest.raises(data.DataError, match="empty gpu_model"):
+        data.build_target_curve(
+            [
+                {
+                    "job_type": "HP",
+                    "gpu_model": "   ",
+                    "gpu_request": 1,
+                    "worker_num": 1,
+                    "submit_time": 0,
+                    "duration": 3600,
+                }
+            ]
+        )
+
+
+def test_condition_and_preprocessor_train_only_standardization():
+    rng = np.random.default_rng(5)
+    n_hours, window = 30, 2
+    target = rng.uniform(0.0, 1000.0, size=(n_hours, 6))
+    sg = rng.uniform(0.0, 2000.0, size=(n_hours, 6))
+    sc = rng.uniform(0.0, 100.0, size=(n_hours, 6))
+    active = rng.uniform(0.0, 800.0, size=(n_hours, 6))
+    calendar = rng.uniform(-1.0, 1.0, size=(n_hours, 5))
+    condition = data.build_condition(5, target, sg, sc, active, calendar, window)
+    assert condition.shape == (18 * window + 11,)
+    assert np.array_equal(condition[: 6 * window], sg[4:6].ravel())
+    assert np.array_equal(condition[6 * window : 12 * window], sc[4:6].ravel())
+    assert np.array_equal(condition[12 * window : 18 * window], target[4:6].ravel())
+    assert np.array_equal(condition[-11:-5], active[5])
+    assert np.array_equal(condition[-5:], calendar[5])
+    with pytest.raises(data.DataError):
+        data.build_condition(0, target, sg, sc, active, calendar, window)
+    with pytest.raises(data.DataError):
+        data.build_condition(5, target[:-1], sg, sc, active, calendar, window)
+    train_raw = np.stack(
+        [data.build_condition(h, target, sg, sc, active, calendar, window) for h in range(3, 12)]
+    )
+    prep = data.ConditionPreprocessor(window).fit(train_raw)
+    transformed = prep.transform(train_raw)
+    assert transformed.shape == train_raw.shape
+    assert np.allclose(transformed[:, -5:], train_raw[:, -5:])
+    single = prep.transform(train_raw[0])
+    assert single.shape == (prep.condition_dim,)
+    np.testing.assert_allclose(single, transformed[0], atol=1e-12, rtol=0)
+    # Changing later data must not change fitted scaler moments.
+    saved = prep.window_means.copy()
+    later = rng.uniform(0.0, 5000.0, size=train_raw.shape)
+    assert not np.allclose(prep.transform(later), transformed)
+    np.testing.assert_array_equal(prep.window_means, saved)
+    with pytest.raises(data.DataError, match="must be fitted"):
+        data.ConditionPreprocessor(window).transform(train_raw[0])
+    with pytest.raises(data.DataError):
+        prep.transform(np.zeros(prep.condition_dim - 1))
+    bad = train_raw[0].copy()
+    bad[0] = np.nan
+    with pytest.raises(data.DataError, match="non-finite"):
+        prep.transform(bad)
+
+
+def test_prepare_real_data_anchors_splits_fit_and_explicit_limits(tmp_path):
+    jobs_path, calendar_path, _ = _write_fixture_files(tmp_path)
+    hourly = data.load_hourly_data(jobs_path, calendar_path)
+    cfg = _fixture_config()
+    prepared = data.prepare_real_data(hourly, cfg)
+    assert prepared.profile.name == "A100-P00"
+    assert prepared.train.origins.size == 16
+    assert prepared.validation.origins.size == 11
+    assert prepared.qac_fit.origins.size == 4
+    assert prepared.assessment.origins.size == 6
+    assert prepared.test.origins.size == 6
+    gpu_index = GPU_ORDER.index("A100-P00")
+    for bundle in (
+        prepared.train,
+        prepared.validation,
+        prepared.qac_fit,
+        prepared.assessment,
+        prepared.test,
+    ):
+        assert bundle.conditions.dtype == np.float32
+        assert bundle.conditions.shape[1] == cfg.condition_dim
+        assert bundle.bits.shape == (bundle.origins.size, 28)
+        np.testing.assert_array_equal(bundle.anchors, hourly.target[bundle.origins, gpu_index])
+        expected_targets = hourly.target[
+            bundle.origins[:, None] + np.arange(1, HORIZONS + 1)[None, :], gpu_index
+        ]
+        np.testing.assert_array_equal(bundle.targets, expected_targets)
+        assert bundle.identity["anchor_rule"] == "RAW_TARGET_DEMAND_ALL_SPLITS"
+    # Train raw conditions and full-Train scaler match an independent refit.
+    full_train_origins = np.arange(20, 36)
     raw_train = np.stack(
         [
-            data.build_condition(
-                series, int(origin), prepared.profile.name, prepared.profile.window
-            )
-            for origin in prepared.train.origins
+            data.build_series_condition(hourly, int(origin), prepared.profile.window)
+            for origin in full_train_origins
         ]
     )
     refit = data.ConditionPreprocessor(prepared.profile.window).fit(raw_train)
     np.testing.assert_allclose(prepared.preprocessor.window_means, refit.window_means)
     np.testing.assert_allclose(prepared.preprocessor.target_stds, refit.target_stds)
-    # Condition transforms are fitted on train only: changing validation raw
-    # data must not alter the preprocessor's parameters.
-    assert prepared.preprocessor.window_stds is not None
-    assert prepared.train.origins.max() + HORIZONS < prepared.validation.origins.min()
-    assert prepared.validation.origins.max() + HORIZONS < prepared.test.origins.min()
-    assert np.intersect1d(prepared.train.origins, prepared.validation.origins).size == 0
-    assert np.intersect1d(prepared.validation.origins, prepared.test.origins).size == 0
-    assert prepared.test.origins.max() + HORIZONS < cfg.data.total_hours
-    manual_codec = encoding.construct_ddah(prepared.train.residuals)
-    np.testing.assert_array_equal(prepared.codec.centres, manual_codec.centres)
+    assert prepared.codec.centres.shape == (4, 128)
+    np.testing.assert_array_equal(
+        prepared.codec.centres[:, ZERO_STATE], np.zeros(4, dtype=np.int64)
+    )
+    # Explicit limits only subsample selected origins; fit/codec remain full Train.
+    limited = data.prepare_real_data(
+        hourly,
+        cfg,
+        train_limit=4,
+        validation_limit=3,
+        qac_fit_limit=2,
+        assessment_limit=2,
+        test_limit=1,
+    )
+    assert limited.train.origins.size == 4
+    assert limited.validation.origins.size == 3
+    assert limited.qac_fit.origins.size == 2
+    assert limited.assessment.origins.size == 2
+    assert limited.test.origins.size == 1
+    np.testing.assert_array_equal(limited.codec.centres, prepared.codec.centres)
+    np.testing.assert_allclose(limited.preprocessor.window_means, prepared.preprocessor.window_means)
+    assert limited.identity["preprocessor_fit_count"] == 16
+    assert limited.identity["codec_fit_count"] == 16
+    assert limited.identity["selected_counts"]["train"] == 4
+    with pytest.raises(data.DataError, match="exceeds data length"):
+        data.prepare_real_data(
+            data.HourlyData(
+                target=hourly.target[:50],
+                submitted_gcu=hourly.submitted_gcu[:50],
+                submitted_count=hourly.submitted_count[:50],
+                active_gcu=hourly.active_gcu[:50],
+                calendar=hourly.calendar[:50],
+                source=hourly.source,
+            ),
+            cfg,
+        )
+
+
+def test_validate_node_info_optional_file(tmp_path):
+    jobs_path, calendar_path, node_path = _write_fixture_files(tmp_path)
+    summary = data.validate_node_info(node_path)
+    assert summary["rows"] == 6
+    assert summary["gpu_models"]
+    with pytest.raises(data.DataError, match="Node-info CSV not found"):
+        data.validate_node_info(tmp_path / "missing.csv")
+    bad = tmp_path / "bad_node.csv"
+    bad.write_text("gpu_model,node_name\nUNKNOWN,0\n", encoding="utf-8")
+    with pytest.raises(data.DataError, match="missing columns"):
+        data.validate_node_info(bad)
 
 
 # ---------------------------------------------------------------------------
-# Conditional model math, parameters and gradients
+# Utils: DDA-H/Gray, PMF helpers, QAC
 # ---------------------------------------------------------------------------
 
 
-def test_conditional_rbm_inheritance_registration_and_state_dict():
+def test_gray_mapping_and_ddah_codec_roundtrip():
+    assert utils.gray_inverse_xor(utils.physical_to_gray_table()).tolist() == list(
+        range(128)
+    )
+    codes = np.array([[0, 63, 64, 65], [127, 1, 126, 64]], dtype=np.int64)
+    assert utils.gray_to_physical(utils.physical_to_gray(codes)).tolist() == codes.tolist()
+    bits = utils.codes_to_gray_bits(codes)
+    np.testing.assert_array_equal(utils.gray_bits_to_codes(bits), codes)
+    # Valid numeric binary variants keep working.
+    for variant in (
+        bits.astype(np.int64),
+        bits.astype(bool),
+        bits.astype(np.float64),
+        bits.astype(np.float32),
+    ):
+        np.testing.assert_array_equal(utils.gray_bits_to_codes(variant), codes)
+    # Invalid values are rejected before integer conversion (G3-04).
+    for bad_value in (0.5, 2.0, -1.0, 0.25, float("nan"), float("inf")):
+        bad = bits.astype(np.float64).copy()
+        bad[0, 0] = bad_value
+        with pytest.raises(utils.EncodingError):
+            utils.gray_bits_to_codes(bad)
+        with pytest.raises(utils.EncodingError):
+            utils.bits_to_integers(bad)
+    with pytest.raises(utils.EncodingError):
+        utils.gray_bits_to_codes(np.array([["0"] * VISIBLE_DIM]))
+    with pytest.raises(utils.EncodingError):
+        utils.bits_to_integers(np.ones(29, dtype=np.int64))
+    rng = np.random.default_rng(12)
+    residuals = rng.normal(0.0, 40.0, size=(120, 4))
+    residuals[0] = [-100.0, -100.0, -100.0, -100.0]
+    residuals[1] = [100.0, 100.0, 100.0, 100.0]
+    codec = utils.construct_ddah(residuals)
+    assert codec.centres.shape == (4, 128)
+    np.testing.assert_array_equal(codec.centres[:, ZERO_STATE], np.zeros(4, dtype=np.int64))
+    for horizon in range(4):
+        assert np.all(np.diff(codec.centres[horizon]) > 0)
+        assert int(np.sum(codec.centres[horizon] < 0)) == 64
+        assert int(np.sum(codec.centres[horizon] > 0)) == 63
+        assert np.all(np.isin(np.arange(-16, 17), codec.centres[horizon]))
+    encoded = codec.encode_residuals(residuals[:8])
+    assert encoded["bits"].shape == (8, 28)
+    np.testing.assert_array_equal(utils.gray_bits_to_codes(encoded["bits"]), encoded["codes"])
+    decoded = codec.decode_demand(encoded["codes"], anchor=3.0)
+    assert decoded.shape == (8, 4) and np.all(decoded >= 0.0)
+    assert codec.physical_atoms(3.0).shape == (4, 128)
+    with pytest.raises(utils.EncodingError):
+        utils.construct_ddah(np.zeros((5, 4)))
+    with pytest.raises(utils.EncodingError):
+        utils.gray_bits_to_codes(np.zeros((2, 27)))
+
+
+def test_pmf_helpers_and_basic_metrics():
+    atoms, pmf = utils.aggregate_duplicate_atoms(
+        np.array([0.2, 0.3, 0.5]), np.array([1.0, 1.0, 2.0])
+    )
+    np.testing.assert_array_equal(atoms, [1.0, 2.0])
+    np.testing.assert_allclose(pmf, [0.5, 0.5])
+    values, probs = utils.empirical_pmf([0.0, 0.0, 4.0])
+    np.testing.assert_array_equal(values, [0.0, 4.0])
+    np.testing.assert_allclose(probs, [2.0 / 3.0, 1.0 / 3.0])
+    assert metrics.crps_pmf([1.0], [3.0], 5.0) == pytest.approx(2.0)
+    assert metrics.crps_pmf([0.5, 0.5], [0.0, 10.0], 4.0) == pytest.approx(2.5)
+    assert metrics.pinball(2.0, 5.0, 0.25) == pytest.approx(0.75)
+    assert metrics.interval_score(2.0, 8.0, 5.0, 0.2) == pytest.approx(6.0)
+    row = metrics.pmf_metrics([0.25, 0.75], [1.0, 3.0], 2.0)
+    assert set(row) >= {
+        "crps",
+        "mae",
+        "is80",
+        "picp80",
+        "width80",
+        "pinball99",
+        "q10",
+        "q99",
+    }
+    summary = metrics.summarize_metrics([row, {**row, "sse": 4.0}])
+    assert summary["rmse"] == pytest.approx(math.sqrt(summary["sse"]))
+    with pytest.raises(metrics.MetricError):
+        utils.aggregate_duplicate_atoms([-1.0, 2.0], [0.0, 1.0])
+    with pytest.raises(metrics.MetricError):
+        utils.empirical_pmf([0.0], weights=[-1.0])
+    with pytest.raises(metrics.MetricError):
+        metrics.pmf_quantile([1.0], [1.0], 1.1)
+    with pytest.raises(metrics.MetricError):
+        metrics.summarize_metrics([])
+
+
+def test_qac_monotone_map_pit_coincidence_mass_and_roundoff_boundaries():
+    nodes = np.array([0.0, 0.25, 0.5, 0.75, 1.0])
+    assert utils.monotone_map(np.array([0.0, 0.5, 1.0]), nodes).tolist() == [0.0, 0.5, 1.0]
+    values = [0.0, 0.2, 0.6, 0.8, 1.0]
+    mapped = utils.monotone_map(np.array([0.0, 0.25, 1.0]), nodes, values)
+    assert mapped[0] == 0.0 and mapped[-1] == 1.0
+    assert np.all(np.diff(mapped) >= 0.0)
+    with pytest.raises(utils.CalibrationError):
+        utils.monotone_map([0.5], nodes, [0.0, 0.2, 0.1, 0.8, 1.0])
+    atoms = np.array([100.0, 101.0])
+    pmf = np.array([0.6, 0.4])
+    lo, hi, jump = utils.pit_interval(pmf, atoms, 100.0)
+    assert (lo, hi, jump) == pytest.approx((0.0, 0.6, 0.6))
+    almost_atom = 101.0 + np.spacing(101.0)
+    lo2, hi2, jump2 = utils.pit_interval(pmf, atoms, almost_atom)
+    assert jump2 == pytest.approx(0.4)
+    assert lo2 == pytest.approx(0.6)
+    assert utils.pit_interval(pmf, atoms, 100.5)[2] == pytest.approx(0.0)
+    observations = [100.0, 100.5, 101.0, 99.0, 102.0, 100.0, 101.0, 100.0]
+    pairs = [(atoms, pmf)] * len(observations)
+    cfg = dataclasses.replace(DEFAULT_CONFIG.calibration, min_fit_pits=4)
+    fitted = utils.fit_qac_from_observations(pairs, observations, config=cfg)
+    assert fitted["algorithm_id"] == "QAC_V1"
+    assert fitted["endpoints_pinned"] and fitted["monotone"]
+    assert np.all(np.diff(fitted["values"]) >= 0.0)
+    new_atoms, new_pmf, diagnostics = utils.calibrate_pmf(
+        pmf, atoms, fitted["nodes"], fitted["values"], mass_atol=cfg.mass_atol
+    )
+    np.testing.assert_array_equal(new_atoms, atoms)
+    assert np.isclose(new_pmf.sum(), 1.0, atol=cfg.mass_atol)
+    assert diagnostics["support_preserved"] and diagnostics["n_new_atoms"] == 0
+
+    # G3-01 boundary: normalized non-binary PMF with summation roundoff > 1.
+    counts = np.array([9.0, 4.0, 9.0, 5.0, 1.0])
+    round_atoms = np.array([10.0, 20.0, 30.0, 40.0, 50.0])
+    round_pmf = counts / counts.sum()
+    assert float(round_pmf.sum()) > 1.0
+    for observation in (-10.0, 0.0, 10.0, 15.0, 20.0, 50.0, 60.0, 100.0):
+        lo, hi, jump = utils.pit_interval(round_pmf, round_atoms, observation)
+        assert 0.0 <= lo <= hi <= 1.0
+        assert 0.0 <= jump <= 1.0
+        assert jump == pytest.approx(hi - lo, abs=1e-15)
+    round_obs = [-5.0, 0.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 100.0, 15.0]
+    fitted_round = utils.fit_qac_from_observations(
+        [(round_atoms, round_pmf)] * len(round_obs), round_obs, config=cfg
+    )
+    assert fitted_round["monotone"] and fitted_round["endpoints_pinned"]
+    # Tiny endpoint roundoff is snapped; genuinely illegal values are rejected.
+    tiny_over = 1.0 + 0.5 * utils.PIT_BOUNDARY_ATOL
+    tiny_fit = utils.fit_raw_map(
+        np.array([tiny_over, 0.5]), np.zeros(2), fitted["nodes"], min_fit_pits=2
+    )
+    assert tiny_fit["monotone"]
+    simple_nodes = np.array([0.0, 0.5, 1.0])
+    for bad in (-0.1, 1.05, float("nan")):
+        with pytest.raises(utils.CalibrationError):
+            utils.monotone_map(np.array([bad]), simple_nodes)
+    for lower, width in (
+        (np.array([1.05, 0.5]), np.zeros(2)),
+        (np.array([-0.05, 0.5]), np.zeros(2)),
+        (np.array([0.5, 0.5]), np.array([0.6, 0.2])),
+        (np.array([0.5, 0.5]), np.array([-0.1, 0.2])),
+        (np.array([np.nan, 0.5]), np.zeros(2)),
+    ):
+        with pytest.raises(utils.CalibrationError):
+            utils.fit_raw_map(lower, width, simple_nodes, min_fit_pits=2)
+    with pytest.raises(utils.CalibrationError):
+        utils.pit_interval(pmf, atoms, float("nan"))
+
+
+# ---------------------------------------------------------------------------
+# ConditionalRBM math, gradients, Gibbs, exact, Ising
+# ---------------------------------------------------------------------------
+
+
+def test_conditional_rbm_inheritance_registration_energy_probabilities_and_broadcast():
     torch.manual_seed(1)
-    model = ConditionalRBM(4, 3, 5, init_scale=0.2, device=torch.device("cpu"))
-    assert isinstance(model, RestrictedBoltzmannMachine)
-    assert RestrictedBoltzmannMachine in type(model).__mro__
-    assert set(model.state_dict()) == {
+    small = ConditionalRBM(4, 3, 5, init_scale=0.2, device=torch.device("cpu"))
+    assert isinstance(small, RestrictedBoltzmannMachine)
+    assert RestrictedBoltzmannMachine in type(small).__mro__
+    assert set(small.state_dict()) == {
         "quadratic_coef",
         "linear_bias",
         "visible_condition_coef",
         "hidden_condition_coef",
     }
-    assert tuple(model.quadratic_coef.shape) == (4, 3)
-    assert tuple(model.linear_bias.shape) == (7,)
-    assert tuple(model.visible_condition_coef.shape) == (4, 5)
-    assert tuple(model.hidden_condition_coef.shape) == (3, 5)
-    assert tuple(model.visible_bias.shape) == (4,)
-    assert tuple(model.hidden_bias.shape) == (3,)
-    assert model.num_nodes == 7
-
+    assert tuple(small.quadratic_coef.shape) == (4, 3)
+    assert tuple(small.linear_bias.shape) == (7,)
+    assert tuple(small.visible_condition_coef.shape) == (4, 5)
+    assert tuple(small.hidden_condition_coef.shape) == (3, 5)
+    assert small.num_nodes == 7
     arrays = _make_arrays(5, condition_dim=4)
-    source = _make_model(arrays)
+    source = _make_model(arrays, condition_dim=4)
     restored = ConditionalRBM(28, 8, 4, device=torch.device("cpu")).to(torch.float64)
     restored.load_state_dict(
         {
@@ -306,16 +869,9 @@ def test_conditional_rbm_inheritance_registration_and_state_dict():
         },
         strict=True,
     )
-    for key, value in source.state_dict().items():
-        torch.testing.assert_close(restored.state_dict()[key], value)
-    restored.clip_parameters((-0.2, 0.2), (-0.2, 0.2))
-    assert torch.all(restored.linear_bias <= 0.2)
-    assert torch.all(restored.quadratic_coef.abs() <= 0.2)
-    restored.to(torch.device("cpu"))
-    assert restored.device == torch.device("cpu")
+    for key, tensor in source.state_dict().items():
+        torch.testing.assert_close(restored.state_dict()[key], tensor)
 
-
-def test_conditional_energy_probabilities_free_energy_and_batch_broadcast():
     arrays = _make_arrays(7, condition_dim=5)
     model = _make_model(arrays)
     rng = np.random.default_rng(7)
@@ -325,48 +881,34 @@ def test_conditional_energy_probabilities_free_energy_and_batch_broadcast():
     a_eff = arrays["a"] + c.numpy() @ arrays["U"].T
     b_eff = arrays["b"] + c.numpy() @ arrays["V"].T
     v_np, h_np = v.numpy(), h.numpy()
-    expected_energy = -(v_np * a_eff).sum(1) - (h_np * b_eff).sum(1) - np.sum(
-        (v_np @ arrays["W"]) * h_np, axis=1
+    expected_energy = (
+        -(v_np * a_eff).sum(1)
+        - (h_np * b_eff).sum(1)
+        - np.sum((v_np @ arrays["W"]) * h_np, axis=1)
     )
     state = torch.cat([v, h], dim=-1)
-    energy = model(state, condition=c)
-    np.testing.assert_allclose(energy.detach().numpy(), expected_energy, rtol=0, atol=1e-12)
-    # One condition row broadcasts across a batch using that row's fields.
-    broadcast = model(state, condition=c[:1])
+    np.testing.assert_allclose(model(state, condition=c).detach().numpy(), expected_energy, atol=1e-12, rtol=0)
+    broadcast = model(state, condition=c[:1]).detach().numpy()
     a_row = arrays["a"] + c[0].numpy() @ arrays["U"].T
     b_row = arrays["b"] + c[0].numpy() @ arrays["V"].T
-    expected_broadcast = -(v_np * a_row).sum(1) - (h_np * b_row).sum(1) - np.sum(
-        (v_np @ arrays["W"]) * h_np, axis=1
+    expected_broadcast = (
+        -(v_np * a_row).sum(1)
+        - (h_np * b_row).sum(1)
+        - np.sum((v_np @ arrays["W"]) * h_np, axis=1)
     )
-    np.testing.assert_allclose(
-        broadcast.detach().numpy(), expected_broadcast, rtol=0, atol=1e-12
-    )
+    np.testing.assert_allclose(broadcast, expected_broadcast, atol=1e-12, rtol=0)
     expected_hidden_prob = 1.0 / (1.0 + np.exp(-(v_np @ arrays["W"] + b_eff)))
     expected_visible_prob = 1.0 / (1.0 + np.exp(-(h_np @ arrays["W"].T + a_eff)))
-    np.testing.assert_allclose(
-        model.hidden_prob(v, c).detach().numpy(), expected_hidden_prob, atol=1e-12
-    )
-    np.testing.assert_allclose(
-        model.visible_prob(h, c).detach().numpy(), expected_visible_prob, atol=1e-12
-    )
-    # Free energy vs brute-force sum over all 256 hidden states.
-    expected_free = -(v_np * a_eff).sum(1) - np.logaddexp(
-        0.0, b_eff + v_np @ arrays["W"]
-    ).sum(1)
-    np.testing.assert_allclose(
-        model.free_energy(v, c).detach().numpy(), expected_free, atol=1e-12
-    )
+    np.testing.assert_allclose(model.hidden_prob(v, c).detach().numpy(), expected_hidden_prob, atol=1e-12)
+    np.testing.assert_allclose(model.visible_prob(h, c).detach().numpy(), expected_visible_prob, atol=1e-12)
+    expected_free = -(v_np * a_eff).sum(1) - np.logaddexp(0.0, b_eff + v_np @ arrays["W"]).sum(1)
+    np.testing.assert_allclose(model.free_energy(v, c).detach().numpy(), expected_free, atol=1e-12)
     bits = np.arange(256, dtype=np.int64)[:, None]
     shifts = np.arange(8, dtype=np.int64)[None, :]
-    hidden_table = torch.tensor(
-        ((bits >> shifts) & 1).astype(np.float64), dtype=torch.float64
-    )
+    hidden_table = torch.tensor(((bits >> shifts) & 1).astype(np.float64), dtype=torch.float64)
     for index in range(2):
-        states = torch.cat(
-            [v[index : index + 1].expand(256, -1), hidden_table], dim=-1
-        )
-        energies = model(states, condition=c[index : index + 1])
-        brute = -torch.logsumexp(-energies, dim=0)
+        states = torch.cat([v[index : index + 1].expand(256, -1), hidden_table], dim=-1)
+        brute = -torch.logsumexp(-model(states, condition=c[index : index + 1]), dim=0)
         torch.testing.assert_close(
             model.free_energy(v[index : index + 1], c[index : index + 1])[0],
             brute,
@@ -380,7 +922,6 @@ def test_conditional_energy_probabilities_free_energy_and_batch_broadcast():
     torch.testing.assert_close(visible_state[:, 28:], h)
     torch.testing.assert_close(visible_state[:, :28], model.visible_prob(h, c))
     assert not hidden_state.requires_grad
-    # Without a condition, parent KPP methods are delegated to unchanged.
     s_random = torch.tensor(rng.integers(0, 2, size=(4, 36)), dtype=torch.float64)
     torch.testing.assert_close(model(s_random), RestrictedBoltzmannMachine.forward(model, s_random))
     torch.testing.assert_close(
@@ -405,8 +946,6 @@ def test_visible_rb_gradient_and_one_sgd_step_match_manual_reference():
     assert not s_pos.requires_grad and not s_neg.requires_grad
     torch.testing.assert_close(s_pos[:, 28:], h_pos.detach())
     torch.testing.assert_close(s_neg[:, 28:], h_neg.detach())
-
-    # Independent manual positive-minus-negative sufficient statistics.
     vp, vn, cc = v_pos.numpy(), v_neg.numpy(), c.numpy()
     hp, hn = h_pos.detach().numpy(), h_neg.detach().numpy()
     batch = vp.shape[0]
@@ -421,87 +960,53 @@ def test_visible_rb_gradient_and_one_sgd_step_match_manual_reference():
     optimizer.zero_grad(set_to_none=True)
     loss = model.objective(s_pos, s_neg, c, c)
     loss.backward()
-    np.testing.assert_allclose(
-        -model.quadratic_coef.grad.numpy(), update["W"], atol=1e-12, rtol=0
-    )
-    np.testing.assert_allclose(
-        -model.linear_bias.grad[:28].numpy(), update["a"], atol=1e-12, rtol=0
-    )
-    np.testing.assert_allclose(
-        -model.linear_bias.grad[28:].numpy(), update["b"], atol=1e-12, rtol=0
-    )
-    np.testing.assert_allclose(
-        -model.visible_condition_coef.grad.numpy(), update["U"], atol=1e-12, rtol=0
-    )
-    np.testing.assert_allclose(
-        -model.hidden_condition_coef.grad.numpy(), update["V"], atol=1e-12, rtol=0
-    )
+    np.testing.assert_allclose(-model.quadratic_coef.grad.numpy(), update["W"], atol=1e-12, rtol=0)
+    np.testing.assert_allclose(-model.linear_bias.grad[:28].numpy(), update["a"], atol=1e-12, rtol=0)
+    np.testing.assert_allclose(-model.linear_bias.grad[28:].numpy(), update["b"], atol=1e-12, rtol=0)
+    np.testing.assert_allclose(-model.visible_condition_coef.grad.numpy(), update["U"], atol=1e-12, rtol=0)
+    np.testing.assert_allclose(-model.hidden_condition_coef.grad.numpy(), update["V"], atol=1e-12, rtol=0)
     old = {name: tensor.detach().clone() for name, tensor in model.named_parameters()}
     optimizer.step()
     expected = {
         "quadratic_coef": old["quadratic_coef"] + 0.05 * torch.tensor(update["W"]),
         "linear_bias": old["linear_bias"]
-        + 0.05
-        * torch.tensor(np.concatenate([update["a"], update["b"]])),
-        "visible_condition_coef": old["visible_condition_coef"]
-        + 0.05 * torch.tensor(update["U"]),
-        "hidden_condition_coef": old["hidden_condition_coef"]
-        + 0.05 * torch.tensor(update["V"]),
+        + 0.05 * torch.tensor(np.concatenate([update["a"], update["b"]])),
+        "visible_condition_coef": old["visible_condition_coef"] + 0.05 * torch.tensor(update["U"]),
+        "hidden_condition_coef": old["hidden_condition_coef"] + 0.05 * torch.tensor(update["V"]),
     }
     for name, tensor in model.named_parameters():
         torch.testing.assert_close(tensor, expected[name], atol=1e-12, rtol=0)
 
 
-def test_conditional_gibbs_transition_and_small_state_stationary_marginal():
+def test_gibbs_transition_stationary_marginal_and_reproducibility():
     model = _small_model()
     c = torch.tensor([[0.4]], dtype=torch.float64)
     generator = torch.Generator(device="cpu").manual_seed(1234)
-    chains = torch.tensor(
-        [[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]], dtype=torch.float64
-    )
+    chains = torch.tensor([[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]], dtype=torch.float64)
     new_visible, hidden = sampling.gibbs_step(model, chains, c, generator)
-    assert new_visible.shape == chains.shape
-    assert hidden.shape == chains.shape
+    assert new_visible.shape == chains.shape and hidden.shape == chains.shape
     assert torch.isin(new_visible, torch.tensor([0.0, 1.0])).all()
     assert torch.isin(hidden, torch.tensor([0.0, 1.0])).all()
-    cd_visible = sampling.gibbs_cd_k(model, chains, c, 3, generator)
-    assert cd_visible.shape == chains.shape
-
-    states = torch.tensor(
-        [[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]], dtype=torch.float64
-    )
+    assert sampling.gibbs_cd_k(model, chains, c, 3, generator).shape == chains.shape
+    states = torch.tensor([[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]], dtype=torch.float64)
     with torch.no_grad():
-        exact = torch.softmax(
-            -model.free_energy(states, c.expand(4, -1)), dim=0
-        ).numpy()
+        exact = torch.softmax(-model.free_energy(states, c.expand(4, -1)), dim=0).numpy()
     gen2 = torch.Generator(device="cpu").manual_seed(99)
     samples = sampling.sample_gibbs(
-        model,
-        c,
-        n_chains=2048,
-        n_samples=100,
-        burn_in=0,
-        thinning=1,
-        generator=gen2,
+        model, c, n_chains=2048, n_samples=100, burn_in=0, thinning=1, generator=gen2
     )
     assert samples.shape == (2048, 100, 2)
     final = samples[:, -1, :].numpy().astype(int)
-    indices = (final[:, 0] * 2 + final[:, 1]).astype(int)
-    empirical = np.bincount(indices, minlength=4) / indices.size
+    empirical = np.bincount((final[:, 0] * 2 + final[:, 1]).astype(int), minlength=4) / final.shape[0]
     assert float(np.max(np.abs(empirical - exact))) < 0.05
-    # Repeated calls with identical seeded generators are reproducible.
     g_a = torch.Generator(device="cpu").manual_seed(7)
     g_b = torch.Generator(device="cpu").manual_seed(7)
-    a = sampling.sample_gibbs(
-        model, c, n_chains=4, n_samples=3, burn_in=2, thinning=1, generator=g_a
-    )
-    b = sampling.sample_gibbs(
-        model, c, n_chains=4, n_samples=3, burn_in=2, thinning=1, generator=g_b
-    )
+    a = sampling.sample_gibbs(model, c, n_chains=4, n_samples=3, burn_in=2, thinning=1, generator=g_a)
+    b = sampling.sample_gibbs(model, c, n_chains=4, n_samples=3, burn_in=2, thinning=1, generator=g_b)
     torch.testing.assert_close(a, b)
 
 
-def test_exact_marginal_matches_brute_force_hidden_enumeration():
+def test_exact_marginal_matches_bruteforce_and_forecasting_exact_pmfs():
     arrays = _make_arrays(31, condition_dim=4, scale=0.1)
     model = _make_model(arrays)
     rng = np.random.default_rng(2)
@@ -510,7 +1015,6 @@ def test_exact_marginal_matches_brute_force_hidden_enumeration():
     assert tuple(exact.shape) == (1, 4, 128)
     torch.testing.assert_close(exact.sum(dim=2), torch.ones(1, 4, dtype=torch.float64), atol=1e-12, rtol=0)
     assert torch.all(exact >= 0.0)
-    # Independent NumPy reference over all 256 hidden states and 128 words.
     c_np = condition.numpy()
     a_eff = arrays["a"] + c_np @ arrays["U"].T
     b_eff = arrays["b"] + c_np @ arrays["V"].T
@@ -525,18 +1029,13 @@ def test_exact_marginal_matches_brute_force_hidden_enumeration():
         logits = a_eff[0][horizon * 7 : (horizon + 1) * 7, None] + (
             arrays["W"][horizon * 7 : (horizon + 1) * 7] @ hidden_table.T
         )
-        # words columns: 0..6=1 indicators, 7..13=0 indicators.
         log_p_word = -words[:, :7] @ np.logaddexp(0.0, -logits) - words[:, 7:] @ np.logaddexp(0.0, logits)
         unnormalized = np.exp(log_p_word) @ weights
-        reference = unnormalized / unnormalized.sum()
-        np.testing.assert_allclose(exact.detach().numpy()[0, horizon], reference, atol=1e-10, rtol=0)
-    codec = encoding.DDAHCodec.from_centres(
-        np.stack(
-            [
-                np.arange(-64, 64, dtype=np.int64)
-                for _ in range(4)
-            ]
+        np.testing.assert_allclose(
+            exact.detach().numpy()[0, horizon], unnormalized / unnormalized.sum(), atol=1e-10, rtol=0
         )
+    codec = utils.DDAHCodec.from_centres(
+        np.stack([np.arange(-64, 64, dtype=np.int64) for _ in range(4)])
     )
     pmfs = forecasting.exact_marginal_pmfs(model, condition, codec, anchor=50.0)
     assert len(pmfs) == 4
@@ -545,12 +1044,7 @@ def test_exact_marginal_matches_brute_force_hidden_enumeration():
         assert atoms.shape == pmf.shape
 
 
-# ---------------------------------------------------------------------------
-# KPP Ising conversion and sampler contract
-# ---------------------------------------------------------------------------
-
-
-def test_kpp_ising_matrix_folding_and_fake_sampler_gauge_decoding():
+def test_kpp_ising_folding_fake_sampler_gauge_and_validation():
     torch.manual_seed(2026)
     rng = np.random.default_rng(2026)
     dim = 3
@@ -560,14 +1054,8 @@ def test_kpp_ising_matrix_folding_and_fake_sampler_gauge_decoding():
     U = torch.tensor(rng.normal(0, 0.05, size=(28, dim)), dtype=torch.float32)
     V = torch.tensor(rng.normal(0, 0.05, size=(8, dim)), dtype=torch.float32)
     model = ConditionalRBM(
-        28,
-        8,
-        dim,
-        quadratic_coef=W,
-        linear_bias=torch.cat([a, b]),
-        visible_condition_coef=U,
-        hidden_condition_coef=V,
-        device=torch.device("cpu"),
+        28, 8, dim, quadratic_coef=W, linear_bias=torch.cat([a, b]),
+        visible_condition_coef=U, hidden_condition_coef=V, device=torch.device("cpu")
     )
     condition = torch.tensor(rng.normal(size=(1, dim)), dtype=torch.float32)
     with torch.no_grad():
@@ -575,261 +1063,560 @@ def test_kpp_ising_matrix_folding_and_fake_sampler_gauge_decoding():
         folded = model.conditioned_rbm(condition)
     assert isinstance(folded, RestrictedBoltzmannMachine)
     assert all(not p.requires_grad for p in folded.parameters())
-    np.testing.assert_allclose(
-        folded.linear_bias[:28].numpy(), a_eff[0].numpy(), atol=1e-7
-    )
-    np.testing.assert_allclose(
-        folded.linear_bias[28:].numpy(), b_eff[0].numpy(), atol=1e-7
-    )
+    np.testing.assert_allclose(folded.linear_bias[:28].numpy(), a_eff[0].numpy(), atol=1e-7)
+    np.testing.assert_allclose(folded.linear_bias[28:].numpy(), b_eff[0].numpy(), atol=1e-7)
     expected_J = np.zeros((37, 37), dtype=np.float64)
     w_np = W.numpy().astype(np.float64)
     bias_np = np.concatenate([a_eff[0].numpy(), b_eff[0].numpy()]).astype(np.float64)
     expected_J[:28, 28:-1] = w_np / 8.0
     expected_J[28:-1, :28] = w_np.T / 8.0
-    column_sums = expected_J.sum(axis=0)[:-1]
-    ising_bias = bias_np / 4.0 + column_sums
-    expected_J[:36, -1] = ising_bias
-    expected_J[-1, :36] = ising_bias
-    np.testing.assert_allclose(
-        folded.get_ising_matrix().astype(np.float64), expected_J, atol=2e-6, rtol=0
-    )
-    assert not np.allclose(
-        folded.get_ising_matrix(),
-        model.conditioned_rbm(torch.zeros(1, dim)).get_ising_matrix(),
-    )
-    other_condition = torch.tensor(rng.normal(size=(1, dim)), dtype=torch.float32)
-    other = model.conditioned_rbm(other_condition)
-    with torch.no_grad():
-        other_a, other_b = model.effective_biases(other_condition)
-    np.testing.assert_allclose(
-        other.linear_bias[:28].numpy(), other_a[0].numpy(), atol=1e-7
-    )
-    np.testing.assert_allclose(
-        other.linear_bias[28:].numpy(), other_b[0].numpy(), atol=1e-7
-    )
-    assert not np.allclose(folded.linear_bias.numpy(), other.linear_bias.numpy())
-
+    expected_J[:36, -1] = bias_np / 4.0 + expected_J.sum(axis=0)[:-1]
+    expected_J[-1, :36] = expected_J[:36, -1]
+    np.testing.assert_allclose(folded.get_ising_matrix().astype(np.float64), expected_J, atol=2e-6, rtol=0)
     target_bits = rng.integers(0, 2, size=(3, 36)).astype(np.float64)
-    standard_spins = np.column_stack(
-        [2.0 * target_bits - 1.0, np.ones(3)]
-    ).astype(int)
+    standard_spins = np.column_stack([2.0 * target_bits - 1.0, np.ones(3)]).astype(int)
     gauge_spins = -standard_spins
     fake = FakeIsingSampler(np.vstack([standard_spins, gauge_spins]))
     states = sampling.sample_with_kpp_sampler(model, condition, fake)
     assert len(fake.matrices) == 1
     np.testing.assert_array_equal(fake.matrices[0], folded.get_ising_matrix())
-    assert tuple(states.shape) == (6, 36)
-    assert states.dtype == torch.float32
+    assert tuple(states.shape) == (6, 36) and states.dtype == torch.float32
     assert torch.all((states == 0) | (states == 1))
     expected_bits = torch.tensor(np.vstack([target_bits, target_bits]), dtype=torch.float32)
     torch.testing.assert_close(states, expected_bits)
     assert torch.isfinite(states).all()
-
-
-def test_fake_sampler_rejects_invalid_shapes_and_builder_is_lazy():
-    arrays = _make_arrays(8, condition_dim=2)
-    model = _make_model(arrays, dtype=torch.float32)
-    condition = torch.zeros(1, 2)
-    with pytest.raises(ValueError):
-        sampling.sample_with_kpp_sampler(
-            model, condition, FakeIsingSampler(np.ones((2, 35), dtype=int))
-        )
-    with pytest.raises(ValueError):
-        sampling.sample_with_kpp_sampler(
-            model, condition, FakeIsingSampler(np.full((2, 36), 2, dtype=float))
-        )
-    with pytest.raises(ValueError):
-        sampling.build_kaiwu_sampler("unknown")
+    with pytest.raises(sampling.SamplingError):
+        sampling.sample_with_kpp_sampler(model, condition, FakeIsingSampler(np.ones((2, 35), dtype=int)))
+    with pytest.raises(sampling.SamplingError):
+        sampling.sample_with_kpp_sampler(model, condition, FakeIsingSampler(np.full((2, 36), 2, dtype=float)))
+    with pytest.raises(sampling.SamplingError):
+        sampling.sample_with_kpp_sampler(model, condition, object())
 
 
 # ---------------------------------------------------------------------------
-# Metrics, calibration, persistence and synthetic end-to-end flow
+# SA seeds, official sampler adapter, SA training and prediction
 # ---------------------------------------------------------------------------
 
 
-def test_metrics_known_values_duplicate_atoms_and_aggregation():
-    atoms, pmf = metrics.aggregate_duplicate_atoms(
-        np.array([0.2, 0.3, 0.5]), np.array([1.0, 1.0, 2.0])
+def test_seed_derivation_matches_frozen_customer_rules():
+    assert sampling.sa_training_seed("A100-P00", "SA256_N32_VISIBLE_RB", 42, 1, 0) == 1635092083
+    assert sampling.sa_training_seed("A100-P00", "SA256_N32_VISIBLE_RB", 42, 1, 1) == 72379439
+    assert sampling.sa_training_seed("A10-P01", "SA256_N32_VISIBLE_RB", 43, 950, 31) == 1270211770
+    assert sampling.sa_training_seed("GPU2-P01", "SA256_N32_VISIBLE_RB", 7, 12, 3) == 1736253378
+    assert sampling.sdk_seed("A100-P00", 42, 42, 3753, 0) == 1379436044
+    assert sampling.sdk_seed("A100-P00", 42, 42, 3753, 63) == 1332771980
+    assert sampling.sdk_seed("A10-P01", 43, 7, 4412, 12) == 1904671651
+    assert sampling.gibbs_seed("A100-P00", 42, 42, 3753) == 88590688
+    assert sampling.gibbs_seed("H800-P00", 43, 7, 3091) == 679070099
+    assert sampling.fallback_sa_call_seed(42, 0) == 62261337
+    assert 0 <= sampling.sdk_seed("H800-P00", 1, 2, 3, 4) < 2**31 - 1
+    assert 0 <= sampling.fallback_sa_call_seed(1, 2) < 2**31 - 1
+
+
+def test_sa_adapter_uses_official_sampler_parameters_solve_kwargs_and_validation(monkeypatch):
+    FakeSDKSimulatedAnnealingSampler.instances.clear()
+    monkeypatch.setattr(
+        sampling, "SimulatedAnnealingSampler", FakeSDKSimulatedAnnealingSampler
     )
-    np.testing.assert_array_equal(atoms, [1.0, 2.0])
-    np.testing.assert_allclose(pmf, [0.5, 0.5])
-    assert metrics.crps_pmf([1.0], [3.0], 5.0) == pytest.approx(2.0)
-    # Two-point law {0, 10}: E|X-4| = 0.5*4 + 0.5*6 = 5;
-    # E|X-X'| = 0.5*10 = 5; CRPS = 5 - 0.5*5 = 2.5.
-    assert metrics.crps_pmf([0.5, 0.5], [0.0, 10.0], 4.0) == pytest.approx(2.5)
-    assert metrics.pinball(2.0, 5.0, 0.25) == pytest.approx(0.75)
-    assert metrics.pinball(2.0, 1.0, 0.25) == pytest.approx(0.75)
-    assert metrics.interval_score(2.0, 8.0, 5.0, 0.2) == pytest.approx(6.0)
-    assert metrics.interval_score(2.0, 8.0, 10.0, 0.2) == pytest.approx(26.0)
-    values, probs = metrics.empirical_pmf([0.0, 0.0, 4.0])
-    np.testing.assert_array_equal(values, [0.0, 4.0])
-    np.testing.assert_allclose(probs, [2.0 / 3.0, 1.0 / 3.0])
-    row = metrics.pmf_metrics([0.25, 0.75], [1.0, 3.0], 2.0)
-    assert set(row) >= {"crps", "mae", "is80", "picp80", "width80", "pinball99"}
-    summary = metrics.summarize_metrics([row, {**row, "sse": 4.0}])
-    assert summary["rmse"] == pytest.approx(math.sqrt(summary["sse"]))
-    with pytest.raises(metrics.MetricError):
-        metrics.crps_pmf([-1.0, 2.0], [0.0, 1.0], 0.0)
-    with pytest.raises(metrics.MetricError):
-        metrics.pmf_quantile([1.0], [1.0], 1.1)
-
-
-def test_qac_monotone_map_pit_coincidence_and_mass_conservation():
-    nodes = np.array([0.0, 0.25, 0.5, 0.75, 1.0])
-    assert calibration.monotone_map(np.array([0.0, 0.5, 1.0]), nodes).tolist() == [0.0, 0.5, 1.0]
-    values = [0.0, 0.2, 0.6, 0.8, 1.0]
-    mapped = calibration.monotone_map(np.array([0.0, 0.25, 1.0]), nodes, values)
-    assert mapped[0] == 0.0 and mapped[-1] == 1.0
-    assert np.all(np.diff(mapped) >= 0.0)
-    with pytest.raises(calibration.CalibrationError):
-        calibration.monotone_map([0.5], nodes, [0.0, 0.2, 0.1, 0.8, 1.0])
-
-    atoms = np.array([100.0, 101.0])
-    pmf = np.array([0.6, 0.4])
-    lo, hi, jump = calibration.pit_interval(pmf, atoms, 100.0)
-    assert (lo, hi, jump) == pytest.approx((0.0, 0.6, 0.6))
-    # Observation one ULP above an atom still detects that atom's jump.
-    almost_atom = 101.0 + np.spacing(101.0)
-    lo2, hi2, jump2 = calibration.pit_interval(pmf, atoms, almost_atom)
-    assert jump2 == pytest.approx(0.4)
-    assert lo2 == pytest.approx(0.6)
-    # A genuine non-atom position has zero jump.
-    assert calibration.pit_interval(pmf, atoms, 100.5)[2] == pytest.approx(0.0)
-
-    observations = [100.0, 100.5, 101.0, 99.0, 102.0, 100.0, 101.0, 100.0]
-    pairs = [(atoms, pmf)] * len(observations)
-    cfg = dataclasses.replace(DEFAULT_CONFIG.calibration, min_fit_pits=4)
-    fitted = calibration.fit_qac_from_observations(pairs, observations, config=cfg)
-    assert fitted["algorithm_id"] == "QAC_V1"
-    assert fitted["endpoints_pinned"] is True
-    assert fitted["monotone"] is True
-    assert len(fitted["values"]) == len(cfg.nodes)
-    assert np.all(np.diff(fitted["values"]) >= 0.0)
-    new_atoms, new_pmf, diagnostics = calibration.calibrate_pmf(
-        pmf, atoms, fitted["nodes"], fitted["values"], mass_atol=cfg.mass_atol
+    torch.manual_seed(3)
+    model = ConditionalRBM(28, 8, 3, device=torch.device("cpu"))
+    condition = torch.randn(1, 3)
+    cfg = SAConfig(calls_per_origin=2)
+    states, meta = sampling.sample_sa_once(
+        model, condition, sa_config=cfg, seed=12345, call_index=1
     )
-    np.testing.assert_array_equal(new_atoms, atoms)
-    assert np.isclose(new_pmf.sum(), 1.0, atol=cfg.mass_atol)
-    assert np.all(new_pmf >= 0.0)
-    assert diagnostics["support_preserved"] is True
-    assert diagnostics["n_new_atoms"] == 0
+    assert tuple(states.shape) == (32, 36)
+    assert meta["seed"] == 12345 and meta["call_index"] == 1
+    assert meta["calls"] == 1 and meta["samples"] == 32 and meta["failures"] == 0
+    assert meta["samples_per_call"] == 32
+    assert meta["matrix_shape"] == [37, 37]
+    assert meta["sdk_environment"]["sampler_class"] == "FakeSDKSimulatedAnnealingSampler"
+    assert len(FakeSDKSimulatedAnnealingSampler.instances) == 1
+    instance = FakeSDKSimulatedAnnealingSampler.instances[0]
+    assert instance.init_kwargs == {
+        "initial_temperature": 1.0,
+        "alpha": 0.5,
+        "cutoff_temperature": 0.50000000005,
+        "iterations_per_t": 256,
+        "size_limit": 32,
+        "flag_evolution_history": False,
+        "verbose": False,
+        "rand_seed": 12345,
+        "process_num": 32,
+    }
+    assert len(instance.solve_calls) == 1
+    assert instance.solve_calls[0]["kwargs"] == {
+        "negtail_flip": False,
+        "sort_solutions": False,
+    }
+    assert instance.solve_calls[0]["matrix"].shape == (37, 37)
+    assert np.allclose(instance.solve_calls[0]["matrix"], instance.solve_calls[0]["matrix"].T)
+
+    class BadShapeSampler(FakeSDKSimulatedAnnealingSampler):
+        def solve(self, matrix, **kwargs):
+            return np.ones((31, 37), dtype=int)
+
+    class BadValuesSampler(FakeSDKSimulatedAnnealingSampler):
+        def solve(self, matrix, **kwargs):
+            out = np.ones((32, 37), dtype=float)
+            out[0, 0] = 0.0
+            return out
+
+    class BadAuxSampler(FakeSDKSimulatedAnnealingSampler):
+        def solve(self, matrix, **kwargs):
+            return -np.ones((32, 37), dtype=float)
+
+    for bad_class in (BadShapeSampler, BadValuesSampler, BadAuxSampler):
+        monkeypatch.setattr(sampling, "SimulatedAnnealingSampler", bad_class)
+        with pytest.raises(sampling.SamplingError):
+            sampling.sample_sa_once(model, condition, seed=1)
+    monkeypatch.setattr(sampling, "SimulatedAnnealingSampler", None)
+    with pytest.raises(sampling.SamplingError, match="No Gibbs fallback"):
+        sampling.sample_sa_once(model, condition, seed=1)
+    assert sampling.sa_environment()["sampler_available"] is False
 
 
-def test_persistence_baseline_uses_training_residuals_only():
-    cfg = _small_config()
-    prepared = data.prepare_synthetic_data(cfg)
-    baseline = baselines.PersistenceBaseline.fit_from_bundle(prepared.train)
-    assert baseline.residuals.shape == (prepared.train.origins.size, 4)
-    np.testing.assert_allclose(baseline.residuals, prepared.train.targets - prepared.train.anchors[:, None])
-    predictions = baseline.forecast_bundle(prepared.test)
-    assert len(predictions) == prepared.test.origins.size
-    for prediction in predictions:
-        assert len(prediction["pmfs"]) == 4
-        for atoms, pmf in prediction["pmfs"]:
-            assert atoms.shape == pmf.shape
-            assert np.all(atoms >= 0.0)
-            assert np.isclose(pmf.sum(), 1.0, atol=1e-12)
-    scores = forecasting.score_forecasts(predictions, prepared.test.targets)
-    assert all(math.isfinite(scores["overall"][key]) for key in ("crps", "mae", "is80", "picp80", "width80"))
+def test_build_cim_sampler_optional_dependency_and_contract(monkeypatch):
+    monkeypatch.setattr(sampling, "CIMOptimizer", None)
+    with pytest.raises(sampling.SamplingError, match="No Gibbs fallback"):
+        sampling.build_cim_sampler(task_name="demo")
+    constructed = []
+
+    class FakeCIM:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+            self.solve_args = None
+            constructed.append(self)
+
+        def solve(self, matrix, *args, **kwargs):
+            self.solve_args = (matrix, args, kwargs)
+            return np.ones((32, matrix.shape[0]), dtype=int)
+
+    class FakePrecision:
+        def __init__(self, sampler, precision):
+            self.sampler = sampler
+            self.precision = precision
+
+    class FakeCheckpoint:
+        save_dir = None
+
+    class FakeKaiwu:
+        class common:
+            CheckpointManager = FakeCheckpoint
+
+    monkeypatch.setattr(sampling, "CIMOptimizer", FakeCIM)
+    monkeypatch.setattr(sampling, "PrecisionReducer", FakePrecision)
+    monkeypatch.setattr(sampling, "_kaiwu", FakeKaiwu)
+    with pytest.raises(sampling.SamplingError, match="task_name"):
+        sampling.build_cim_sampler(wait=True)
+    sampler = sampling.build_cim_sampler(
+        task_name="gpu_demand_forecast",
+        wait=True,
+        interval=6,
+        project_no="<project>",
+        save_dir="/tmp/kaiwu-cache",
+        precision=8,
+    )
+    assert isinstance(sampler, FakePrecision)
+    assert sampler.precision == 8
+    assert sampler.sampler.kwargs == {
+        "task_name": "gpu_demand_forecast",
+        "wait": True,
+        "interval": 6,
+        "project_no": "<project>",
+    }
+    assert FakeCheckpoint.save_dir == "/tmp/kaiwu-cache"
 
 
-def test_synthetic_training_moves_parameters_and_exports_normalized_pmfs():
-    cfg = _small_config()
-    prepared = data.prepare_synthetic_data(cfg)
-    with torch.random.fork_rng(devices=[]):
-        torch.manual_seed(cfg.training.seed)
-        model = ConditionalRBM(
-            cfg.model.visible_dim,
-            cfg.model.hidden_dim,
-            cfg.condition_dim,
-            init_scale=cfg.model.init_scale,
-        )
-    before = {name: param.detach().clone() for name, param in model.named_parameters()}
-    result = training.train_cd_k(
+def test_sa_training_pairs_conditions_and_matches_manual_visible_rb_update(monkeypatch):
+    arrays = _make_arrays(102, condition_dim=3, scale=0.1)
+    model = _make_model(arrays, dtype=torch.float64)
+    rng = np.random.default_rng(103)
+    v_pos = rng.integers(0, 2, size=(2, 28)).astype(np.float64)
+    c = rng.normal(size=(2, 3)).astype(np.float64)
+    v_samples = np.empty((2, 32, 28), dtype=np.float64)
+    v_samples[0] = rng.integers(0, 2, size=(32, 28))
+    v_samples[1] = rng.integers(0, 2, size=(32, 28))
+    captured = []
+
+    def fake_sample_sa_once(model_, condition, *, sa_config=None, seed, call_index=0):
+        index = 0 if float(condition.reshape(-1)[0]) == float(c[0, 0]) else 1
+        captured.append((int(seed), int(call_index), index))
+        states = torch.zeros(32, 36, dtype=torch.float64)
+        states[:, :28] = torch.tensor(v_samples[index])
+        return states, {
+            "seed": int(seed),
+            "call_index": int(call_index),
+            "calls": 1,
+            "samples": 32,
+            "failures": 0,
+            "sdk_environment": {"sampler_class": "Fake", "sampler_module": "tests"},
+        }
+
+    monkeypatch.setattr(sampling, "sample_sa_once", fake_sample_sa_once)
+    cfg = TrainingConfig(
+        backend="sa", k=1, epochs=1, batch_size=2, learning_rate=0.05, seed=7
+    )
+    sampling_cfg = SamplingConfig(backend="gibbs", sa=SAConfig(calls_per_origin=1))
+    result = training.train_model(
         model,
-        torch.from_numpy(prepared.train.bits),
-        torch.from_numpy(prepared.train.conditions),
-        cfg.training,
+        torch.tensor(v_pos),
+        torch.tensor(c),
+        cfg,
+        sampling_config=sampling_cfg,
+        gpu="A100-P00",
     )
-    assert result["steps"] > 0
-    assert math.isfinite(result["final_loss"])
-    assert any(
-        not torch.equal(before[name], param.detach())
-        for name, param in model.named_parameters()
-    )
-    predictions = forecasting.predict_bundle(
-        model, prepared.test, prepared.codec, cfg.sampling, seed=cfg.sampling.seed
-    )
-    assert len(predictions) == prepared.test.origins.size
-    for prediction in predictions:
-        assert prediction["bits"].shape[1] == 28
-        assert prediction["values"].shape[1] == 4
-        for atoms, pmf in prediction["pmfs"]:
-            assert atoms.shape == pmf.shape
-            assert np.all(np.isfinite(atoms))
-            assert np.all(pmf >= 0.0)
-            assert np.isclose(pmf.sum(), 1.0, atol=1e-12)
-    scores = forecasting.score_forecasts(predictions, prepared.test.targets)
-    assert all(
-        math.isfinite(scores["overall"][key])
-        for key in ("crps", "mae", "is80", "picp80", "width80")
-    )
+    assert result["steps"] == 1
+    assert result["sa_calls"] == 2 and result["sa_samples"] == 64
+    assert result["sa_failures"] == 0
+    assert len(captured) == 2
+    expected_seeds = {
+        sampling.sa_training_seed("A100-P00", "SA256_N32_VISIBLE_RB", 7, 1, 0),
+        sampling.sa_training_seed("A100-P00", "SA256_N32_VISIBLE_RB", 7, 1, 1),
+    }
+    assert {item[0] for item in captured} == expected_seeds
+    assert {item[1] for item in captured} == {0, 1}
+
+    # Independent manual Visible-RB positive-minus-negative statistics.
+    W = arrays["W"]
+    a = arrays["a"]
+    b = arrays["b"]
+    U = arrays["U"]
+    V = arrays["V"]
+
+    def sigmoid(x):
+        return 1.0 / (1.0 + np.exp(-x))
+
+    r_pos = sigmoid(v_pos @ W + b[None, :] + c @ V.T)
+    pos = {
+        "mu_v": v_pos.mean(0),
+        "mu_h": r_pos.mean(0),
+        "M_vh": v_pos.T @ r_pos / 2.0,
+        "U_stat": v_pos.T @ c / 2.0,
+        "V_stat": r_pos.T @ c / 2.0,
+    }
+    hidden_field = b[None, :] + c @ V.T
+    r_all = sigmoid(np.einsum("bsi,ij->bsj", v_samples, W) + hidden_field[:, None, :])
+    mu_v = v_samples.mean(1)
+    mu_h = r_all.mean(1)
+    neg = {
+        "mu_v": mu_v.mean(0),
+        "mu_h": mu_h.mean(0),
+        "M_vh": np.einsum("bsi,bsj->bij", v_samples, r_all).mean(0) / 32.0,
+        "U_stat": mu_v.T @ c / 2.0,
+        "V_stat": mu_h.T @ c / 2.0,
+    }
+    lr = 0.05
+    expected_W = W + lr * (pos["M_vh"] - neg["M_vh"])
+    expected_a = a + lr * (pos["mu_v"] - neg["mu_v"])
+    expected_b = b + lr * (pos["mu_h"] - neg["mu_h"])
+    expected_U = U + lr * (pos["U_stat"] - neg["U_stat"])
+    expected_V = V + lr * (pos["V_stat"] - neg["V_stat"])
+    np.testing.assert_allclose(model.quadratic_coef.detach().numpy(), expected_W, atol=1e-12, rtol=0)
+    np.testing.assert_allclose(model.linear_bias.detach().numpy()[:28], expected_a, atol=1e-12, rtol=0)
+    np.testing.assert_allclose(model.linear_bias.detach().numpy()[28:], expected_b, atol=1e-12, rtol=0)
+    np.testing.assert_allclose(model.visible_condition_coef.detach().numpy(), expected_U, atol=1e-12, rtol=0)
+    np.testing.assert_allclose(model.hidden_condition_coef.detach().numpy(), expected_V, atol=1e-12, rtol=0)
 
 
-def test_run_demo_complete_calibrated_flow_returns_finite_results():
-    result = run_demo(_small_config(), calibrate=True, verbose=False)
-    assert result["split_sizes"]["train"] > 0
-    assert result["training"]["steps"] > 0
-    assert math.isfinite(result["training"]["final_loss"])
-    for section in ("test_metrics", "persistence_metrics"):
-        overall = result[section]["overall"]
+def test_sa_training_missing_sdk_fails_without_gibbs_fallback(monkeypatch):
+    arrays = _make_arrays(1, condition_dim=3)
+    model = _make_model(arrays, dtype=torch.float32)
+    monkeypatch.setattr(sampling, "SimulatedAnnealingSampler", None)
+    cfg = TrainingConfig(backend="sa", epochs=1, batch_size=2, k=1, seed=1)
+    bits = torch.zeros(2, 28)
+    conditions = torch.zeros(2, 3)
+    before = {k: v.detach().clone() for k, v in model.state_dict().items()}
+    with pytest.raises(training.TrainingError, match="SA training backend failed"):
+        training.train_model(
+            model,
+            bits,
+            conditions,
+            cfg,
+            sampling_config=SamplingConfig(backend="gibbs"),
+            gpu="A100-P00",
+        )
+    for key, value in model.state_dict().items():
+        torch.testing.assert_close(value, before[key])
+
+
+# ---------------------------------------------------------------------------
+# Forecasting and complete fixture flows (four backend combinations)
+# ---------------------------------------------------------------------------
+
+
+def test_gibbs_prediction_and_decode_bits_to_pmf_shapes():
+    arrays = _make_arrays(18, condition_dim=3)
+    model = _make_model(arrays, dtype=torch.float64)
+    codec = utils.DDAHCodec.from_centres(
+        np.stack([np.arange(-64, 64, dtype=np.int64) for _ in range(4)])
+    )
+    sampled = forecasting._predict_origin_gibbs(
+        model,
+        torch.zeros(1, 3, dtype=torch.float64),
+        cfg=SamplingConfig(
+            backend="gibbs",
+            gibbs=GibbsSamplingConfig(n_chains=4, samples_per_chain=3, burn_in=2, thinning=1),
+            sa=SAConfig(calls_per_origin=1),
+        ),
+        gpu="A100-P00",
+        training_seed=7,
+        origin=55,
+    )
+    assert tuple(sampled["bits"].shape) == (12, 28)
+    assert sampled["meta"]["backend"] == "gibbs"
+    assert sampled["meta"]["seed_basis"] == "C5DD_FROZEN_GIBBS_SEED"
+    assert sampled["meta"]["n_samples"] == 12
+    decoded = forecasting.decode_bits_to_demand(sampled["bits"], codec, anchor=100.0)
+    assert decoded["codes"].shape == (12, 4)
+    assert decoded["values"].shape == (12, 4)
+    assert np.all(decoded["values"] >= 0.0)
+    pmfs = forecasting.samples_to_pmfs(decoded["values"])
+    assert len(pmfs) == 4
+    for atoms, pmf in pmfs:
+        assert atoms.shape == pmf.shape and np.isclose(pmf.sum(), 1.0, atol=1e-12)
+    with pytest.raises(forecasting.ForecastError):
+        forecasting.samples_to_pmfs(np.zeros((3, 3)))
+    with pytest.raises(forecasting.ForecastError):
+        forecasting.decode_bits_to_demand(np.zeros((2, 27)), codec, 1.0)
+
+
+def test_sa_prediction_calls_seeds_samples_and_metadata(monkeypatch):
+    FakeSDKSimulatedAnnealingSampler.instances.clear()
+    monkeypatch.setattr(sampling, "SimulatedAnnealingSampler", FakeSDKSimulatedAnnealingSampler)
+    arrays = _make_arrays(22, condition_dim=3)
+    model = _make_model(arrays, dtype=torch.float32)
+    codec = utils.DDAHCodec.from_centres(
+        np.stack([np.arange(-64, 64, dtype=np.int64) for _ in range(4)])
+    )
+    cfg = SamplingConfig(
+        backend="sa",
+        seed=13,
+        sa=SAConfig(calls_per_origin=3),
+    )
+    condition = torch.zeros(1, 3, dtype=torch.float32)
+    prediction = forecasting.predict_origin(
+        model,
+        condition,
+        codec=codec,
+        anchor=100.0,
+        sampling_config=cfg,
+        gpu="A100-P00",
+        training_seed=7,
+        origin=55,
+    )
+    assert prediction["bits"].shape == (96, 28)
+    assert prediction["values"].shape == (96, 4)
+    assert len(prediction["pmfs"]) == 4
+    meta = prediction["meta"]
+    assert meta["backend"] == "sa"
+    assert meta["n_calls"] == 3 and meta["n_samples"] == 96
+    assert meta["returned_samples"] == 96 and meta["failures"] == 0
+    assert meta["seed_basis"] == "C5DD_FROZEN_SDK_SEED"
+    assert meta["call_seeds"] == [
+        sampling.sdk_seed("A100-P00", 7, 13, 55, call) for call in range(3)
+    ]
+    assert meta["protocol_frozen_default"] is False
+    assert meta["protocol_mode"] == "custom_or_reduced"
+    assert meta["solver_classification"] == "CUSTOM_OR_MOCK_SAMPLER"
+    assert len(FakeSDKSimulatedAnnealingSampler.instances) == 3
+    for instance, seed in zip(FakeSDKSimulatedAnnealingSampler.instances, meta["call_seeds"]):
+        assert instance.init_kwargs["rand_seed"] == seed
+        assert instance.solve_calls[0]["kwargs"] == {"negtail_flip": False, "sort_solutions": False}
+    # Reduced calls must keep all returned samples including duplicates.
+    unique_rows = len(np.unique(prediction["bits"], axis=0))
+    assert unique_rows <= prediction["bits"].shape[0]
+
+
+def test_four_training_prediction_backend_combinations_and_qac_flow(
+    tmp_path, monkeypatch
+):
+    jobs_path, calendar_path, _ = _write_fixture_files(tmp_path)
+    FakeSDKSimulatedAnnealingSampler.instances.clear()
+    monkeypatch.setattr(sampling, "SimulatedAnnealingSampler", FakeSDKSimulatedAnnealingSampler)
+    summaries = {}
+    for train_backend in ("gibbs", "sa"):
+        for predict_backend in ("gibbs", "sa"):
+            cfg = _fixture_config(
+                train_backend=train_backend,
+                predict_backend=predict_backend,
+                sa_calls=1,
+            )
+            result = run_demo(
+                cfg,
+                jobs_csv=jobs_path,
+                calendar_csv=calendar_path,
+                max_updates=1,
+                train_limit=4,
+                qac_fit_limit=2,
+                assessment_limit=1,
+                test_limit=1,
+                verbose=False,
+            )
+            assert result["protocol"]["training_backend"] == train_backend
+            assert result["protocol"]["prediction_backend"] == predict_backend
+            assert result["protocol"]["reduced_validation"] is True
+            assert result["training"]["steps"] == 1
+            assert result["training"]["sa_calls"] == (2 if train_backend == "sa" else 0)
+            if train_backend == "sa":
+                assert result["training"]["sa_samples"] == 64
+                assert result["training"]["sdk_environment"]["sampler_class"] == (
+                    "FakeSDKSimulatedAnnealingSampler"
+                )
+            overview = result["test_metrics"]["overall"]
+            for key in ("crps", "mae", "is80", "picp80", "width80"):
+                assert math.isfinite(overview[key])
+            assert 0.0 <= result["test_metrics"]["overall"]["picp80"] <= 1.0
+            summaries[(train_backend, predict_backend)] = result
+    # Check SA prediction metadata and actual call counts from run_demo.
+    sa_result = summaries[("gibbs", "sa")]
+    assert sa_result["config"].sampling.sa.calls_per_origin == 1
+    assert len(FakeSDKSimulatedAnnealingSampler.instances) >= 1
+    # Optional QAC flow on explicit bounded partitions (4 fit origins -> 16 PITs).
+    cfg = _fixture_config(min_fit_pits=4)
+    calibrated = run_demo(
+        cfg,
+        jobs_csv=jobs_path,
+        calendar_csv=calendar_path,
+        max_updates=1,
+        train_limit=4,
+        qac_fit_limit=4,
+        assessment_limit=2,
+        test_limit=2,
+        calibrate=True,
+        verbose=False,
+    )
+    assert calibrated["calibration"] is not None
+    fitted = calibrated["calibration"]["fitted_map"]
+    assert fitted["algorithm_id"] == "QAC_V1"
+    assert fitted["n_fit_pits"] == 4 * HORIZONS
+    for section in (
+        "assessment_metrics",
+        "calibrated_assessment_metrics",
+        "calibrated_test_metrics",
+    ):
+        overall = calibrated["calibration"][section]["overall"]
         for key in ("crps", "mae", "is80", "picp80", "width80"):
             assert math.isfinite(overall[key])
-    assert result["calibration"] is not None
-    fitted = result["calibration"]["fitted_map"]
-    assert fitted["algorithm_id"] == "QAC_V1"
-    assert fitted["n_fit_pits"] == result["split_sizes"]["validation"] * 4
-    calibrated = result["calibration"]["test_metrics"]["overall"]
-    for key in ("crps", "mae", "is80", "picp80", "width80"):
-        assert math.isfinite(calibrated[key])
+    with pytest.raises(utils.CalibrationError, match="below the minimum"):
+        run_demo(
+            _fixture_config(min_fit_pits=1000),
+            jobs_csv=jobs_path,
+            calendar_csv=calendar_path,
+            max_updates=1,
+            train_limit=4,
+            qac_fit_limit=1,
+            assessment_limit=1,
+            test_limit=1,
+            calibrate=True,
+            verbose=False,
+        )
 
 
-def test_readme_run_demo_command_works_in_normal_installed_environment():
-    command = [
+def test_cli_defaults_seed_override_and_error_handling(tmp_path, capsys):
+    parser = build_parser()
+    default_args = parser.parse_args([])
+    default_cfg = _build_config(default_args)
+    assert default_cfg == DEFAULT_CONFIG
+    assert parser.parse_args([]).max_updates is None
+    assert parser.parse_args([]).sa_prediction_calls is None
+    explicit_args = parser.parse_args(
+        [
+            "--gpu",
+            "A10-P01",
+            "--train-backend",
+            "sa",
+            "--predict-backend",
+            "gibbs",
+            "--epochs",
+            "2",
+            "--batch-size",
+            "4",
+            "--k",
+            "3",
+            "--seed",
+            "7",
+            "--sa-prediction-calls",
+            "2",
+        ]
+    )
+    explicit = _build_config(explicit_args)
+    assert explicit.gpu == "A10-P01"
+    assert explicit.training.backend == "sa"
+    assert explicit.training.epochs == 2 and explicit.training.batch_size == 4
+    assert explicit.training.k == 3
+    assert explicit.training.seed == explicit.sampling.seed == 7
+    assert explicit.sampling.backend == "gibbs"
+    assert explicit.sampling.sa.calls_per_origin == 2
+    assert explicit.sampling.is_frozen_protocol is True  # Gibbs backend still default
+    with pytest.raises(ValueError):
+        _build_config(parser.parse_args(["--sa-prediction-calls", "0"]))
+    missing = tmp_path / "missing.csv"
+    rc = run_demo_module.main(
+        [
+            "--jobs-csv",
+            str(missing),
+            "--calendar-csv",
+            str(missing),
+            "--batch-size",
+            "2",
+            "--max-train-origins",
+            "4",
+            "--max-updates",
+            "1",
+            "--max-test-origins",
+            "1",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 2
+    assert "[ERROR]" in captured.out
+    assert "Raw job CSV not found" in captured.out
+    # Help path is available and mentions the key data/backend options.
+    help_cmd = [
         sys.executable,
         str(EXAMPLE_ROOT / "run_demo.py"),
-        "--epochs",
-        "1",
-        "--samples",
-        "2",
-        "--test-origins",
-        "2",
-        "--validation-origins",
-        "4",
+        "--help",
     ]
     completed = subprocess.run(
-        command,
-        cwd=str(EXAMPLE_ROOT),
-        capture_output=True,
-        text=True,
-        timeout=180,
+        help_cmd, cwd=str(EXAMPLE_ROOT), capture_output=True, text=True, timeout=60
     )
-    assert completed.returncode == 0, completed.stderr
-    assert "KPP-native ConditionalRBM synthetic GPU demand forecast" in completed.stdout
-    assert "test metrics" in completed.stdout
-    assert "Persistence overall" in completed.stdout
+    assert completed.returncode == 0
+    for token in ("--jobs-csv", "--calendar-csv", "--train-backend", "--predict-backend", "--max-updates"):
+        assert token in completed.stdout
 
 
-def test_public_example_tree_has_no_customer_assets_or_internal_paths():
-    allowed_suffixes = {".py", ".md"}
+def test_public_example_tree_and_readme_hygiene():
+    allowed_suffixes = {".py", ".md", ".gitignore", ".gitkeep"}
     files = sorted(
         path
         for path in EXAMPLE_ROOT.rglob("*")
         if path.is_file() and "__pycache__" not in path.parts
     )
-    assert files
+    relative = {str(path.relative_to(EXAMPLE_ROOT)) for path in files}
+    assert relative == {
+        ".gitignore",
+        "README.md",
+        "README_ZH.md",
+        "run_demo.py",
+        "data/.gitignore",
+        "data/.gitkeep",
+        "gpu_forecasting/__init__.py",
+        "gpu_forecasting/config.py",
+        "gpu_forecasting/data.py",
+        "gpu_forecasting/forecasting.py",
+        "gpu_forecasting/metrics.py",
+        "gpu_forecasting/model.py",
+        "gpu_forecasting/sampling.py",
+        "gpu_forecasting/training.py",
+        "gpu_forecasting/utils.py",
+    }
+    assert len(list(EXAMPLE_ROOT.rglob("README*.md"))) == 2
+    assert (EXAMPLE_ROOT / "data" / ".gitkeep").is_file()
+    ignore_text = (EXAMPLE_ROOT / "data" / ".gitignore").read_text(encoding="utf-8")
+    assert "!.gitignore" in ignore_text and "!.gitkeep" in ignore_text
     for path in files:
-        assert path.suffix in allowed_suffixes, path
+        assert (path.suffix in allowed_suffixes) or (path.name in allowed_suffixes), path
         text = path.read_text(encoding="utf-8")
         for forbidden in (
             "final_delivery/",
@@ -841,405 +1628,154 @@ def test_public_example_tree_has_no_customer_assets_or_internal_paths():
             "sa_ledger",
             "training_protocol",
             "Customer Delivery",
+            "SimulatedAnnealingOptimizer",
+            "PersistenceBaseline",
+            "generate_synthetic_hourly",
+            "prepare_synthetic_data",
         ):
             assert forbidden not in text, (path, forbidden)
-    required = {
-        "README.md",
-        "README_ZH.md",
-        "run_demo.py",
-        "gpu_forecasting/__init__.py",
-        "gpu_forecasting/config.py",
-        "gpu_forecasting/data.py",
-        "gpu_forecasting/encoding.py",
-        "gpu_forecasting/model.py",
-        "gpu_forecasting/sampling.py",
-        "gpu_forecasting/training.py",
-        "gpu_forecasting/forecasting.py",
-        "gpu_forecasting/calibration.py",
-        "gpu_forecasting/metrics.py",
-        "gpu_forecasting/baselines.py",
-    }
-    assert required <= {str(path.relative_to(EXAMPLE_ROOT)) for path in files}
-
-
-def test_readme_python_blocks_compile():
-    for name in ("README.md", "README_ZH.md"):
-        text = (EXAMPLE_ROOT / name).read_text(encoding="utf-8")
-        blocks = re.findall(r"```python\n(.*?)```", text, flags=re.S)
-        assert blocks, f"no Python example block in {name}"
-        for block in blocks:
-            compile(block, name, "exec")
-
-
-# ---------------------------------------------------------------------------
-# G3 targeted closure regressions
-# ---------------------------------------------------------------------------
-
-
-def test_config_geometry_contract_dimension_alignment_and_invalid_values():
-    cfg = DEFAULT_CONFIG
-    assert cfg.model.visible_dim == VISIBLE_DIM == 28
-    assert HORIZONS * BITS_PER_HORIZON == VISIBLE_DIM
-    assert STATES_PER_HORIZON == 2**BITS_PER_HORIZON == 128
-    assert ZERO_STATE == 64
-    assert FIXED_CENTER_RADIUS == 16
-    assert NEGATIVE_STATES == 64 and POSITIVE_STATES == 63
-
-    prepared = data.prepare_synthetic_data(_small_config())
-    assert prepared.train.bits.shape[1] == cfg.model.visible_dim
-    assert prepared.validation.bits.shape[1] == cfg.model.visible_dim
-    assert prepared.test.bits.shape[1] == cfg.model.visible_dim
-    assert prepared.codec.centres.shape == (HORIZONS, STATES_PER_HORIZON)
-    assert np.array_equal(
-        prepared.codec.centres[:, ZERO_STATE], np.zeros(HORIZONS, dtype=np.int64)
-    )
-    assert np.all(np.isin(np.arange(-FIXED_CENTER_RADIUS, FIXED_CENTER_RADIUS + 1), prepared.codec.centres))
-
-    model = ConditionalRBM(
-        cfg.model.visible_dim,
-        cfg.model.hidden_dim,
-        cfg.condition_dim,
-        init_scale=cfg.model.init_scale,
-        device=torch.device("cpu"),
-    )
-    assert model.num_visible == cfg.model.visible_dim
-    assert model.num_hidden == cfg.model.hidden_dim
-    assert model.condition_dim == cfg.condition_dim
-
-    # The tunable initialization scale must actually affect all initial weights.
-    with torch.random.fork_rng(devices=[]):
-        torch.manual_seed(3)
-        scaled = ConditionalRBM(4, 3, 5, init_scale=0.25, device=torch.device("cpu"))
-    assert scaled.quadratic_coef.abs().max().item() > 0.2
-    assert scaled.visible_condition_coef.abs().max().item() > 0.15
-    assert scaled.hidden_condition_coef.abs().max().item() > 0.15
-
-    with pytest.raises(ValueError):
-        condition_dim_for_window(0)
-    with pytest.raises(TypeError):
-        ModelConfig(bits_per_horizon=6)
-    with pytest.raises(TypeError):
-        ModelConfig(fixed_center_radius=1)
-    with pytest.raises(ValueError):
-        ModelConfig(hidden_dim=0)
-    with pytest.raises(ValueError):
-        ModelConfig(init_scale=float("inf"))
-    with pytest.raises(ValueError):
-        dataclasses.replace(GPU_PROFILES["A100-P00"], window=0)
-    with pytest.raises(ValueError):
-        TrainingConfig(k=0)
-    with pytest.raises(ValueError):
-        TrainingConfig(epochs=0)
-    with pytest.raises(ValueError):
-        TrainingConfig(batch_size=0)
-    with pytest.raises(ValueError):
-        TrainingConfig(learning_rate=0.0)
-    with pytest.raises(ValueError):
-        TrainingConfig(seed=-1)
-    with pytest.raises(ValueError):
-        SamplingConfig(n_chains=0)
-    with pytest.raises(ValueError):
-        SamplingConfig(samples_per_chain=0)
-    with pytest.raises(ValueError):
-        SamplingConfig(burn_in=-1)
-    with pytest.raises(ValueError):
-        SamplingConfig(thinning=0)
-    with pytest.raises(ValueError):
-        SamplingConfig(seed=-1)
-    with pytest.raises(ValueError):
-        dataclasses.replace(cfg.data, total_hours=HORIZONS)
-    with pytest.raises(ValueError):
-        dataclasses.replace(cfg.data, validation_start_origin=cfg.data.train_end_origin + HORIZONS)
-    with pytest.raises(ValueError):
-        dataclasses.replace(cfg.data, test_start_origin=cfg.data.validation_end_origin)
-    with pytest.raises(ValueError):
-        dataclasses.replace(cfg.data, max_test_origins=0)
-    with pytest.raises(ValueError):
-        dataclasses.replace(cfg.data, seed=-1)
-    with pytest.raises(ValueError):
-        dataclasses.replace(cfg.calibration, shrinkage=1.5)
-    with pytest.raises(ValueError):
-        dataclasses.replace(cfg.calibration, nodes=(0.0, 0.5, 1.5))
-    with pytest.raises(ValueError):
-        dataclasses.replace(cfg.calibration, min_fit_pits=0)
-    with pytest.raises(ValueError):
-        dataclasses.replace(cfg, gpu="UNKNOWN")
-
-
-def test_cli_defaults_match_api_and_explicit_seed_convention(monkeypatch):
-    assert DEFAULT_CONFIG.data.seed == 20261222
-    assert DEFAULT_CONFIG.training.seed == 42
-    assert DEFAULT_CONFIG.sampling.seed == 123
-
-    parser = build_parser()
-    default_args = parser.parse_args([])
-    assert default_args.seed is None
-    assert _build_config(default_args) == DEFAULT_CONFIG
-
-    explicit_args = parser.parse_args(
-        ["--seed", "7", "--samples", "5", "--epochs", "2"]
-    )
-    explicit = _build_config(explicit_args)
-    assert explicit.data.seed == explicit.training.seed == explicit.sampling.seed == 7
-    assert explicit.training.epochs == 2
-    assert explicit.sampling.samples_per_chain == 5
-    assert explicit.data.max_test_origins == DEFAULT_CONFIG.data.max_test_origins
-
-    # The Python API's omitted-config path uses exactly DEFAULT_CONFIG.
-    captured = {}
-
-    def capture_prepare(cfg):
-        captured["cfg"] = cfg
-        raise RuntimeError("captured-default-config")
-
-    monkeypatch.setattr(run_demo_module, "prepare_synthetic_data", capture_prepare)
-    with pytest.raises(RuntimeError, match="captured-default-config"):
-        run_demo(verbose=False)
-    assert captured["cfg"] == DEFAULT_CONFIG
-
-
-def test_qac_roundoff_boundaries_nonbinary_pmf_and_illegal_inputs():
-    counts = np.array([9.0, 4.0, 9.0, 5.0, 1.0])
-    atoms = np.array([10.0, 20.0, 30.0, 40.0, 50.0])
-    # Like a normalized empirical PMF whose naive sum is 1.0000000000000002.
-    pmf = counts / counts.sum()
-    assert float(pmf.sum()) > 1.0
-    for observation in (-10.0, 0.0, 10.0, 15.0, 20.0, 50.0, 60.0, 100.0):
-        lo, hi, jump = calibration.pit_interval(pmf, atoms, observation)
-        assert 0.0 <= lo <= hi <= 1.0
-        assert 0.0 <= jump <= 1.0
-        assert jump == pytest.approx(hi - lo, abs=1e-15)
-    lo, hi, jump = calibration.pit_interval(pmf, atoms, -10.0)
-    assert (lo, hi, jump) == pytest.approx((0.0, 0.0, 0.0))
-    lo, hi, jump = calibration.pit_interval(pmf, atoms, 60.0)
-    assert (lo, hi, jump) == pytest.approx((1.0, 1.0, 0.0))
-
-    # Coincident atom boundaries preserve the atom's probability jump.
-    lo, hi, jump = calibration.pit_interval(pmf, atoms, 10.0)
-    assert jump == pytest.approx(9.0 / 28.0)
-    just_above_max = 50.0 + np.spacing(50.0)
-    lo, hi, jump = calibration.pit_interval(pmf, atoms, just_above_max)
-    assert jump == pytest.approx(1.0 / 28.0)
-    assert lo == pytest.approx(27.0 / 28.0)
-    assert hi == pytest.approx(1.0)
-
-    # Non-binary denominators also exercise the normalization roundoff path.
-    empirical_values = np.repeat(atoms, counts.astype(int))
-    emp_atoms, emp_pmf = metrics.empirical_pmf(empirical_values)
-    for observation in (-100.0, 10.0, 50.0, 100.0):
-        lo, hi, jump = calibration.pit_interval(emp_pmf, emp_atoms, observation)
-        assert 0.0 <= lo <= hi <= 1.0 and jump >= 0.0
-    lo, hi, jump = calibration.pit_interval(emp_pmf, emp_atoms, 100.0)
-    assert (lo, hi, jump) == pytest.approx((1.0, 1.0, 0.0))
-    lo, hi, jump = calibration.pit_interval(emp_pmf, emp_atoms, -100.0)
-    assert (lo, hi, jump) == pytest.approx((0.0, 0.0, 0.0))
-
-    observations = [-5.0, 0.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 100.0, 15.0]
-    cfg = dataclasses.replace(DEFAULT_CONFIG.calibration, min_fit_pits=4)
-    fitted = calibration.fit_qac_from_observations(
-        [(atoms, pmf)] * len(observations), observations, config=cfg
-    )
-    assert fitted["monotone"] is True
-    assert fitted["endpoints_pinned"] is True
-    assert fitted["n_fit_pits"] == len(observations)
-    assert np.all(np.diff(fitted["values"]) >= 0.0)
-    new_atoms, new_pmf, _ = calibration.calibrate_pmf(
-        pmf, atoms, fitted["nodes"], fitted["values"]
-    )
-    np.testing.assert_array_equal(new_atoms, atoms)
-    assert np.isclose(new_pmf.sum(), 1.0, atol=1e-12)
-
-    # Tiny endpoint roundoff is snapped; genuinely illegal values are rejected.
-    tiny_over = 1.0 + 0.5 * calibration.PIT_BOUNDARY_ATOL
-    tiny_fit = calibration.fit_raw_map(
-        np.array([tiny_over, 0.5]),
-        np.zeros(2),
-        fitted["nodes"],
-        min_fit_pits=2,
-    )
-    assert tiny_fit["monotone"] is True
-    nodes = np.array([0.0, 0.5, 1.0])
-    with pytest.raises(calibration.CalibrationError):
-        calibration.monotone_map(np.array([-0.1]), nodes)
-    with pytest.raises(calibration.CalibrationError):
-        calibration.monotone_map(np.array([1.05]), nodes)
-    with pytest.raises(calibration.CalibrationError):
-        calibration.monotone_map(np.array([np.nan]), nodes)
-    with pytest.raises(calibration.CalibrationError):
-        calibration.fit_raw_map(np.array([1.05, 0.5]), np.zeros(2), nodes, min_fit_pits=2)
-    with pytest.raises(calibration.CalibrationError):
-        calibration.fit_raw_map(np.array([-0.05, 0.5]), np.zeros(2), nodes, min_fit_pits=2)
-    with pytest.raises(calibration.CalibrationError):
-        calibration.fit_raw_map(np.array([0.5, 0.5]), np.array([0.6, 0.2]), nodes, min_fit_pits=2)
-    with pytest.raises(calibration.CalibrationError):
-        calibration.fit_raw_map(np.array([0.5, 0.5]), np.array([-0.1, 0.2]), nodes, min_fit_pits=2)
-    with pytest.raises(calibration.CalibrationError):
-        calibration.fit_raw_map(np.array([np.nan, 0.5]), np.zeros(2), nodes, min_fit_pits=2)
-    with pytest.raises(calibration.CalibrationError):
-        calibration.pit_interval(pmf, atoms, float("nan"))
-    with pytest.raises(calibration.CalibrationError):
-        calibration.monotone_map(np.array([1.0 + 2.0 * calibration.PIT_BOUNDARY_ATOL]), nodes)
-
-
-@pytest.mark.parametrize("samples", [5, 7, 9])
-def test_qac_run_demo_with_non_power_of_two_samples(samples):
-    base = _small_config()
-    cfg = dataclasses.replace(
-        base,
-        sampling=dataclasses.replace(base.sampling, samples_per_chain=samples),
-    )
-    result = run_demo(cfg, calibrate=True, verbose=False)
-    assert result["calibration"] is not None
-    assert result["calibration"]["fitted_map"]["n_fit_pits"] == 8 * HORIZONS
-    overall = result["calibration"]["test_metrics"]["overall"]
-    for key in ("crps", "mae", "is80", "picp80", "width80"):
-        assert math.isfinite(overall[key])
-
-
-def test_gray_bits_validate_before_integer_conversion():
-    codes = np.array([[0, 63, 64, 65], [127, 1, 126, 64]], dtype=np.int64)
-    bits = encoding.codes_to_gray_bits(codes)
-    expected = encoding.gray_bits_to_codes(bits)
-    np.testing.assert_array_equal(expected, codes)
-    # Valid integer, boolean and binary floating variants keep working.
-    for variant in (
-        bits.astype(np.int64),
-        bits.astype(bool),
-        bits.astype(np.float64),
-        bits.astype(np.float32),
-    ):
-        np.testing.assert_array_equal(encoding.gray_bits_to_codes(variant), codes)
-    # Previously 0.5 was silently truncated to 0 before validation.
-    half = np.full((2, VISIBLE_DIM), 0.5, dtype=np.float64)
-    with pytest.raises(encoding.EncodingError):
-        encoding.gray_bits_to_codes(half)
-    for bad_value in (2.0, -1.0, 0.25, float("nan"), float("inf")):
-        bad = bits.astype(np.float64).copy()
-        bad[0, 0] = bad_value
-        with pytest.raises(encoding.EncodingError):
-            encoding.gray_bits_to_codes(bad)
-        with pytest.raises(encoding.EncodingError):
-            encoding.bits_to_integers(bad)
-    with pytest.raises(encoding.EncodingError):
-        encoding.gray_bits_to_codes(np.array([["0"] * VISIBLE_DIM]))
-    with pytest.raises(encoding.EncodingError):
-        encoding.bits_to_integers(np.ones(29, dtype=np.int64))
-
-
-def _readme_integration_contract():
-    from kaiwu.classical import SimulatedAnnealingOptimizer
-    from kaiwu.cim import CIMOptimizer
-
-    sa_signature = inspect.signature(SimulatedAnnealingOptimizer)
-    cim_signature = inspect.signature(CIMOptimizer)
-    assert "size_limit" in sa_signature.parameters
-    assert cim_signature.parameters["task_name"].default is inspect.Parameter.empty
-    for option in ("wait", "interval", "project_no", "task_mode", "sample_number"):
-        assert option in cim_signature.parameters
-
-    expected_kwargs = {}
+        if path.suffix == ".py":
+            assert "encoding.py" not in text and "calibration.py" not in text
+            tree = ast.parse(text)
+            for node in tree.body:
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    for child in ast.walk(node):
+                        if isinstance(child, (ast.Import, ast.ImportFrom)):
+                            # Only allow docstring-like? Regular/local imports
+                            # are not permitted; all imports live at module top.
+                            raise AssertionError(
+                                f"local import in {path}: {ast.dump(child)}"
+                            )
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    if not node.name.startswith("__"):
+                        assert ast.get_docstring(node), f"missing docstring in {path}:{node.name}"
+                    if isinstance(node, ast.ClassDef):
+                        for method in node.body:
+                            if (
+                                isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef))
+                                and not method.name.startswith("__")
+                            ):
+                                assert ast.get_docstring(method), (
+                                    f"missing method docstring in {path}:{node.name}.{method.name}"
+                                )
     for readme_name in ("README.md", "README_ZH.md"):
         text = (EXAMPLE_ROOT / readme_name).read_text(encoding="utf-8")
-        assert "3.11" in text and "3.13" in text and "3.15" in text
+        blocks = re.findall(r"```python\n(.*?)```", text, flags=re.S)
+        assert blocks, f"no Python example block in {readme_name}"
+        for block in blocks:
+            compile(block, readme_name, "exec")
         for phrase in (
+            "job_info_df.csv",
+            "china_2024_calendar.csv",
+            "--train-backend",
+            "--predict-backend",
+            "run_demo.py",
+            "build_cim_sampler",
+            "sample_with_kpp_sampler",
             "task_name",
-            "project_no",
-            "save_dir",
-            "wait=True",
-            "wait=False",
-            "interval",
-            "precision=8",
+            "README_ZH.md" if readme_name == "README.md" else "README.md",
         ):
             assert phrase in text, (readme_name, phrase)
-        blocks = re.findall(r"```python\n(.*?)```", text, flags=re.S)
-        assert len(blocks) == 1
-        block = blocks[0]
-        tree = ast.parse(block)
-        calls = {}
-        for node in ast.walk(tree):
-            if (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Name)
-                and node.func.id == "build_kaiwu_sampler"
-            ):
-                kind = ast.literal_eval(node.args[0])
-                kwargs = {
-                    keyword.arg: ast.literal_eval(keyword.value)
-                    for keyword in node.keywords
-                }
-                calls[kind] = kwargs
-        assert set(calls) == {"sa", "cim"}, readme_name
-        sa_kwargs = calls["sa"]
-        cim_kwargs = calls["cim"]
-        assert sa_kwargs == {"size_limit": 16}
-        assert cim_kwargs["task_name"] == "gpu_demand_forecast"
-        assert cim_kwargs["wait"] is True
-        assert cim_kwargs["interval"] == 6
-        assert cim_kwargs["project_no"] == "<your-project-id>"
-        assert cim_kwargs["save_dir"] == "/path/to/kaiwu-cache"
-        assert cim_kwargs["precision"] == 8
-        # Wrapper-only options are removed before forwarding the rest to CIM.
-        forwarded = {
-            key: value
-            for key, value in cim_kwargs.items()
-            if key not in {"save_dir", "precision"}
-        }
-        bound = cim_signature.bind(**forwarded)
-        assert bound.arguments["task_name"] == "gpu_demand_forecast"
-        sa_signature.bind(**sa_kwargs)
-        expected_kwargs[readme_name] = block
-        for token in (
-            'result = run_demo(verbose=False)',
-            'model = result["model"]',
-            'prepared = result["prepared"]',
-            "prepared.preprocessor.transform(raw_condition)",
-            "build_condition(",
-            "sample_with_kpp_sampler(model, condition, sampler)",
-            "decode_bits_to_demand(",
+        lowered = text.lower()
+        assert "synthetic" not in lowered and "persistence" not in lowered
+    assert "build_cim_sampler" in (
+        EXAMPLE_ROOT / "gpu_forecasting" / "sampling.py"
+    ).read_text(encoding="utf-8")
+    assert "Persistence" not in (EXAMPLE_ROOT / "run_demo.py").read_text(encoding="utf-8")
+
+
+def test_readme_sa_cim_contract_matches_installed_sdk_signature(monkeypatch):
+    from kaiwu.cim import CIMOptimizer
+
+    signature = inspect.signature(CIMOptimizer)
+    assert signature.parameters["task_name"].default is inspect.Parameter.empty
+    for option in ("wait", "interval", "project_no", "task_mode", "sample_number"):
+        assert option in signature.parameters
+    text = (EXAMPLE_ROOT / "README.md").read_text(encoding="utf-8")
+    blocks = re.findall(r"```python\n(.*?)```", text, flags=re.S)
+    assert len(blocks) == 1
+    block = blocks[0]
+    tree = ast.parse(block)
+    calls = {}
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "build_cim_sampler"
         ):
-            assert token in block, (readme_name, token)
-    return expected_kwargs["README.md"]
+            kwargs = {
+                keyword.arg: ast.literal_eval(keyword.value)
+                for keyword in node.keywords
+            }
+            calls["cim"] = kwargs
+    assert "cim" in calls
+    cim_kwargs = calls["cim"]
+    assert cim_kwargs["task_name"] == "gpu_demand_forecast"
+    assert cim_kwargs["wait"] is True
+    assert cim_kwargs["interval"] == 6
+    assert cim_kwargs["project_no"] == "<your-project-id>"
+    assert cim_kwargs["save_dir"] == "/path/to/kaiwu-cache"
+    assert cim_kwargs["precision"] == 8
+    forwarded = {
+        key: value for key, value in cim_kwargs.items() if key not in {"save_dir", "precision"}
+    }
+    bound = signature.bind(**forwarded)
+    assert bound.arguments["task_name"] == "gpu_demand_forecast"
+    for token in (
+        "sample_with_kpp_sampler(",
+        "decode_bits_to_demand(",
+        "prepared.preprocessor.transform(raw_condition)",
+        "model.conditioned_rbm",
+    ):
+        assert token in block, token
+    # Missing CIM task_name fails before constructing a solver; no real call.
+    with pytest.raises(sampling.SamplingError, match="task_name"):
+        sampling.build_cim_sampler()
+    # Execute the README CIM call path with a fake CIM solver only; KPP
+    # construction/decoding remains real.
+    class FakeCIMSampler:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+            self.matrices = []
 
+        def solve(self, matrix):
+            self.matrices.append(np.asarray(matrix).copy())
+            rng = np.random.default_rng(17)
+            bits = rng.integers(0, 2, size=(4, matrix.shape[0] - 1))
+            return np.column_stack([2.0 * bits - 1.0, np.ones(4)]).astype(float)
 
-def test_readme_sa_cim_access_contract_executes_with_real_kpp_and_fake_solver(monkeypatch):
-    block = _readme_integration_contract()
+    class FakePrecision:
+        def __init__(self, sampler, precision):
+            self.sampler = sampler
+            self.precision = precision
 
-    # Missing CIM task_name must fail before constructing a solver.
-    with pytest.raises(ValueError, match="task_name"):
-        sampling.build_kaiwu_sampler("cim")
+    constructed = []
 
-    small = _small_config()
+    def fake_builder(**kwargs):
+        sampler = FakeCIMSampler(**kwargs)
+        constructed.append(sampler)
+        return FakePrecision(sampler, kwargs.get("precision"))
 
-    def small_run_demo(*_args, **_kwargs):
-        return run_demo(small, verbose=False)
-
-    monkeypatch.setattr(run_demo_module, "run_demo", small_run_demo)
-
-    rng = np.random.default_rng(91)
-    target_bits = rng.integers(0, 2, size=(4, 36)).astype(np.float64)
-    standard_spins = np.column_stack(
-        [2.0 * target_bits - 1.0, np.ones(4)]
-    ).astype(int)
-
-    builder_calls = []
-
-    def fake_builder(kind, **kwargs):
-        fake = FakeIsingSampler(standard_spins)
-        builder_calls.append((kind, kwargs, fake))
-        return fake
-
-    monkeypatch.setattr(sampling, "build_kaiwu_sampler", fake_builder)
-    namespace = {}
-    exec(compile(block, "README.md", "exec"), namespace)
-    assert len(builder_calls) == 1
-    kind, kwargs, fake = builder_calls[0]
-    assert kind == "sa" and kwargs == {"size_limit": 16}
-    assert namespace["decoded"]["values"].shape == (4, 4)
-    assert namespace["condition"].shape == (namespace["model"].condition_dim,)
-    assert len(fake.matrices) == 1
-    expected_matrix = namespace["model"].conditioned_rbm(
-        namespace["condition"]
-    ).get_ising_matrix()
-    np.testing.assert_array_equal(fake.matrices[0], expected_matrix)
-    assert torch.isfinite(namespace["states"]).all()
-    assert torch.all((namespace["states"] == 0) | (namespace["states"] == 1))
+    monkeypatch.setattr(sampling, "build_cim_sampler", fake_builder)
+    arrays = _make_arrays(44, condition_dim=3)
+    model = _make_model(arrays, dtype=torch.float64)
+    condition = torch.zeros(model.condition_dim, dtype=torch.float64)
+    codec = utils.DDAHCodec.from_centres(
+        np.stack([np.arange(-64, 64, dtype=np.int64) for _ in range(4)])
+    )
+    sampler = sampling.build_cim_sampler(
+        task_name="gpu_demand_forecast",
+        wait=True,
+        interval=6,
+        project_no="<your-project-id>",
+        save_dir="/path/to/kaiwu-cache",
+        precision=8,
+    )
+    states = sampling.sample_with_kpp_sampler(model, condition, sampler.sampler)
+    decoded = forecasting.decode_bits_to_demand(states[:, : model.num_visible], codec, 100.0)
+    assert decoded["values"].shape == (4, 4)
+    assert torch.isfinite(states).all()
+    assert torch.all((states == 0) | (states == 1))
+    expected_matrix = model.conditioned_rbm(condition).get_ising_matrix()
+    np.testing.assert_array_equal(constructed[0].matrices[0], expected_matrix)

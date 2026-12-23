@@ -1,0 +1,4 @@
+# Local business data, derived arrays, and run artifacts are never tracked.
+*
+!.gitignore
+!.gitkeep

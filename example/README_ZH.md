@@ -7,12 +7,14 @@
 ### 时间序列概率预测：条件 RBM 示例
 
 `example/gpu_demand_forecasting/` 是一个轻量 KPP 原生示例：直接继承
-`kaiwu.torch_plugin.RestrictedBoltzmannMachine` 增加条件偏置，使用 KPP
-能量差目标与条件 Gibbs 采样在合成 GPU 需求数据上训练，并输出四时距概率分布、
-CRPS 与区间指标，同时提供极简 Persistence 基线对照。可选 Kaiwu SA/CIM 采样通过
-KPP 的 Ising 转换与自旋解码接口接入，仅在用户显式选择时调用。默认示例无需客户
-数据、预训练权重或 SDK 许可证，正常导入 KPP 仍需安装 `kaiwu` 包。详细说明与可选
-QAC 校准见 `example/gpu_demand_forecasting/README_ZH.md`。
+`kaiwu.torch_plugin.RestrictedBoltzmannMachine` 增加条件偏置，按客户 1.2.3
+数据结构读取本地 GPU 作业与日历文件，仅在 Train 起报点上拟合条件标准化与
+DDA-H 残差编码，并通过 KPP 能量差目标、Ising 转换与采样器解码支持相互独立的
+Gibbs 或 Kaiwu SA 训练/预测后端，输出四时距概率分布及基础 CRPS、区间指标以及
+可选 QAC 校准。原始业务数据不随仓库提供，可放入已忽略的本地 `data/` 目录或
+显式传入路径；正常导入 KPP 仍需安装 `kaiwu` 包。可选 CIM 预测只在用户显式
+配置时调用。详细数据格式、后端命令与边界见
+`example/gpu_demand_forecasting/README_ZH.md`。
 
 ### BoltzmannMachine 与 RestrictedBoltzmannMachine 的使用示例
 
