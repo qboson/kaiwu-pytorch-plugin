@@ -9,30 +9,31 @@ from torch import nn
 from kaiwu.torch_plugin.optimization import plugin
 
 
-def test_full_curvature_releases_individual_rows(monkeypatch):
+def test_full_curvature_releases_individual_chunks(monkeypatch):
     width = 12
     linear = nn.Linear(width, 1, bias=False, dtype=torch.float64)
     with torch.no_grad():
         linear.weight.fill_(1)
     selector = plugin.FeatureSelectionWrapper(linear, width)
-    original = selector._hessian_row
+    original = torch.autograd.grad
     refs = []
     live = []
 
-    def row(*args):
-        result = original(*args)
-        refs.append(weakref.ref(result))
-        live.append(sum(ref() is not None for ref in refs))
+    def record(*args, **kwargs):
+        result = original(*args, **kwargs)
+        if kwargs.get("is_grads_batched"):
+            refs.append(weakref.ref(result[0]))
+            live.append(sum(ref() is not None for ref in refs))
         return result
 
-    monkeypatch.setattr(selector, "_hessian_row", row)
+    monkeypatch.setattr(torch.autograd, "grad", record)
     data = torch.arange(3 * width, dtype=torch.float64).reshape(3, width) / 8
     batch = (data, torch.zeros(3, 1, dtype=data.dtype))
-    gradient, hessian = selector.compute_mask_derivatives([batch], nn.MSELoss())
+    gradient, hessian = selector.compute_mask_derivatives([batch], nn.MSELoss(), hessian_chunk_size=2)
     reference = 2 * data.T @ data / len(data)
     np.testing.assert_allclose(gradient, reference.sum(1).tolist())
     np.testing.assert_allclose(hessian, reference.tolist())
-    assert len(live) == width and max(live) <= 2
+    assert len(live) == width // 2 and max(live) == 1
 
 
 def test_numpy_export_bounds_temporary_lists(monkeypatch):
