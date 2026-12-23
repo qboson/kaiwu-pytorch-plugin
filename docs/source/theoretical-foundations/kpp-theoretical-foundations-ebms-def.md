@@ -78,6 +78,21 @@ $$\nabla f(\theta) = -\mathbb{E}_{\text{data}}[\nabla E_\theta(\mathbf{X})] + \m
 
 This contrastive form, i.e. the difference between an expectation under the **data distribution** and an expectation under the **model distribution,** is the mathematical heart of all Boltzmann machine learning algorithms. The first term lowers the energy of observed data configurations; the second term raises the energy of configurations that the model currently deems probable.
 
+The preceding expression is a **log-likelihood gradient**, used with gradient
+ascent. A PyTorch optimizer that minimizes the negative log-likelihood
+$\mathcal{L}(\theta) = -f(\theta)$ instead uses the opposite sign:
+
+$$\nabla \mathcal{L}(\theta) = \mathbb{E}_{\text{data}}[\nabla E_\theta(\mathbf{X})] - \mathbb{E}_\theta[\nabla E_\theta(\mathbf{X})]$$
+
+This matches the existing KPP `objective` gradient when its negative samples
+represent the model distribution. The CPU
+[exact-likelihood example](https://github.com/qboson/kaiwu-pytorch-plugin/blob/main/example/run_exact_likelihood.py)
+enumerates a two-node BM: both the exact NLL and existing `objective` have an
+edge-weight gradient of $-0.75$ at the uniform starting model. A gradient-descent
+step increases the probability of the observed state from $0.25$ to approximately
+$0.264324$. The example runs as `python example/run_exact_likelihood.py` from the
+repository root with the normal plugin installation.
+
 ## Special Case: Visible-Only Boltzmann Machine
 
 For a Boltzmann machine with only visible units (no hidden units), the gradient simplifies to a particularly transparent form. Substituting the energy function $E_\theta(\mathbf{x}) = -\mathbf{b}^\top \mathbf{x} - \frac{1}{2} \mathbf{x}^\top \mathbf{W} \mathbf{x}$ and taking the derivative with respect to a weight $w_{ij}$ yields:
