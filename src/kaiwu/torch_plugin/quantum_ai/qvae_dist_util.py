@@ -193,9 +193,13 @@ class FactorialBernoulliUtil(DistUtil):
             raise NotImplementedError(
                 "Reparameterization of Bernoulli distribution is not differentiable during training"
             )
-        device = self.logit_mu.device
-        q = torch.sigmoid(self.logit_mu)
-        rho = torch.rand_like(q, device=device)
+        # A half-precision uniform grid over-samples rare ones, while a
+        # sigmoid rounded to one eliminates rare zeros in the opposite tail.
+        logits = self.logit_mu
+        if logits.dtype in (torch.float16, torch.bfloat16):
+            logits = logits.float()
+        q = torch.sigmoid(logits)
+        rho = torch.rand_like(q)
         z = (rho < q).float()
         return z
 
