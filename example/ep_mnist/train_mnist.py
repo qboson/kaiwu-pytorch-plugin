@@ -135,7 +135,7 @@ def _sampler_config(iterations, seed, initial_temperature=10.0, alpha=0.9, size_
     }
 
 
-def _accuracy(model, settings, loader):
+def _accuracy(model, settings, loader, *, confusion=None):
     """Predict with a fresh, fixed-seed sampler for each evaluation."""
     sampler = SamplerTimer(SimulatedAnnealingOptimizer(**settings))
     device = next(model.parameters()).device
@@ -145,7 +145,11 @@ def _accuracy(model, settings, loader):
         for inputs, labels in loader:
             inputs, labels = inputs.to(device), labels.to(device)
             states = model.equilibrate(inputs, sampler)
-            correct += (_readout(model, states) == labels).sum()
+            predictions = _readout(model, states)
+            correct += (predictions == labels).sum()
+            if confusion is not None:
+                pairs = (labels * 10 + predictions).cpu()
+                confusion += torch.bincount(pairs, minlength=100).reshape(10, 10)
             processed += len(inputs)
             if time.perf_counter() - reported >= 30:
                 print(json.dumps({"phase": "accuracy", "processed": processed,
@@ -154,6 +158,23 @@ def _accuracy(model, settings, loader):
     model._sa_seconds = getattr(model, "_sa_seconds", 0.0) + sampler.seconds
     model._sa_calls = getattr(model, "_sa_calls", 0) + sampler.calls
     return int(correct) / len(loader.dataset)
+
+
+def _class_report(model, settings, loader):
+    """Measure held-out digit errors in one pass without storing predictions."""
+    matrix = torch.zeros(10, 10, dtype=torch.long)
+    _accuracy(model, settings, loader, confusion=matrix)
+    counts = matrix.sum(1).tolist()
+    diagonal = matrix.diagonal().tolist()
+    recall = [hits / n if n else None for hits, n in zip(diagonal, counts)]
+    observed = [value for value in recall if value is not None]
+    return {
+        "confusion": matrix.tolist(),
+        "support": counts,
+        "recall": recall,
+        "accuracy": sum(diagonal) / sum(counts),
+        "balanced_accuracy": sum(observed) / len(observed),
+    }
 
 
 def _positive_int(value):
@@ -193,11 +214,15 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--split-seed", type=int, default=0)
     parser.add_argument("--validation-only", action="store_true", help="skip the MNIST test set")
+    parser.add_argument("--class-report", action="store_true",
+                        help="with --evaluate, report per-digit held-out errors only")
     parser.add_argument("--evaluate", type=Path, help="evaluate a saved checkpoint")
     parser.add_argument("--output-dir", type=Path, help="new directory for this run")
     parser.add_argument("--device", default="cpu", help="cpu, cuda, or cuda:N; SA remains on CPU")
     parser.add_argument("--threads", type=_positive_int, default=1)
     args = parser.parse_args()
+    if args.class_report and args.evaluate is None:
+        parser.error("--class-report requires --evaluate")
     try:
         args.device = str(select_device(args.device))
     except (ValueError, RuntimeError) as error:
@@ -296,6 +321,13 @@ def _evaluate(args, checkpoint, output_dir):
     train, val, test = _loaders(
         config, args.data_dir, not (args.validation_only or checkpoint["config"]["validation_only"])
     )
+    if args.class_report:
+        report = {"checkpoint": str(args.evaluate), "epoch": checkpoint["epoch"],
+                  "validation": _class_report(model, settings, val)}
+        if test is not None:
+            report["test"] = _class_report(model, settings, test)
+        _write_json(output_dir / "class_report.json", report)
+        return
     result = {
         "checkpoint": str(args.evaluate),
         "epoch": checkpoint["epoch"],
