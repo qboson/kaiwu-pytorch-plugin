@@ -95,6 +95,21 @@ class ModelTuner(object):
 			self._model.eval()
 		return
 
+	@staticmethod
+	def _backward_checked(loss, optimiser, phase):
+		"""Check the loss and the gradients that this phase would apply."""
+		if not torch.isfinite(loss.detach()):
+			raise FloatingPointError(f"Non-finite {phase} loss")
+		loss.backward()
+		finite = [
+			torch.isfinite(param.grad).all()
+			for group in optimiser.param_groups
+			for param in group["params"]
+			if param.grad is not None
+		]
+		if finite and not torch.stack(finite).all():
+			raise FloatingPointError(f"Non-finite {phase} gradient")
+
 	def train(self, epoch):
 		logger.info("Training Model")
 		# set pytorch train mode
@@ -110,6 +125,7 @@ class ModelTuner(object):
 			# 第一阶段：更新 VAE 参数
 			if self._use_two_optimisers:
 				self._vae_optimiser.zero_grad()
+				self._bm_optimiser.zero_grad()
 			else:
 				self._optimiser.zero_grad()
 
@@ -122,25 +138,27 @@ class ModelTuner(object):
 				logger.debug("ERROR Unknown Model Type")
 				raise NotImplementedError
 
-			train_loss.backward()
-			# total_train_loss += train_loss.item()
-			# self._optimiser.step()
 			if self._use_two_optimisers:
+				# The BM uses detached logits from this forward pass. Prepare both
+				# updates before either Adam instance advances its parameters or state.
+				try:
+					self._backward_checked(train_loss, self._vae_optimiser, "VAE")
+					# Discard the BM gradients contributed by the VAE surrogate.
+					self._bm_optimiser.zero_grad()
+					bm_loss = self._model.bm_loss(
+						q.detach(), getattr(self._config, "weight_decay", 0.0)
+					)
+					self._backward_checked(bm_loss, self._bm_optimiser, "BM")
+				except Exception:
+					self._vae_optimiser.zero_grad(set_to_none=True)
+					self._bm_optimiser.zero_grad(set_to_none=True)
+					raise
 				self._vae_optimiser.step()
-			else:
-				self._optimiser.step()
-
-			# 第二阶段：更新 BM 参数（仅在两阶段模式下）
-			if self._use_two_optimisers and (self._config.type in ["QVAE", "CellQVAE"]):
-				self._bm_optimiser.zero_grad()
-				# 使用提取的 q 计算 BM 损失（注意 q 应已 detach，但为安全再次 detach）
-				bm_loss = self._model.bm_loss(
-					q.detach(), getattr(self._config, "weight_decay", 0.0)
-				)
-				bm_loss.backward()
 				self._bm_optimiser.step()
-				total_train_loss += train_loss.item() + bm_loss.item()  # 记录总损失
+				total_train_loss += train_loss.item() + bm_loss.item()
 			else:
+				train_loss.backward()
+				self._optimiser.step()
 				total_train_loss += train_loss.item()
 
 			# Output logging
