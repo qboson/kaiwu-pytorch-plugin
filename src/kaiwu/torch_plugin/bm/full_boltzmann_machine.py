@@ -89,6 +89,21 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
             s_all.matmul(self.symmetrized_quadratic_coef()) * s_all, dim=-1
         )
 
+    def objective(self, s_positive: torch.Tensor, s_negative: torch.Tensor) -> torch.Tensor:
+        """Compute the phase energy difference from mean activations and correlations."""
+        if not self._use_phase_moments(s_positive, s_negative, BoltzmannMachine):
+            return super().objective(s_positive, s_negative)
+
+        def correlations(states):
+            return (states.T @ states) / states.shape[0]
+
+        # Normalise after summing counts so backward never accumulates B copies of 1/B.
+        with torch.autocast(device_type=s_positive.device.type, enabled=False):
+            activation = s_negative.mean(0) - s_positive.mean(0)
+            correlation = correlations(s_negative) - correlations(s_positive)
+            interaction = 0.5 * torch.sum(correlation * self.symmetrized_quadratic_coef())
+            return activation @ self.linear_bias + interaction
+
     def _to_ising_matrix(self):
         """Convert Boltzmann Machine to Ising matrix."""
         with torch.no_grad():
