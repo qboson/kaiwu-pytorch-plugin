@@ -14,6 +14,7 @@ import importlib.util
 import json
 import math
 import os
+import shutil
 import time
 from pathlib import Path
 
@@ -71,25 +72,23 @@ def _prepare_features(raw_images, crop=False, normalize=False):
     return features
 
 
-def _load_splits(data_dir, n_val, seed, include_test=True, crop=False, normalize=False):
-    """Return MNIST train, validation and test arrays.
+def _mnist_arrays(dataset, config):
+    """Use the same saved preprocessing for training and test images."""
+    features = _prepare_features(
+        dataset.data, crop=getattr(config, "crop", False), normalize=getattr(config, "normalize", False)
+    )
+    return features, dataset.targets.numpy()
 
-    The official 10000 test images are the test split. ``n_val`` images drawn
-    at random from the 60000 training images are held out for validation.
-    """
+
+def _load_train_val(config, data_dir):
+    """Split the official training images using the saved preprocessing and seed."""
     train = MNIST(data_dir, train=True, download=True)
-    if not 0 < n_val < len(train):
+    if not 0 < config.n_val < len(train):
         raise ValueError("validation size must be smaller than the training set")
-    features = _prepare_features(train.data, crop=crop, normalize=normalize)
-    labels = train.targets.numpy()
-    order = np.random.default_rng(seed).permutation(len(features))
-    val, fit = order[:n_val], order[n_val:]
-    test_split = None
-    if include_test:
-        test = MNIST(data_dir, train=False, download=True)
-        test_x = _prepare_features(test.data, crop=crop, normalize=normalize)
-        test_split = (test_x, test.targets.numpy())
-    return (features[fit], labels[fit]), (features[val], labels[val]), test_split
+    features, labels = _mnist_arrays(train, config)
+    order = np.random.default_rng(config.split_seed).permutation(len(features))
+    val, fit = order[:config.n_val], order[config.n_val:]
+    return (features[fit], labels[fit]), (features[val], labels[val])
 
 
 def _build_model(args):
@@ -192,12 +191,17 @@ def _parse_args() -> argparse.Namespace:
                         help="annealing iterations per temperature")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--split-seed", type=int, default=0)
-    parser.add_argument("--validation-only", action="store_true", help="skip the MNIST test set")
+    split_mode = parser.add_mutually_exclusive_group()
+    split_mode.add_argument("--validation-only", action="store_true", help="skip the MNIST test set")
+    split_mode.add_argument("--test-only", action="store_true",
+                            help="evaluate only the official test set with --evaluate")
     parser.add_argument("--evaluate", type=Path, help="evaluate a saved checkpoint")
     parser.add_argument("--output-dir", type=Path, help="new directory for this run")
     parser.add_argument("--device", default="cpu", help="cpu, cuda, or cuda:N; SA remains on CPU")
     parser.add_argument("--threads", type=_positive_int, default=1)
     args = parser.parse_args()
+    if args.test_only and args.evaluate is None:
+        parser.error("--test-only requires --evaluate")
     try:
         args.device = str(select_device(args.device))
     except (ValueError, RuntimeError) as error:
@@ -243,25 +247,19 @@ def _train_epoch(model, sampler, optimizer, loader, beta):
     return total_value / len(loader.dataset)
 
 
+def _test_loader(config, data_dir):
+    """Load only the official test split with the checkpoint's preprocessing."""
+    test = _mnist_arrays(MNIST(data_dir, train=False, download=True), config)
+    return DataLoader(_dataset(test, config.limit_eval), batch_size=config.batch_size)
+
+
 def _loaders(config, data_dir, include_test):
     """Build evaluation loaders with consistent split and subset limits."""
-    train, val, test = _load_splits(
-        data_dir,
-        config.n_val,
-        config.split_seed,
-        include_test=include_test,
-        crop=getattr(config, "crop", False),
-        normalize=getattr(config, "normalize", False),
-    )
-    train = _dataset(train, config.limit_train)
-    val = _dataset(val, config.limit_eval)
-    test_loader = None if test is None else DataLoader(
-        _dataset(test, config.limit_eval), batch_size=config.batch_size
-    )
+    train, val = _load_train_val(config, data_dir)
     return (
-        DataLoader(train, batch_size=config.batch_size),
-        DataLoader(val, batch_size=config.batch_size),
-        test_loader,
+        DataLoader(_dataset(train, config.limit_train), batch_size=config.batch_size),
+        DataLoader(_dataset(val, config.limit_eval), batch_size=config.batch_size),
+        _test_loader(config, data_dir) if include_test else None,
     )
 
 
@@ -286,31 +284,40 @@ def _metrics(model, settings, train, val):
     }
 
 
+def _test_metrics(model, settings, test):
+    """Measure official test accuracy and timing separately from other phases."""
+    synchronize(model)
+    model._sa_seconds, model._sa_calls = 0.0, 0
+    started = time.perf_counter()
+    accuracy = _accuracy(model, settings, test)
+    synchronize(model)
+    elapsed = time.perf_counter() - started
+    return {
+        "test_accuracy": accuracy,
+        "test_seconds": elapsed,
+        "test_sa_seconds": model._sa_seconds,
+        "test_sa_calls": model._sa_calls,
+        "test_non_sa_seconds": elapsed - model._sa_seconds,
+    }
+
+
 def _evaluate(args, checkpoint, output_dir):
-    """Restore the saved model and evaluate the saved data configuration."""
+    """Restore the saved model and evaluate the requested splits."""
     config = argparse.Namespace(**checkpoint["config"])
     config.device = args.device
     model = _build_model(config)
     model.load_state_dict(checkpoint["state_dict"])
     settings = checkpoint["eval_sampler"]
-    train, val, test = _loaders(
-        config, args.data_dir, not (args.validation_only or checkpoint["config"]["validation_only"])
-    )
-    result = {
-        "checkpoint": str(args.evaluate),
-        "epoch": checkpoint["epoch"],
-        **_metrics(model, settings, train, val),
-    }
+    result = {"checkpoint": str(args.evaluate), "epoch": checkpoint["epoch"]}
+    if args.test_only:
+        test = _test_loader(config, args.data_dir)
+    else:
+        train, val, test = _loaders(
+            config, args.data_dir, not (args.validation_only or config.validation_only)
+        )
+        result.update(_metrics(model, settings, train, val))
     if test is not None:
-        synchronize(model)
-        model._sa_seconds, model._sa_calls = 0.0, 0
-        started = time.perf_counter()
-        result["test_accuracy"] = _accuracy(model, settings, test)
-        synchronize(model)
-        result["test_seconds"] = time.perf_counter() - started
-        result["test_sa_seconds"] = model._sa_seconds
-        result["test_sa_calls"] = model._sa_calls
-        result["test_non_sa_seconds"] = result["test_seconds"] - model._sa_seconds
+        result.update(_test_metrics(model, settings, test))
     _write_json(output_dir / "evaluation.json", result)
     print(json.dumps(result), flush=True)
 
@@ -333,7 +340,7 @@ def _train(args, output_dir):
     rng = np.random.default_rng(args.seed)
     batches = DataLoader(train.dataset, batch_size=args.batch_size, sampler=order)
     config = {key: value for key, value in vars(args).items()
-              if key not in ("data_dir", "output_dir", "evaluate")}
+              if key not in ("data_dir", "output_dir", "evaluate", "test_only")}
     summary = {
         **config,
         "execution": {"torch": torch.__version__, "cuda_runtime": torch.version.cuda,
@@ -368,20 +375,19 @@ def _train(args, output_dir):
              "train_sampler": settings, "eval_sampler": eval_settings},
             output_dir / "checkpoint.tmp",
         )
-        (output_dir / "checkpoint.tmp").replace(output_dir / "checkpoint.pt")
+        latest = output_dir / "checkpoint.pt"
+        (output_dir / "checkpoint.tmp").replace(latest)
+        if epoch == 1 or row["val_accuracy"] > summary["best_val_accuracy"]:
+            pending = output_dir / "best_checkpoint.tmp"
+            shutil.copyfile(latest, pending)
+            pending.replace(output_dir / "best_checkpoint.pt")
+            summary["best_epoch"] = epoch
+            summary["best_val_accuracy"] = row["val_accuracy"]
         _write_json(summary_path, summary)
         print(json.dumps(row), flush=True)
 
     if test is not None:
-        synchronize(model)
-        model._sa_seconds, model._sa_calls = 0.0, 0
-        started = time.perf_counter()
-        summary["test_accuracy"] = _accuracy(model, eval_settings, test)
-        synchronize(model)
-        summary["test_seconds"] = time.perf_counter() - started
-        summary["test_sa_seconds"] = model._sa_seconds
-        summary["test_sa_calls"] = model._sa_calls
-        summary["test_non_sa_seconds"] = summary["test_seconds"] - model._sa_seconds
+        summary.update(_test_metrics(model, eval_settings, test))
         _write_json(summary_path, summary)
     print(f"wrote {summary_path}", flush=True)
 
