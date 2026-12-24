@@ -15,6 +15,16 @@ from utils.helpers import plot_training_curves
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+
+def _forward_batch(model, inputs):
+    """Keep the caller's compute dtype without reusing casts from an earlier step."""
+    device = inputs.device.type
+    if not torch.is_autocast_enabled(device):
+        return model(inputs)
+    with torch.autocast(device, dtype=torch.get_autocast_dtype(device), cache_enabled=False):
+        return model(inputs)
+
+
 class MLPClassifier(BaseEstimator, ClassifierMixin):
     def __init__(
         self, 
@@ -79,7 +89,7 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
             batch_x, batch_y = batch_x.to(device), batch_y.to(device)
             optimizer.zero_grad()
 
-            outputs = model(batch_x)
+            outputs = _forward_batch(model, batch_x)
             loss = criterion(outputs, batch_y)
             loss.backward()
             optimizer.step()
@@ -113,7 +123,7 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
             for batch_x, batch_y in data_loader:
                 batch_x, batch_y = batch_x.to(device), batch_y.to(device)
 
-                outputs = model(batch_x)
+                outputs = _forward_batch(model, batch_x)
                 loss = criterion(outputs, batch_y)  # 计算验证损失
                 val_loss += loss.item()
 
