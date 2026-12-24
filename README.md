@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> Dear developers participating in the OpenAtom TaiYi Competition:
+>
+> This season's event is drawing to a close. PRs submitted on or before December 10 will be processed by the community before the end of December. PRs submitted after December 10 will be processed uniformly starting in 2027. Please take note of these deadlines.
+
 <img src="https://img.shields.io/badge/Python-3.10%20%7C%203.12%20%7C%203.14-blue" alt="Python Version"> <img src="https://img.shields.io/badge/License-Apache%202.0-green" alt="License"> <img src="https://img.shields.io/badge/x86__64-supported-6C8CD5" alt="x86_64"> <img src="https://img.shields.io/badge/ARM64-supported-6C8CD5" alt="ARM64"> <img src="https://img.shields.io/badge/RISC--V-supported-6C8CD5" alt="RISC-V">
 
 # Kaiwu-PyTorch-Plugin
@@ -28,6 +33,11 @@ Alternatively, export credentials before running
 export USER_ID="<your-user-id>"
 export SDK_CODE="<your-sdk-code>"    # note: SDK_CODE, not SDK_TOKEN
 ```
+
+On startup the quick-start scripts run the helper's `ensure_license()`
+gate: a valid cached license is reused automatically, and activation is
+only requested when no valid cache is found (keeping the fail-fast
+behavior above on non-interactive runs).
 
 If a script stops at `Please enter user ID:` and crashes with
 `ValueError: EOF when reading a line`, the license has not been activated yet —
@@ -119,6 +129,7 @@ The diagram above shows the main code structure of the project:
 - The `tests` directory contains the corresponding basic tests.
 
 ### Main Features
+
 - Quantum Support: Inherits from Kaiwu SDK, supports calling photonic quantum computers
 - Native PyTorch Support: Seamless integration with the PyTorch ecosystem, supports GPU acceleration
 - Flexible Architecture: Supports custom visible and hidden layer dimensions
@@ -155,10 +166,13 @@ See the [examples index](example/README.md) for example dependencies.
 - Follows PEP 8 standards
 
 ### Installation Steps
+
 Install KPP from PyPI for regular use. The Docker option provides a Jupyter environment.
 
 #### Option 1: Local Setup (conda/pip)
+
 1. **Create and activate an environment**:
+
    ```bash
    # It is recommended to use conda to create a new environment
    conda create -n quantum_env python=3.10
@@ -166,6 +180,7 @@ Install KPP from PyPI for regular use. The Docker option provides a Jupyter envi
    ```
 
 2. **Install KPP from PyPI**
+
    ```bash
    python -m pip install kaiwu-torch-plugin
    ```
@@ -173,9 +188,11 @@ Install KPP from PyPI for regular use. The Docker option provides a Jupyter envi
    Pip installs a compatible Kaiwu SDK. Python 3.12 and 3.14 require KPP 0.4.0 or later.
 
 #### Option 2: Docker Setup (no local environment required)
+
 The Docker setup builds a pre‑configured Jupyter notebook environment with all dependencies (including the Kaiwu SDK) already installed.
 
 Project structure required:
+
 ```text
 requirements/
 ├── docker-compose.yml
@@ -185,28 +202,33 @@ requirements/
 ```
 
 1. **Clone the repository:**:
+
    ```bash
    git clone https://github.com/qboson/kaiwu-pytorch-plugin.git
    cd kaiwu-pytorch-plugin/requirements
    ```
 
 2. **Enter the requirements directory and build the image**  
+
    ```bash
    cd kaiwu-pytorch-plugin/requirements
    docker compose build
    ```
 
 3. **Start the Jupyter notebook server**:
+
    ```bash
    docker compose up
    ```
-The notebook will be available at http://localhost:8888 (no token required).
 
-4. **Directly access the plugin source code**  
+The notebook will be available at <http://localhost:8888> (no token required).
+
+1. **Directly access the plugin source code**  
    The container's `/home/jovyan/work` is mounted to the project root (`../`), so you can directly view and edit `src/`, `setup.py`, and all other files in the JupyterLab file browser — **no additional `git clone` inside the container is required**.
 
-5. **Stop the server**:
+2. **Stop the server**:
 Press `Ctrl+C`, then run:
+
    ```bash
    docker compose down
    ```
@@ -224,10 +246,12 @@ If you need to download an SDK wheel or configure authorization, follow these st
 
 2. **Configure authorization information**:
    Obtain your SDK authorization information:
+
    ```
    User ID: <your-user-id>
    SDK Token: <your-sdk-token>
    ```
+
    > Please replace the above information with your actual authorization details
 
 ### Obtain Real Quantum Machine Access
@@ -251,6 +275,7 @@ Contact: [developer@boseq.com](mailto:developer@boseq.com)
 ## Example Cases
 
 ### Simple Example
+
 Below is a simple example of calling RBM. This example demonstrates how to use the interface and does not involve a specific task.
 
 ```python
@@ -339,7 +364,9 @@ pip install -r example/qdiffusion/requirements.txt
 ```
 
 ### Classification Task: Handwritten Digit Recognition  
+
 Demonstrates feature learning and classification on the Digits dataset using Restricted Boltzmann Machines (RBM). This example is suitable for beginners to understand the application of RBMs in image feature extraction and classification, serving as a foundation for advanced experiments and functional extensions. Key steps include:  
+
 - **Data Augmentation & Preprocessing**: Expand the original 8x8-pixel handwritten digit images through shifting (up, down, left, right) and normalize features using MinMaxScaler.  
 - **RBM Model Training**: Implement the `RBMRunner` class to encapsulate the RBM training process, with support for visualizing generated samples and weight matrices during training.  
 - **Feature Extraction & Classification**: After RBM training, use its hidden layer outputs as features for classification evaluation via logistic regression.  
@@ -352,6 +379,7 @@ To run this example, execute `example/rbm_digits/rbm_digits.ipynb`.
 ### Generation Task: Q-VAE for MNIST Image Generation  
 
 Demonstrates how to train and evaluate a Quantum Variational Autoencoder (Q-VAE) model on the MNIST handwritten digits dataset. This example is designed for users seeking to understand Q-VAE training, generation, and evaluation workflows, providing a foundation for generative model research. Key steps include:  
+
 - **Data Loading & Preprocessing**: Implement a custom dataset class with batch indexing, combined with ToTensor conversion and flattening operations.  
 - **Model Architecture**: Construct the Q-VAE framework, including encoder/decoder modules and RBM-based latent variable modeling.  
 - **Training Process**: Design and execute the full training loop, tracking metrics (e.g., loss, ELBO, KL divergence) with support for checkpoint saving.  
@@ -451,6 +479,7 @@ enable_usage_stats()
 ## Scientific Research Achievements  
 
 ### QBM Inside VAE = A More Powerful Generative Data Representer (QBM-VAE)  
+
 Data from natural domains (e.g., biology, chemistry, materials science) exhibits extreme complexity, where traditional Gaussian i.i.d. assumptions often lead to distorted representations.  
 
 By leveraging the native Boltzmann distribution sampler of coherent photonic quantum computers, we developed a Quantum Boltzmann Machine (QBM)-enhanced Deep Variational Autoencoder (QBM-VAE). This significantly improves the VAE’s encoding capability, enabling it to capture previously unrecognized deep data features.  
@@ -467,21 +496,14 @@ If you are interested in this work, please check out our paper:
 ---  
 
 ## Acknowledgments  
+
 - We thank all contributors for their invaluable efforts.  
 - We appreciate the support and feedback from the quantum computing community.  
 
 ## Contact  
+
 1. **Boson Quantum Developer Community**: Access more learning resources.  
 2. **Boson Quantum Official Assistant**: Inquire about real-machine access and collaborations.  
-3. email: developer@boseq.com
+3. email: <developer@boseq.com>
 
  ![](imgs/qrcode.png) ![](imgs/qrcode3.png)  ![communication group](https://github.com/user-attachments/assets/fa03e122-df41-41ae-8497-7052470792f8)
-
-
-
-
-## Equilibrium propagation on MNIST
-
-The completed three-epoch, single-seed full-MNIST run reaches **90.30%** test accuracy (BP comparison: **96.20%**). See the [EP example](example/ep_mnist/README.md) for configuration, reproducible commands, training curves and limitations.
-
-![EP and BP training curves](docs/_static/ep-mnist/training_curves.png)

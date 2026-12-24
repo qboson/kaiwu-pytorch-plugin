@@ -1,5 +1,7 @@
 # KPP RBM Handwritten Digit Recognition
 
+[中文说明](README_ZH.md)
+
 This directory provides an RBM-based feature-learning and classification
 example on the scikit-learn Digits dataset (8x8 handwritten digits) using
 `kaiwu-pytorch-plugin`. A Restricted Boltzmann Machine (RBM) is trained in an
@@ -23,6 +25,25 @@ python -m pip install -r requirements/requirements_example.txt "torch==2.7.0"
 
 For a custom CPU or CUDA build, install the matching TorchVision build from the same PyTorch index first. PyTorch 2.6.0 pairs with TorchVision 0.21.0.
 
+## License Activation
+
+The notebooks (and any run scripts) gate on a Kaiwu SDK license
+automatically: a valid cached license is reused and reported as
+`[license] OK (cached)`; when no cache is found, the notebook prompts
+for the credential pair inside the cell and a script prompts in the
+terminal, both reported as `[license] OK (activated)`. Non-interactive
+runs (CI, piped stdin) stop with activation instructions instead of a
+raw SDK error. One-time interactive activation from the repository root
+also works:
+
+```bash
+python example/license_activate.py
+```
+
+or export `USER_ID` / `SDK_CODE` before running (see
+`docs/source/getting_started/installation.md`, section "Kaiwu SDK
+Configuration & License").
+
 ## File Structure
 
 ```text
@@ -37,9 +58,7 @@ rbm_digits/
 ## Data
 
 The example uses `sklearn.datasets.load_digits` (8x8 images, 10 classes).
-Each image is expanded by shifting it up / down / left / right (5x total
-samples), normalized with `MinMaxScaler`, and split into 80% train / 20%
-test (`random_state=42`).
+Original images are split into 80% train and 20% test (`random_state=42`). Only training images are augmented with four one-pixel shifts. MinMaxScaler is fitted on the augmented training set and applied to both sets.
 
 ## Training
 
