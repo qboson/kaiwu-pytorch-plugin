@@ -8,9 +8,6 @@ This module contains the DBN class and functions for training the DBN+model
 or only the model. Training the DBN+model will save the likelihood values
 and prediction accuracy during the training process.
 """
-import numpy as np
-
-
 import torch
 from torch import nn
 
@@ -42,6 +39,14 @@ class UnsupervisedDBN(nn.Module):
         self.rbm_layers = None
         self.input_dim = None
         self._is_trained = False
+
+    def _apply(self, fn, recurse=True):
+        """Applies ``fn`` to child modules and keeps ``self.device`` in sync."""
+        result = super()._apply(fn, recurse)
+        first_param = next(self.parameters(), None)
+        if first_param is not None:
+            self.device = first_param.device
+        return result
 
     def create_rbm_layer(self, input_dim):
         """Creates the layers of RBMs for the DBN.
@@ -88,15 +93,17 @@ class UnsupervisedDBN(nn.Module):
                 "Model not trained yet. Call mark_as_trained() after training."
             )
 
-        data_in = data_in.astype(np.float32)
         for rbm in self.rbm_layers:
             with torch.no_grad():
+                rbm_dtype = rbm.quadratic_coef.dtype
+                rbm_device = rbm.quadratic_coef.device
                 hidden_output = rbm.get_hidden(
-                    torch.FloatTensor(data_in).to(self.device)
+                    torch.as_tensor(data_in, dtype=rbm_dtype, device=rbm_device)
                 )
-                data_in = (
-                    hidden_output[:, rbm.num_visible :].cpu().numpy()
-                )  # Extract only the hidden part
+                hidden_part = hidden_output[:, rbm.num_visible :]
+                if hidden_part.dtype == torch.bfloat16:
+                    hidden_part = hidden_part.float()
+                data_in = hidden_part.cpu().numpy()  # Extract only the hidden part
         return data_in
 
     def transform(self, data_in):
@@ -128,7 +135,7 @@ class UnsupervisedDBN(nn.Module):
         if self.rbm_layers is None or len(self.rbm_layers) == 0:
             raise ValueError("No RBM layers found. Please fit the model first.")
 
-        if layer_index >= len(self.rbm_layers):
+        if layer_index < 0 or layer_index >= len(self.rbm_layers):
             raise ValueError(f"Layer index {layer_index} out of range.")
 
         rbm = self.rbm_layers[layer_index]
@@ -152,7 +159,7 @@ class UnsupervisedDBN(nn.Module):
         Returns:
             RestrictedBoltzmannMachine or None: The RBM layer if found, otherwise None.
         """
-        if index < len(self.rbm_layers):
+        if self.rbm_layers is not None and 0 <= index < len(self.rbm_layers):
             return self.rbm_layers[index]
         return None
 
@@ -173,18 +180,19 @@ class UnsupervisedDBN(nn.Module):
                 - The reconstructed visible layer data.
                 - The reconstruction error for each sample.
         """
+        rbm_dtype = rbm.quadratic_coef.dtype
         if device is None:
-            device = rbm.device
+            device = rbm.quadratic_coef.device
 
-        # Convert to PyTorch tensor
-        data_in = torch.FloatTensor(data_in).to(device)
+        # Convert to PyTorch tensor matching the RBM parameter dtype and device
+        data_in = torch.as_tensor(data_in, dtype=rbm_dtype, device=device)
 
         with torch.no_grad():
             # Get hidden representation using RBM's get_hidden
             hidden_act = rbm.get_hidden(data_in)
-            hidden_part = hidden_act[
-                :, rbm.num_visible :
-            ]  # Extract only the hidden part
+            hidden_part = hidden_act[:, rbm.num_visible :].to(
+                dtype=rbm_dtype, device=device
+            )
 
             # Reconstruct visible layer (using transposed weights)
             visible_recon = torch.sigmoid(
@@ -193,11 +201,12 @@ class UnsupervisedDBN(nn.Module):
             )
 
             # Calculate reconstruction error
-            recon_errors = (
-                torch.mean((data_in - visible_recon) ** 2, dim=1).cpu().numpy()
-            )
+            recon_errors = torch.mean((data_in - visible_recon) ** 2, dim=1)
+            if visible_recon.dtype == torch.bfloat16:
+                visible_recon = visible_recon.float()
+                recon_errors = recon_errors.float()
 
-        return visible_recon.cpu().numpy(), recon_errors
+        return visible_recon.cpu().numpy(), recon_errors.cpu().numpy()
 
     @property
     def num_layers(self):
@@ -206,7 +215,7 @@ class UnsupervisedDBN(nn.Module):
         Returns:
             int: The number of layers.
         """
-        return len(self.rbm_layers)
+        return 0 if self.rbm_layers is None else len(self.rbm_layers)
 
     @property
     def output_dim(self):
@@ -215,6 +224,6 @@ class UnsupervisedDBN(nn.Module):
         Returns:
             int: The dimension of the final hidden layer.
         """
-        if len(self.rbm_layers) > 0:
+        if self.rbm_layers:
             return self.rbm_layers[-1].num_hidden
         return self.input_dim
