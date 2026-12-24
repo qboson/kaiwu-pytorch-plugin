@@ -119,7 +119,10 @@ def _spin_targets(labels):
 def _readout(model, states):
     """Return class predictions from the free-phase output fields."""
     output = model.layers[-1]
-    return (output.drive(states[-2]) + output.bias_vector()).argmax(dim=1)
+    fields = output.drive(states[-2]) + output.bias_vector()
+    if not torch.isfinite(fields).all():
+        raise FloatingPointError("non-finite EP classification fields")
+    return fields.argmax(dim=1)
 
 
 def _sampler_config(iterations, seed, initial_temperature=10.0, alpha=0.9, size_limit=4):
