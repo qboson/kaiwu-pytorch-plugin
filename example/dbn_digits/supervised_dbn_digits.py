@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 import os
+from tempfile import TemporaryDirectory
 import numpy as np
 from scipy.ndimage import shift
 import matplotlib.pyplot as plt
@@ -231,18 +232,25 @@ class AbstractSupervisedDBN(BaseEstimator, ABC):
     def save_parameters(self, file_prefix="dbn_model"):
         """保存模型参数"""
         os.makedirs("data", exist_ok=True)
+        # Serialize the entire set first so a late dump failure cannot pair
+        # new RBM features with a previous classifier.
+        with TemporaryDirectory(dir="data") as staging:
+            self._write_parameters(os.path.join(staging, "model"))
+            for name in os.listdir(staging):
+                suffix = name.removeprefix("model")
+                os.replace(os.path.join(staging, name), f"data/{file_prefix}{suffix}")
+        print("All parameters saved successfully!")
 
+    def _write_parameters(self, file_prefix):
+        """Write the parameter files under a private prefix."""
         # 保存预训练参数（两种模式都需要）
         if self.unsupervised_dbn and self.unsupervised_dbn._n_layers > 0:
             for i in range(self.unsupervised_dbn._n_layers):
                 rbm = self.unsupervised_dbn.get_rbm_layer(i)  # 使用 get_rbm_layer
                 weights = rbm.quadratic_coef.detach().cpu().numpy()
                 h_bias = rbm.linear_bias[rbm.num_visible :].detach().cpu().numpy()
-                np.save(f"data/{file_prefix}_pretrain_layer{i}_weights.npy", weights)
-                np.save(f"data/{file_prefix}_pretrain_layer{i}_bias.npy", h_bias)
-            print(
-                f"Pre-trained parameters saved for {self.unsupervised_dbn._n_layers} layers"
-            )
+                np.save(f"{file_prefix}_pretrain_layer{i}_weights.npy", weights)
+                np.save(f"{file_prefix}_pretrain_layer{i}_bias.npy", h_bias)
 
         # 保存微调参数（仅微调模式）
         if (
@@ -255,13 +263,9 @@ class AbstractSupervisedDBN(BaseEstimator, ABC):
                     weights = layer.weight.detach().cpu().numpy()
                     bias = layer.bias.detach().cpu().numpy()
                     np.save(
-                        f"data/{file_prefix}_finetune_layer{i}_weights.npy", weights
+                        f"{file_prefix}_finetune_layer{i}_weights.npy", weights
                     )
-                    np.save(f"data/{file_prefix}_finetune_layer{i}_bias.npy", bias)
-            print(
-                "Fine-tuned parameters saved for "
-                f"{len([l for l in self.fine_tune_network if isinstance(l, nn.Linear)])} layers"
-            )
+                    np.save(f"{file_prefix}_finetune_layer{i}_bias.npy", bias)
 
         # 保存分类器参数（仅分类器模式）
         if (
@@ -271,11 +275,8 @@ class AbstractSupervisedDBN(BaseEstimator, ABC):
         ):
             import joblib
 
-            classifier_path = f"data/{file_prefix}_classifier.pkl"
+            classifier_path = f"{file_prefix}_classifier.pkl"
             joblib.dump(self.classifier, classifier_path)
-            print(f"Classifier parameters saved to {classifier_path}")
-
-        print("All parameters saved successfully!")
 
 
 class AbstractSupervisedDBNClassifier(AbstractSupervisedDBN):

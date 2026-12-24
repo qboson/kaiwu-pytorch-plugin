@@ -57,6 +57,10 @@ The DBN pretraining uses `UnsupervisedDBN` from `kaiwu.torch_plugin.dbn` with a 
   - `*_finetune_layer{i}_weights.npy` / `*_bias.npy` — fine-tuned layers
   - `*_classifier.pkl` — saved classifier (classifier mode only)
 
+`save_parameters` serializes the full set in a temporary directory before
+replacing the destination files. A serialization failure leaves previous files
+intact. Replacement is atomic per file, not across the whole set.
+
 ## Evaluation
 
 Each mode reports test accuracy / `score()` on the held-out set; the notebook also supports per-layer activation inspection (`get_layer_activations`), feature importance (`get_feature_importance`, classifier mode), and reconstruction-error analysis (`RBMVisualizer.plot_reconstructed_images`).
