@@ -50,7 +50,9 @@ class FeatureExtractor:
             # QVAE forward 返回: (recon_x, posterior, q, zeta)
             _, _, q, zeta = self.model(X_tensor)
             if self.feature_type == 'q':
-                feat = q.cpu().numpy()
+                feat = q
             else:
-                feat = zeta.cpu().numpy()
-        return feat
+                feat = zeta
+            if feat.dtype == torch.bfloat16:
+                feat = feat.float()
+        return feat.cpu().numpy()
