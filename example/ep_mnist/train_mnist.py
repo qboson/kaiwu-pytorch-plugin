@@ -153,7 +153,9 @@ def _accuracy(model, settings, loader):
                 reported = time.perf_counter()
     model._sa_seconds = getattr(model, "_sa_seconds", 0.0) + sampler.seconds
     model._sa_calls = getattr(model, "_sa_calls", 0) + sampler.calls
-    return int(correct) / len(loader.dataset)
+    if not processed:
+        raise ValueError("accuracy loader produced no samples")
+    return int(correct) / processed
 
 
 def _positive_int(value):
@@ -240,7 +242,9 @@ def _train_epoch(model, sampler, optimizer, loader, beta):
     total_value = float(total)
     if not math.isfinite(total_value):
         raise RuntimeError("non-finite EP objective")
-    return total_value / len(loader.dataset)
+    if not processed:
+        raise ValueError("training loader produced no samples")
+    return total_value / processed
 
 
 def _loaders(config, data_dir, include_test):
