@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> 各位参加开放原子开源贡献赛的开发者：
+>
+> 本季活动已接近尾声。12 月 10 日（含）前提交的 PR，社区将在 12 月底前处理完毕。12 月 10 日之后提交的 PR，社区将统一于 2027 年开始处理。请各位开发者注意时间安排。
+
 <img src="https://img.shields.io/badge/Python-3.10%20%7C%203.12%20%7C%203.14-blue" alt="Python Version"> <img src="https://img.shields.io/badge/License-Apache%202.0-green" alt="License"> <img src="https://img.shields.io/badge/x86__64-supported-6C8CD5" alt="x86_64"> <img src="https://img.shields.io/badge/ARM64-supported-6C8CD5" alt="ARM64"> <img src="https://img.shields.io/badge/RISC--V-supported-6C8CD5" alt="RISC-V">
 
 # Kaiwu-PyTorch-Plugin
@@ -24,6 +29,8 @@ python example/license_activate.py        # 交互式输入 user_id / sdk_code�
 export USER_ID="<your-user-id>"
 export SDK_CODE="<your-sdk-code>"    # 注意：变量名是 SDK_CODE，不是 SDK_TOKEN
 ```
+
+快速上手脚本启动时会执行激活助手中的 `ensure_license()` 门禁：检测到有效的本地缓存 license 时自动复用，仅在缓存缺失或失效时才需要激活（非交互环境下保持上述快速失败行为）。
 
 如果脚本停在 `Please enter user ID:` 并报 `ValueError: EOF when reading a line`，说明 license 尚未激活——请先运行上面的激活脚本。若 SDK 再次提示登录（如凭据轮换或 SDK 升级后），重新激活一次即可。
 
@@ -165,6 +172,7 @@ CI 运行的具体组合见[兼容性矩阵](.github/compatibility-matrix.json)�
 Docker 配置会构建一个预先配置好的 Jupyter Notebook 环境，所有依赖（包括 Kaiwu SDK）均已安装。
 
 **所需项目结构**：
+
 ```text
 requirements/
 ├── docker-compose.yml
@@ -174,21 +182,25 @@ requirements/
 ```
 
 1. **克隆仓库**  
+
    ```bash
    git clone https://github.com/qboson/kaiwu-pytorch-plugin.git
    cd kaiwu-pytorch-plugin/requirements
    ```
 
 2. **进入 requirements 目录并构建镜像**
+
    ```bash
    cd kaiwu-pytorch-plugin/requirements
    docker compose build
    ```
 
 3. **启动 Jupyter Notebook 服务器**  
+
    ```bash
    docker compose up
    ```  
+
    Notebook 将在 `http://localhost:8888` 可用（无需 token）。
 
 4. **直接访问插件源码**  
@@ -196,6 +208,7 @@ requirements/
 
 5. **停止服务器**  
    按下 `Ctrl+C`，然后运行：  
+
    ```bash
    docker compose down
    ```
@@ -213,7 +226,7 @@ pip 会随 KPP 安装兼容的 Kaiwu SDK。KPP 0.4.0 在 Python 3.12 和 3.14 �
 - 访问 [Kaiwu SDK 下载页面](https://platform.qboson.com/sdkDownload)（需注册）
 - 参考 [Kaiwu SDK 安装说明](https://kaiwu-sdk-docs.qboson.com/zh/latest/source/getting_started/sdk_installation_instructions.html)
 
-2. **配置授权信息**
+1. **配置授权信息**
 
 获取你的 SDK 授权信息：
 
@@ -457,14 +470,7 @@ enable_usage_stats()
 
 1. 玻色量子开发者社区，获取更多学习资源
 2. 玻色量子官方助手，真机申请及合作咨询
-3. 邮箱联系方式：developer@boseq.com
+3. 邮箱联系方式：<developer@boseq.com>
 
  ![](imgs/qrcode.png) ![](imgs/qrcode3.png)  
 ![communication group](https://github.com/user-attachments/assets/fa03e122-df41-41ae-8497-7052470792f8)
-
-
-## MNIST 均衡传播训练结果
-
-完整 MNIST 的三轮单种子训练已完成，测试准确率为 **90.30%**（BP 对照：**96.20%**）。配置、复现命令、训练曲线及局限见 [EP 示例](example/ep_mnist/README_ZH.md)。
-
-![EP 与 BP 训练曲线](docs/_static/ep-mnist/training_curves.png)
