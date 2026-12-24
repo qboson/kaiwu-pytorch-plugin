@@ -44,6 +44,27 @@ free = model.equilibrate(inputs, sampler)
 nudged = model.equilibrate(inputs, sampler, targets, beta=2.0)
 ```
 
+## Signed nudging in the Python API
+
+The MNIST command uses a positive coefficient. The underlying API also accepts
+a negative coefficient for the nudged phase. For example, given an EP `model`,
+a configured `sampler`, a batch `inputs`, and ±1 `targets`, a centered update
+can average the positive- and negative-phase objectives:
+
+```python
+beta = 2.0
+free = model.equilibrate(inputs, sampler)
+positive = model.equilibrate(inputs, sampler, targets, beta=beta)
+negative = model.equilibrate(inputs, sampler, targets, beta=-beta)
+loss = (model.objective(inputs, free, positive, beta)
+        + model.objective(inputs, free, negative, -beta)) / 2
+loss.backward()
+```
+
+Both nonzero phases require targets. The coefficient must be finite, and
+`objective` requires it to be nonzero. This example adds a third solve phase;
+its accuracy and runtime depend on the sampler and problem.
+
 ## Quick start (Kaiwu SA)
 
 Initialize your Kaiwu SDK license locally before running simulated annealing.
