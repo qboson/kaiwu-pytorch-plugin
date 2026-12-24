@@ -140,6 +140,8 @@ Key pretraining details:
 
 The `SupervisedDBNClassification` class provides three training modes: unsupervised feature extraction, downstream classifier, and end-to-end fine-tuning.
 
+With a fitted linear classifier, `get_feature_importance()` returns one value per feature. It averages the absolute values across all coefficient rows, which covers every class in multinomial logistic regression. Binary classifiers keep the absolute values of their single coefficient vector.
+
 ```{literalinclude} ../../../../example/dbn_digits/supervised_dbn_digits.py
 :pyobject: SupervisedDBNClassification
 ```
