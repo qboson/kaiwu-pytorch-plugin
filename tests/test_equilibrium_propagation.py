@@ -180,6 +180,16 @@ class TestEquilibriumPropagation(unittest.TestCase):
         for beta in (0.0, 0.7, -0.7):
             self.assert_ising_matches_energy(model, inputs, target, beta)
 
+    def test_output_penalty_ising_matrix_matches_energy(self):
+        """The one-hot output penalty matches ``E + beta * C`` across all spin states."""
+        model = randomize(
+            EquilibriumPropagation(layer_sizes=(3, 3, 2), output_penalty=1.5, dtype=torch.float64)
+        )
+        inputs = torch.tensor([[0.3, -0.7, 0.5]], dtype=torch.float64)
+        target = torch.tensor([[1.0, -1.0]], dtype=torch.float64)
+        for beta in (0.0, 1.2, -1.2):
+            self.assert_ising_matches_energy(model, inputs, target, beta)
+
     def test_conv_ising_matrix_matches_energy(self):
         """A convolution between two spin layers maps to the same identity."""
         model = conv_model()
@@ -242,6 +252,25 @@ class TestEquilibriumPropagation(unittest.TestCase):
                 layer.bias.grad, -(nudged_state[0] - free_state[0]) / beta
             )
             previous_free, previous_nudged = free_state[0], nudged_state[0]
+
+    def test_negative_nudging_batched_fields_match_single_rows(self):
+        """Batched solves must submit the same signed fields as ising_matrix."""
+        model = randomize(
+            EquilibriumPropagation(layer_sizes=(3, 3, 2), output_penalty=1.5, dtype=torch.float64)
+        )
+        inputs = torch.tensor([[0.3, -0.7, 0.5], [-0.1, 0.2, -0.3]], dtype=torch.float64)
+        targets = torch.tensor([[1.0, -1.0], [-1.0, 1.0]], dtype=torch.float64)
+        submitted = []
+
+        class RecordingSampler(EnumerateSampler):
+            def solve(self, ising_mat):
+                submitted.append(ising_mat.copy())
+                return super().solve(ising_mat)
+
+        model.equilibrate(inputs, RecordingSampler(), targets, beta=-1.2)
+        self.assertEqual(len(submitted), len(inputs))
+        for matrix, row, target in zip(submitted, inputs, targets):
+            np.testing.assert_allclose(matrix, model.ising_matrix(row, target, beta=-1.2))
 
     def test_negative_nudging_objective_gradient(self):
         """Negative nudging uses its signed coefficient in the EP gradient."""

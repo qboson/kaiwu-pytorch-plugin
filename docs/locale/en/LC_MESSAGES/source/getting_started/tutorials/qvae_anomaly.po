@@ -7,46 +7,376 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: Kaiwu-PyTorch-Plugin \n"
+"Project-Id-Version: Kaiwu-PyTorch-Plugin\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 14:23+0800\n"
+"POT-Creation-Date: 2026-11-30 18:26+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language: en\n"
 "Language-Team: en <LL@li.org>\n"
-"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Language: en\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Generated-By: Babel 2.17.0\n"
 
 #: ../../source/getting_started/tutorials/qvae_anomaly.md:1
 msgid "Q-VAE for Energy-Supervised Anomaly Detection"
-msgstr ""
+msgstr "Q-VAE for Energy-Supervised Anomaly Detection"
 
 #: ../../source/getting_started/tutorials/qvae_anomaly.md:3
 msgid ""
-"**Status**: Coming soon — placeholder page; will be expanded into a full "
-"tutorial."
+"This case study extends the [Q-VAE MNIST tutorial](qvae_mnist.md) to tabular"
+" anomaly detection. It introduces CleanEnergyQVAE: a Q-VAE with a free-"
+"energy scoring head, where normal samples get lower free energy and "
+"anomalies get higher free energy. Built on the Q-VAE surrogate-objective "
+"framework, this study adds threshold search and PR/ROC evaluation."
 msgstr ""
+"This case study extends the [Q-VAE MNIST tutorial](qvae_mnist.md) to tabular"
+" anomaly detection. It introduces CleanEnergyQVAE: a Q-VAE with a free-"
+"energy scoring head, where normal samples get lower free energy and "
+"anomalies get higher free energy. Built on the Q-VAE surrogate-objective "
+"framework, this study adds threshold search and PR/ROC evaluation."
 
 #: ../../source/getting_started/tutorials/qvae_anomaly.md:5
+msgid "Overview"
+msgstr "Overview"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:7
+msgid "By the end of this case study you will be able to:"
+msgstr "By the end of this case study you will be able to:"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:9
+msgid "Extend Q-VAE with a free-energy scoring head for anomaly detection"
+msgstr "Extend Q-VAE with a free-energy scoring head for anomaly detection"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:10
 msgid ""
-"Tabular anomaly detection with a CleanEnergyQVAE: the Q-VAE latent model "
-"is extended with a free-energy scoring head and an NCE-style contrastive "
-"objective, so normal samples get lower free energy and anomalies get "
-"higher free energy. Covers threshold search (best-F1 over a candidate "
-"grid) and PR/ROC / score-distribution / t-SNE evaluation."
+"Train with energy-supervised loss to separate normal from anomalous samples"
 msgstr ""
+"Train with energy-supervised loss to separate normal from anomalous samples"
 
 #: ../../source/getting_started/tutorials/qvae_anomaly.md:11
+msgid "Search for optimal threshold using best-F1 over a candidate grid"
+msgstr "Search for optimal threshold using best-F1 over a candidate grid"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:12
+msgid "Evaluate with PR-AUC, ROC-AUC, and score distribution plots"
+msgstr "Evaluate with PR-AUC, ROC-AUC, and score distribution plots"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:14
+msgid "Running the Example"
+msgstr "Running the Example"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:17
 msgid ""
-"**Example**: `example/qvae_anomaly/train_public_ad.py` · "
-"`example/qvae_anomaly/evaluate_public_ad.py` · "
-"`example/qvae_anomaly/qvae_anomaly_demo.ipynb`"
+"The `example/qvae_anomaly/` implementation is not included in this "
+"repository revision. The commands, filenames and model descriptions below "
+"describe the reference workflow and cannot be run from this checkout. For a "
+"runnable Q-VAE example, use the [Q-VAE MNIST tutorial](qvae_mnist.md)."
 msgstr ""
+"The `example/qvae_anomaly/` implementation is not included in this "
+"repository revision. The commands, filenames and model descriptions below "
+"describe the reference workflow and cannot be run from this checkout. For a "
+"runnable Q-VAE example, use the [Q-VAE MNIST tutorial](qvae_mnist.md)."
 
-#: ../../source/getting_started/tutorials/qvae_anomaly.md:15
-msgid "**Data**: ADBench `38_thyroid.npz` · Kaggle `creditcard.csv`"
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:20
+msgid "**Dependencies**:"
+msgstr "**Dependencies**:"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:26
+msgid "**Run**:"
+msgstr "**Run**:"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:33
+msgid "Or use the interactive notebook:"
+msgstr "Or use the interactive notebook:"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:39
+msgid "**Key files**:"
+msgstr "**Key files**:"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:41
+msgid ""
+"`model/model.py`: `CleanEnergyQVAE` — Q-VAE with free-energy scoring head"
 msgstr ""
+"`model/model.py`: `CleanEnergyQVAE` — Q-VAE with free-energy scoring head"
 
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:42
+msgid "`model/losses.py`: energy-supervised loss functions (margin / InfoNCE)"
+msgstr ""
+"`model/losses.py`: energy-supervised loss functions (margin / InfoNCE)"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:43
+msgid "`trainer/trainer.py`: N-epoch training loop with tqdm"
+msgstr "`trainer/trainer.py`: N-epoch training loop with tqdm"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:44
+msgid ""
+"`utils/evaluate.py`: `optimize_threshold_rbm` — best-F1 threshold search"
+msgstr ""
+"`utils/evaluate.py`: `optimize_threshold_rbm` — best-F1 threshold search"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:45
+msgid "`utils/visualize.py`: score distribution, PR/ROC curves, t-SNE"
+msgstr "`utils/visualize.py`: score distribution, PR/ROC curves, t-SNE"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:47
+msgid "How It Works"
+msgstr "How It Works"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:49
+msgid ""
+"CleanEnergyQVAE extends the standard Q-VAE with an RBM free-energy scoring "
+"head:"
+msgstr ""
+"CleanEnergyQVAE extends the standard Q-VAE with an RBM free-energy scoring "
+"head:"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:57
+msgid "The key innovations:"
+msgstr "The key innovations:"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:59
+msgid ""
+"**Free-energy scoring head**: an RBM on top of the latent space computes "
+"free energy as the anomaly score."
+msgstr ""
+"**Free-energy scoring head**: an RBM on top of the latent space computes "
+"free energy as the anomaly score."
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:60
+msgid ""
+"**Energy-supervised loss**: normal samples are pulled toward the QBM prior, "
+"anomalies are pushed away."
+msgstr ""
+"**Energy-supervised loss**: normal samples are pulled toward the QBM prior, "
+"anomalies are pushed away."
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:61
+msgid ""
+"**Threshold search**: best-F1 over a candidate grid determines the decision "
+"boundary."
+msgstr ""
+"**Threshold search**: best-F1 over a candidate grid determines the decision "
+"boundary."
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:62
+msgid ""
+"**Evaluation**: PR-AUC, ROC-AUC, precision, recall, F1 measure anomaly "
+"detection quality."
+msgstr ""
+"**Evaluation**: PR-AUC, ROC-AUC, precision, recall, F1 measure anomaly "
+"detection quality."
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:64
+msgid ""
+"The Q-VAE objective still provides the reconstruction loss and KL gradient "
+"surrogate (not a normalized KL); the free-energy head adds an anomaly-"
+"specific scoring objective."
+msgstr ""
+"The Q-VAE objective still provides the reconstruction loss and KL gradient "
+"surrogate (not a normalized KL); the free-energy head adds an anomaly-"
+"specific scoring objective."
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:68
+msgid "Quick Start"
+msgstr "Quick Start"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:70
+msgid ""
+"The steps below are the two command-line entry points of "
+"`example/qvae_anomaly`; `qvae_anomaly_demo.ipynb` provides the interactive "
+"equivalent, and `run_public_ad.sh` runs both steps in one command."
+msgstr ""
+"The steps below are the two command-line entry points of "
+"`example/qvae_anomaly`; `qvae_anomaly_demo.ipynb` provides the interactive "
+"equivalent, and `run_public_ad.sh` runs both steps in one command."
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:72
+msgid ""
+"**1. Train.** `train_public_ad.py` trains `CleanEnergyQVAE` with the energy-"
+"supervised loss on a public anomaly benchmark. `--dataset` selects the "
+"tabular benchmark (e.g., `thyroid`, `creditcard`); `--lambda-anom` sets the "
+"weight of the anomaly energy term relative to the Q-VAE surrogate objective."
+msgstr ""
+"**1. Train.** `train_public_ad.py` trains `CleanEnergyQVAE` with the energy-"
+"supervised loss on a public anomaly benchmark. `--dataset` selects the "
+"tabular benchmark (e.g., `thyroid`, `creditcard`); `--lambda-anom` sets the "
+"weight of the anomaly energy term relative to the Q-VAE surrogate objective."
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:78
+msgid ""
+"**2. Evaluate.** `evaluate_public_ad.py` loads the best checkpoint, searches"
+" the best-F1 threshold over a candidate grid, and reports PR-AUC / ROC-AUC "
+"with precision, recall, and F1. It also saves the score distribution and "
+"PR/ROC curves under the output directory."
+msgstr ""
+"**2. Evaluate.** `evaluate_public_ad.py` loads the best checkpoint, searches"
+" the best-F1 threshold over a candidate grid, and reports PR-AUC / ROC-AUC "
+"with precision, recall, and F1. It also saves the score distribution and "
+"PR/ROC curves under the output directory."
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:84
+msgid ""
+"The result is the anomaly-detection report: a clear low/high free-energy "
+"separation of normal vs anomalous samples, a best-F1 decision threshold, and"
+" the PR-AUC / ROC-AUC you compare across `--lambda-anom` and `--sampler-"
+"type` runs."
+msgstr ""
+"The result is the anomaly-detection report: a clear low/high free-energy "
+"separation of normal vs anomalous samples, a best-F1 decision threshold, and"
+" the PR-AUC / ROC-AUC you compare across `--lambda-anom` and `--sampler-"
+"type` runs."
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:86
+msgid "Key Code"
+msgstr "Key Code"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:88
+msgid "1. CleanEnergyQVAE Model"
+msgstr "1. CleanEnergyQVAE Model"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:90
+msgid ""
+"The `CleanEnergyQVAE` model combines a standard Q-VAE with an RBM free-"
+"energy scoring head:"
+msgstr ""
+"The `CleanEnergyQVAE` model combines a standard Q-VAE with an RBM free-"
+"energy scoring head:"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:93
+msgid "Key model details:"
+msgstr "Key model details:"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:94
+msgid ""
+"Encoder/Decoder: `CleanEncoder` / `CleanDecoder` — standard Q-VAE "
+"architecture"
+msgstr ""
+"Encoder/Decoder: `CleanEncoder` / `CleanDecoder` — standard Q-VAE "
+"architecture"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:95
+msgid "Free-energy head: RBM on latent space for anomaly scoring"
+msgstr "Free-energy head: RBM on latent space for anomaly scoring"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:96
+msgid "Anomaly score: free energy (normal = low, anomaly = high)"
+msgstr "Anomaly score: free energy (normal = low, anomaly = high)"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:97
+msgid "Loss types: margin, InfoNCE, or both (configurable)"
+msgstr "Loss types: margin, InfoNCE, or both (configurable)"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:99
+msgid "2. Energy-Supervised Loss"
+msgstr "2. Energy-Supervised Loss"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:101
+msgid ""
+"The `losses.py` implements energy-supervised loss to separate normal from "
+"anomalous samples:"
+msgstr ""
+"The `losses.py` implements energy-supervised loss to separate normal from "
+"anomalous samples:"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:104
+msgid "Key loss details:"
+msgstr "Key loss details:"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:105
+msgid "Normal samples: pulled toward QBM prior (low free energy)"
+msgstr "Normal samples: pulled toward QBM prior (low free energy)"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:106
+msgid "Anomalies: pushed away from QBM prior (high free energy)"
+msgstr "Anomalies: pushed away from QBM prior (high free energy)"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:107
+msgid "`lambda_anom`: weight for anomaly energy loss (default 1.0)"
+msgstr "`lambda_anom`: weight for anomaly energy loss (default 1.0)"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:109
+msgid "3. Threshold Search and Evaluation"
+msgstr "3. Threshold Search and Evaluation"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:111
+msgid ""
+"The `optimize_threshold_rbm` function implements best-F1 threshold search "
+"over a candidate grid."
+msgstr ""
+"The `optimize_threshold_rbm` function implements best-F1 threshold search "
+"over a candidate grid."
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:114
+msgid "Training and Evaluation"
+msgstr "Training and Evaluation"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:116
+msgid ""
+"**Score distribution**: `plot_score_distribution` shows free energy by label"
+" (normal vs anomaly)."
+msgstr ""
+"**Score distribution**: `plot_score_distribution` shows free energy by label"
+" (normal vs anomaly)."
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:117
+msgid ""
+"**PR/ROC curves**: `plot_pr_roc_curve` generates precision-recall and "
+"receiver operating characteristic curves."
+msgstr ""
+"**PR/ROC curves**: `plot_pr_roc_curve` generates precision-recall and "
+"receiver operating characteristic curves."
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:118
+msgid ""
+"**Latent t-SNE**: `plot_latent_tsne` reduces latent space to 2-D, colored by"
+" label."
+msgstr ""
+"**Latent t-SNE**: `plot_latent_tsne` reduces latent space to 2-D, colored by"
+" label."
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:119
+msgid ""
+"**Timeseries**: `plot_timeseries_anomaly` shows energy vs time for temporal "
+"anomaly detection."
+msgstr ""
+"**Timeseries**: `plot_timeseries_anomaly` shows energy vs time for temporal "
+"anomaly detection."
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:120
+msgid "**Metrics**: PR-AUC, ROC-AUC, precision, recall, F1."
+msgstr "**Metrics**: PR-AUC, ROC-AUC, precision, recall, F1."
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:124
+msgid "Summary"
+msgstr "Summary"
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:126
+msgid ""
+"CleanEnergyQVAE extends Q-VAE with a free-energy scoring head for anomaly "
+"detection."
+msgstr ""
+"CleanEnergyQVAE extends Q-VAE with a free-energy scoring head for anomaly "
+"detection."
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:127
+msgid ""
+"Energy-supervised loss separates normal from anomalous samples in latent "
+"space."
+msgstr ""
+"Energy-supervised loss separates normal from anomalous samples in latent "
+"space."
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:128
+msgid "Threshold search with best-F1 determines the decision boundary."
+msgstr "Threshold search with best-F1 determines the decision boundary."
+
+#: ../../source/getting_started/tutorials/qvae_anomaly.md:129
+msgid ""
+"The Q-VAE surrogate-objective framework remains the same; only the scoring "
+"head and loss objective are added."
+msgstr ""
+"The Q-VAE surrogate-objective framework remains the same; only the scoring "
+"head and loss objective are added."
