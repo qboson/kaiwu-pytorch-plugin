@@ -152,6 +152,8 @@ results.json                     # Config + losses, or test accuracy (CLI)
 - **Classification accuracy**: `train_qvae_classifier.ipynb` and
   `run_pipeline.py` report the test accuracy of the MLP classifier trained
   on Q-VAE latent features.
+  The downstream MLP trains in float32 to match its feature batches, even if
+  the caller has set PyTorch's default floating-point dtype to float64.
 
 ## Key Parameters
 
