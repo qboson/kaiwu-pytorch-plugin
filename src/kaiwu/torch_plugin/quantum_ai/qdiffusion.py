@@ -258,20 +258,22 @@ class QDiffusion(nn.Module):
         else:
             self.device = torch.device(device)
             self.to(device=self.device, dtype=self.dtype)
+        self.register_load_state_dict_post_hook(self._sync_metadata)
+
+    @staticmethod
+    def _sync_metadata(module: QDiffusion, *_args: Any) -> None:
+        """Refreshes cached device and dtype from live parameters."""
+        parameter = next(module.parameters(), None)
+        if parameter is None:
+            module.device = torch.device("cpu")
+            return
+        module.device = parameter.device
+        module.dtype = parameter.dtype
 
     def _apply(self, fn, recurse=True) -> QDiffusion:
-        """Refreshes metadata after PyTorch parameter conversion.
-
-        Parent recursion and methods such as ``double()`` bypass ``to``,
-        so metadata must be synchronized at the ``_apply`` hook.
-        """
+        """Refreshes metadata after recursive PyTorch parameter conversions."""
         module = super()._apply(fn, recurse)
-        try:
-            parameter = next(self.parameters())
-            self.device = parameter.device
-            self.dtype = parameter.dtype
-        except StopIteration:
-            self.device = torch.device("cpu")
+        self._sync_metadata(self)
         return module
 
     def forward(self, noisy_tokens: torch.Tensor, **kwargs: Any) -> torch.Tensor:
