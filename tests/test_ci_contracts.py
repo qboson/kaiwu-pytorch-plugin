@@ -74,14 +74,17 @@ def acceptance_cases():
 
 def test_ci_accepts_actual_solver_and_mnist_passes(tmp_path):
     report = write_report(tmp_path, acceptance_cases())
-    assert CHECKER["validate_results"](report, licensed=True, mnist=True) == 11
+    assert CHECKER["validate_results"](report, licensed=True, mnist=True) == 12
 
 
 @pytest.mark.parametrize("change", ["missing", "skipped", "failure", "error", "duplicate"])
-@pytest.mark.parametrize("group", ["LICENSED_CASES", "MNIST_CASES"])
-def test_ci_rejects_incomplete_acceptance(tmp_path, group, change):
+@pytest.mark.parametrize("target", [
+    ("tests.test_equilibrium_propagation.TestKaiwuAnnealer", "test_annealer_finds_the_minimum"),
+    ("tests.test_ep_mnist", "test_invalid_arguments_create_no_output[--batch-size--1]"),
+    ("tests.test_ep_mnist", "test_conv_penalty_crop_normalize_adam_round_trip"),
+])
+def test_ci_rejects_incomplete_acceptance(tmp_path, target, change):
     cases = acceptance_cases()
-    target = sorted(CHECKER[group])[0]
     cases = [case for case in cases if case[:2] != target]
     if change == "duplicate":
         cases.extend([(*target, None), (*target, None)])
@@ -94,7 +97,7 @@ def test_ci_rejects_incomplete_acceptance(tmp_path, group, change):
 def test_ci_allows_delegated_license_cases_in_unlicensed_run(tmp_path):
     report = write_report(tmp_path, [case for case in acceptance_cases()
                                    if case[:2] not in CHECKER["LICENSED_CASES"]])
-    assert CHECKER["validate_results"](report, mnist=True) == 9
+    assert CHECKER["validate_results"](report, mnist=True) == 10
 
 
 def test_ci_rejects_empty_report(tmp_path):
