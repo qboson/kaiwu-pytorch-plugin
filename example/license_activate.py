@@ -89,16 +89,27 @@ def _hidden_input(prompt: str) -> str:
         return input(prompt)
 
 
+def _stdin_is_tty() -> bool:
+    """True when ``sys.stdin`` is an open interactive terminal."""
+    stdin = sys.stdin
+    if stdin is None or not hasattr(stdin, "isatty"):
+        return False
+    try:
+        return bool(stdin.isatty())
+    except (OSError, ValueError):
+        return False
+
+
 def acquire_credentials() -> tuple[str, str]:
     """Env variables first, prompts when interactive (TTY or notebook)."""
-    env = {key: next((os.environ[a] for a in aliases
-                      if os.environ.get(a, "").strip()), "")
+    env = {key: next((value for a in aliases
+                      if (value := os.environ.get(a, "").strip())), "")
            for key, aliases in ENV_ALIASES.items()}
     if all(env.values()):
         return env["user_id"], env["sdk_code"]
     if os.environ.get("CI"):
         sys.exit(EXIT_HELP)
-    if _running_in_notebook() or sys.stdin.isatty():
+    if _running_in_notebook() or _stdin_is_tty():
         return prompt_credentials()
     sys.exit(EXIT_HELP)
 
