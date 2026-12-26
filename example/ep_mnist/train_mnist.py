@@ -111,6 +111,15 @@ def _dataset(split, limit):
     return TensorDataset(torch.from_numpy(features[:limit]), torch.from_numpy(labels[:limit]))
 
 
+def _digit_labels(labels, batch_size):
+    """Keep one digit per row, including a singleton final batch."""
+    if labels.shape == (batch_size, 1):
+        return labels[:, 0]
+    if labels.shape != (batch_size,):
+        raise ValueError("expected one digit per image, with shape (N,) or (N, 1)")
+    return labels
+
+
 def _spin_targets(labels):
     """Encode integer labels as +1 for their class and -1 elsewhere."""
     return 2.0 * torch.nn.functional.one_hot(labels, 10).float() - 1.0
@@ -143,6 +152,7 @@ def _accuracy(model, settings, loader):
     processed, reported = 0, time.perf_counter()
     with torch.no_grad():
         for inputs, labels in loader:
+            labels = _digit_labels(labels, len(inputs))
             inputs, labels = inputs.to(device), labels.to(device)
             states = model.equilibrate(inputs, sampler)
             correct += (_readout(model, states) == labels).sum()
@@ -224,6 +234,7 @@ def _train_epoch(model, sampler, optimizer, loader, beta):
     total = torch.zeros((), dtype=torch.float64, device=device)
     processed, reported = 0, time.perf_counter()
     for inputs, labels in loader:
+        labels = _digit_labels(labels, len(inputs))
         inputs, labels = inputs.to(device), labels.to(device)
         free = model.equilibrate(inputs, sampler)
         nudged = model.equilibrate(inputs, sampler, _spin_targets(labels), beta)

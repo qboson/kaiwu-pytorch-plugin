@@ -49,6 +49,9 @@ python example/ep_mnist/train_mnist.py --device cuda --conv --channels 12 --outp
 官方 60000 张训练图划出 5000 张验证图，10000 张官方测试图仅在最后一轮完成后评估。
 `--split-seed` 与训练用的 `--seed` 分开控制。
 
+使用自定义数据加载器调用训练或准确率计算函数时，每张图应对应一个整数标签。
+标签批次可以是向量 `(N,)` 或单列 `(N, 1)`。
+
 ## 模型与输出
 
 `EquilibriumPropagation` 支持卷积（`--conv`，`EPConv2d`，核大小 7、步长 3）和全连接

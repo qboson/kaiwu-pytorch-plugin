@@ -59,6 +59,9 @@ The split reserves 5000 of the 60000 official training images for validation;
 the 10000 official test images are evaluated after the final epoch.
 `--split-seed` controls the split separately from `--seed`.
 
+When reusing the training or accuracy helpers with a custom loader, supply
+one integer digit per image as a vector `(N,)` or a single column `(N, 1)`.
+
 ## Model and outputs
 
 `EquilibriumPropagation` supports both convolutional (`--conv`, `EPConv2d` with
