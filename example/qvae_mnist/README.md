@@ -133,7 +133,7 @@ Results are written under `--output-dir` (or
 `./output/<TYPE>_<timestamp>` by default):
 
 ```text
-qvae_training_curve.png          # Train/test loss curves
+qvae_training_curve.png          # Train/test losses by epoch, starting at 1 as in the logs
 reconstruction_epoch_*.png       # Original vs reconstructed images (every ~10% of epochs)
 QVAE_t-SNE_epochs_*.png          # t-SNE of the latent space (when --run-tsne)
 qvae_training_evolution.gif      # t-SNE animation over epochs (notebook)
