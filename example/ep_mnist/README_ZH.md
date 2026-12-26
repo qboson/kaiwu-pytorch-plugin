@@ -46,7 +46,9 @@ python example/ep_mnist/train_mnist.py --device cuda --conv --channels 12 --outp
 使用 `--device cuda:N` 选择 GPU（或 `--device cpu` 在 CPU 运行）。
 快速检查可增加 `--limit-train 20 --limit-eval 20`；调参可使用 `--validation-only`，不加载测试集。
 
-官方 60000 张训练图划出 5000 张验证图，10000 张官方测试图仅在最后一轮完成后评估。
+默认从官方 60000 张训练图中划出 5000 张用于验证。
+可用 `--n-val` 指定验证集大小，取值为 1 到 59999，至少保留一张训练图。
+10000 张官方测试图仅在最后一轮完成后评估。
 `--split-seed` 与训练用的 `--seed` 分开控制。
 
 ## 模型与输出

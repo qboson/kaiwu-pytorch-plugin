@@ -92,6 +92,27 @@ def test_invalid_arguments_create_no_output(entry, monkeypatch, tmp_path, flag, 
     assert not output.exists()
 
 
+@pytest.mark.parametrize("size", ["60000", "60001"])
+def test_validation_split_leaves_training_images(entry, monkeypatch, tmp_path, capsys, size):
+    """An impossible split must fail before downloading images or reserving the run."""
+    output = tmp_path / "invalid"
+    monkeypatch.setattr(sys, "argv", ["train_mnist", "--output-dir", str(output), "--n-val", size])
+    monkeypatch.setattr(entry, "MNIST", lambda *args, **kwargs: pytest.fail("loaded MNIST"))
+    with pytest.raises(SystemExit) as error:
+        entry.main()
+    assert error.value.code == 2
+    assert "--n-val" in capsys.readouterr().err
+    assert not output.exists()
+
+
+def test_validation_split_boundary(entry, monkeypatch):
+    """Keep one training image and let evaluation restore the saved split."""
+    monkeypatch.setattr(sys, "argv", ["train_mnist", "--n-val", "59999"])
+    assert entry._parse_args().n_val == 59999
+    monkeypatch.setattr(sys, "argv", ["train_mnist", "--evaluate", "model.pt", "--n-val", "60000"])
+    assert entry._parse_args().evaluate == Path("model.pt")
+
+
 def test_training_refuses_existing_output(entry, monkeypatch, tmp_path):
     """The training CLI protects prior results before doing any work."""
     marker = tmp_path / "keep.txt"
