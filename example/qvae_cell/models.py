@@ -160,7 +160,7 @@ class CellQVAE(QVAE):
         Raises:
             ValueError: 配置了不支持的损失类型。
         """
-        x = x.view(-1, self._input_dimension)
+        x = self._flatten_input(x)
         if self.config.loss_type == "mse":
             encoder_x = x
         elif self.config.loss_type == "bernoulli":

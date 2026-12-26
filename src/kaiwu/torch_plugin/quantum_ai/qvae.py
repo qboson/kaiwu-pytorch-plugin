@@ -214,11 +214,27 @@ class QVAE(AutoEncoderBase):
     def _create_bm(self):
         pass
 
+    def _flatten_input(self, x):
+        """Flatten each sample without merging or splitting the batch axis."""
+        if x.ndim == 0:
+            raise ValueError("QVAE input must have a feature dimension.")
+        if x.ndim == 1:
+            x = x.unsqueeze(0)
+        x = x.flatten(start_dim=1)
+        if x.shape[1] != self._input_dimension:
+            raise ValueError(
+                f"QVAE input must have {self._input_dimension} features per sample; "
+                f"got {x.shape[1]}."
+            )
+        return x
+
     def energy(self, x, loss_type=None):
         """Compute the Boltzmann-machine energy for each input sample.
 
         Args:
-            x (torch.Tensor): Input samples with the input feature dimension.
+            x (torch.Tensor): Input samples shaped ``(batch_size, *features)``.
+                Each sample is flattened to the configured input dimension.
+                A single feature vector is treated as one sample.
             loss_type (str, optional): Loss type to validate against the model
                 configuration. Defaults to the configured loss type.
 
@@ -229,7 +245,7 @@ class QVAE(AutoEncoderBase):
         if loss_type is not None and loss_type != configured_loss_type:
             raise ValueError("loss_type must match model.config.loss_type")
 
-        x = x.view(-1, self._input_dimension)
+        x = self._flatten_input(x)
         if configured_loss_type == "bernoulli" and self._dataset_mean is not None:
             x = x - torch.as_tensor(self._dataset_mean, dtype=x.dtype, device=x.device)
         elif configured_loss_type != "mse":
@@ -264,13 +280,15 @@ class QVAE(AutoEncoderBase):
         Forward pass through the QVAE.
 
         Args:
-            x (torch.Tensor): Input tensor of shape (batch_size, input_dim).
+            x (torch.Tensor): Input samples shaped ``(batch_size, *features)``.
+                Each sample is flattened to the configured input dimension.
+                A single feature vector is treated as one sample.
 
         Returns:
             tuple: Reconstructed logits, posterior distribution, encoder logits,
                 and reparameterized latent sample.
         """
-        x = x.view(-1, self._input_dimension)
+        x = self._flatten_input(x)
 
         # For Bernoulli data, we optionally subtract dataset mean
         if self.config.loss_type == "bernoulli":
@@ -308,7 +326,8 @@ class QVAE(AutoEncoderBase):
         logging. The returned total loss remains differentiable.
 
         Args:
-            x (torch.Tensor): Input tensor (batch_size, input_dim).
+            x (torch.Tensor): Input samples shaped ``(batch_size, *features)``
+                or a single feature vector, flattened as in ``forward``.
             recon_x (torch.Tensor): Reconstructed logits (batch_size, input_dim).
             posterior (MixtureGeneric): Posterior distribution object.
             q (torch.Tensor): Encoder logits (batch_size, latent_dim).
@@ -318,18 +337,18 @@ class QVAE(AutoEncoderBase):
             torch.Tensor: Total loss scalar.
 
         Raises:
-            ValueError: If loss_type is not supported.
+            ValueError: If loss_type is not supported or input/reconstruction
+                shapes do not agree.
         """
+        x = self._flatten_input(x)
+        if recon_x.shape != x.shape:
+            raise ValueError(
+                f"recon_x must have shape {tuple(x.shape)}; "
+                f"got {tuple(recon_x.shape)}."
+            )
         if self.config.loss_type == "mse":
-            recon_loss = F.mse_loss(
-                recon_x, x.view(-1, self._input_dimension), reduction="sum"
-            ) / x.size(0)
+            recon_loss = F.mse_loss(recon_x, x, reduction="sum") / x.size(0)
         elif self.config.loss_type == "bernoulli":  # bernoulli
-            # recon_loss = F.binary_cross_entropy_with_logits(
-            #     recon_x,
-            #     x.view(-1, self._input_dimension),
-            #     reduction='sum'
-            # ) / x.size(0)
             output_dist = FactorialBernoulliUtil(recon_x)
             recon_loss = -output_dist.log_prob_per_var(x).sum(dim=1).mean()
         else:
