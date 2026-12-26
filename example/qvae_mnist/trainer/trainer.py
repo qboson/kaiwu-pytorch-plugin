@@ -250,8 +250,9 @@ class Trainer:
     def _plot_training_curve(self):
         """绘制训练曲线并保存"""
         plt.figure(figsize=(6, 5))
-        plt.plot(self.train_losses, label='Training Loss', color="blue", alpha=0.7)
-        plt.plot(self.test_losses, label='Test Loss', color="red", alpha=0.7)
+        epochs = range(1, len(self.train_losses) + 1)
+        plt.plot(epochs, self.train_losses, label='Training Loss', color="blue", alpha=0.7)
+        plt.plot(epochs, self.test_losses, label='Test Loss', color="red", alpha=0.7)
         plt.xlabel('Epoch')
         plt.ylabel('Loss')
         plt.title(f'{self.config.type} Training Curve')
