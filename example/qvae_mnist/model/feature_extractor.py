@@ -21,14 +21,15 @@ class FeatureExtractor:
                 data = data.to(self.device)
                 _, _, q, zeta = self.model(data)  # 返回四个值
                 if self.feature_type == 'q':
-                    feat = q.cpu()
+                    feat = q
                 elif self.feature_type == 'zeta':
-                    feat = zeta.cpu()
+                    feat = zeta
                 else:
                     raise ValueError("feature_type must be 'q' or 'zeta'")
-                features.append(feat)
+                # CPU tensors can alias a buffer reused by the next loader iteration.
+                features.append(feat.to(device="cpu", copy=True))
                 if return_labels:
-                    labels.append(label)
+                    labels.append(label.clone())
         features = torch.cat(features, dim=0)
         if return_labels:
             labels = torch.cat(labels, dim=0)
