@@ -242,6 +242,9 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
         X_tensor = torch.FloatTensor(X).to(self.device)
         with torch.no_grad():
             out = self.model(X_tensor)
+            # NumPy cannot represent BF16. Normalize in FP32 before exporting.
+            if out.dtype == torch.bfloat16:
+                out = out.float()
             probs = torch.softmax(out, dim=1)
         return probs.cpu().numpy()
 

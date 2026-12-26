@@ -104,6 +104,10 @@ Run the notebooks from inside `example/qvae_mnist/` (they import the local
    reports test accuracy; the last cell runs the same workflow through the
    end-to-end `get_full_pipeline()`.
 
+When the downstream MLP produces BF16 logits under autocast,
+`MLPClassifier.predict_proba` computes the softmax in float32 and returns a
+float32 NumPy array. The model parameters keep their existing dtype.
+
 ### Option B: Command Line
 
 ```bash
