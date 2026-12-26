@@ -522,24 +522,25 @@ class SupervisedDBNClassification(AbstractSupervisedDBNClassifier, ClassifierMix
             print("Fine-tuning completed. ")
             print(f"Fine-tuning network training accuracy: {final_accuracy:.2f}%")
 
+    @torch.no_grad()
+    def _fine_tune_logits(self, X):
+        """数值溢出时不应把无效输出计作有效分类。"""
+        X_tensor = torch.FloatTensor(X)
+        if not torch.isfinite(X_tensor).all():
+            raise FloatingPointError("Non-finite fine-tuning input after float32 conversion")
+        self.fine_tune_network.eval()
+        outputs = self.fine_tune_network(X_tensor.to(self.unsupervised_dbn.device))
+        if not torch.isfinite(outputs).all():
+            raise FloatingPointError("Non-finite fine-tuning logits")
+        return outputs
+
     def _predict_with_fine_tuning(self, X):
         """使用微调网络预测 - 具体实现"""
-        X_tensor = torch.FloatTensor(X).to(self.unsupervised_dbn.device)
-        self.fine_tune_network.eval()
-
-        with torch.no_grad():
-            outputs = self.fine_tune_network(X_tensor)
-            _, predicted = torch.max(outputs, 1)
-            return predicted.cpu().numpy()
+        return self._fine_tune_logits(X).argmax(dim=1).cpu().numpy()
 
     def _predict_proba_fine_tuning(self, X):
         """使用微调网络预测概率 - 具体实现"""
-        X_tensor = torch.FloatTensor(X).to(self.unsupervised_dbn.device)
-        self.fine_tune_network.eval()
-
-        with torch.no_grad():
-            outputs = self.fine_tune_network(X_tensor)
-            return torch.softmax(outputs, dim=1).cpu().numpy()
+        return torch.softmax(self._fine_tune_logits(X), dim=1).cpu().numpy()
 
     def get_network_structure(self):
         """获取网络结构信息"""
