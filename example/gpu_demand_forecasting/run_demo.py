@@ -1,18 +1,25 @@
 #!/usr/bin/env python3
-"""Run the KPP-native GPU demand forecasting example on local business data.
+"""Run the KPP-native GPU demand forecasting example on local CSV data.
 
-The entry point loads real ``job_info_df.csv`` and ``china_2024_calendar.csv``
-files from explicit paths, fits the Condition-R1 scaler and DDA-H codec on the
-authoritative Train origins only, trains a ``ConditionalRBM`` with either Gibbs
-CD-k or SA Visible-RB, forecasts historical Test origins with either Gibbs or
-SA, and reports basic CRPS/interval metrics. Optional ``--calibrate`` fits QAC
-on the Fit partition and reports calibrated Assessment/Test metrics.
+Workflow executed by :func:`run_demo`:
 
-Full protocol defaults match the frozen research settings (10 epochs, batch
-32, 32x64 Gibbs, or 64x32 SA calls). For bounded local checks, pass explicit
-optimization/origin/call limits; the result and printed summary clearly label
-reduced configurations. No raw business data or trained model is written by
-this script.
+1. load local ``job_info_df.csv`` and ``china_2024_calendar.csv`` from explicit
+   or default paths (optional ``node_info_df.csv`` is validated if supplied);
+2. build six-GPU hourly demand/condition arrays and fit the Condition-R1
+   standardizer and DDA-H codec on the complete Train origin range only;
+3. train a ``ConditionalRBM`` with Gibbs CD-k or SA Visible-RB negative phases
+   using KPP's energy-difference objective and plain PyTorch SGD;
+4. forecast Test origins with conditional block Gibbs or Kaiwu SDK SA, decode
+   physical demand PMFs, and report CRPS/MAE/interval metrics;
+5. optionally fit QAC on ``qac_fit`` and report uncalibrated/calibrated
+   Assessment and Test metrics when ``--calibrate`` is enabled.
+
+Reference defaults use 10 epochs, batch size 32, 32 chains x 64 samples Gibbs
+prediction, or 64 calls x 32 samples SA prediction (2,048 samples per origin).
+Bounded validation can pass explicit update/origin/call limits; result metadata
+and the printed summary label such runs as reduced/custom rather than reference
+defaults. This script reads local business files and never writes raw data,
+derived arrays, or trained models into the repository.
 """
 
 from __future__ import annotations
@@ -52,12 +59,31 @@ from gpu_forecasting.utils import (
 )
 
 EXAMPLE_ROOT = Path(__file__).resolve().parent
+# Default local paths (git-ignored data directory); CLI flags override both.
 DEFAULT_JOBS_CSV = EXAMPLE_ROOT / "data" / "raw" / "job_info_df.csv"
 DEFAULT_CALENDAR_CSV = EXAMPLE_ROOT / "data" / "china_2024_calendar.csv"
 
 
 def _calibrate_predictions(predictions, fitted_map, mass_atol: float) -> list[dict]:
-    """Apply a fitted QAC map to every horizon PMF in predictions."""
+    """Apply a fitted QAC map to every horizon PMF in predictions.
+
+    Each prediction dictionary is copied; every per-horizon ``(atoms, pmf)``
+    pair is calibrated with :func:`utils.calibrate_pmf` using the fitted map's
+    fixed nodes/values. Physical atom support is preserved and metadata is
+    marked ``calibrated=True`` with the calibration algorithm id.
+
+    Args:
+        predictions (list[dict]): Prediction dictionaries containing four
+            ``(atoms, pmf)`` pairs each.
+        fitted_map (dict): Fitted QAC map with ``nodes``, ``values``, and
+            ``algorithm_id``.
+        mass_atol (float): Allowed mass-conservation tolerance passed to
+            :func:`utils.calibrate_pmf`.
+
+    Returns:
+        list[dict]: New prediction dictionaries with calibrated PMFs and
+        updated metadata (inputs are not mutated).
+    """
     calibrated = []
     for prediction in predictions:
         pmfs = []
@@ -82,7 +108,12 @@ def _calibrate_predictions(predictions, fitted_map, mass_atol: float) -> list[di
 
 
 def _configured_split_sizes(cfg: Config) -> dict[str, int]:
-    """Return full origin counts implied by configured inclusive ranges."""
+    """Return full origin counts implied by configured inclusive ranges.
+
+    Inclusive bounds ``(start, end)`` contain ``end - start + 1`` origins.
+    These counts describe the configuration before any explicit per-split
+    origin limits are applied.
+    """
     data = cfg.data
     return {
         "train": int(data.train_origins[1] - data.train_origins[0] + 1),
@@ -110,9 +141,15 @@ def run_demo(
 ) -> dict[str, Any]:
     """Execute real-data load -> train -> forecast -> evaluate.
 
+    Configuration is passed through one :class:`Config` object: model width and
+    initialization, data ranges, training backend/budget, prediction backend
+    and sampler settings, and optional QAC parameters. Explicit limit arguments
+    only subsample split bundles or cap updates/calls for bounded validation;
+    scaler and codec fitting always uses the complete configured Train range.
+
     Args:
         config (Config, optional): Complete configuration; defaults to
-            ``DEFAULT_CONFIG`` with frozen train/sampling defaults.
+            ``DEFAULT_CONFIG`` with reference training/sampling defaults.
         jobs_csv (str | Path, optional): Local raw job CSV; defaults to
             ``example/gpu_demand_forecasting/data/raw/job_info_df.csv``.
         calendar_csv (str | Path, optional): Local calendar CSV; defaults to
@@ -130,17 +167,21 @@ def run_demo(
         verbose (bool): Print a compact summary to stdout.
 
     Returns:
-        dict[str, Any]: Configuration, split/data identity, protocol labels,
-        training metadata, test metrics, optional calibration results, trained
-        model, and prepared data.
+        dict[str, Any]: Configuration/profile, selected and configured split
+        sizes, data identity, codec support, protocol/reduced-mode metadata,
+        training metadata, Test metrics and output diagnostics, optional QAC
+        results, trained model, and prepared data bundles.
 
     Raises:
         DataError: If local data files are missing/malformed or ranges fail.
         TrainingError: If training configuration/inputs/SA calls fail.
         ForecastError: If prediction or SA prediction fails.
         CalibrationError: If optional QAC fitting/application fails.
+        ValueError: If ``max_updates`` is not a positive integer or None.
     """
     cfg = config or DEFAULT_CONFIG
+    # Resolve explicit path arguments against the example's ignored data/
+    # defaults; no network access or file writing occurs here.
     resolved_jobs = DEFAULT_JOBS_CSV if jobs_csv is None else jobs_csv
     resolved_calendar = DEFAULT_CALENDAR_CSV if calendar_csv is None else calendar_csv
     if max_updates is not None and (
@@ -163,6 +204,8 @@ def run_demo(
         assessment_limit=assessment_limit,
         test_limit=test_limit,
     )
+    # Initialize the CPU model under a forked RNG so caller torch RNG state is
+    # left unchanged; training seed controls initialization/ordering/sampling.
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(int(cfg.training.seed))
         model = ConditionalRBM(
@@ -182,6 +225,8 @@ def run_demo(
         gpu=cfg.gpu,
         max_updates=max_updates,
     )
+    # Forecast every selected Test origin with the configured prediction
+    # backend and score four-horizon marginal PMFs against raw Test targets.
     test_predictions = predict_bundle(
         model,
         prepared.test,
@@ -191,6 +236,8 @@ def run_demo(
         training_seed=cfg.training.seed,
     )
     test_metrics = score_forecasts(test_predictions, prepared.test.targets)
+    # Summarize basic output sanity (sample counts, PMF mass, finite range) for
+    # the printed summary and result metadata.
     max_mass_error = 0.0
     all_values_finite = True
     min_value = float("inf")
@@ -214,6 +261,8 @@ def run_demo(
         "first_prediction_meta": test_predictions[0]["meta"],
     }
 
+    # Record whether the run used reference defaults and which explicit limits
+    # were supplied; any override marks the run as reduced/custom validation.
     limit_kwargs = {
         "train_limit": train_limit,
         "validation_limit": validation_limit,
@@ -278,6 +327,8 @@ def run_demo(
     }
 
     if calibrate:
+        # QAC fitting: forecast qac_fit origins and collect one (atoms, pmf) /
+        # observation pair per horizon; Assessment remains evaluation-only.
         qac_predictions = predict_bundle(
             model,
             prepared.qac_fit,
@@ -297,6 +348,8 @@ def run_demo(
             observations,
             config=cfg.calibration,
         )
+        # Evaluate Assessment before and after applying the fitted map, and
+        # report Test metrics after applying the same fitted map.
         assessment_predictions = predict_bundle(
             model,
             prepared.assessment,
@@ -339,7 +392,14 @@ def run_demo(
 
 
 def _print_summary(result: dict[str, Any]) -> None:
-    """Print a compact human-readable run summary."""
+    """Print a compact human-readable run summary.
+
+    Prints profile/window/data hours, selected origin counts, scaler/codec fit
+    sizes and anchor rule, backend/protocol-mode labels, codec support bounds,
+    training step/loss/SA counts, per-horizon and overall Test metrics (CRPS,
+    MAE, PICP80, IS80, Width80 in GCU/dimensionless), output diagnostics, and
+    optional calibrated Assessment/Test summaries.
+    """
     split = result["split_sizes"]
     protocol = result["protocol"]
     training_info = result["training"]
@@ -425,7 +485,14 @@ def _print_summary(result: dict[str, Any]) -> None:
 
 
 def _build_config(args: argparse.Namespace) -> Config:
-    """Build a Config from parsed CLI arguments without hidden overrides."""
+    """Build a Config from parsed CLI arguments without hidden overrides.
+
+    CLI values are applied on top of ``DEFAULT_CONFIG`` using
+    ``dataclasses.replace``: training backend/k/epochs/batch size, prediction
+    backend, optional shared seed override (applies to both training and
+    sampling configs), and optional SA ``calls_per_origin`` override. Omitted
+    flags leave reference defaults intact.
+    """
     training_cfg = replace(
         DEFAULT_CONFIG.training,
         backend=args.train_backend,
@@ -456,6 +523,7 @@ def _build_config(args: argparse.Namespace) -> Config:
 def build_parser() -> argparse.ArgumentParser:
     """Build the command-line parser with explicit paths and limits."""
     parser = argparse.ArgumentParser(description=__doc__)
+    # Input paths and optional node-inventory validation path.
     parser.add_argument(
         "--jobs-csv",
         default=str(DEFAULT_JOBS_CSV),
@@ -471,6 +539,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional local node_info_df.csv path (validated, not used in formulas)",
     )
+    # Model/backend selection options.
     parser.add_argument(
         "--gpu",
         choices=list(GPU_ORDER),
@@ -507,6 +576,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_CONFIG.training.k,
         help="Gibbs CD-k transitions (default: frozen 5)",
     )
+    # Optimization and bounded-run limits (all default to None = reference).
     parser.add_argument(
         "--seed",
         type=int,
@@ -555,6 +625,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Explicit SA prediction calls per origin override (default: frozen 64)",
     )
+    # Optional marginal QAC calibration path.
     parser.add_argument(
         "--calibrate",
         action="store_true",
@@ -564,7 +635,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point; returns 0 on success and 2 on input/domain errors."""
+    """CLI entry point; returns 0 on success and 2 on input/domain errors.
+
+    Builds a config from parsed flags, runs :func:`run_demo`, and catches
+    data/training/sampling/forecast/calibration/metric/value errors to print a
+    concise ``[ERROR]`` line and return status 2.
+    """
     args = build_parser().parse_args(argv)
     try:
         cfg = _build_config(args)

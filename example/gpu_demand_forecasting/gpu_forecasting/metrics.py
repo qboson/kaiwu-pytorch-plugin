@@ -1,11 +1,15 @@
-"""Basic discrete probabilistic forecast metrics.
+"""Basic discrete probabilistic forecast metrics on physical demand atoms.
 
-All metrics operate on physical demand atoms and merge duplicate atoms first
-through :func:`gpu_forecasting.utils.aggregate_duplicate_atoms` (clamping
-decoded demand at zero can map several residual states to one physical value).
-CRPS uses its exact discrete closed form ``E|X-y| - 0.5 E|X-X'|``; no Monte
-Carlo approximation is used. This module keeps only one implementation of the
-basic single-distribution metrics.
+All functions operate on one-dimensional probability mass functions (PMFs)
+over ascending physical demand atoms in GCU. Before scoring, duplicate atoms
+are merged and masses normalized through
+:func:`gpu_forecasting.utils.aggregate_duplicate_atoms` (clamping decoded
+demand at zero can map several residual states to one physical value). CRPS
+uses its exact discrete closed form ``E|X-y| - 0.5 E|X-X'|`` with no Monte
+Carlo approximation. Scores are expressed in GCU (CRPS, MAE, interval
+score/width, pinball, quantiles, mean), squared GCU for SSE, and dimensionless
+probabilities for coverage indicators. This module keeps a single
+implementation shared by forecast evaluation and diagnostics.
 """
 
 from __future__ import annotations
@@ -18,7 +22,11 @@ from .utils import MetricError, aggregate_duplicate_atoms
 
 
 def _quantile_from_sorted(atoms: np.ndarray, cdf: np.ndarray, tau: float) -> float:
-    """Return the first atom whose ascending CDF reaches ``tau``."""
+    """Return the first atom whose ascending CDF reaches ``tau``.
+
+    Uses left insertion in a non-decreasing CDF and clips the index to the
+    last atom; atoms are in GCU and ``tau`` is a probability level in ``[0,1]``.
+    """
     index = int(np.searchsorted(cdf, tau, side="left"))
     return float(atoms[min(index, atoms.size - 1)])
 
@@ -27,12 +35,12 @@ def pmf_quantile(pmf, atoms, tau: float) -> float:
     """Return the first ascending atom whose cumulative PMF reaches ``tau``.
 
     Args:
-        pmf (array-like): One-dimensional probability masses.
-        atoms (array-like): Matching physical atom values.
+        pmf (array-like): One-dimensional non-negative probability masses.
+        atoms (array-like): Matching physical atom values in GCU.
         tau (float): Quantile level in ``[0,1]``.
 
     Returns:
-        float: Physical demand quantile.
+        float: Physical demand quantile in GCU.
 
     Raises:
         MetricError: If PMF/atoms are invalid or ``tau`` is outside ``[0,1]``.
@@ -48,13 +56,18 @@ def pmf_quantile(pmf, atoms, tau: float) -> float:
 def crps_pmf(pmf, atoms, y: float) -> float:
     """Compute exact discrete CRPS ``E|X-y| - 0.5 E|X-X'|``.
 
+    The first term is the probability-weighted absolute error to observation
+    ``y``; the second subtracts half the probability-weighted pairwise absolute
+    difference between independent draws ``X, X'``. Both terms and the result
+    are in GCU.
+
     Args:
         pmf (array-like): One-dimensional probability masses.
         atoms (array-like): Matching physical atom values in GCU.
         y (float): Observed demand in GCU.
 
     Returns:
-        float: Exact discrete CRPS.
+        float: Exact discrete CRPS in GCU.
 
     Raises:
         MetricError: If PMF/atoms or observation are invalid.
@@ -63,6 +76,8 @@ def crps_pmf(pmf, atoms, y: float) -> float:
     observation = float(y)
     if not math.isfinite(observation):
         raise MetricError("observation must be finite")
+    # E|X-y| over atoms and 0.5 * E|X-X'| over all ordered atom pairs; all
+    # values are GCU, so return units are GCU.
     expected_abs = float(np.sum(probability * np.abs(values - observation)))
     pairwise = np.abs(values[:, None] - values[None, :])
     expected_pair = float(
@@ -72,15 +87,15 @@ def crps_pmf(pmf, atoms, y: float) -> float:
 
 
 def pinball(q: float, y: float, tau: float) -> float:
-    """Compute quantile (pinball) loss.
+    """Compute quantile (pinball) loss in the observation's units (GCU).
 
     Args:
-        q (float): Quantile forecast.
-        y (float): Observation.
+        q (float): Quantile forecast in GCU.
+        y (float): Observation in GCU.
         tau (float): Quantile level in ``[0,1]``.
 
     Returns:
-        float: Pinball loss.
+        float: Pinball loss in GCU (>= 0).
 
     Raises:
         MetricError: If ``tau`` is outside ``[0,1]``.
@@ -95,14 +110,17 @@ def pinball(q: float, y: float, tau: float) -> float:
 def interval_score(q_lo: float, q_hi: float, y: float, alpha: float) -> float:
     """Compute a central interval score; ``alpha=0.2`` is an 80% interval.
 
+    The score is width ``q_hi - q_lo`` plus ``2/alpha`` times any exceedance
+    outside the interval; all demand quantities are in GCU.
+
     Args:
-        q_lo (float): Lower interval endpoint.
-        q_hi (float): Upper interval endpoint.
-        y (float): Observation.
-        alpha (float): Miscoverage level in ``(0,1]``.
+        q_lo (float): Lower interval endpoint in GCU.
+        q_hi (float): Upper interval endpoint in GCU.
+        y (float): Observation in GCU.
+        alpha (float): Miscoverage level in ``(0,1]`` (0.2 for 80% central).
 
     Returns:
-        float: Interval score.
+        float: Interval score in GCU.
 
     Raises:
         MetricError: If ``alpha`` is invalid or ``q_hi < q_lo``.
@@ -129,8 +147,9 @@ def pmf_metrics(pmf, atoms, y: float) -> dict:
         y (float): Observed demand in GCU.
 
     Returns:
-        dict: Scores including CRPS, MAE, SSE, IS80, PICP80, Width80,
-        coverage99_upper, pinball losses, quantiles, and mean.
+        dict: Scores including CRPS (GCU), MAE (GCU, median absolute error),
+        SSE (GCU^2, mean squared error), IS80/Width80/pinball losses/quantiles/
+        mean (GCU), and PICP80/coverage99_upper (dimensionless 0/1 indicators).
 
     Raises:
         MetricError: If PMF/atoms or observation are invalid.
@@ -139,6 +158,7 @@ def pmf_metrics(pmf, atoms, y: float) -> dict:
     observation = float(y)
     if not math.isfinite(observation):
         raise MetricError("observation must be finite")
+    # Quantiles use deterministic left-continuous empirical CDF convention.
     cdf = np.cumsum(probability)
     q10 = _quantile_from_sorted(values, cdf, 0.10)
     q50 = _quantile_from_sorted(values, cdf, 0.50)
@@ -171,6 +191,10 @@ def pmf_metrics(pmf, atoms, y: float) -> dict:
 def summarize_metrics(rows: list[dict]) -> dict:
     """Average per-origin metric dictionaries and add RMSE from mean SSE.
 
+    Each numeric key is averaged with equal weight across ``rows``. If ``sse``
+    (squared GCU) is present, ``rmse`` (GCU) is added as
+    ``sqrt(mean(sse))``; coverage and interval metrics are averaged as-is.
+
     Args:
         rows (list[dict]): Non-empty list of metric dictionaries with matching
             numeric keys.
@@ -183,6 +207,7 @@ def summarize_metrics(rows: list[dict]) -> dict:
     """
     if not rows:
         raise MetricError("Cannot summarize an empty metric list")
+    # Equal-weight unweighted mean per key; RMSE is derived after averaging SSE.
     keys = list(rows[0])
     result = {
         key: float(np.mean([float(row[key]) for row in rows])) for key in keys

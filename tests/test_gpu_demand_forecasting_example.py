@@ -1,4 +1,13 @@
-"""Tests for the KPP-native probabilistic GPU demand forecasting example."""
+"""Unit and integration-contract tests for the GPU demand forecasting example.
+
+All inputs are small deterministic fixtures generated inside temporary
+directories; external solvers (SA/CIM) are replaced by local test doubles and
+never contact a real SDK, license server, or remote task service. The suite
+covers configuration/data loading, DDA-H/Gray encoding and PMF helpers, QAC
+calibration boundaries, KPP-derived CRBM math/training, Gibbs/SA adapters and
+sampling paths, all four training/prediction backend combinations, CLI/error
+handling, and public README/import hygiene.
+"""
 
 from __future__ import annotations
 
@@ -89,7 +98,18 @@ _FIXTURE_DATA_CONFIG = DataConfig(
 
 
 def _write_fixture_files(tmp_path: Path) -> tuple[Path, Path, Path]:
-    """Write a small deterministic input fixture for loader/regression tests."""
+    """Write a small deterministic input fixture for loader/regression tests.
+
+    Creates an 80-hour job CSV with a repeating HP pattern across the six
+    canonical GPU streams, one oversized Spot row (must be filtered out), one
+    zero-GCU HP sentinel row at hour 80 (fixes the time axis at 80 full hours),
+    a 10-day calendar covering 2024-03-01 onward, and a six-row node inventory
+    whose labels exercise raw GPU label validation.
+
+    Returns:
+        tuple[Path, Path, Path]: Paths to the generated job CSV, calendar CSV,
+        and optional node-info CSV.
+    """
     jobs_path = tmp_path / "job_info_df.csv"
     calendar_path = tmp_path / "china_2024_calendar.csv"
     node_path = tmp_path / "node_info_df.csv"
@@ -175,6 +195,19 @@ def _fixture_config(
     sa_calls: int = 1,
     min_fit_pits: int = 4,
 ) -> Config:
+    """Build a reduced one-epoch Configuration for a specific fixture test.
+
+        Args:
+            gpu (str): Canonical GPU profile name to select.
+            train_backend (str): ``"gibbs"`` or ``"sa"`` training backend.
+            predict_backend (str): ``"gibbs"`` or ``"sa"`` prediction backend.
+            sa_calls (int): Explicit reduced SA calls per origin.
+            min_fit_pits (int): Calibration minimum PIT count for fixture checks.
+
+        Returns:
+            Config: Configuration referencing ``_FIXTURE_DATA_CONFIG`` with small
+            chain/batch/epoch budgets suitable for fast deterministic tests.
+    """
     return Config(
         gpu=gpu,
         data=_FIXTURE_DATA_CONFIG,
@@ -202,6 +235,17 @@ def _fixture_config(
 
 
 def _make_arrays(seed: int, condition_dim: int = 5, scale: float = 0.15):
+    """Generate deterministic CRBM parameter arrays for a test seed.
+
+        Args:
+            seed (int): NumPy random generator seed.
+            condition_dim (int): Condition-vector dimension C.
+            scale (float): Standard deviation for Gaussian parameter entries.
+
+        Returns:
+            dict: Arrays ``W`` [28,8], ``a`` [28], ``b`` [8], ``U`` [28,C], and
+            ``V`` [8,C] matching the fixed visible/hidden geometry.
+    """
     rng = np.random.default_rng(seed)
     return {
         "W": rng.normal(0.0, scale, size=(28, 8)),
@@ -213,6 +257,16 @@ def _make_arrays(seed: int, condition_dim: int = 5, scale: float = 0.15):
 
 
 def _make_model(arrays: dict, dtype=torch.float64, condition_dim: int | None = None):
+    """Construct a ConditionalRBM from generated parameter arrays.
+
+        Args:
+            arrays (dict): Mapping with ``W``, ``a``, ``b``, ``U``, and ``V``.
+            dtype (torch.dtype): Parameter dtype (default float64 for exact tests).
+            condition_dim (int | None): Optional condition width override.
+
+        Returns:
+            ConditionalRBM: CPU model whose parameters are copied from ``arrays``.
+    """
     dim = arrays["U"].shape[1] if condition_dim is None else condition_dim
     return ConditionalRBM(
         28,
@@ -229,6 +283,12 @@ def _make_model(arrays: dict, dtype=torch.float64, condition_dim: int | None = N
 
 
 def _small_model():
+    """Construct a tiny two-visible/two-hidden CRBM for exact enumeration tests.
+
+        Returns:
+            ConditionalRBM: Two-visible, two-hidden, one-condition float64 model on
+            CPU with fixed hand-written parameters.
+    """
     return ConditionalRBM(
         2,
         2,
@@ -247,10 +307,23 @@ class FakeIsingSampler:
     """Minimal KPP sampler.solve(matrix) test double; never calls a real SDK."""
 
     def __init__(self, spins):
+        """Store fixed spin rows and an empty matrix log.
+
+            Args:
+                spins (array-like): Raw spin rows returned by every ``solve`` call.
+        """
         self.spins = np.asarray(spins)
         self.matrices = []
 
     def solve(self, matrix):
+        """Record the received Ising matrix and return fixed spins.
+
+            Args:
+                matrix (np.ndarray): KPP Ising matrix passed by ``folded.sample``.
+
+            Returns:
+                np.ndarray: Spin rows supplied at construction.
+        """
         self.matrices.append(np.asarray(matrix).copy())
         return self.spins
 
@@ -261,11 +334,22 @@ class FakeSDKSimulatedAnnealingSampler:
     instances = []
 
     def __init__(self, **kwargs):
+        """Store recorder state and register the instance for assertions.
+
+            Args:
+                **kwargs: Constructor keyword arguments passed by the SA adapter.
+        """
         self.init_kwargs = dict(kwargs)
         self.solve_calls = []
         FakeSDKSimulatedAnnealingSampler.instances.append(self)
 
     def solve(self, matrix, **kwargs):
+        """Record solve kwargs and return deterministic 32x37 spins.
+
+            The last spin column is fixed at +1 (auxiliary spin); the first 36 spins
+            are drawn from the seed passed to the fake constructor. This double never
+            instantiates or calls a real Kaiwu solver.
+        """
         matrix_array = np.asarray(matrix).copy()
         self.solve_calls.append({"matrix": matrix_array, "kwargs": dict(kwargs)})
         seed = int(self.init_kwargs.get("rand_seed", 0))
@@ -282,6 +366,7 @@ class FakeSDKSimulatedAnnealingSampler:
 
 
 def test_config_profiles_geometry_frozen_defaults_and_validation():
+    """Check fixed geometry, GPU profiles, reference defaults, and validation errors."""
     expected_windows = {
         "A10-P01": 24,
         "A100-P00": 12,
@@ -322,7 +407,7 @@ def test_config_profiles_geometry_frozen_defaults_and_validation():
     assert cfg.data.qac_embargo_origins == (3418, 3421)
     assert cfg.data.assessment_origins == (3422, 3748)
     assert cfg.data.test_origins == (3753, 4412)
-    # Independent training and prediction defaults equal the frozen protocol.
+    # Independent training and prediction defaults equal the reference protocol.
     assert cfg.training == TrainingConfig()
     assert cfg.training.backend == "gibbs"
     assert (cfg.training.k, cfg.training.epochs, cfg.training.batch_size) == (5, 10, 32)
@@ -393,6 +478,7 @@ def test_config_profiles_geometry_frozen_defaults_and_validation():
 
 
 def test_real_data_loader_fixture_curves_features_and_optional_node_info(tmp_path):
+    """Verify fixture CSV parsing, HP filtering, hourly curves, calendar, and node summary."""
     jobs_path, calendar_path, node_path = _write_fixture_files(tmp_path)
     hourly = data.load_hourly_data(
         jobs_path, calendar_path, node_info_csv=node_path
@@ -449,6 +535,7 @@ def test_real_data_loader_fixture_curves_features_and_optional_node_info(tmp_pat
 
 
 def test_build_target_curve_peak_carry_in_hp_filter_and_label_validation():
+    """Verify peak/carry-in computation, HP filtering, label mapping, and input errors."""
     def job(gpu_model, gpu_request=1, worker_num=1, submit_time=0.0, duration=3600.0, job_type="HP"):
         return {
             "job_type": job_type,
@@ -489,6 +576,7 @@ def test_build_target_curve_peak_carry_in_hp_filter_and_label_validation():
 
 
 def test_data_errors_are_explicit_for_missing_files_and_unknown_labels(tmp_path):
+    """Check explicit DataError messages for missing paths and invalid labels/values."""
     jobs_path, calendar_path, _ = _write_fixture_files(tmp_path)
     missing_jobs = tmp_path / "missing_jobs.csv"
     with pytest.raises(data.DataError, match="Raw job CSV not found"):
@@ -543,6 +631,7 @@ def test_data_errors_are_explicit_for_missing_files_and_unknown_labels(tmp_path)
 
 
 def test_condition_and_preprocessor_train_only_standardization():
+    """Check Condition-R1 ordering, shapes, standardization, and non-finite errors."""
     rng = np.random.default_rng(5)
     n_hours, window = 30, 2
     target = rng.uniform(0.0, 1000.0, size=(n_hours, 6))
@@ -587,6 +676,7 @@ def test_condition_and_preprocessor_train_only_standardization():
 
 
 def test_prepare_real_data_anchors_splits_fit_and_explicit_limits(tmp_path):
+    """Check raw anchors, split ranges, train-fitted scaler/codec, and deterministic limits."""
     jobs_path, calendar_path, _ = _write_fixture_files(tmp_path)
     hourly = data.load_hourly_data(jobs_path, calendar_path)
     cfg = _fixture_config()
@@ -664,6 +754,7 @@ def test_prepare_real_data_anchors_splits_fit_and_explicit_limits(tmp_path):
 
 
 def test_validate_node_info_optional_file(tmp_path):
+    """Check optional node-info validation summary and malformed-file errors."""
     jobs_path, calendar_path, node_path = _write_fixture_files(tmp_path)
     summary = data.validate_node_info(node_path)
     assert summary["rows"] == 6
@@ -682,6 +773,7 @@ def test_validate_node_info_optional_file(tmp_path):
 
 
 def test_qac_fit_assessment_isolation_validation_and_target_hour_sets(tmp_path):
+    """Check QAC Fit/Assessment target-hour isolation and bounded QAC API execution."""
     def data_config(**overrides):
         values = {
             "train_origins": (20, 35),
@@ -698,7 +790,7 @@ def test_qac_fit_assessment_isolation_validation_and_target_hour_sets(tmp_path):
         start, end = origin_range
         return {origin + horizon for origin in range(start, end + 1) for horizon in range(1, HORIZONS + 1)}
 
-    # 1. The original G7-01 failure example must be rejected at construction.
+    # 1. An overlapping QAC Fit/Assessment split must be rejected at construction.
     with pytest.raises(ValueError, match="assessment_start > fit_end"):
         DataConfig(
             train_origins=(47, 3086),
@@ -735,7 +827,7 @@ def test_qac_fit_assessment_isolation_validation_and_target_hour_sets(tmp_path):
     assert target_hours((20, 35)).isdisjoint(target_hours(longer.validation_origins))
     assert target_hours(longer.validation_origins).isdisjoint(target_hours(longer.test_origins))
 
-    # 5. Frozen default partition remains unchanged and valid.
+    # 5. Default partition remains unchanged and valid.
     default = DEFAULT_CONFIG.data
     assert default.qac_fit_origins == (3091, 3417)
     assert default.qac_embargo_origins == (3418, 3421)
@@ -790,6 +882,7 @@ def test_qac_fit_assessment_isolation_validation_and_target_hour_sets(tmp_path):
 
 
 def test_ddah_minimum_support_boundary_and_rejection():
+    """Check minimum DDA-H support [-64,63], full grid output, and narrow-support errors."""
     assert (utils.NEGATIVE_SLOTS, utils.POSITIVE_SLOTS) == (47, 46)
     assert (utils.MIN_NEGATIVE_ENDPOINT, utils.MAX_POSITIVE_ENDPOINT) == (-64, 63)
     # Exactly 47/46 tail slots exist for [-64, 63], yielding the full integer grid.
@@ -822,6 +915,7 @@ def test_ddah_minimum_support_boundary_and_rejection():
 
 
 def test_gray_mapping_and_ddah_codec_roundtrip():
+    """Check Gray/Gray-inverse, bit validation, DDA-H encoding, and decode round trips."""
     assert utils.gray_inverse_xor(utils.physical_to_gray_table()).tolist() == list(
         range(128)
     )
@@ -837,7 +931,7 @@ def test_gray_mapping_and_ddah_codec_roundtrip():
         bits.astype(np.float32),
     ):
         np.testing.assert_array_equal(utils.gray_bits_to_codes(variant), codes)
-    # Invalid values are rejected before integer conversion (G3-04).
+    # Invalid values are rejected before integer conversion.
     for bad_value in (0.5, 2.0, -1.0, 0.25, float("nan"), float("inf")):
         bad = bits.astype(np.float64).copy()
         bad[0, 0] = bad_value
@@ -874,6 +968,7 @@ def test_gray_mapping_and_ddah_codec_roundtrip():
 
 
 def test_pmf_helpers_and_basic_metrics():
+    """Check duplicate-atom PMF aggregation, empirical PMFs, and basic scoring metrics."""
     atoms, pmf = utils.aggregate_duplicate_atoms(
         np.array([0.2, 0.3, 0.5]), np.array([1.0, 1.0, 2.0])
     )
@@ -910,6 +1005,7 @@ def test_pmf_helpers_and_basic_metrics():
 
 
 def test_qac_monotone_map_pit_coincidence_mass_and_roundoff_boundaries():
+    """Check QAC monotonicity, PIT atom coincidence, mass conservation, and roundoff guards."""
     nodes = np.array([0.0, 0.25, 0.5, 0.75, 1.0])
     assert utils.monotone_map(np.array([0.0, 0.5, 1.0]), nodes).tolist() == [0.0, 0.5, 1.0]
     values = [0.0, 0.2, 0.6, 0.8, 1.0]
@@ -941,7 +1037,7 @@ def test_qac_monotone_map_pit_coincidence_mass_and_roundoff_boundaries():
     assert np.isclose(new_pmf.sum(), 1.0, atol=cfg.mass_atol)
     assert diagnostics["support_preserved"] and diagnostics["n_new_atoms"] == 0
 
-    # G3-01 boundary: normalized non-binary PMF with summation roundoff > 1.
+    # Boundary: normalized non-binary PMF with summation roundoff > 1.
     counts = np.array([9.0, 4.0, 9.0, 5.0, 1.0])
     round_atoms = np.array([10.0, 20.0, 30.0, 40.0, 50.0])
     round_pmf = counts / counts.sum()
@@ -985,6 +1081,7 @@ def test_qac_monotone_map_pit_coincidence_mass_and_roundoff_boundaries():
 
 
 def test_conditional_rbm_inheritance_registration_energy_probabilities_and_broadcast():
+    """Check KPP inheritance, parameters, energy/probabilities/free energy, and broadcasting."""
     torch.manual_seed(1)
     small = ConditionalRBM(4, 3, 5, init_scale=0.2, device=torch.device("cpu"))
     assert isinstance(small, RestrictedBoltzmannMachine)
@@ -1078,6 +1175,7 @@ def test_conditional_rbm_inheritance_registration_energy_probabilities_and_broad
 
 
 def test_visible_rb_gradient_and_one_sgd_step_match_manual_reference():
+    """Check Visible-RB detach, objective gradients, and one manual plain-SGD step."""
     arrays = _make_arrays(21, condition_dim=5, scale=0.12)
     model = _make_model(arrays)
     rng = np.random.default_rng(11)
@@ -1124,6 +1222,7 @@ def test_visible_rb_gradient_and_one_sgd_step_match_manual_reference():
 
 
 def test_gibbs_transition_stationary_marginal_and_reproducibility():
+    """Check conditional block Gibbs transitions, stationary agreement, and seeded repeatability."""
     model = _small_model()
     c = torch.tensor([[0.4]], dtype=torch.float64)
     generator = torch.Generator(device="cpu").manual_seed(1234)
@@ -1152,6 +1251,7 @@ def test_gibbs_transition_stationary_marginal_and_reproducibility():
 
 
 def test_exact_marginal_matches_bruteforce_and_forecasting_exact_pmfs():
+    """Compare exact Gray marginals with brute-force hidden enumeration and PMFs."""
     arrays = _make_arrays(31, condition_dim=4, scale=0.1)
     model = _make_model(arrays)
     rng = np.random.default_rng(2)
@@ -1190,6 +1290,7 @@ def test_exact_marginal_matches_bruteforce_and_forecasting_exact_pmfs():
 
 
 def test_kpp_ising_folding_fake_sampler_gauge_and_validation():
+    """Check KPP conditioning/Ising folding, fake sampler decoding, gauge, and validation."""
     torch.manual_seed(2026)
     rng = np.random.default_rng(2026)
     dim = 3
@@ -1244,6 +1345,7 @@ def test_kpp_ising_folding_fake_sampler_gauge_and_validation():
 
 
 def test_seed_derivation_matches_frozen_customer_rules():
+    """Check deterministic SA training/prediction and Gibbs seed test vectors."""
     assert sampling.sa_training_seed("A100-P00", "SA256_N32_VISIBLE_RB", 42, 1, 0) == 1635092083
     assert sampling.sa_training_seed("A100-P00", "SA256_N32_VISIBLE_RB", 42, 1, 1) == 72379439
     assert sampling.sa_training_seed("A10-P01", "SA256_N32_VISIBLE_RB", 43, 950, 31) == 1270211770
@@ -1259,6 +1361,7 @@ def test_seed_derivation_matches_frozen_customer_rules():
 
 
 def test_sa_adapter_uses_official_sampler_parameters_solve_kwargs_and_validation(monkeypatch):
+    """Check official SA adapter constructor/solve kwargs, output validation, and no-fallback error."""
     FakeSDKSimulatedAnnealingSampler.instances.clear()
     monkeypatch.setattr(
         sampling, "SimulatedAnnealingSampler", FakeSDKSimulatedAnnealingSampler
@@ -1322,6 +1425,7 @@ def test_sa_adapter_uses_official_sampler_parameters_solve_kwargs_and_validation
 
 
 def test_build_cim_sampler_optional_dependency_and_contract(monkeypatch):
+    """Check optional CIM builder dependency errors, wrapper options, and forwarded kwargs."""
     monkeypatch.setattr(sampling, "CIMOptimizer", None)
     with pytest.raises(sampling.SamplingError, match="No Gibbs fallback"):
         sampling.build_cim_sampler(task_name="demo")
@@ -1374,6 +1478,7 @@ def test_build_cim_sampler_optional_dependency_and_contract(monkeypatch):
 
 
 def test_sa_training_pairs_conditions_and_matches_manual_visible_rb_update(monkeypatch):
+    """Check SA per-condition sampling, condition pairing, Visible-RB update, and seed order."""
     arrays = _make_arrays(102, condition_dim=3, scale=0.1)
     model = _make_model(arrays, dtype=torch.float64)
     rng = np.random.default_rng(103)
@@ -1465,6 +1570,7 @@ def test_sa_training_pairs_conditions_and_matches_manual_visible_rb_update(monke
 
 
 def test_sa_training_missing_sdk_fails_without_gibbs_fallback(monkeypatch):
+    """Check missing SA SDK raises TrainingError and leaves model parameters unchanged."""
     arrays = _make_arrays(1, condition_dim=3)
     model = _make_model(arrays, dtype=torch.float32)
     monkeypatch.setattr(sampling, "SimulatedAnnealingSampler", None)
@@ -1491,6 +1597,7 @@ def test_sa_training_missing_sdk_fails_without_gibbs_fallback(monkeypatch):
 
 
 def test_gibbs_prediction_and_decode_bits_to_pmf_shapes():
+    """Check Gibbs prediction output, Gray/demand decoding, and PMF shapes."""
     arrays = _make_arrays(18, condition_dim=3)
     model = _make_model(arrays, dtype=torch.float64)
     codec = utils.DDAHCodec.from_centres(
@@ -1527,6 +1634,7 @@ def test_gibbs_prediction_and_decode_bits_to_pmf_shapes():
 
 
 def test_sa_prediction_calls_seeds_samples_and_metadata(monkeypatch):
+    """Check bounded SA prediction call count, seeds, returned samples, and metadata."""
     FakeSDKSimulatedAnnealingSampler.instances.clear()
     monkeypatch.setattr(sampling, "SimulatedAnnealingSampler", FakeSDKSimulatedAnnealingSampler)
     arrays = _make_arrays(22, condition_dim=3)
@@ -1576,6 +1684,7 @@ def test_sa_prediction_calls_seeds_samples_and_metadata(monkeypatch):
 def test_four_training_prediction_backend_combinations_and_qac_flow(
     tmp_path, monkeypatch
 ):
+    """Run all four backend combinations and the optional reduced QAC flow on fixtures."""
     jobs_path, calendar_path, _ = _write_fixture_files(tmp_path)
     FakeSDKSimulatedAnnealingSampler.instances.clear()
     monkeypatch.setattr(sampling, "SimulatedAnnealingSampler", FakeSDKSimulatedAnnealingSampler)
@@ -1659,6 +1768,7 @@ def test_four_training_prediction_backend_combinations_and_qac_flow(
 
 
 def test_cli_defaults_seed_override_and_error_handling(tmp_path, capsys):
+    """Check CLI config building, shared seed override, missing-file errors, and help output."""
     parser = build_parser()
     default_args = parser.parse_args([])
     default_cfg = _build_config(default_args)
@@ -1732,6 +1842,7 @@ def test_cli_defaults_seed_override_and_error_handling(tmp_path, capsys):
 
 
 def test_public_example_tree_and_readme_hygiene():
+    """Check public file tree, allowed files, docstrings/imports, README blocks/tokens, and forbidden text."""
     allowed_suffixes = {".py", ".md", ".gitignore", ".gitkeep"}
     files = sorted(
         path
@@ -1837,6 +1948,7 @@ def test_public_example_tree_and_readme_hygiene():
 
 @pytest.mark.skipif(CIMOptimizer is None, reason="Kaiwu CIMOptimizer is unavailable")
 def test_readme_sa_cim_contract_matches_installed_sdk_signature(monkeypatch):
+    """Check README CIM example arguments against SDK signature and fake solver path."""
     signature = inspect.signature(CIMOptimizer)
     assert signature.parameters["task_name"].default is inspect.Parameter.empty
     for option in ("wait", "interval", "project_no", "task_mode", "sample_number"):

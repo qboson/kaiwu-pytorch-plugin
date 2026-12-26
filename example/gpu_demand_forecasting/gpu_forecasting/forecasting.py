@@ -1,11 +1,16 @@
 """Forecast distribution construction and basic evaluation.
 
-Visible Gray-bit samples are decoded to physical GPU demand and converted to
-per-horizon empirical PMFs, merging states that clamp to the same physical
-atom. The configured prediction backend is either conditional block Gibbs or
-Kaiwu SDK SA through KPP's condition-folded RBM and ``sample(sampler)``
-contract. Duplicate samples are retained; PMF atom merging is a physical-decoding
-step, not sample deduplication.
+Prediction is organized per origin (:func:`predict_origin`) and over a batch
+of origins (:func:`predict_bundle`). For one origin, the configured backend
+draws visible bit samples with either conditional block Gibbs or Kaiwu SDK SA
+(through KPP's condition-folded RBM and ``sample(sampler)`` contract). Each
+28-bit visible sample is split into four seven-bit reflected-Gray words,
+decoded to physical state codes 0..127 and residual centres, and mapped to
+physical demand ``max(0, anchor + centre)``. The four horizon columns are then
+converted independently into marginal empirical PMFs; equal physical atoms
+created by clamping or repeated draws are merged by adding probability mass.
+Duplicate samples are retained upstream (no sample screening), and PMF atom
+merging is a physical-decoding step, not sample deduplication.
 """
 
 from __future__ import annotations
@@ -25,29 +30,38 @@ from .utils import (
 
 
 class ForecastError(RuntimeError):
-    """Invalid forecast input, condition, configuration, or sample shape."""
+    """Invalid forecast input, condition, configuration, sample, or score shape."""
 
 
 def decode_bits_to_demand(bits, codec, anchor: float) -> dict:
     """Decode ``[N,28]`` visible Gray bits to physical demand samples.
 
+    The 28 columns are four horizons x seven little-endian Gray bits. Decoding
+    maps each horizon word to a physical state code 0..127 via the inverse
+    reflected-Gray table, looks up the corresponding residual centre from the
+    codec, and returns ``max(0, anchor + centre)`` for each horizon. The output
+    preserves all ``N`` sample rows in input order (duplicates included).
+
     Args:
         bits (torch.Tensor | array-like): Visible Gray-bit samples with shape
-            ``[N,28]``.
-        codec (DDAHCodec): Residual codec mapping physical codes to centres.
-        anchor (float): Raw origin-hour demand ``Y[origin,gpu]`` in GCU.
+            ``[N,28]``; tensor inputs are moved to CPU before conversion.
+        codec (DDAHCodec): Residual codec mapping physical codes to centres
+            with shape ``[4,128]``.
+        anchor (float): Raw origin-hour demand ``Y[origin,gpu]`` in GCU; sets
+            the demand offset for all rows and horizons.
 
     Returns:
         dict: ``bits`` float64 ``[N,28]``, ``codes`` int64 ``[N,4]``, and
-        ``values`` float64 ``[N,4]`` demand samples.
+        ``values`` float64 ``[N,4]`` demand samples in GCU (>= 0).
 
     Raises:
-        ForecastError: If bit shape is invalid or decoding fails.
+        ForecastError: If bit shape is not ``[N,28]`` or Gray/decoding fails.
     """
     array = bits.detach().cpu().numpy() if torch.is_tensor(bits) else np.asarray(bits)
     array = np.asarray(array, dtype=np.float64)
     if array.ndim != 2 or array.shape[1] != 28:
         raise ForecastError(f"bits shape must be [N,28], got {array.shape}")
+    # 28 bits -> [N,4] physical codes -> [N,4] centres -> clamped physical GCU.
     codes = gray_bits_to_codes(array)
     values = codec.decode_demand(codes, float(anchor))
     return {"bits": array, "codes": codes, "values": values}
@@ -56,13 +70,19 @@ def decode_bits_to_demand(bits, codec, anchor: float) -> dict:
 def samples_to_pmfs(values) -> list[tuple[np.ndarray, np.ndarray]]:
     """Build per-horizon empirical PMFs, merging duplicate physical atoms.
 
+    Each horizon column is aggregated independently into ascending unique
+    demand atoms (GCU) and normalized masses; this produces four marginal PMFs
+    and does not model cross-horizon dependence. Clamping at zero and repeated
+    samples can yield duplicate physical values, which are combined by the
+    PMF helper without dropping the underlying sample rows.
+
     Args:
         values (array-like): Physical demand samples with shape ``[N,4]``, in
             GCU.
 
     Returns:
         list[tuple[np.ndarray, np.ndarray]]: Four ``(atoms, pmf)`` pairs for
-        horizons H1..H4.
+        horizons H1..H4; each ``pmf`` sums to 1 over its ascending ``atoms``.
 
     Raises:
         ForecastError: If values shape is not ``[N,4]``.
@@ -78,6 +98,11 @@ def samples_to_pmfs(values) -> list[tuple[np.ndarray, np.ndarray]]:
 def exact_marginal_pmfs(model, condition, codec, anchor: float):
     """Return exact per-horizon physical PMFs as a diagnostic reference.
 
+    Enumerates all hidden states (256 for eight hidden units) and reorders the
+    model's Gray-index marginals onto physical state codes before mapping to
+    clamped physical demand atoms. Useful for small-model validation, not for
+    large hidden layers or as the default sampling backend.
+
     Args:
         model (ConditionalRBM): Conditional RBM.
         condition (torch.Tensor | array-like): One condition row ``[C]`` or
@@ -86,7 +111,8 @@ def exact_marginal_pmfs(model, condition, codec, anchor: float):
         anchor (float): Raw origin-hour demand in GCU.
 
     Returns:
-        list[tuple[np.ndarray, np.ndarray]]: Four exact physical PMFs.
+        list[tuple[np.ndarray, np.ndarray]]: Four exact ``(atoms, pmf)`` pairs
+        for horizons H1..H4.
 
     Raises:
         ForecastError: If the exact marginal shape is unexpected.
@@ -110,7 +136,7 @@ def exact_marginal_pmfs(model, condition, codec, anchor: float):
 
 
 def _frozen_boolean(value) -> bool:
-    """Return a plain bool for JSON metadata."""
+    """Convert a boolean-like flag to plain ``bool`` for JSON metadata."""
     return bool(value)
 
 
@@ -123,10 +149,31 @@ def _predict_origin_gibbs(
     training_seed: int | None,
     origin: int | None,
 ) -> dict:
-    """Draw Gibbs samples for one origin and return bits and metadata."""
+    """Draw Gibbs samples for one origin and return bits and metadata.
+
+    When GPU, training seed, and origin are supplied, derives the per-origin
+    chain seed with :func:`sampling.gibbs_seed`; otherwise falls back to the
+    configured base seed and labels the seed basis accordingly. Samples have
+    shape ``[n_chains, samples_per_chain, V]`` and are flattened in
+    chain-major order to ``[N, V]`` visible bits with all duplicates retained.
+
+    Args:
+        model (ConditionalRBM): Model supplying the device and dtype.
+        condition (torch.Tensor | array-like): One condition vector.
+        cfg (SamplingConfig): Prediction config (Gibbs budget and backend).
+        gpu (str | None): Canonical GPU name for seed derivation.
+        training_seed (int | None): Training seed for seed derivation.
+        origin (int | None): Origin hour for seed derivation.
+
+    Returns:
+        dict: ``bits`` tensor ``[n_chains * samples_per_chain, V]`` and
+        ``meta`` with backend, counts, seed, seed basis, duplicate-retention
+        flag, and protocol mode.
+    """
     seed = int(cfg.seed)
     seed_basis = "EXTERNAL_BASE_SEED_NOT_FROZEN"
     if gpu is not None and training_seed is not None and origin is not None:
+        # Origin-derived seed gives reproducible independent chains per origin.
         seed = sampling.gibbs_seed(
             gpu, int(training_seed), int(cfg.seed), int(origin)
         )
@@ -141,6 +188,8 @@ def _predict_origin_gibbs(
         thinning=cfg.gibbs.thinning,
         generator=generator,
     )
+    # Flatten [n_chains, samples_per_chain, V] to [N, V] in chain-major order;
+    # all draws including duplicates are retained.
     bits = chain_samples.reshape(-1, model.num_visible)
     return {
         "bits": bits,
@@ -173,7 +222,33 @@ def _predict_origin_sa(
     training_seed: int | None,
     origin: int | None,
 ) -> dict:
-    """Draw SA samples for one origin via KPP Ising conversion/decoding."""
+    """Draw SA samples for one origin via KPP Ising conversion/decoding.
+
+    Generates one per-call seed for each of ``cfg.sa.calls_per_origin`` calls
+    (using :func:`sampling.sdk_seed` when full context is present, otherwise a
+    deterministic fallback), runs each call through KPP's condition-folded
+    ``sample(sampler)`` path, and concatenates all returned visible rows in
+    call order. Each call contributes ``samples_per_call=32`` rows; duplicates
+    are kept. Metadata records actual call/sample/failure counts, all call
+    seeds, seed basis, SDK environment, solver classification, and protocol
+    mode.
+
+    Args:
+        model (ConditionalRBM): Conditional RBM.
+        condition (torch.Tensor | array-like): One condition vector.
+        cfg (SamplingConfig): Prediction config (SA backend and call budget).
+        gpu (str | None): Canonical GPU name for seed derivation.
+        training_seed (int | None): Training seed for seed derivation.
+        origin (int | None): Origin hour for seed derivation.
+
+    Returns:
+        dict: ``bits`` tensor ``[calls_per_origin * samples_per_call, V]`` and
+        ``meta`` describing backend, seed, counts, and solver environment.
+
+    Raises:
+        ForecastError: If any SA call fails or the returned sample count does
+            not match the configured budget.
+    """
     if gpu is not None and training_seed is not None and origin is not None:
         call_seeds = [
             sampling.sdk_seed(
@@ -187,6 +262,8 @@ def _predict_origin_sa(
         ]
         seed_basis = "C5DD_FROZEN_SDK_SEED"
     else:
+        # Without full context, derive arithmetic fallback seeds per call and
+        # mark them as external (not origin-derived) in metadata.
         call_seeds = [
             sampling.fallback_sa_call_seed(int(cfg.seed), int(call_index))
             for call_index in range(int(cfg.sa.calls_per_origin))
@@ -197,6 +274,8 @@ def _predict_origin_sa(
     total_samples = 0
     total_failures = 0
     environment = None
+    # Calls are independent; concatenate visible rows in call order so sample
+    # ordering is deterministic and duplicate rows are preserved.
     for call_index, call_seed in enumerate(call_seeds):
         try:
             states, meta = sampling.sample_sa_once(
@@ -228,6 +307,8 @@ def _predict_origin_sa(
     sampler_module = None
     if isinstance(environment, dict):
         sampler_module = environment.get("sampler_module")
+    # Classify solver provenance for reporting without guessing: only a
+    # sampler module under kaiwu.* is labelled as the real Kaiwu SDK.
     classification = (
         "REAL_KAIWU_SDK"
         if isinstance(sampler_module, str) and sampler_module.startswith("kaiwu.")
@@ -270,29 +351,37 @@ def predict_origin(
     training_seed: int | None = None,
     origin: int | None = None,
 ) -> dict:
-    """Generate one origin's probabilistic forecast using configured backend.
+    """Generate one origin's probabilistic forecast using the configured backend.
+
+    Selects the Gibbs or SA branch, collects visible bit samples ``[N,28]``,
+    decodes them to physical demand ``[N,4]`` (GCU), and builds four marginal
+    ``(atoms, pmf)`` pairs. No future target information is used; only the
+    condition vector and raw anchor are required.
 
     Args:
         model (ConditionalRBM): Trained conditional RBM.
         condition (torch.Tensor | array-like): One condition vector ``[C]`` or
             ``[1,C]``.
-        codec (DDAHCodec): Residual codec.
+        codec (DDAHCodec): Residual codec mapping 128 states per horizon.
         anchor (float): Raw origin-hour demand ``Y[origin,gpu]`` in GCU.
         sampling_config (SamplingConfig, optional): Prediction backend and
-            sampler settings; defaults to frozen-protocol defaults.
-        gpu (str, optional): Canonical GPU name for frozen seed derivation.
-        training_seed (int, optional): Training seed for frozen seed derivation.
-        origin (int, optional): Origin hour index for frozen seed derivation.
+            sampler settings; defaults to reference protocol defaults.
+        gpu (str, optional): Canonical GPU name for origin-derived seeds.
+        training_seed (int, optional): Training seed for seed derivation.
+        origin (int, optional): Origin hour index for seed derivation.
 
     Returns:
         dict: Keys ``bits`` ``[N,28]``, ``codes`` ``[N,4]``, ``values``
-        ``[N,4]``, ``pmfs`` (four ``(atoms, pmf)`` pairs), and ``meta``.
+        ``[N,4]`` (GCU, >= 0), ``pmfs`` (four ``(atoms, pmf)`` pairs), and
+        ``meta`` (sampler metadata plus ``anchor``).
 
     Raises:
         ForecastError: If backend selection, SDK calls, shapes, or decoding
             fail.
     """
     cfg = sampling_config or SamplingConfig()
+    # Backend dispatch; Gibbs samples chains/trajectories, SA calls the SDK
+    # through KPP. Both return visible bits [N,28] for the shared decoder below.
     try:
         if cfg.backend == "gibbs":
             sampled = _predict_origin_gibbs(
@@ -338,9 +427,15 @@ def predict_bundle(
 ) -> list[dict]:
     """Forecast every Origin in an :class:`OriginBundle`.
 
+    Iterates through ``bundle.origins`` one row at a time, pairing
+    ``bundle.conditions[index]`` with ``bundle.anchors[index]`` and passing the
+    origin hour for seed derivation. Returns one prediction dictionary per
+    origin in bundle order, each extended with an ``origin`` integer field.
+
     Args:
         model (ConditionalRBM): Trained conditional RBM.
-        bundle (OriginBundle): Conditions, origins and raw anchors for one GPU.
+        bundle (OriginBundle): Conditions ``[M,C]``, origins ``[M]``, and raw
+            anchors ``[M]`` for one GPU stream.
         codec (DDAHCodec): Residual codec.
         sampling_config (SamplingConfig, optional): Prediction backend config.
         gpu (str, optional): Canonical GPU name for seed derivation; defaults
@@ -348,8 +443,8 @@ def predict_bundle(
         training_seed (int, optional): Training seed for seed derivation.
 
     Returns:
-        list[dict]: One prediction dictionary per Origin with an added
-        ``origin`` field.
+        list[dict]: ``M`` prediction dictionaries with an added ``origin``
+        field.
 
     Raises:
         ForecastError: If bundle condition dimension does not match the model.
@@ -361,6 +456,7 @@ def predict_bundle(
         )
     resolved_gpu = bundle.gpu if gpu is None else gpu
     predictions = []
+    # One independent prediction per origin (origin ordering preserved).
     for index, origin in enumerate(bundle.origins):
         result = predict_origin(
             model,
@@ -380,14 +476,19 @@ def predict_bundle(
 def score_forecasts(predictions: list[dict], targets) -> dict:
     """Compute basic per-horizon and overall probabilistic scores.
 
+    For every origin and horizon, scores the predicted marginal PMF against the
+    observed demand in GCU, then averages uniformly over origins separately per
+    horizon and across all horizon entries for the overall summary.
+
     Args:
-        predictions (list[dict]): Prediction dictionaries with four per-horizon
-            ``pmfs`` pairs.
-        targets (array-like): True demands with shape ``[N,4]``, in GCU.
+        predictions (list[dict]): ``N`` prediction dictionaries each with four
+            per-horizon ``(atoms, pmf)`` pairs.
+        targets (array-like): True demands with shape ``[N,4]`` in GCU.
 
     Returns:
         dict: ``overall`` metric dictionary and ``per_horizon`` list of four
-        dictionaries with CRPS, MAE, PICP80, IS80, Width80, and related keys.
+        dictionaries containing CRPS, MAE, PICP80, IS80, Width80, and related
+        keys (RMSE included via ``summarize_metrics``).
 
     Raises:
         ForecastError: If target shape or prediction horizon count is invalid.
@@ -399,6 +500,7 @@ def score_forecasts(predictions: list[dict], targets) -> dict:
         )
     all_rows = []
     per_horizon: list[list[dict]] = [[] for _ in range(HORIZONS)]
+    # Evaluate each origin/horizon marginal PMF; reduction happens afterwards.
     for index, prediction in enumerate(predictions):
         if len(prediction["pmfs"]) != HORIZONS:
             raise ForecastError("prediction must contain four horizon PMFs")

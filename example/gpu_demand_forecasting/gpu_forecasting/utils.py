@@ -1,15 +1,19 @@
-"""Shared utilities for DDA-H/Gray coding, PMF handling, and QAC calibration.
+"""Shared numerical utilities: PMF helpers, DDA-H/Gray coding, and QAC.
 
-This module groups the reusable mathematical utilities that are shared by data
-preparation, training, forecasting, metrics, and calibration:
+This module groups the reusable mathematical utilities shared by data
+preparation, forecasting, metrics, and calibration, organized in three
+sections:
 
-* DDA-H residual codec and seven-bit reflected Gray conversion;
-* duplicate-atom merging and empirical PMF construction;
+* duplicate-physical-atom merging and empirical PMF construction;
+* DDA-H residual codec (four horizons x 128 integer centres) and seven-bit
+  little-endian reflected Gray conversion;
 * compact QAC_V1 monotone marginal calibration, including discrete PIT
-  interval definitions and endpoint-roundoff handling.
+  interval definitions, ULP-scale atom coincidence, endpoint-roundoff guards,
+  fixed-knot fitting, and support-preserving mass reallocation.
 
-All public functions document input shapes, dtypes, return values, and failure
-conditions.
+All quantities are dimensionless probabilities or integer state codes unless
+explicitly labelled GCU (demand/residual centres). Public functions document
+array shapes, dtypes, units, return values, and failure conditions.
 """
 
 from __future__ import annotations
@@ -30,12 +34,17 @@ from .config import (
     CalibrationConfig,
 )
 
+# Fixed central integer centres kept in every DDA-H horizon. Together with the
+# zero state (code 64) they occupy 33 of the 128 physical states; the remaining
+# 47 negative and 46 positive tail slots are filled greedily from Train data.
 CENTRAL_NEGATIVE: Tuple[int, ...] = tuple(range(-FIXED_CENTER_RADIUS, 0))
 CENTRAL_POSITIVE: Tuple[int, ...] = tuple(range(1, FIXED_CENTER_RADIUS + 1))
 NEGATIVE_SLOTS: int = NEGATIVE_STATES - len(CENTRAL_NEGATIVE) - 1
 POSITIVE_SLOTS: int = POSITIVE_STATES - len(CENTRAL_POSITIVE) - 1
-# Each side has slots between the endpoint and the fixed central block:
-# negative candidates are endpoint+1 .. -17, positive candidates 17 .. endpoint-1.
+# Tail candidates lie between the outward-rounded endpoint and the fixed
+# central block: negative endpoint+1 .. -17 (47 slots) and positive 17 ..
+# endpoint-1 (46 slots). The smallest legal supports are therefore [-64, 63]
+# (negative -17 - 47 = -64; positive 17 + 46 = 63).
 MIN_NEGATIVE_ENDPOINT: int = -(FIXED_CENTER_RADIUS + 1) - NEGATIVE_SLOTS
 MAX_POSITIVE_ENDPOINT: int = (FIXED_CENTER_RADIUS + 1) + POSITIVE_SLOTS
 
@@ -59,6 +68,11 @@ class CalibrationError(RuntimeError):
 
 def aggregate_duplicate_atoms(pmf, atoms) -> tuple[np.ndarray, np.ndarray]:
     """Merge duplicate physical atoms and normalize the resulting PMF.
+
+    Input masses are first divided by their positive sum (so frequency counts
+    are accepted), then masses sharing an identical physical atom are summed
+    with ``np.unique``/``np.bincount``. Output atoms are ascending in input
+    units (GCU for demand atoms).
 
     Args:
         pmf (array-like): One-dimensional non-negative masses, shape ``[K]``.
@@ -93,6 +107,10 @@ def aggregate_duplicate_atoms(pmf, atoms) -> tuple[np.ndarray, np.ndarray]:
 
 def empirical_pmf(values, weights=None) -> tuple[np.ndarray, np.ndarray]:
     """Return an empirical ``(atoms, pmf)`` pair for samples, merging duplicates.
+
+    Samples are flattened; if weights are omitted each sample gets equal mass
+    ``1/N``, otherwise non-negative weights are normalized to sum to one.
+    Duplicate values become one physical atom with combined mass.
 
     Args:
         values (array-like): Finite sample values, flattened to one dimension.
@@ -134,6 +152,10 @@ def empirical_pmf(values, weights=None) -> tuple[np.ndarray, np.ndarray]:
 def physical_to_gray_table() -> np.ndarray:
     """Return the seven-bit reflected Gray mapping ``k -> k ^ (k >> 1)``.
 
+    Physical state code ``k`` in 0..127 maps to Gray integer ``g = k ^ (k >> 1)``;
+    code 64 (zero residual) maps to Gray integer 96. The table is used to
+    reorder Gray-indexed PMFs onto physical state codes.
+
     Returns:
         np.ndarray: Integer table of shape ``[128]`` mapping physical state
         code to Gray integer.
@@ -144,6 +166,9 @@ def physical_to_gray_table() -> np.ndarray:
 
 def gray_to_physical_table() -> np.ndarray:
     """Return the inverse mapping from Gray integer to physical state code.
+
+    The inverse permutation satisfies ``inverse[g] = k`` where
+    ``g = k ^ (k >> 1)`` for ``k`` in 0..127.
 
     Returns:
         np.ndarray: Integer inverse table of shape ``[128]``.
@@ -156,6 +181,9 @@ def gray_to_physical_table() -> np.ndarray:
 
 def gray_inverse_xor(g: np.ndarray) -> np.ndarray:
     """Invert reflected Gray integers by successive XOR shifts.
+
+    Applies cumulative right-XOR shifts 1, 2, 4, 8, 16, 32 to recover the
+    physical state code from a seven-bit reflected Gray integer.
 
     Args:
         g (np.ndarray): Gray integers with values in ``0..127``.
@@ -213,6 +241,9 @@ def gray_to_physical(g: np.ndarray) -> np.ndarray:
 def integers_to_bits(values: np.ndarray, bits: int = BITS_PER_HORIZON) -> np.ndarray:
     """Expand integers into little-endian bits along a trailing dimension.
 
+    Bit position ``j`` (starting at 0) is ``(value >> j) & 1``; returned float32
+    values are 0.0 or 1.0.
+
     Args:
         values (np.ndarray): Integer values of any shape.
         bits (int): Number of bits per integer; must be positive.
@@ -258,6 +289,9 @@ def _validated_binary_bits(bits: np.ndarray) -> np.ndarray:
 def bits_to_integers(bits: np.ndarray, bits_per_value: int = BITS_PER_HORIZON) -> np.ndarray:
     """Fold validated little-endian binary bits into integers.
 
+    Consecutive groups of ``bits_per_value`` bit columns form one integer;
+    inverse of :func:`integers_to_bits` for valid 0/1 inputs.
+
     Args:
         bits (np.ndarray): Binary array whose last dimension is divisible by
             ``bits_per_value``.
@@ -287,6 +321,11 @@ def bits_to_integers(bits: np.ndarray, bits_per_value: int = BITS_PER_HORIZON) -
 def codes_to_gray_bits(codes: np.ndarray) -> np.ndarray:
     """Map physical state codes ``[N,4]`` to 28 visible Gray bits.
 
+    Each row contains 4 horizons x 7 bits = 28 columns. Within each horizon,
+    the seven little-endian bits encode the reflected Gray integer of that
+    horizon's physical code, so column order is H1 bits 0..6, H2 bits 0..6,
+    H3 bits 0..6, H4 bits 0..6.
+
     Args:
         codes (np.ndarray): Physical state codes with shape ``[N,4]`` and
             values in ``0..127``.
@@ -307,6 +346,10 @@ def codes_to_gray_bits(codes: np.ndarray) -> np.ndarray:
 
 def gray_bits_to_codes(bits: np.ndarray, n_horizons: int = HORIZONS) -> np.ndarray:
     """Map 28 visible Gray bits ``[N,28]`` to physical state codes ``[N,4]``.
+
+    Input bits are validated as finite numeric 0/1 values before integer
+    conversion; each horizon group is folded little-endian into a Gray integer
+    and inverse-mapped to its physical state code 0..127.
 
     Args:
         bits (np.ndarray): Binary Gray-bit matrix of shape ``[N,28]``; values
@@ -332,6 +375,10 @@ def gray_bits_to_codes(bits: np.ndarray, n_horizons: int = HORIZONS) -> np.ndarr
 def physical_atoms_from_centres(anchor: float, centres: np.ndarray) -> np.ndarray:
     """Decode residual centres to non-negative physical demand values.
 
+    Returns ``max(0, anchor + centres)`` elementwise. Clamping happens only in
+    the physical demand domain after decoding; several residual centres can
+    therefore collapse onto the same physical value (for example 0 GCU).
+
     Args:
         anchor (float): Origin-hour raw demand anchor in GCU.
         centres (np.ndarray): Residual centre values with any shape.
@@ -349,7 +396,12 @@ def _lex_choice(
     min_dist: np.ndarray,
     available: np.ndarray,
 ) -> int:
-    """Choose the deterministic DDA-H candidate by frozen lexicographic order."""
+    """Choose one DDA-H candidate by deterministic lexicographic priority.
+
+    Selection priority is: largest coverage gain, largest minimum distance to
+    already selected centres, smallest absolute integer value, then smallest
+    integer value. Only candidates with ``available=True`` are considered.
+    """
     indices = np.flatnonzero(available)
     if indices.size == 0:
         raise EncodingError("DDA-H greedy construction has no available candidate")
@@ -366,7 +418,31 @@ def _greedy_side(
     candidate_range: Tuple[int, int],
     slots: int,
 ) -> list[int]:
-    """Choose tail centres with the deterministic maximum-coverage greedy rule."""
+    """Choose tail centres with the deterministic maximum-coverage rule.
+
+    For each of ``slots`` iterations, candidate integer centres in
+    ``candidate_range`` (inclusive) are scored by total reduction in distance
+    from residual samples to the nearest fixed/selected centre. The best
+    candidate is chosen by :func:`_lex_choice`, marked unavailable, and the
+    per-sample nearest-centre distance is updated. All ``slots`` are filled;
+    the caller supplies a range with at least ``slots`` integers.
+
+    Args:
+        residual_side (np.ndarray): Strictly one-sign residuals for one horizon
+            (negative side values < 0 or positive side values > 0), in GCU.
+        fixed_centres (list[int]): Endpoint, fixed central centres, zero, and
+            (for the positive side) the opposite endpoint already chosen.
+        candidate_range (Tuple[int, int]): Inclusive integer candidate bounds.
+        slots (int): Number of additional centres to select (47 negative or
+            46 positive for the configured geometry).
+
+    Returns:
+        list[int]: Fixed centres plus newly selected integer centres.
+
+    Raises:
+        EncodingError: If residuals are empty, candidates are too narrow, or
+            no candidate remains.
+    """
     residuals = np.asarray(residual_side, dtype=np.float64)
     if residuals.size == 0:
         raise EncodingError("DDA-H side has no training residuals")
@@ -397,7 +473,16 @@ def _greedy_side(
 
 
 def _endpoint(residual_h: np.ndarray) -> Tuple[int, int]:
-    """Return outward-rounded training extrema that can hold fixed tail states."""
+    """Return outward-rounded training extrema that can hold fixed tail states.
+
+    Negative endpoint is ``floor(min(residuals))`` and positive endpoint is
+    ``ceil(max(residuals))``. They must lie at or beyond the minimum legal
+    support ``[MIN_NEGATIVE_ENDPOINT, MAX_POSITIVE_ENDPOINT] = [-64, 63]`` so
+    that all 47 negative and 46 positive tail slots between each endpoint and
+    the fixed central block have distinct integer candidates. Returns integer
+    endpoints ``(negative, positive)`` in GCU; raises :class:`EncodingError`
+    for empty/non-finite residuals or a narrower support.
+    """
     residuals = np.asarray(residual_h, dtype=np.float64)
     if residuals.size == 0 or not np.all(np.isfinite(residuals)):
         raise EncodingError("Training residuals are empty or contain non-finite values")
@@ -415,17 +500,30 @@ def _endpoint(residual_h: np.ndarray) -> Tuple[int, int]:
 def construct_ddah(train_residuals: np.ndarray) -> "DDAHCodec":
     """Construct the fixed 4x128 DDA-H codec from training residuals only.
 
+    For each horizon, the 128 centres consist of:
+
+    * one outward-rounded negative endpoint and one positive endpoint (2);
+    * fixed central integer centres ``-16..-1`` and ``1..16`` (32);
+    * zero centre (1);
+    * 47 greedily selected negative tail centres strictly between the negative
+      endpoint and -17, and 46 positive tail centres between 17 and the
+      positive endpoint.
+
+    This sums to 64 negative states (codes 0..63), code 64 = zero residual,
+    and 63 positive states (codes 65..127). Train residuals must therefore
+    span at least ``[-64, 63]`` GCU. Centres are integer GCU residual values.
+
     Args:
-        train_residuals (np.ndarray): Training residuals with shape ``[N,4]``
-            ordered H1..H4, in GCU.
+        train_residuals (np.ndarray): Training residuals ``targets - anchors``
+            with shape ``[N,4]`` ordered H1..H4, in GCU.
 
     Returns:
-        DDAHCodec: Codec containing strictly increasing integer centres with
-        shape ``[4,128]``.
+        DDAHCodec: Validated codec with strictly increasing integer centres
+        shape ``[4,128]`` and midpoint edges shape ``[4,129]``.
 
     Raises:
-        EncodingError: If residuals are non-finite, shaped incorrectly, or
-            too narrow to populate the fixed tail states.
+        EncodingError: If residuals are non-finite or not ``[N,4]``, or if a
+            horizon's support is too narrow for the fixed tail slots.
     """
     residuals = np.asarray(train_residuals, dtype=np.float64)
     if residuals.ndim != 2 or residuals.shape[1] != HORIZONS:
@@ -464,15 +562,26 @@ def construct_ddah(train_residuals: np.ndarray) -> "DDAHCodec":
 class DDAHCodec:
     """Discrete demand-aware horizon codec with 128 integer centres per horizon.
 
+    ``centres[h, k]`` is the residual centre in GCU for horizon ``h`` (H1..H4)
+    and physical state code ``k`` in 0..127. Code 64 is always zero residual;
+    codes below 64 hold negative centres and codes above 64 positive centres.
+    ``edges[h]`` stores 129 strictly increasing decision boundaries (midpoints
+    between adjacent centres, with ``-inf`` and ``+inf`` at the ends) in GCU.
+
     Args:
-        centres (np.ndarray): Integer array of shape ``[4,128]``.
+        centres (np.ndarray): Integer residual centres with shape ``[4,128]``.
     """
 
     centres: np.ndarray
     edges: np.ndarray = field(init=False)
 
     def __post_init__(self) -> None:
-        """Validate centre layout and compute midpoint bin edges."""
+        """Validate centre layout and compute midpoint bin edges.
+
+        Checks shape ``[4,128]``, strict per-horizon increase, 64 negative and
+        63 positive states, zero at index 64, and presence of all fixed centres
+        -16..16; then computes midpoint edges with infinite outer bounds.
+        """
         values = np.asarray(self.centres, dtype=np.int64)
         if values.shape != (HORIZONS, STATES_PER_HORIZON):
             raise EncodingError(
@@ -505,19 +614,37 @@ class DDAHCodec:
 
     @classmethod
     def from_centres(cls, centres: np.ndarray) -> "DDAHCodec":
-        """Construct a codec from a ``[4,128]`` integer centre table."""
+        """Construct and validate a codec from a ``[4,128]`` centre table.
+
+        Args:
+            centres (np.ndarray): Integer residual centres in GCU, shape
+                ``[4,128]``.
+
+        Returns:
+            DDAHCodec: Validated codec with computed midpoint edges.
+
+        Raises:
+            EncodingError: If the centre layout is invalid.
+        """
         return cls(centres=np.asarray(centres, dtype=np.int64))
 
     def encode_residuals(self, values: np.ndarray) -> dict:
         """Encode residuals by nearest centre and return codes and Gray bits.
 
+        For each horizon, residual values are mapped to the nearest integer
+        centre (ties choose the lower index), then to physical state codes,
+        Gray bits, and reconstructed centre values. Values below/above the
+        centre range are still quantized to the end centres and flagged in
+        ``outside_low``/``outside_high``; they are not rejected.
+
         Args:
             values (np.ndarray): Residual values with shape ``[N,4]``, in GCU.
 
         Returns:
-            dict: Keys ``codes`` ``[N,4]```, ``bits`` ``[N,28]`` float32,
-            ``reconstructed`` ``[N,4]``, ``outside_low``/``outside_high``
-            boolean masks, and ``n_outside`` count.
+            dict: Keys ``codes`` int64 ``[N,4]``, ``bits`` float32 ``[N,28]``,
+            ``reconstructed`` float64 ``[N,4]`` (GCU), ``outside_low`` and
+            ``outside_high`` boolean masks ``[N,4]``, and ``n_outside`` total
+            outside entry count.
 
         Raises:
             EncodingError: If input shape is invalid or values are non-finite.
@@ -554,10 +681,11 @@ class DDAHCodec:
         """Map physical state codes to residual centre values.
 
         Args:
-            codes (np.ndarray): Physical state codes with shape ``[N,4]``.
+            codes (np.ndarray): Physical state codes with shape ``[N,4]`` and
+                values in ``0..127``.
 
         Returns:
-            np.ndarray: Float64 residual centres with shape ``[N,4]``.
+            np.ndarray: Float64 residual centres with shape ``[N,4]`` in GCU.
 
         Raises:
             EncodingError: If shape is invalid or codes are outside ``0..127``.
@@ -573,24 +701,41 @@ class DDAHCodec:
         ).astype(np.float64)
 
     def decode_bits(self, bits: np.ndarray) -> np.ndarray:
-        """Map 28 visible Gray bits to residual centre values."""
+        """Map 28 visible Gray bits to residual centre values.
+
+        Args:
+            bits (np.ndarray): Gray bits with shape ``[N,28]``.
+
+        Returns:
+            np.ndarray: Float64 residual centres with shape ``[N,4]`` in GCU.
+        """
         return self.decode_codes(gray_bits_to_codes(bits))
 
     def decode_demand(self, codes: np.ndarray, anchor: float) -> np.ndarray:
-        """Map physical state codes to non-negative demand.
+        """Map physical state codes to non-negative physical demand.
+
+        Applies ``max(0, anchor + centre)`` per horizon in GCU; the clamp is
+        applied after residual decoding and does not alter model state mass.
 
         Args:
             codes (np.ndarray): Physical state codes with shape ``[N,4]``.
             anchor (float): Raw origin-hour demand ``Y[origin,gpu]`` in GCU.
 
         Returns:
-            np.ndarray: Float64 demand values ``max(0, anchor + centre)`` with
-            shape ``[N,4]``.
+            np.ndarray: Float64 demand values >= 0 with shape ``[N,4]`` in GCU.
         """
         return np.maximum(0.0, float(anchor) + self.decode_codes(codes))
 
     def physical_atoms(self, anchor: float) -> np.ndarray:
-        """Return all physical demand atoms ``[4,128]`` for one anchor."""
+        """Return all 128 physical demand atoms per horizon for one anchor.
+
+        Args:
+            anchor (float): Raw origin-hour demand in GCU.
+
+        Returns:
+            np.ndarray: Float64 array with shape ``[4,128]`` in GCU, where
+            ``atoms[h, k] = max(0, anchor + centres[h, k])``.
+        """
         return np.stack(
             [
                 physical_atoms_from_centres(anchor, self.centres[h])
@@ -604,11 +749,14 @@ class DDAHCodec:
 # Compact QAC_V1 monotone marginal calibration
 # ---------------------------------------------------------------------------
 
+# QAC_V1 fits fixed-knot monotone marginal maps and never introduces new atoms.
 QAC_ALGORITHM_ID = "QAC_V1"
+# Default ULP-scale tolerance for deciding that a float observation coincides
+# with a physical atom when computing left/right PIT bounds.
 PIT_COINCIDENCE_ULPS = 64
 # A normalized float64 PMF with at most 128 atoms can have a partial sum
 # slightly outside [0, 1] purely from summation rounding (bounded by a small
-# multiple of machine epsilon, ~1e-14 here). Only endpoints within this
+# multiple of machine epsilon, ~5.7e-14 here). Only endpoints within this
 # representation tolerance are snapped; substantive out-of-range input is
 # still rejected.
 PIT_BOUNDARY_ATOL = 256.0 * float(np.finfo(np.float64).eps)
@@ -617,9 +765,8 @@ PIT_BOUNDARY_ATOL = 256.0 * float(np.finfo(np.float64).eps)
 def validate_nodes(nodes) -> np.ndarray:
     """Validate fixed calibration CDF nodes.
 
-    Args:
-        nodes (array-like): One-dimensional increasing node probabilities
-            starting at 0 and ending at 1.
+    Nodes are probability levels in ``[0,1]``; at least three are required and
+    the first/last must be exactly 0 and 1 for pinned endpoints.
 
     Returns:
         np.ndarray: Float64 validated node array.
@@ -640,7 +787,12 @@ def validate_nodes(nodes) -> np.ndarray:
 
 
 def _snap_unit_endpoint(value: float, *, name: str) -> float:
-    """Snap only float-rounding endpoint excursions, rejecting real outliers."""
+    """Snap only float-rounding endpoint excursions, rejecting real outliers.
+
+    Values within ``PIT_BOUNDARY_ATOL`` of 0 or 1 are clamped to the endpoint;
+    non-finite values or values farther outside ``[0,1]`` raise
+    :class:`CalibrationError`.
+    """
     number = float(value)
     if not np.isfinite(number):
         raise CalibrationError(f"{name} is non-finite")
@@ -654,7 +806,12 @@ def _snap_unit_endpoint(value: float, *, name: str) -> float:
 
 
 def _snap_unit_array(values, *, name: str) -> np.ndarray:
-    """Validate a unit-interval array, snapping only rounding-level endpoints."""
+    """Validate a unit-interval array, snapping only rounding-level endpoints.
+
+    Array entries must be finite and within ``[-atol, 1+atol]``; entries just
+    outside the unit interval are clamped, while larger excursions raise
+    :class:`CalibrationError`.
+    """
     array = np.asarray(values, dtype=np.float64)
     if not np.all(np.isfinite(array)):
         raise CalibrationError(f"{name} contains non-finite values")
@@ -667,6 +824,11 @@ def _snap_unit_array(values, *, name: str) -> np.ndarray:
 def monotone_map(u, nodes, values=None) -> np.ndarray:
     """Evaluate a piecewise-linear monotone CDF map; identity if values omitted.
 
+    Interpolates linearly between fixed knots with pinned endpoints (mapped
+    value 0 at node 0 and 1 at node 1) and validates non-decreasing mapping
+    values. Input CDF values are snapped only for rounding-level endpoint
+    excursions.
+
     Args:
         u (array-like): Input CDF probabilities, snapped only for rounding-level
             endpoint excursions outside ``[0,1]``.
@@ -675,7 +837,7 @@ def monotone_map(u, nodes, values=None) -> np.ndarray:
             map is used when omitted.
 
     Returns:
-        np.ndarray: Mapped values with the same shape as ``u``.
+        np.ndarray: Mapped probabilities with the same shape as ``u``.
 
     Raises:
         CalibrationError: If inputs or mapping values are non-finite, knots or
@@ -704,15 +866,21 @@ def pit_interval(
 ) -> tuple[float, float, float]:
     """Return ``(F(y-), F(y), jump)`` with an atom coincidence guard.
 
+    For a discrete CDF, atoms below ``y`` (outside a ULP coincidence window)
+    form the strict lower bound ``F(y-)``; atoms within the tolerance form the
+    probability jump, giving upper bound ``F(y) = F(y-) + jump``. When the
+    observation falls between atoms the jump is zero and both bounds equal the
+    same CDF value. This interval drives randomized-PIT QAC fitting.
+
     Args:
-        pmf (array-like): One-dimensional probability masses.
-        atoms (array-like): Matching physical atom values.
-        y (float): Observed demand value.
+        pmf (array-like): One-dimensional non-negative probability masses.
+        atoms (array-like): Matching physical atom values (GCU for demand).
+        y (float): Observed demand value (GCU).
         coincidence_ulps (int): ULP-scale coincidence guard for float atoms.
 
     Returns:
-        tuple[float, float, float]: Strict lower bound, upper bound, and
-        probability jump at the observation.
+        tuple[float, float, float]: Strict lower bound ``F(y-)``, upper bound
+        ``F(y)``, and non-negative probability jump at the observation.
 
     Raises:
         CalibrationError: If observation, guard, or endpoints are invalid.
@@ -745,7 +913,13 @@ def pit_interval(
 
 
 def analytic_pit_cdf(f_less: float, jump: float, u: float) -> float:
-    """Conditional CDF of the randomized PIT at ``u``."""
+    """Conditional CDF of the randomized PIT at ``u``.
+
+    Given lower PIT bound ``f_less`` and atom probability ``jump``, returns the
+    probability that the randomized PIT (uniform over the atom's probability
+    interval) is <= ``u``. For a zero-width interval this is a step function at
+    ``f_less``; otherwise it is clipped linear interpolation.
+    """
     if jump <= 0.0:
         return 1.0 if float(u) >= float(f_less) else 0.0
     return float(np.clip((float(u) - float(f_less)) / float(jump), 0.0, 1.0))
@@ -761,15 +935,24 @@ def fit_raw_map(
 ) -> dict:
     """Fit fixed knots to randomized discrete PIT intervals and shrink to identity.
 
+    For each knot probability ``level``, evaluates the expected conditional CDF
+    of the randomized PIT over all ``M`` intervals, averages over intervals to
+    obtain ``raw[index]``, pins endpoints to 0 and 1, and enforces monotonicity
+    by cumulative maximum. The returned map values are
+    ``(1 - shrinkage) * identity + shrinkage * raw`` with endpoints pinned.
+    No node or shrinkage search is performed.
+
     Args:
-        f_less (np.ndarray): PIT lower bounds with shape ``[M]``.
-        jump (np.ndarray): PIT probability jumps with shape ``[M]``.
+        f_less (np.ndarray): PIT lower bounds with shape ``[M]`` in ``[0,1]``.
+        jump (np.ndarray): PIT probability jumps with shape ``[M]`` >= 0.
         nodes (array-like): Fixed increasing CDF knots from 0 to 1.
         shrinkage (float): Shrinkage weight in ``[0,1]`` toward identity.
-        min_fit_pits (int): Minimum required number of fitted intervals.
+        min_fit_pits (int): Minimum required number ``M`` of fitted intervals.
 
     Returns:
-        dict: Fitted raw and shrunk map values with diagnostic metadata.
+        dict: Fitted ``nodes``, ``raw_values``, shrunk ``values``, shrinkage,
+        ``n_fit_pits``, endpoint/monotonicity diagnostics, and algorithm id
+        ``QAC_V1``.
 
     Raises:
         CalibrationError: If inputs are mismatched, non-finite, out of range,
@@ -833,7 +1016,11 @@ def fit_map_from_pits(
     shrinkage: float = 0.50,
     min_fit_pits: int = 64,
 ) -> dict:
-    """Fit deterministic PITs (zero jump) for a compact calibration check."""
+    """Fit deterministic PITs (zero jump) for a compact calibration check.
+
+    Convenience wrapper around :func:`fit_raw_map` with zero-width PIT
+    intervals; valid deterministic PIT values must lie in ``[0,1]``.
+    """
     values = np.asarray(pits, dtype=np.float64).reshape(-1)
     if np.any(~np.isfinite(values)) or np.any((values < 0.0) | (values > 1.0)):
         raise CalibrationError("invalid deterministic PIT")
@@ -856,16 +1043,24 @@ def calibrate_pmf(
 ) -> tuple[np.ndarray, np.ndarray, dict]:
     """Apply a monotone CDF map while keeping mass on existing physical atoms.
 
+    Maps cumulative probabilities at atom boundaries through the piecewise
+    linear CDF map and assigns each atom the mapped CDF increment
+    ``F_mapped(F_i) - F_mapped(F_{i-1})``. No new atoms are introduced, total
+    mass error is checked against ``mass_atol`` and the final atom absorbs
+    roundoff-level residual mass to sum exactly to one.
+
     Args:
-        pmf (array-like): Input probability masses.
-        atoms (array-like): Matching physical atom values.
-        nodes (array-like): Fixed CDF knots.
-        values (array-like, optional): Mapping values; identity when omitted.
+        pmf (array-like): Input probability masses over ``atoms``.
+        atoms (array-like): Matching physical atom values (GCU for demand).
+        nodes (array-like): Fixed CDF knots from 0 to 1.
+        values (array-like, optional): Mapping values at ``nodes``; identity
+            map is used when omitted.
         mass_atol (float): Allowed mass-conservation error before correction.
 
     Returns:
-        tuple[np.ndarray, np.ndarray, dict]: Unique atoms, calibrated masses,
-        and diagnostics.
+        tuple[np.ndarray, np.ndarray, dict]: Ascending unique atoms, calibrated
+        masses (same length), and diagnostics (support preserved, mass,
+        monotone/endpoint checks).
 
     Raises:
         CalibrationError: If PMF/atoms are invalid, mapping fails, or mass
@@ -911,15 +1106,21 @@ def fit_qac_from_observations(
 ) -> dict:
     """Fit one QAC map from ``[(atoms, pmf), ...]`` and matching observations.
 
+    Computes one discrete PIT interval per supplied PMF/observation pair,
+    validates the minimum count and configuration constraints, then fits the
+    fixed-knot shrunk monotone map with :func:`fit_raw_map`. Each Fit origin
+    normally contributes one PMF/observation per horizon.
+
     Args:
         pmfs_and_atoms (sequence[tuple[np.ndarray, np.ndarray]]): Pairs of
-            physical atoms and probability masses used for fitting.
-        y_values (sequence[float]): Matching observed demand values.
+            physical atoms (GCU) and probability masses used for fitting.
+        y_values (sequence[float]): Matching observed demand values (GCU).
         config (CalibrationConfig, optional): Calibration settings; defaults
-            to fixed QAC_V1 nodes, shrinkage, and minimum pit count.
+            to fixed QAC_V1 nodes, shrinkage 0.5, and minimum PIT count 1,000.
 
     Returns:
-        dict: Fitted map values and diagnostic metadata.
+        dict: Fitted map values and diagnostic metadata (algorithm id,
+        ``n_fit_pits``, monotone/endpoint flags).
 
     Raises:
         CalibrationError: If lengths mismatch, no observations are supplied,
@@ -950,7 +1151,12 @@ def fit_qac_from_observations(
 
 
 def calibration_pit(pmf, atoms, y: float, values=None, nodes=None) -> float:
-    """Return the midpoint of the calibrated PIT for diagnostics."""
+    """Return the midpoint of the calibrated PIT for diagnostics.
+
+    Calibrates the PMF with the supplied map (identity if ``values`` is
+    omitted), recomputes its PIT interval at ``y``, and returns the midpoint;
+    useful for monitoring calibration drift without changing mass support.
+    """
     grid = (
         np.asarray(nodes, dtype=np.float64)
         if nodes is not None

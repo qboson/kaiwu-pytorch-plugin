@@ -1,17 +1,29 @@
 """Gibbs CD-k and SA Visible-RB training with KPP objective and PyTorch SGD.
 
-Both training backends use the same conditional energy objective and plain
-``torch.optim.SGD`` update. Positive and negative hidden states are conditional
-hidden expectations formed under ``torch.no_grad`` (Visible-RB), so autograd
-differentiates the KPP energy through model parameters without adding a
-derivative of the hidden expectation itself.
+Both backends share the same training loop and conditional energy objective
+``mean(E_positive) - mean(E_negative)`` with plain ``torch.optim.SGD`` (no
+momentum, weight decay, or gradient clipping). For each complete batch:
 
-For the SA backend, each condition in a batch receives one frozen SA call of
-32 visible samples with a seed derived from GPU, strategy, training seed,
-1-based global step, and condition index. The ``[B,S,V]`` samples are expanded
-with their paired conditions into ``[B*S,V]`` / ``[B*S,C]`` before forming the
-negative Visible-RB states. This preserves per-condition sample pairing and
-batch averaging when the energy-difference objective is reduced.
+1. the **positive phase** starts from data-visible bits and forms a detached
+   full state ``[v, E[h|v,c]]`` (Visible-RB);
+2. the **negative phase** produces visible states either by ``k`` conditional
+   block-Gibbs transitions from the data batch (CD-k) or by one official SA
+   call of 32 samples per condition (SA Visible-RB);
+3. negative hidden states are conditional expectations ``E[h|v_neg,c]``;
+4. the KPP energy-difference objective is differentiated and SGD updates all
+   model parameters in the order ``zero_grad -> objective -> backward -> step``.
+
+Positive and negative hidden expectations are formed under ``torch.no_grad``
+(Visible-RB), so autograd differentiates only the energy with respect to model
+parameters and does not add a derivative through the hidden expectation
+itself.
+
+For the SA backend, each condition in a batch receives one 32-sample SA call
+with a seed derived from GPU, strategy, training seed, 1-based global step,
+and condition index. The ``[B,S,V]`` samples are expanded with their paired
+conditions into ``[B*S,V]`` / ``[B*S,C]`` before forming the negative
+Visible-RB states. This preserves per-condition sample pairing and batch
+averaging when the energy-difference objective is reduced.
 """
 
 from __future__ import annotations
@@ -33,12 +45,19 @@ from .sampling import SamplingError
 
 
 class TrainingError(RuntimeError):
-    """Invalid training configuration, input, or numerical state."""
+    """Invalid training configuration, input, numerical state, or SDK failure."""
 
 
 @torch.no_grad()
 def visible_rb_state(model, visible: torch.Tensor, condition) -> torch.Tensor:
     """Return detached ``[v, E[h|v,c]]`` with conditional hidden expectation.
+
+    Visible-RB uses the conditional hidden probability ``E[h|v,c]`` instead of
+    a binary hidden draw. Because the energy is linear in hidden units, these
+    expectations can be passed directly to the objective. The ``@torch.no_grad``
+    decorator (and ``requires_grad=False`` to the model) detaches both visible
+    and hidden columns so training gradients flow only through the energy
+    calculation with respect to parameters.
 
     Args:
         model (ConditionalRBM): Conditional RBM.
@@ -48,7 +67,8 @@ def visible_rb_state(model, visible: torch.Tensor, condition) -> torch.Tensor:
 
     Returns:
         torch.Tensor: Detached full-state tensor with shape ``[B,V+H]``;
-        hidden columns are conditional probabilities, not Bernoulli draws.
+        hidden columns are conditional probabilities in ``[0,1]``, not
+        Bernoulli draws.
 
     Raises:
         ValueError: If the condition or visible shape is invalid.
@@ -67,7 +87,24 @@ def visible_rb_state(model, visible: torch.Tensor, condition) -> torch.Tensor:
 
 
 def _prepare_training_tensors(model, bits, conditions) -> tuple[torch.Tensor, torch.Tensor]:
-    """Validate and align bit/condition inputs for training."""
+    """Validate and align bit/condition inputs for training.
+
+    Converts both inputs to the model's dtype/device and checks matching row
+    counts, visible width, condition width, finiteness, and binary 0/1 values.
+
+    Args:
+        model (ConditionalRBM): Model defining expected visible/condition
+            widths, dtype, and device.
+        bits (array-like | torch.Tensor): Visible bits with shape ``[N,V]``.
+        conditions (array-like | torch.Tensor): Conditions ``[N,C]``.
+
+    Returns:
+        tuple[torch.Tensor, torch.Tensor]: Validated ``bits`` and
+        ``conditions`` tensors on the model device/dtype.
+
+    Raises:
+        TrainingError: If shapes, row count, or values are invalid.
+    """
     dtype = model.linear_bias.dtype
     device = model.linear_bias.device
     raw_bits = torch.as_tensor(bits)
@@ -107,13 +144,42 @@ def _sa_negative_visible_states(
     training_seed: int,
     global_step: int,
 ) -> tuple[torch.Tensor, dict]:
-    """Sample one frozen SA call per condition and pair samples with conditions."""
+    """Sample one SA call per condition and pair samples with conditions.
+
+    For condition index ``i`` in ``[0, B)``, derives an independent seed with
+    :func:`sampling.sa_training_seed` and requests one official SDK call. Each
+    call returns ``[32, V+H]`` decoded binary states; only visible columns are
+    kept and stacked along a new sample axis, producing ``[B, 32, V]``. Calls,
+    returned sample rows, failures, and SDK environment metadata are
+    accumulated for the training result.
+
+    Args:
+        model (ConditionalRBM): Current model whose folded condition defines
+            each Ising matrix.
+        condition_batch (torch.Tensor): Batch conditions ``[B,C]``.
+        sa_config (SAConfig): Single-call SA settings (32 samples per call).
+        gpu (str): Canonical GPU stream name used in seed derivation.
+        strategy (str): SA strategy identifier used in seed derivation.
+        training_seed (int): Training seed ``T`` used in seed derivation.
+        global_step (int): 1-based global update step used in seed derivation.
+
+    Returns:
+        tuple[torch.Tensor, dict]: Visible sample tensor ``[B,32,V]`` and
+        metadata with ``sa_calls``, ``sa_samples``, ``sa_failures``, and
+        ``sdk_environment``.
+
+    Raises:
+        TrainingError: If no conditions exist, any call fails, or returned
+            sample counts are not consistently 32 per condition.
+    """
     batch_size = int(condition_batch.shape[0])
     visible_samples = []
     sa_calls = 0
     sa_samples = 0
     sa_failures = 0
     env = None
+    # Each condition gets its own SDK call and deterministic seed; order is
+    # batch condition order so [B,S,V] rows map back to the same B conditions.
     for condition_index in range(batch_size):
         seed = sampling.sa_training_seed(
             gpu,
@@ -139,6 +205,7 @@ def _sa_negative_visible_states(
         sa_samples += int(meta["samples"])
         sa_failures += int(meta["failures"])
         env = meta.get("sdk_environment")
+        # Keep all 32 visible rows per condition, including duplicate states.
         visible = states[:, : model.num_visible].detach()
         visible_samples.append(visible)
     if not visible_samples:
@@ -171,11 +238,19 @@ def train_model(
 ) -> dict:
     """Train a conditional RBM with Gibbs CD-k or SA Visible-RB phases.
 
-    Only complete batches of size ``config.batch_size`` are used, matching the
-    original research protocol. Each epoch shuffles training rows with a local
-    NumPy generator seeded by ``config.seed``; epoch/update numbering for SA
-    seeds remains 1-based across the unmasked schedule even when
-    ``max_updates`` stops early.
+    Only complete batches of size ``config.batch_size`` are used (a trailing
+    partial batch is never sampled), matching the documented training
+    protocol. Each epoch shuffles rows with a local NumPy generator seeded by
+    ``config.seed``. For each batch, the positive phase is formed first from
+    data-visible bits; the negative phase then uses either ``k`` Gibbs CD
+    transitions (``backend="gibbs"``) or one 32-sample SA call per condition
+    (``backend="sa"``). Hidden conditional expectations are detached in both
+    phases, the conditional objective is differentiated, and plain
+    ``torch.optim.SGD`` updates parameters once per batch.
+
+    ``global_step`` for SA seed derivation is 1-based over the full unmasked
+    schedule (``(epoch - 1) * steps_per_epoch + step_in_epoch + 1``) and does
+    not reset if ``max_updates`` stops early.
 
     Args:
         model (ConditionalRBM): Model updated in place.
@@ -185,8 +260,8 @@ def train_model(
             shape ``[N,C]``.
         config (TrainingConfig, optional): Training backend and optimizer
             settings.
-        sampling_config (SamplingConfig, optional): Provides the frozen
-            ``sa`` sampler configuration when ``config.backend == "sa"``.
+        sampling_config (SamplingConfig, optional): Provides the ``sa``
+            sampler configuration when ``config.backend == "sa"``.
         gpu (str): Canonical GPU stream name used in SA training seeds.
         max_updates (int | None): Optional explicit positive cap on total
             parameter updates for bounded validation runs.
@@ -194,8 +269,9 @@ def train_model(
             seeded generator is created when omitted.
 
     Returns:
-        dict: Training metadata including backend, ``steps``, ``history``,
-        final loss, SA call/sample counts, and optimizer/SGD conventions.
+        dict: Training metadata including backend, ``steps`` (actual parameter
+        updates), ``planned_steps``, ``history`` per-epoch losses/steps, final
+        loss, SA call/sample/failure counts, and optimizer/SGD conventions.
         ``epochs_completed`` counts epochs with at least one update, including
         a final partial epoch; use ``steps`` and ``history[].steps`` for the
         actual update count and per-epoch breakdown.
@@ -255,20 +331,26 @@ def train_model(
             if total_updates >= target_updates:
                 stop = True
                 break
-            # Frozen training seed convention uses a 1-based global step.
+            # Training seed derivation uses a 1-based global step.
             global_step = (epoch - 1) * steps_per_epoch + step_in_epoch + 1
             start = step_in_epoch * batch_size
             index = order[start : start + batch_size]
             v_pos = bit_tensor.index_select(0, index)
             c = condition_tensor.index_select(0, index)
+            # Positive phase: data-visible bits plus detached E[h|v,c].
             s_pos = visible_rb_state(model, v_pos, c)
             if cfg.backend == "gibbs":
+                # Negative phase (CD-k): k block-Gibbs transitions from the
+                # data-visible batch, followed by detached E[h|v_neg,c].
                 v_neg = sampling.gibbs_cd_k(
                     model, v_pos, c, int(cfg.k), generator=generator
                 )
                 s_neg = visible_rb_state(model, v_neg, c)
                 negative_condition = c
             else:
+                # Negative phase (SA): one 32-sample call per condition. The
+                # resulting [B,S,V] visible samples are flattened to [B*S,V]
+                # and paired with conditions expanded to [B*S,C] below.
                 sa_visible, sa_meta = _sa_negative_visible_states(
                     model,
                     c,
@@ -294,6 +376,8 @@ def train_model(
                     .reshape(batch_size * sample_count, model.condition_dim)
                 )
                 s_neg = visible_rb_state(model, v_neg_flat, negative_condition)
+            # Unified conditional objective and plain SGD order: clear grads,
+            # compute mean(E_pos)-mean(E_neg), backprop, check finiteness, step.
             optimizer.zero_grad(set_to_none=True)
             loss = model.objective(s_pos, s_neg, c, negative_condition)
             if not torch.isfinite(loss):
@@ -311,6 +395,8 @@ def train_model(
             epoch_losses.append(value)
             epoch_steps += 1
             total_updates += 1
+        # Record only epochs that performed at least one update; a max_updates
+        # stop can therefore leave a final partial epoch in history.
         if epoch_steps > 0:
             history.append(
                 {

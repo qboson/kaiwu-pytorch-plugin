@@ -1,10 +1,18 @@
 """Single configuration source for the KPP-native GPU demand example.
 
-The module defines the fixed DDA-H geometry, authoritative GPU profiles and
-Condition-R1 dimensions, frozen origin partitions, and independent training
-and prediction backend configurations. Default sampling and training budgets
-follow the customer research protocol; callers may explicitly override limits
-for bounded validation runs and should report those overrides.
+The module separates three kinds of values:
+
+* fixed model geometry and encoding protocol constants (four horizons, seven
+  Gray bits per horizon, eight hidden units, 128 residual states per horizon);
+* chronological data-alignment constants and inclusive origin partitions for
+  Train, Validation, QAC Fit/Assessment, and Historical Test;
+* user-facing configuration dataclasses for model size, data partitions,
+  training, prediction sampling (Gibbs or SA), and marginal QAC calibration.
+
+Reference training and sampling budgets follow the documented research
+protocol. Callers may explicitly override ``max_updates``, origin limits, or
+SA ``calls_per_origin`` for bounded validation runs; reduced configurations are
+recorded in result metadata and are not silently treated as the full protocol.
 """
 
 from __future__ import annotations
@@ -13,21 +21,45 @@ from dataclasses import dataclass, field
 import math
 from typing import Tuple
 
+# ---------------------------------------------------------------------------
+# Fixed model and residual-encoding geometry (not user-tunable)
+# ---------------------------------------------------------------------------
+# Four forecast horizons (origin+1 .. origin+4); each horizon uses seven
+# visible reflected-Gray bits, so the visible layer has 4 * 7 = 28 binary
+# units and each horizon has 2**7 = 128 physical residual states.
 HORIZONS: int = 4
 BITS_PER_HORIZON: int = 7
 VISIBLE_DIM: int = HORIZONS * BITS_PER_HORIZON
+# Hidden layer width default (ModelConfig may override it); 28 + 8 + 1
+# auxiliary spin = 37 spins in the Ising matrix passed to external solvers.
 HIDDEN_DIM: int = 8
 STATES_PER_HORIZON: int = 1 << BITS_PER_HORIZON
 ZERO_STATE: int = STATES_PER_HORIZON // 2
+# State code 64 is the zero residual; codes 0..63 are negative and 65..127
+# are positive, giving 64 negative and 63 positive states per horizon.
 NEGATIVE_STATES: int = ZERO_STATE
 POSITIVE_STATES: int = STATES_PER_HORIZON - ZERO_STATE - 1
+# DDA-H always keeps fixed integer centres -16..16 around the zero state.
 FIXED_CENTER_RADIUS: int = 16
+# Six canonical GPU streams; each hourly condition vector has three W*6
+# history blocks (submitted GCU, submitted count, target demand), six
+# end-of-hour active-GCU values, and five calendar features.
 NUM_GPU_STREAMS: int = 6
 CALENDAR_FEATURES: int = 5
+# Default GPU is A100-P00 (12-hour window, 227-dimensional condition vector).
 DEFAULT_GPU: str = "A100-P00"
+# Ising matrix includes visible units, hidden units, and one auxiliary spin.
 SA_N_SPINS: int = VISIBLE_DIM + HIDDEN_DIM + 1
 
-# Frozen data protocol constants (customer software 1.2.3).
+# ---------------------------------------------------------------------------
+# Hourly data alignment and chronological partition boundaries
+# ---------------------------------------------------------------------------
+# Relative trace seconds are binned into hours of ``BIN_SECONDS`` seconds.
+# Origin ranges below are inclusive hour-index pairs (start, end). Validation
+# begins more than HORIZONS hours after Train ends, and Test begins more than
+# HORIZONS hours after Validation ends, so forecast targets cannot overlap.
+# QAC Fit and Assessment both lie inside Validation with an embargo between
+# them; DataConfig additionally requires assessment_start > fit_end + HORIZONS.
 BIN_SECONDS: int = 3600
 CALENDAR_ANCHOR: str = "2024-03-01 00:00:00"
 TRAIN_ORIGIN_RANGE: Tuple[int, int] = (47, 3086)
@@ -38,7 +70,17 @@ QAC_EMBARGO_ORIGIN_RANGE: Tuple[int, int] = (3418, 3421)
 ASSESSMENT_ORIGIN_RANGE: Tuple[int, int] = (3422, 3748)
 TEST_ORIGIN_RANGE: Tuple[int, int] = (3753, 4412)
 
-# Frozen training and sampling defaults.
+# ---------------------------------------------------------------------------
+# Reference training and prediction sampling defaults
+# ---------------------------------------------------------------------------
+# Training uses plain SGD on complete batches: k=5 Gibbs CD steps (or one SA
+# call per condition for the SA backend), 10 epochs, batch size 32, learning
+# rate 0.01 in parameter units, deterministic seed 42, and the documented SA
+# Visible-RB strategy identifier. Gibbs prediction uses 32 independent chains
+# x 64 retained samples = 2,048 samples per origin, after 200 discarded
+# burn-in transitions and retaining every 10th transition (thinning).
+# SA prediction defaults to 64 solver calls x 32 samples = 2,048 samples per
+# origin. ``calls_per_origin`` may be reduced explicitly for bounded checks.
 DEFAULT_TRAIN_K: int = 5
 DEFAULT_TRAIN_EPOCHS: int = 10
 DEFAULT_TRAIN_BATCH_SIZE: int = 32
@@ -57,12 +99,19 @@ DEFAULT_SA_SAMPLES_PER_CALL: int = 32
 def condition_dim_for_window(window: int) -> int:
     """Return the Condition-R1 feature dimension for one history window.
 
+    The Condition-R1 vector concatenates three hour-major window blocks for
+    six GPU streams (submitted GCU, submitted job count, target demand), then
+    six end-of-hour active-GCU values and five calendar features. Thus a
+    history window of ``W`` hours yields ``3 * 6 * W + 6 + 5 = 18W + 11``
+    features.
+
     Args:
-        window (int): Number of historical hours in each of the three
-            six-stream window blocks.
+        window (int): Historical window length ``W`` in hours for each of the
+            three six-stream blocks.
 
     Returns:
-        int: Feature dimension ``18 * window + 11``.
+        int: Feature dimension ``18 * window + 11`` (227 for W=12, 443 for
+        W=24 in the built-in GPU profiles).
 
     Raises:
         ValueError: If ``window`` is not a positive integer.
@@ -78,9 +127,12 @@ class GPUProfile:
 
     Attributes:
         name (str): Canonical stream name stored in datasets and results.
-        window (int): Historical condition window ``W`` in hours.
-        raw_label (str): GPU label used by the raw job CSV.
-        short_label (str): Short device alias accepted in job tables and views.
+        window (int): Historical condition window ``W`` in hours; determines
+            the condition dimension ``18 * W + 11``.
+        raw_label (str): GPU model string used by the raw job CSV, e.g.
+            ``"A100-SXM4-80GB"`` for canonical stream ``"A100-P00"``.
+        short_label (str): Short device alias accepted in job tables and views,
+            e.g. ``"A100"``.
     """
 
     name: str
@@ -101,6 +153,8 @@ class GPUProfile:
         return condition_dim_for_window(int(self.window))
 
 
+# Window size W=24 (condition dimension 443) for A10-P01 and GPU2-P01;
+# W=12 (condition dimension 227) for the other four streams.
 GPU_PROFILES = {
     "A10-P01": GPUProfile("A10-P01", 24, "A10", "A10"),
     "A100-P00": GPUProfile("A100-P00", 12, "A100-SXM4-80GB", "A100"),
@@ -117,6 +171,8 @@ GPU_ORDER: Tuple[str, ...] = (
     "GPU2-P01",
     "H800-P00",
 )
+# Lookup tables: raw job-table labels and short aliases both map to canonical
+# six-stream names, so any unsupported label can fail explicitly in data.py.
 GPU_RAW_LABEL = {name: GPU_PROFILES[name].raw_label for name in GPU_ORDER}
 GPU_SHORT_LABEL = {name: GPU_PROFILES[name].short_label for name in GPU_ORDER}
 GPU_SOURCE_LABEL = {
@@ -128,7 +184,14 @@ GPU_SOURCE_LABEL = {
 
 @dataclass(frozen=True)
 class ModelConfig:
-    """Tunable conditional RBM fields; DDA-H geometry is fixed in config."""
+    """Tunable conditional RBM fields; DDA-H geometry is fixed in config.
+
+    Attributes:
+        hidden_dim (int): Number of binary hidden units; positive integer.
+        init_scale (float): Standard deviation (in parameter units) used when
+            randomly initializing omitted weight and bias tensors; finite and
+            positive. Visible width, horizons, and Gray bit width stay fixed.
+    """
 
     hidden_dim: int = HIDDEN_DIM
     init_scale: float = 0.01
@@ -151,7 +214,11 @@ class ModelConfig:
 
 
 def _validate_origin_range(name: str, value: Tuple[int, int]) -> None:
-    """Validate that an inclusive ``(start, end)`` origin range is well formed."""
+    """Validate that an inclusive ``(start, end)`` origin range is well formed.
+
+    Both endpoints must be non-negative integers and ``start <= end`` (a
+    single-origin range such as ``(3420, 3420)`` is valid).
+    """
     if not isinstance(value, tuple) or len(value) != 2:
         raise ValueError(f"{name} must be a (start, end) tuple")
     start, end = value
@@ -164,13 +231,28 @@ def _validate_origin_range(name: str, value: Tuple[int, int]) -> None:
 
 @dataclass(frozen=True)
 class DataConfig:
-    """Authoritative data binning and causal origin partitions.
+    """Data binning and causal origin partitions for the hourly GPU series.
 
-    Origin ranges are inclusive hour indices. Gaps between Train/Validation
-    and Validation/Test prevent target overlap. QAC Fit and Assessment are
-    both contained in Validation, separated by the embargo, and must satisfy
-    ``assessment_start > fit_end + HORIZONS`` so their forecast target hours
-    cannot overlap.
+    All origin ranges are **inclusive** hour-index pairs ``(start, end)``.
+    A forecast at origin ``h`` uses demand at ``h+1 .. h+4``. Therefore
+    Validation must begin after ``train_end + HORIZONS`` and Test must begin
+    after ``validation_end + HORIZONS``. QAC Fit, embargo, and Assessment lie
+    inside Validation in chronological order; in addition, Assessment must
+    start strictly after ``fit_end + HORIZONS`` so Fit and Assessment forecast
+    target hours cannot overlap. All validation happens in ``__post_init__``.
+
+    Attributes:
+        bin_seconds (int): Hourly bin width in seconds; must be positive.
+        calendar_anchor (str): Timestamp string for hour mapping; hour ``h``
+            is timestamped ``anchor + (h + 1) * bin_seconds``.
+        train_origins (Tuple[int, int]): Inclusive Train origin range.
+        validation_origins (Tuple[int, int]): Inclusive Validation range.
+        qac_fit_origins (Tuple[int, int]): Inclusive QAC map-fitting subset.
+        qac_embargo_origins (Tuple[int, int]): Inclusive excluded gap between
+            QAC Fit and Assessment origins.
+        assessment_origins (Tuple[int, int]): Inclusive held-out Assessment
+            subset used for QAC evaluation only.
+        test_origins (Tuple[int, int]): Inclusive Historical Test range.
     """
 
     bin_seconds: int = BIN_SECONDS
@@ -228,10 +310,23 @@ class DataConfig:
 
 @dataclass(frozen=True)
 class TrainingConfig:
-    """Training backend and optimization settings.
+    """Training backend and plain-SGD optimization settings.
 
-    ``backend`` selects Gibbs CD-k or SA Visible-RB negative phases; the
-    prediction backend is configured independently in ``SamplingConfig``.
+    ``backend`` selects Gibbs CD-k negative phases or SA Visible-RB negative
+    phases; the prediction backend is configured independently in
+    ``SamplingConfig``. Only complete batches of ``batch_size`` rows are used.
+
+    Attributes:
+        backend (str): ``"gibbs"`` (CD-k conditional block Gibbs) or ``"sa"``
+            (one SA call of 32 samples per condition).
+        k (int): Number of Gibbs CD transitions per batch for the Gibbs backend.
+        epochs (int): Maximum number of passes over the shuffled training rows.
+        batch_size (int): Number of training rows per update.
+        learning_rate (float): Plain SGD step size (no momentum, decay, or
+            gradient clipping).
+        seed (int): Non-negative seed for row-order shuffling, Gibbs chains,
+            and SA training seed derivation.
+        sa_strategy (str): Strategy identifier used in SA training seeds.
     """
 
     backend: str = "gibbs"
@@ -260,7 +355,20 @@ class TrainingConfig:
 
 @dataclass(frozen=True)
 class GibbsSamplingConfig:
-    """Conditional block-Gibbs prediction budget and chain settings."""
+    """Conditional block-Gibbs prediction budget and chain settings.
+
+    Prediction runs ``n_chains`` chains in parallel for one condition. Each
+    chain performs ``burn_in`` discarded block transitions, then retains
+    ``samples_per_chain`` draws spaced by ``thinning`` transitions. Defaults
+    are 32 chains x 64 samples = 2,048 retained samples per origin, burn-in
+    200, thinning 10; duplicates are retained without deduplication.
+
+    Attributes:
+        n_chains (int): Number of parallel Gibbs chains (positive integer).
+        samples_per_chain (int): Retained draws per chain (positive integer).
+        burn_in (int): Discarded initial transitions per chain (>= 0).
+        thinning (int): Transitions between retained draws (positive integer).
+    """
 
     n_chains: int = DEFAULT_GIBBS_CHAINS
     samples_per_chain: int = DEFAULT_GIBBS_SAMPLES_PER_CHAIN
@@ -287,7 +395,7 @@ class GibbsSamplingConfig:
 
     @property
     def is_default_protocol(self) -> bool:
-        """Return whether the settings equal the frozen customer defaults."""
+        """Return whether the settings equal the reference Gibbs defaults."""
         return (
             self.n_chains == DEFAULT_GIBBS_CHAINS
             and self.samples_per_chain == DEFAULT_GIBBS_SAMPLES_PER_CHAIN
@@ -298,12 +406,30 @@ class GibbsSamplingConfig:
 
 @dataclass(frozen=True)
 class SAConfig:
-    """Frozen Kaiwu SDK 1.4.4 simulated-annealing sampler configuration.
+    """Kaiwu SDK 1.4.4 SimulatedAnnealingSampler configuration.
 
-    Single-call solver parameters and sample count are fixed to the customer
-    1.2.3 research protocol. ``calls_per_origin`` defaults to the frozen 64
-    prediction calls; callers may explicitly reduce it for bounded validation
-    runs, and result metadata records that override.
+    The single-call solver parameters and ``samples_per_call`` are fixed to
+    the documented SA protocol and validated in ``__post_init__``; they are
+    not tuning knobs. ``calls_per_origin`` defaults to 64 calls, giving
+    64 * 32 = 2,048 samples per origin. Callers may explicitly reduce
+    ``calls_per_origin`` for bounded validation runs; result metadata labels
+    the override as custom/reduced. Every call uses the same fixed single-call
+    settings and an explicit per-call ``rand_seed``.
+
+    Attributes:
+        initial_temperature (float): Starting dimensionless temperature (1.0).
+        alpha (float): Geometric cooling factor per temperature step (0.5).
+        cutoff_temperature (float): Stop temperature (0.50000000005).
+        iterations_per_t (int): Sweeps performed at each temperature (256).
+        size_limit (int): SDK batch limit (32).
+        process_num (int): SDK worker-process count (32).
+        samples_per_call (int): Returned spin rows per SDK solve call (32).
+        calls_per_origin (int): Prediction SDK calls per origin (default 64;
+            adjustable for bounded runs).
+        n_spins (int): Ising matrix dimension: 28 visible + 8 hidden + 1
+            auxiliary spin = 37.
+        flag_evolution_history (bool): SDK evolution-history switch (False).
+        verbose (bool): SDK verbose switch (False).
     """
 
     initial_temperature: float = 1.0
@@ -319,7 +445,7 @@ class SAConfig:
     verbose: bool = False
 
     def __post_init__(self) -> None:
-        """Enforce frozen SA solver parameters and validate prediction calls."""
+        """Enforce reference SA solver parameters and validate prediction calls."""
         expected = {
             "initial_temperature": 1.0,
             "alpha": 0.5,
@@ -352,13 +478,24 @@ class SAConfig:
 
     @property
     def is_default_budget(self) -> bool:
-        """Return whether prediction uses the frozen 64-call budget."""
+        """Return whether prediction uses the reference 64-call budget."""
         return self.calls_per_origin == DEFAULT_SA_CALLS_PER_ORIGIN
 
 
 @dataclass(frozen=True)
 class SamplingConfig:
-    """Prediction backend selection and its independent sampler settings."""
+    """Prediction backend selection and its independent sampler settings.
+
+    Attributes:
+        backend (str): ``"gibbs"`` or ``"sa"`` prediction backend, independent
+            of the training backend.
+        seed (int): Non-negative base inference seed used in per-origin seed
+            derivation or as the external base seed when origin context is
+            absent.
+        gibbs (GibbsSamplingConfig): Multi-chain block-Gibbs budget and
+            burn-in/thinning settings.
+        sa (SAConfig): Fixed single-call SA settings and per-origin call budget.
+    """
 
     backend: str = "gibbs"
     seed: int = DEFAULT_SAMPLING_SEED
@@ -381,7 +518,7 @@ class SamplingConfig:
 
     @property
     def is_frozen_protocol(self) -> bool:
-        """Return whether the selected backend equals its frozen defaults."""
+        """Return whether the selected backend equals its reference defaults."""
         if self.backend == "gibbs":
             return self.gibbs.is_default_protocol
         return self.sa.is_default_budget
@@ -389,7 +526,26 @@ class SamplingConfig:
 
 @dataclass(frozen=True)
 class CalibrationConfig:
-    """Compact QAC_V1 marginal calibration configuration."""
+    """Compact QAC_V1 monotone marginal calibration configuration.
+
+    QAC fits a non-decreasing piecewise-linear CDF map at fixed probability
+    knots, shrinks it toward the identity map, keeps endpoints pinned to
+    ``(0, 1)``, and reallocates mass only on existing physical atoms.
+
+    Attributes:
+        nodes (Tuple[float, ...]): Strictly increasing CDF knot probabilities
+            in ``[0, 1]`` with endpoints exactly 0 and 1.
+        shrinkage (float): Weight in ``[0, 1]`` applied to the raw fitted map;
+            the final map is ``(1 - shrinkage) * identity + shrinkage * raw``.
+        min_fit_pits (int): Minimum number of discrete PIT intervals required
+            to fit. Each Fit origin contributes one PIT per horizon; with four
+            horizons, the default 1,000 PITs require at least 250 Fit origins.
+            Smaller bounded API runs may lower this threshold explicitly.
+        mass_atol (float): Maximum allowed calibrated probability-mass error
+            before the final residual correction (positive tolerance).
+        pit_coincidence_ulps (int): ULP-scale tolerance used to treat a float
+            observation as coincident with an atom during PIT computation.
+    """
 
     nodes: Tuple[float, ...] = (
         0.00,
@@ -443,7 +599,16 @@ class CalibrationConfig:
 
 @dataclass(frozen=True)
 class Config:
-    """Complete user-facing configuration for the GPU demand example."""
+    """Complete user-facing configuration for the GPU demand example.
+
+    Attributes:
+        gpu (str): Canonical GPU stream name; must exist in ``GPU_PROFILES``.
+        model (ModelConfig): Hidden width and initialization scale.
+        data (DataConfig): Binning, calendar anchor, and causal split ranges.
+        training (TrainingConfig): Training backend and SGD settings.
+        sampling (SamplingConfig): Prediction backend and sampler budgets.
+        calibration (CalibrationConfig): Optional QAC calibration settings.
+    """
 
     gpu: str = DEFAULT_GPU
     model: ModelConfig = field(default_factory=ModelConfig)

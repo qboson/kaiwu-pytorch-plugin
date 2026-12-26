@@ -6,14 +6,16 @@ method updates single nodes without accepting an external continuous
 condition. This module therefore owns the single conditional block-Gibbs
 implementation shared by training and prediction.
 
-For external Ising solving, KPP's ``conditioned_rbm().sample(sampler)`` handles
-the Ising matrix construction and auxiliary-spin decoding. The SA backend uses
-a thin per-call adapter around Kaiwu SDK 1.4.4's official
+For external Ising solving, KPP's ``conditioned_rbm()`` folds and detaches a
+condition into a parent ``RestrictedBoltzmannMachine``; its inherited
+``sample(sampler)`` method builds the Ising matrix, calls
+``sampler.solve(matrix)``, and performs auxiliary-spin gauge decoding. The SA
+backend uses a thin per-call adapter around Kaiwu SDK 1.4.4's official
 ``kaiwu.sampler.SimulatedAnnealingSampler``. The adapter only supplies the
-frozen constructor/solve arguments and validates raw SDK output; it does not
-implement an annealer, Ising conversion, or spin decoding. Missing optional
-solver dependencies raise an explicit error when SA/CIM is selected and never
-fall back to Gibbs.
+required constructor/solve arguments (including an explicit per-call seed)
+and validates raw SDK output; it does not implement an annealer, Ising
+conversion, or spin decoding. Missing optional solver dependencies raise an
+explicit error when SA/CIM is selected and never fall back to Gibbs.
 """
 
 from __future__ import annotations
@@ -46,10 +48,14 @@ except Exception as exc:  # noqa: BLE001 - optional SDK availability is reported
 else:
     _CIM_IMPORT_ERROR = None
 
+# Seed namespace strings are part of the documented seed-derivation contract;
+# changing them would change every derived Gibbs/SA seed. C5DD is used for
+# prediction seeds, and the training namespace prefixes SA training seeds.
 C5DD_SEED_NAMESPACE = "C5DD"
 SA_TRAINING_SEED_NAMESPACE = (
     "P2_C5_D_B_SA_TRAINING_IMPLEMENTATION_AND_FIRST_BENCHMARK"
 )
+# Kaiwu SDK version whose official SA sampler signature is targeted.
 KAIWU_EXPECTED_VERSION = "1.4.4"
 
 
@@ -64,14 +70,16 @@ def sa_training_seed(
     step: int,
     condition_index: int,
 ) -> int:
-    """Derive the frozen 32-bit seed for one SA training call.
+    """Derive the 32-bit seed for one SA training call.
 
-    The frozen rule is
-    ``sha256(namespace|gpu|strategy|T|step|condition_index|SA256_N32)[:16] & 0xFFFFFFFF``.
+    The deterministic rule is
+    ``sha256(namespace|gpu|strategy|T|step|condition_index|SA256_N32)[:16] & 0xFFFFFFFF``,
+    where the namespace is ``SA_TRAINING_SEED_NAMESPACE`` and ``step`` is the
+    1-based global update number (not reset per epoch).
 
     Args:
         gpu (str): Canonical GPU stream name, e.g. ``"A100-P00"``.
-        strategy (str): Frozen training strategy name, normally
+        strategy (str): Training strategy name, normally
             ``"SA256_N32_VISIBLE_RB"``.
         training_seed (int): Training seed ``T``.
         step (int): 1-based global training update step.
@@ -102,7 +110,13 @@ def sdk_seed(
     origin: int,
     call_index: int,
 ) -> int:
-    """Derive the frozen SA prediction call seed for one origin and call.
+    """Derive the SA prediction call seed for one origin and call.
+
+    Hash input text is
+    ``C5DD|SDK|SA|<gpu>|T<training_seed>|I<inference_seed>|O<origin>|C<call_index>``;
+    the first four SHA-256 bytes are interpreted in big-endian order modulo
+    ``2**31 - 1``. Call seeds are derived independently for each prediction
+    call so parallel calls do not depend on execution order.
 
     Args:
         gpu (str): Canonical GPU stream name.
@@ -128,7 +142,12 @@ def gibbs_seed(
     inference_seed: int,
     origin: int,
 ) -> int:
-    """Derive the frozen Gibbs prediction chain seed for one origin.
+    """Derive the Gibbs prediction chain seed for one origin.
+
+    Hash input text is
+    ``C5DD|GIBBS|<gpu>|T<training_seed>|I<inference_seed>|O<origin>|CHAIN_BLOCK``;
+    the first four SHA-256 bytes are interpreted big-endian modulo
+    ``2**31 - 1``. One seed initializes all chains for that origin.
 
     Args:
         gpu (str): Canonical GPU stream name.
@@ -150,13 +169,17 @@ def gibbs_seed(
 def fallback_sa_call_seed(seed: int, call_index: int) -> int:
     """Derive a deterministic fallback seed when full origin context is absent.
 
+    This arithmetic fallback is used only when GPU/training-seed/origin
+    context is not supplied (for direct API calls); callers should mark the
+    result metadata as ``EXTERNAL_BASE_SEED_NOT_FROZEN`` instead of claiming
+    origin-derived seed parity.
+
     Args:
         seed (int): Base seed.
         call_index (int): Zero-based call index.
 
     Returns:
-        int: Deterministic seed in ``[0, 2**31 - 2]``. Result metadata should
-        mark this as ``EXTERNAL_BASE_SEED_NOT_FROZEN``.
+        int: Deterministic seed in ``[0, 2**31 - 2]``.
     """
     return int((int(seed) * 1_000_003 + int(call_index) * 104_729 + 20_261_211) % (2**31 - 1))
 
@@ -172,9 +195,13 @@ def _kaiwu_version() -> str | None:
 def sa_environment() -> dict:
     """Return read-only SA SDK metadata without constructing a solver.
 
+    Importing the module and calling this function neither creates an SDK
+    sampler nor performs a license check or remote task call.
+
     Returns:
-        dict: Installed ``kaiwu`` version, sampler class name/module,
-        availability flag, and import error text if the optional import failed.
+        dict: Installed ``kaiwu`` version, expected version, sampler
+        availability flag, sampler class name/module, import error text if the
+        optional import failed, and ``license_probe="not_attempted"``.
     """
     sampler = SimulatedAnnealingSampler
     return {
@@ -193,10 +220,14 @@ def make_generator(seed: int, device=None) -> torch.Generator:
 
     Args:
         seed (int): Non-negative generator seed.
-        device (torch.device | str, optional): Generator device.
+        device (torch.device | str, optional): Generator device; defaults to
+            ``"cpu"`` when omitted.
 
     Returns:
-        torch.Generator: Seeded generator.
+        torch.Generator: Generator initialized with ``manual_seed(seed)``.
+
+    Raises:
+        SamplingError: If ``seed`` is negative or boolean.
     """
     if isinstance(seed, bool) or int(seed) < 0:
         raise SamplingError("seed must be a non-negative integer")
@@ -206,7 +237,12 @@ def make_generator(seed: int, device=None) -> torch.Generator:
 
 
 def _bernoulli(probability: torch.Tensor, generator=None) -> torch.Tensor:
-    """Draw Bernoulli 0/1 samples using ``probability > uniform``."""
+    """Draw Bernoulli 0/1 samples using ``probability > uniform``.
+
+    A uniform sample in ``[0,1)`` is compared elementwise with ``probability``;
+    the output keeps the probability dtype and shape. Passing the same
+    generator reproduces the draw order; no samples are dropped.
+    """
     if generator is None:
         uniform = torch.rand_like(probability)
     else:
@@ -222,6 +258,11 @@ def _bernoulli(probability: torch.Tensor, generator=None) -> torch.Tensor:
 def gibbs_step(model, visible: torch.Tensor, condition, generator=None):
     """Perform one full-block conditional Gibbs transition ``v -> h -> v'``.
 
+    The hidden block is sampled first from ``p(h=1|v,c)``, then the visible
+    block from ``p(v=1|h,c)``; all rows in the batch advance independently.
+    Computation runs under ``torch.no_grad()`` because sampling updates are
+    not differentiated.
+
     Args:
         model (ConditionalRBM): Conditional RBM with ``hidden_prob`` and
             ``visible_prob`` methods.
@@ -231,8 +272,8 @@ def gibbs_step(model, visible: torch.Tensor, condition, generator=None):
         generator (torch.Generator, optional): Seeded RNG.
 
     Returns:
-        tuple[torch.Tensor, torch.Tensor]: New visible samples and hidden
-        samples, both shape ``[B,V]`` and ``[B,H]`` with 0/1 values.
+        tuple[torch.Tensor, torch.Tensor]: New visible samples with shape
+        ``[B,V]`` and hidden samples with shape ``[B,H]``, both 0/1 values.
 
     Raises:
         ValueError: If visible shape is invalid.
@@ -243,6 +284,8 @@ def gibbs_step(model, visible: torch.Tensor, condition, generator=None):
         )
     c = model._prepare_condition(condition, visible.shape[0])
     with torch.no_grad():
+        # Block Gibbs: sample h | v, c then v' | h, c. Order matters for RNG
+        # reproducibility; both draws share the supplied generator.
         hidden_probability = model.hidden_prob(visible, c)
         hidden = _bernoulli(hidden_probability, generator)
         visible_probability = model.visible_prob(hidden, c)
@@ -258,6 +301,10 @@ def gibbs_cd_k(
     generator=None,
 ) -> torch.Tensor:
     """Run ``k`` conditional Gibbs transitions from data-visible states.
+
+    This is the CD-k negative-phase sampler used by Gibbs training: start from
+    the data batch's visible bits, apply ``k`` block transitions with paired
+    conditions, and return only the final visible state.
 
     Args:
         model (ConditionalRBM): Conditional RBM.
@@ -293,9 +340,12 @@ def sample_gibbs(
 ) -> torch.Tensor:
     """Draw conditional Gibbs samples for one condition.
 
-    Chains start from uniform random 0/1 visible states unless
-    ``initial_visible`` is supplied. Retained draws preserve duplicates and
-    never use future target information.
+    All chains start from uniform random 0/1 visible states unless
+    ``initial_visible`` is supplied. The sampler runs
+    ``burn_in + n_samples * thinning`` block transitions and records a state
+    after every ``thinning`` steps following burn-in, giving shape
+    ``[n_chains, n_samples, V]``. Duplicate states are retained (no draining or
+    energy filtering) and no future target information is used.
 
     Args:
         model (ConditionalRBM): Conditional RBM.
@@ -304,14 +354,14 @@ def sample_gibbs(
         n_chains (int): Number of parallel chains.
         n_samples (int): Number of retained draws per chain.
         burn_in (int): Non-negative number of discarded transitions.
-        thinning (int): Positive thinning interval.
+        thinning (int): Positive thinning interval between retained draws.
         generator (torch.Generator, optional): Seeded RNG.
         initial_visible (torch.Tensor, optional): Optional initial visible
             states with shape ``[n_chains, V]``.
 
     Returns:
         torch.Tensor: Retained samples with shape
-        ``[n_chains, n_samples, V]`` and model dtype.
+        ``[n_chains, n_samples, V]`` and model dtype (0/1 visible bits).
 
     Raises:
         ValueError: If counts, burn-in, thinning, condition, or initial states
@@ -327,6 +377,8 @@ def sample_gibbs(
         raise ValueError("sample_gibbs expects one condition row")
     dtype = model.linear_bias.dtype
     device = model.linear_bias.device
+    # Each chain is initialized independently from Uniform[0,1) < 0.5; this
+    # avoids initialization bias without reading target/future observations.
     if initial_visible is None:
         if generator is None:
             uniform = torch.rand(
@@ -354,6 +406,7 @@ def sample_gibbs(
         device=device,
         dtype=dtype,
     )
+    # Run burn-in, then retain every thinning-th block transition.
     total_steps = int(burn_in) + int(n_samples) * int(thinning)
     sample_index = 0
     for step in range(total_steps):
@@ -369,11 +422,19 @@ def sample_gibbs(
 def sample_with_kpp_sampler(model, condition, sampler) -> torch.Tensor:
     """Sample a conditioned model through KPP Ising construction and decoding.
 
+    ``model.conditioned_rbm(condition)`` folds the condition into a detachable
+    KPP ``RestrictedBoltzmannMachine``, then KPP's inherited ``sample(sampler)``
+    builds the 37x37 Ising matrix, calls ``sampler.solve(matrix)``, and decodes
+    returned spins using KPP's auxiliary-spin (gauge-equivalent) convention.
+    KPP's decoder accepts both ``aux=+1`` and globally flipped ``aux=-1`` spin
+    rows; the SA adapter separately enforces raw SDK output ``aux=+1``.
+
     Args:
         model (ConditionalRBM): Conditional RBM.
         condition (torch.Tensor | array-like): One condition vector ``[C]`` or
             ``[1,C]``.
-        sampler (object): Object implementing KPP's ``solve(matrix)`` contract.
+        sampler (object): Object implementing KPP's ``solve(matrix)`` contract
+            (for example the thin Kaiwu SA adapter or a CIM solver).
 
     Returns:
         torch.Tensor: Decoded binary states with shape ``[n_samples, V+H]``;
@@ -386,6 +447,8 @@ def sample_with_kpp_sampler(model, condition, sampler) -> torch.Tensor:
     if not callable(getattr(sampler, "solve", None)):
         raise SamplingError("sampler must provide a callable solve(ising_matrix) method")
     try:
+        # KPP owns condition folding, Ising conversion, solve invocation, and
+        # gauge decoding; this wrapper only validates the decoded output.
         folded = model.conditioned_rbm(condition)
         samples = folded.sample(sampler)
     except SamplingError:
@@ -409,19 +472,23 @@ def sample_with_kpp_sampler(model, condition, sampler) -> torch.Tensor:
 class KaiwuSASamplerAdapter:
     """Thin per-call adapter for Kaiwu's official SimulatedAnnealingSampler.
 
-    The adapter exists only because KPP's ``model.sample(sampler)`` calls
-    ``sampler.solve(ising_matrix)`` without keyword arguments, while the
-    frozen protocol requires ``solve(J, negtail_flip=False,
-    sort_solutions=False)`` and an explicit per-call ``rand_seed``. It
-    constructs a fresh SDK sampler for the call and validates raw output.
+    KPP's ``model.sample(sampler)`` calls ``sampler.solve(ising_matrix)``
+    without keyword arguments, while the documented SA protocol requires
+    ``solve(J, negtail_flip=False, sort_solutions=False)`` and an explicit
+    per-call ``rand_seed``. This adapter is the minimal bridge: it constructs a
+    fresh official SDK sampler with the configured single-call parameters and
+    seed, forwards the KPP Ising matrix, and validates raw output shape/value
+    and auxiliary spin. It does not implement annealing, Ising conversion, or
+    spin decoding; those stay in the SDK and KPP respectively.
 
     Args:
-        config (SAConfig): Frozen SA parameters and sample count.
-        seed (int): Explicit SDK random seed for this call.
-        call_index (int): Zero-based call index for metadata.
+        config (SAConfig, optional): Reference SA parameters and sample count;
+            defaults to ``SAConfig()``.
+        seed (int): Explicit non-negative SDK random seed for this call.
+        call_index (int): Zero-based call index recorded for metadata.
 
     Raises:
-        SamplingError: If the seed or configuration is invalid.
+        SamplingError: If the seed or ``call_index`` is invalid.
     """
 
     def __init__(
@@ -431,7 +498,20 @@ class KaiwuSASamplerAdapter:
         seed: int,
         call_index: int = 0,
     ) -> None:
-        """Initialize per-call SDK settings, seed, counters, and matrix metadata."""
+        """Initialize per-call settings, seed, counters, and matrix metadata.
+
+        Counters (``calls``, ``samples``, ``failures``) begin at zero and are
+        updated by :meth:`solve`. ``matrix_shape``/``matrix_dtype_in`` record
+        the most recent KPP Ising matrix before conversion to float64.
+
+        Args:
+            config (SAConfig, optional): SA settings; ``None`` uses defaults.
+            seed (int): Non-negative per-call SDK random seed.
+            call_index (int): Zero-based call index (non-negative).
+
+        Raises:
+            SamplingError: If ``seed`` or ``call_index`` is negative/boolean.
+        """
         self.config = config or SAConfig()
         if isinstance(seed, bool) or int(seed) < 0:
             raise SamplingError("SA seed must be a non-negative integer")
@@ -448,17 +528,26 @@ class KaiwuSASamplerAdapter:
     def solve(self, ising_matrix: np.ndarray) -> np.ndarray:
         """Call the official Kaiwu SA sampler once and return raw spins.
 
+        The incoming KPP matrix is converted to float64 for finiteness and
+        exact-symmetry checks before being passed to a fresh
+        ``SimulatedAnnealingSampler``. The call uses the configured temperature
+        schedule, worker count, sample count (32), and explicit seed, with
+        ``solve(J, negtail_flip=False, sort_solutions=False)``. Output must be
+        a ``[samples_per_call, n_spins]`` array of ``{-1,+1}`` spins with the
+        last auxiliary spin fixed at ``+1``; duplicate rows are preserved.
+
         Args:
             ising_matrix (np.ndarray): KPP Ising matrix with shape
-                ``[37,37]``; converted to float64 for exact symmetry checking.
+                ``[37,37]`` for the built-in geometry.
 
         Returns:
             np.ndarray: Raw spin samples with shape ``[32,37]``, dtype float64,
             values in ``{-1,+1}`` with auxiliary spin fixed at ``+1``.
 
         Raises:
-            SamplingError: If the SDK is unavailable, the matrix is invalid,
-                the SDK call fails, or raw output violates the frozen contract.
+            SamplingError: If the SDK is unavailable, the matrix has wrong
+                shape/non-finite/asymmetric entries, the SDK call fails, or raw
+                output violates shape/value/auxiliary-spin requirements.
         """
         if SimulatedAnnealingSampler is None:
             detail = f" ({_SA_IMPORT_ERROR})" if _SA_IMPORT_ERROR else ""
@@ -467,6 +556,8 @@ class KaiwuSASamplerAdapter:
                 f"kaiwu=={KAIWU_EXPECTED_VERSION} to use the SA backend{detail}. "
                 "No Gibbs fallback is performed."
             )
+        # Convert to float64 for exact finite/symmetry checks, while recording
+        # the caller's original KPP matrix dtype (normally float32).
         matrix = np.asarray(ising_matrix, dtype=np.float64)
         self.matrix_dtype_in = str(np.asarray(ising_matrix).dtype)
         self.matrix_shape = tuple(matrix.shape)
@@ -479,6 +570,8 @@ class KaiwuSASamplerAdapter:
             raise SamplingError("Ising matrix is not exactly symmetric")
         self.calls += 1
         try:
+            # Construct a fresh official SDK sampler per call so explicit
+            # rand_seed controls that solve and no state leaks across calls.
             sampler = SimulatedAnnealingSampler(
                 initial_temperature=float(self.config.initial_temperature),
                 alpha=float(self.config.alpha),
@@ -490,12 +583,15 @@ class KaiwuSASamplerAdapter:
                 rand_seed=int(self.seed),
                 process_num=int(self.config.process_num),
             )
+            # Request raw unsorted solution rows; no best-energy filtering.
             output = sampler.solve(
                 matrix, negtail_flip=False, sort_solutions=False
             )
         except Exception as exc:  # noqa: BLE001 - preserve original SDK failure
             self.failures += 1
             raise SamplingError(f"Kaiwu SA call failed: {exc}") from exc
+        # Validate raw SDK output before KPP decodes the auxiliary spin; rows
+        # are returned in solver order with duplicates intact.
         spins = np.asarray(output, dtype=np.float64)
         expected = (int(self.config.samples_per_call), n_spins)
         if spins.shape != expected:
@@ -506,6 +602,8 @@ class KaiwuSASamplerAdapter:
         if not np.all(np.isin(spins, [-1.0, 1.0])):
             self.failures += 1
             raise SamplingError("Kaiwu SA output is not +/-1 spins")
+        # Raw SDK contributions use the +1 auxiliary-spin convention; KPP's
+        # generic decoder later also accepts gauge-equivalent all-spin flips.
         if not np.all(spins[:, -1] == 1.0):
             self.failures += 1
             raise SamplingError("Kaiwu SA auxiliary spin is not fixed at +1")
@@ -527,14 +625,14 @@ def sample_sa_once(
         model (ConditionalRBM): Conditional RBM.
         condition (torch.Tensor | array-like): One condition vector ``[C]`` or
             ``[1,C]``.
-        sa_config (SAConfig, optional): Frozen SA settings.
+        sa_config (SAConfig, optional): SA settings; defaults to ``SAConfig()``.
         seed (int): Explicit per-call SDK seed.
         call_index (int): Zero-based call index for metadata.
 
     Returns:
-        tuple[torch.Tensor, dict]: Decoded binary states ``[32,V+H]`` and call
-        metadata including actual SDK calls, samples, failures, seed, and
-        sampler environment.
+        tuple[torch.Tensor, dict]: Decoded binary states ``[32,V+H]`` (visible
+        bits first) and call metadata including actual SDK calls, returned
+        samples, failures, seed, matrix shape/dtype, and sampler environment.
 
     Raises:
         SamplingError: If the SDK is unavailable or the call contract fails.
@@ -559,11 +657,18 @@ def sample_sa_once(
 def build_cim_sampler(**kwargs):
     """Build an optional Kaiwu CIM solver for explicit KPP sampling.
 
+    This is an explicit, opt-in boundary: the function never constructs a
+    solver at import time and is not called by the demo or tests. The caller
+    is responsible for an authorized account/project and any remote task
+    configuration. Missing CIM dependencies or a missing ``task_name`` raise
+    :class:`SamplingError` without falling back to Gibbs.
+
     Args:
         **kwargs: Keyword arguments forwarded to ``kaiwu.cim.CIMOptimizer``.
-            ``task_name`` is required. Wrapper-only ``save_dir`` sets Kaiwu's
-            ``CheckpointManager.save_dir``; ``precision`` optionally wraps the
-            solver with KPP's ``PrecisionReducer``.
+            ``task_name`` is required and non-empty. Wrapper-only ``save_dir``
+            sets Kaiwu's ``CheckpointManager.save_dir``; wrapper-only
+            ``precision`` optionally wraps the solver with KPP's
+            ``PrecisionReducer``.
 
     Returns:
         object: Configured CIM solver implementing ``solve(ising_matrix)`` for
@@ -580,6 +685,7 @@ def build_cim_sampler(**kwargs):
             "Kaiwu CIMOptimizer is unavailable; install an authorized Kaiwu SDK "
             f"build to use CIM{detail}. No Gibbs fallback is performed."
         )
+    # Pop wrapper-only options before forwarding the remaining SDK kwargs.
     options = dict(kwargs)
     task_name = options.get("task_name")
     if not isinstance(task_name, str) or not task_name.strip():

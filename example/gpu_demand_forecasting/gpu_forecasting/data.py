@@ -1,14 +1,23 @@
-"""Real GPU business data loading, Condition-R1 features, and causal splits.
+"""Local GPU job loading, Condition-R1 features, and causal splits.
 
-The loader follows the frozen customer 1.2.3 data definitions: HP-only hourly
-peak active-GCU demand curves, submitted GCU/job-count curves, end-of-hour
-active GCU, and calendar features anchored at ``2024-03-01 00:00:00``. Raw
-labels such as ``A100-SXM4-80GB`` and canonical short aliases are mapped
-through one explicit table; unknown labels raise :class:`DataError` instead of
-silently producing a zero stream.
+The input is a raw hourly job table (``job_info_df.csv``) and a calendar table
+(``china_2024_calendar.csv``). Job fields used here are:
 
-Raw business files are read only from local paths. The module never writes raw
-or derived business data into the repository.
+* ``job_type``: only ``"HP"`` (high-priority) rows enter demand features;
+* ``gpu_model``: raw model label mapped explicitly to one of six canonical
+  streams, with short aliases accepted; unknown or missing labels raise
+  :class:`DataError` instead of silently producing a zero stream;
+* ``gpu_request`` and ``worker_num``: dimensionless per-worker GPU count and
+  worker count; their product is the job's GCU request;
+* ``submit_time`` and ``duration``: relative seconds on the trace time axis.
+
+For each GPU stream the loader builds an hourly peak active-GCU demand curve
+with carry-in jobs (GCU, shape ``[N, 6]``), submitted GCU per hour (GCU), HP
+job count per hour (jobs), end-of-hour active GCU at ``(h+1)*bin_seconds``
+(GCU), and five dimensionless calendar features anchored at
+``2024-03-01 00:00:00``. Forecast targets are ``Y[origin+1 .. origin+4]`` and
+raw anchors are ``Y[origin]``. Raw business files are read only from explicit
+local paths; this module never writes raw or derived business data.
 """
 
 from __future__ import annotations
@@ -37,6 +46,9 @@ from .config import (
 )
 from .utils import DDAHCodec, construct_ddah
 
+# Job-table fields read by the loader. ``submit_time`` and ``duration`` are in
+# seconds; ``gpu_request`` and ``worker_num`` are non-negative dimensionless
+# counts whose product defines GCU demand.
 REQUIRED_JOB_COLUMNS = (
     "job_type",
     "gpu_model",
@@ -45,7 +57,9 @@ REQUIRED_JOB_COLUMNS = (
     "submit_time",
     "duration",
 )
+# Calendar fields: one ISO date and a 0/1 workday indicator per day.
 REQUIRED_CALENDAR_COLUMNS = ("date", "is_workday")
+# Optional node inventory columns; checked for input completeness only.
 REQUIRED_NODE_INFO_COLUMNS = (
     "gpu_model",
     "gpu_capacity_num",
@@ -60,21 +74,26 @@ class DataError(RuntimeError):
 
 @dataclass
 class HourlyData:
-    """Hour-aligned real GPU business arrays for all six canonical streams.
+    """Hour-aligned real GPU arrays for the six canonical streams.
+
+    All hourly arrays share row ``h`` (hour index ``h``) and are aligned to
+    ``gpu_order`` columns. Units differ by field: GCU for demand/GCU fields,
+    job count for ``submitted_count``, and dimensionless values for calendar.
 
     Attributes:
-        target (np.ndarray): Hourly peak active GCU demand, shape ``[N,6]``,
-            float64, in GCU.
-        submitted_gcu (np.ndarray): Submitted GCU per hour, shape ``[N,6]``,
-            float64.
-        submitted_count (np.ndarray): Submitted HP job count per hour, shape
-            ``[N,6]``, float64.
-        active_gcu (np.ndarray): Active GCU at ``(h+1)*bin_seconds``, shape
-            ``[N,6]``, float64.
-        calendar (np.ndarray): Five calendar features per hour, shape ``[N,5]``:
-            hour sin/cos, weekday sin/cos, and workday flag.
-        bin_seconds (int): Hourly bin width in seconds.
-        gpu_order (tuple[str, ...]): Canonical GPU column order.
+        target (np.ndarray): Hourly peak active GCU demand with carry-in,
+            shape ``[N,6]``, float64, GCU; entry ``[h, g]`` is the peak active
+            GCU during hour ``h`` for GPU stream ``g``.
+        submitted_gcu (np.ndarray): GCU submitted during hour ``h``, shape
+            ``[N,6]``, float64, GCU.
+        submitted_count (np.ndarray): Number of submitted HP jobs in hour
+            ``h``, shape ``[N,6]``, float64, jobs.
+        active_gcu (np.ndarray): Active GCU at the end-of-hour boundary
+            ``(h+1)*bin_seconds``, shape ``[N,6]``, float64, GCU.
+        calendar (np.ndarray): Five dimensionless features per hour, shape
+            ``[N,5]``: sin/cos of hour, sin/cos of weekday, and workday flag.
+        bin_seconds (int): Hourly bin width in seconds (default 3,600).
+        gpu_order (tuple[str, ...]): Canonical six-stream column order.
         source (dict): Read-only source metadata (paths, row counts, node-info
             validation summary); never contains raw business rows.
     """
@@ -89,7 +108,12 @@ class HourlyData:
     source: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        """Coerce hourly arrays to float64 and validate shapes, finiteness, and signs."""
+        """Coerce arrays to float64 and validate shapes, finiteness, and signs.
+
+        All arrays are copied to float64. Shapes must match ``[N,6]`` for
+        demand/activity arrays and ``[N,5]`` for calendar; demand, submitted,
+        and active values must be non-negative and finite.
+        """
         self.target = np.asarray(self.target, dtype=np.float64)
         self.submitted_gcu = np.asarray(self.submitted_gcu, dtype=np.float64)
         self.submitted_count = np.asarray(self.submitted_count, dtype=np.float64)
@@ -143,19 +167,27 @@ class HourlyData:
 class OriginBundle:
     """Origins, transformed conditions, raw anchors, and targets for one split.
 
+    Row ``i`` describes one forecast origin ``h = origins[i]``: ``anchors[i]``
+    is the raw demand at hour ``h``, and ``targets[i, j]`` is the demand at
+    hour ``h + 1 + j`` for horizons H1..H4. Residuals are
+    ``targets - anchors[:, None]``. Conditions are the standardized
+    Condition-R1 vectors; optional bits/centres cache the DDA-H encoding.
+
     Attributes:
         gpu (str): Canonical GPU stream name.
         origins (np.ndarray): Origin hour indices, shape ``[N]``, int64.
         conditions (np.ndarray): Transformed Condition-R1 vectors, shape
-            ``[N,18W+11]``, normally float32.
+            ``[N,18W+11]``, finite float (normally float32).
         anchors (np.ndarray): Raw origin-hour demands ``Y[origin,gpu]``, shape
-            ``[N]``, float64, in GCU.
+            ``[N]``, float64, GCU.
         targets (np.ndarray): Demands at ``origin+1..origin+4``, shape
-            ``[N,4]``, float64, in GCU.
-        split (str | None): Split name such as ``"train"`` or ``"test"``.
-        bits (np.ndarray | None): Encoded Gray bits, shape ``[N,28]``, float32.
-        centre_values (np.ndarray | None): Decoded residual centres, shape
-            ``[N,4]``, float64, in GCU.
+            ``[N,4]``, float64, GCU.
+        split (str | None): Split label such as ``"train"``, ``"validation"``,
+            ``"qac_fit"``, ``"assessment"``, or ``"test"``.
+        bits (np.ndarray | None): Encoded 28 Gray bits per origin, shape
+            ``[N,28]``, float32, when a codec was supplied.
+        centre_values (np.ndarray | None): Reconstructed residual centres,
+            shape ``[N,4]``, float64, GCU, when a codec was supplied.
         identity (dict): JSON-friendly data-identity metadata.
     """
 
@@ -170,7 +202,12 @@ class OriginBundle:
     identity: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        """Validate origin, condition, anchor, target, bits, and centre arrays."""
+        """Validate origin, condition, anchor, target, bits, and centre arrays.
+
+        Ensures a known GPU stream, at least one origin, matching row counts,
+        finite condition/anchor/target values, and expected shapes for optional
+        ``bits`` (``[N,28]``) and ``centre_values`` (``[N,4]``).
+        """
         if self.gpu not in GPU_PROFILES:
             raise DataError(f"Unknown GPU stream: {self.gpu!r}")
         self.origins = np.asarray(self.origins, dtype=np.int64).reshape(-1)
@@ -203,26 +240,36 @@ class OriginBundle:
 
     @property
     def residuals(self) -> np.ndarray:
-        """Return ``targets - anchors[:, None]`` with shape ``[N,4]``."""
+        """Return ``targets - anchors[:, None]`` with shape ``[N,4]`` in GCU.
+
+        Positive values mean demand above the origin-hour anchor; negative
+        values mean demand below it. No clamping is applied here.
+        """
         return self.targets - self.anchors[:, None]
 
 
 @dataclass
 class PreparedData:
-    """Prepared real-data splits with train-fitted scaler and codec.
+    """Prepared real-data splits with Train-fitted scaler and codec.
+
+    The scaler and DDA-H codec are fitted once on the complete configured
+    Train range; explicit origin limits only subsample the bundles returned
+    for bounded runs. Every bundle uses raw ``Y[origin, gpu]`` anchors.
 
     Attributes:
         series (HourlyData): Complete loaded hourly arrays.
-        profile (GPUProfile): Selected GPU profile.
-        codec (DDAHCodec): Codec fitted on the complete Train split.
+        profile (GPUProfile): Selected GPU profile (window and labels).
+        codec (DDAHCodec): Residual codec fitted on complete Train targets and
+            raw anchors, shape ``[4,128]`` centres.
         preprocessor (ConditionPreprocessor): Standardizer fitted on complete
-            Train conditions only.
+            Train raw conditions only.
         train (OriginBundle): Training origins (possibly explicitly limited).
-        validation (OriginBundle): Full Validation range (possibly limited).
+        validation (OriginBundle): Validation range (possibly limited).
         qac_fit (OriginBundle): QAC Fit subset (possibly limited).
         assessment (OriginBundle): QAC Assessment split (possibly limited).
         test (OriginBundle): Historical Test split (possibly limited).
-        split_ranges (dict): Inclusive origin ranges from configuration.
+        split_ranges (dict): Inclusive ``(start, end)`` origin ranges from the
+            selected configuration.
         identity (dict): Fit/anchor/protocol metadata for reports and logs.
     """
 
@@ -240,7 +287,18 @@ class PreparedData:
 
 
 def _require_file(path, description: str) -> Path:
-    """Resolve and require an existing input file with a descriptive error."""
+    """Resolve and require an existing input file with a descriptive error.
+
+    Args:
+        path (str | Path): Candidate local file path; ``~`` is expanded.
+        description (str): Human-readable label used in the error message.
+
+    Returns:
+        Path: Existing regular file path.
+
+    Raises:
+        DataError: If the resolved path does not exist or is not a file.
+    """
     resolved = Path(path).expanduser()
     if not resolved.is_file():
         raise DataError(f"{description} not found: {resolved}")
@@ -248,7 +306,13 @@ def _require_file(path, description: str) -> Path:
 
 
 def _canonical_gpu_label(value) -> str:
-    """Map one raw/short GPU label to its canonical stream name."""
+    """Map one raw or short GPU label to its canonical stream name.
+
+    Raw labels (for example ``"A100-SXM4-80GB"``) and accepted short aliases
+    (for example ``"A100"``) are matched against ``GPU_SOURCE_LABEL``. Missing,
+    empty, or unsupported labels raise :class:`DataError` rather than being
+    silently dropped or mapped to a zero stream.
+    """
     if value is None or pd.isna(value):
         raise DataError("HP job rows contain a missing gpu_model label")
     text = str(value).strip()
@@ -263,7 +327,23 @@ def _canonical_gpu_label(value) -> str:
 
 
 def _prepare_hp_jobs(jobs, bin_seconds: int) -> pd.DataFrame:
-    """Validate a job table and return normalized HP rows with GCU values."""
+    """Validate a job table and return normalized HP rows with GCU values.
+
+    Args:
+        jobs (pandas.DataFrame | sequence[dict]): Raw job table containing
+            ``REQUIRED_JOB_COLUMNS``.
+        bin_seconds (int): Positive hourly bin width in seconds.
+
+    Returns:
+        pandas.DataFrame: Copy of rows with ``job_type == "HP"``, with
+        canonical stream names in ``_gpu`` (column name) and
+        ``gcu = gpu_request * worker_num``.
+
+    Raises:
+        DataError: If columns are missing, no HP rows remain, a GPU label is
+            invalid, numeric fields are non-finite/negative, or conversion
+            fails.
+    """
     if isinstance(bin_seconds, bool) or not isinstance(bin_seconds, int) or bin_seconds < 1:
         raise DataError("bin_seconds must be a positive integer")
     try:
@@ -292,7 +372,27 @@ def _prepare_hp_jobs(jobs, bin_seconds: int) -> pd.DataFrame:
 
 
 def _build_target_curve_from_hp(hp: pd.DataFrame, bin_seconds: int) -> tuple[np.ndarray, int]:
-    """Build hourly peak active GCU curves from prepared HP rows."""
+    """Build hourly peak active GCU curves from prepared HP rows.
+
+    For each GPU stream, job start/end events add/subtract ``gcu`` at
+    ``submit_time`` and ``submit_time + duration``. Jobs active at the hour
+    start are carried in; the peak over ``[start, end)`` (including carry-in
+    and all events strictly before ``end``) is stored in ``Y[hour, g]``.
+    The number of complete hourly bins is
+    ``floor(max(submit_time) / bin_seconds)``.
+
+    Args:
+        hp (pandas.DataFrame): Prepared HP rows with ``_gpu``, ``submit_time``,
+            ``duration``, and ``gcu`` columns.
+        bin_seconds (int): Hourly bin width in seconds.
+
+    Returns:
+        tuple[np.ndarray, int]: Demand curve ``Y`` with shape ``[N,6]`` in GCU
+        (float64, column order ``GPU_ORDER``) and the hour count ``N``.
+
+    Raises:
+        DataError: If fewer than one complete hourly bin exists.
+    """
     n_hours = int(np.floor(float(hp["submit_time"].max()) / float(bin_seconds)))
     if n_hours < 1:
         raise DataError("HP jobs do not cover one complete hourly bin")
@@ -330,13 +430,16 @@ def build_target_curve(jobs, *, bin_seconds: int = BIN_SECONDS) -> tuple[np.ndar
     Args:
         jobs (pandas.DataFrame | sequence[dict]): Job table containing
             ``job_type``, ``gpu_model``, ``gpu_request``, ``worker_num``,
-            ``submit_time`` (seconds), and ``duration`` (seconds). HP rows only
-            enter the target curves; raw and canonical GPU labels are accepted.
+            ``submit_time`` (seconds), and ``duration`` (seconds). Only HP rows
+            enter the target curves; raw GPU labels (for example
+            ``A100-SXM4-80GB``) and accepted short aliases are mapped to the
+            six canonical streams.
         bin_seconds (int): Hourly bin width in seconds.
 
     Returns:
         tuple[np.ndarray, int]: Demand matrix ``Y`` with shape ``[N,6]``,
-        float64, in GCU, and the number of complete hourly bins ``N``.
+        float64, GCU (hour rows, canonical GPU columns), and the number of
+        complete hourly bins ``N``.
 
     Raises:
         DataError: If columns are missing, no HP jobs exist, labels are
@@ -350,7 +453,16 @@ def build_target_curve(jobs, *, bin_seconds: int = BIN_SECONDS) -> tuple[np.ndar
 def _build_submitted_curves(
     hp: pd.DataFrame, n_hours: int, bin_seconds: int
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Build submitted GCU and submitted HP job-count curves."""
+    """Build per-hour submitted GCU and submitted HP job-count curves.
+
+    Jobs are assigned to bin ``floor(submit_time / bin_seconds)``; each HP job
+    adds its ``gcu`` to ``sg`` and one job to ``sc`` for its GPU stream. Jobs
+    outside ``[0, n_hours)`` are ignored.
+
+    Returns:
+        tuple[np.ndarray, np.ndarray]: ``sg`` (GCU, shape ``[n_hours,6]``) and
+        ``sc`` (job count, shape ``[n_hours,6]``), both float64.
+    """
     sg = np.zeros((n_hours, NUM_GPU_STREAMS), dtype=np.float64)
     sc = np.zeros((n_hours, NUM_GPU_STREAMS), dtype=np.float64)
     submit = hp["submit_time"].to_numpy(dtype=np.float64)
@@ -368,7 +480,18 @@ def _build_submitted_curves(
 def _build_active_curve(
     hp: pd.DataFrame, n_hours: int, bin_seconds: int
 ) -> np.ndarray:
-    """Build active-GCU curves at ``(h+1)*bin_seconds`` boundary."""
+    """Build active-GCU curves sampled at ``(h+1)*bin_seconds`` boundaries.
+
+    Start and end events are combined at identical timestamps and swept in
+    sorted order. At boundary ``t = (h+1)*bin_seconds`` the active GCU includes
+    all events with timestamp ``<= t`` (``searchsorted(..., side="right")``),
+    so a job ending or starting exactly on the boundary is reflected in that
+    hour's end-of-hour value.
+
+    Returns:
+        np.ndarray: Float64 active GCU with shape ``[n_hours,6]``, column order
+        ``GPU_ORDER``.
+    """
     active = np.zeros((n_hours, NUM_GPU_STREAMS), dtype=np.float64)
     submit = hp["submit_time"].to_numpy(dtype=np.float64)
     duration = hp["duration"].to_numpy(dtype=np.float64)
@@ -396,18 +519,23 @@ def _build_active_curve(
 
 
 def build_calendar_features(timestamps, is_workday) -> np.ndarray:
-    """Build five calendar features from timestamps and workday flags.
+    """Build five dimensionless calendar features from timestamps and flags.
+
+    Column order is ``[sin(2*pi*hour/24), cos(2*pi*hour/24),
+    sin(2*pi*weekday/7), cos(2*pi*weekday/7), is_workday]``. Hours and
+    weekdays are taken from the timestamp in its own timezone/representation;
+    timestamps are converted by pandas without timezone shifting.
 
     Args:
         timestamps (sequence): Timestamp values convertible by pandas.
-        is_workday (array-like): Matching workday flags/values.
+        is_workday (array-like): Matching workday flags (0/1 or numeric).
 
     Returns:
-        np.ndarray: Float64 array of shape ``[N,5]`` containing hour sin/cos,
-        weekday sin/cos, and the workday flag.
+        np.ndarray: Float64 array of shape ``[N,5]`` with the five features
+        in the order described above.
 
     Raises:
-        DataError: If lengths mismatch or values are non-finite.
+        DataError: If lengths mismatch or workday values are non-finite.
     """
     ts = pd.to_datetime(pd.Series(timestamps))
     weekday_flag = np.asarray(is_workday, dtype=np.float64)
@@ -433,7 +561,27 @@ def _build_calendar_curve(
     bin_seconds: int = BIN_SECONDS,
     anchor: str = CALENDAR_ANCHOR,
 ) -> np.ndarray:
-    """Read the calendar CSV and build hour-aligned calendar features."""
+    """Read the calendar CSV and build hour-aligned calendar features.
+
+    Hour ``h`` uses timestamp ``anchor + (h + 1) * bin_seconds`` and looks up
+    ``is_workday`` by that timestamp's ISO date. The CSV must contain
+    ``date`` and ``is_workday`` columns and cover every date reached by the
+    hour axis.
+
+    Args:
+        calendar_csv (str | Path): Local calendar CSV path.
+        n_hours (int): Number of hourly rows to generate.
+        bin_seconds (int): Hourly bin width in seconds.
+        anchor (str): Reference timestamp string for hour zero.
+
+    Returns:
+        np.ndarray: Float64 calendar features with shape ``[n_hours,5]``.
+
+    Raises:
+        DataError: If the file is missing/unreadable, columns are missing,
+            dates or workday values are invalid, or a referenced date is not
+            present in the calendar.
+    """
     path = _require_file(calendar_csv, "Calendar CSV")
     try:
         calendar = pd.read_csv(path)
@@ -465,19 +613,21 @@ def _build_calendar_curve(
 def validate_node_info(node_info_csv) -> dict:
     """Validate an optional ``node_info_df.csv`` and return a summary.
 
-    The authoritative 1.2.3 demand and Condition-R1 formulas use the job CSV
-    and calendar CSV; node information is validated when supplied for input
-    completeness checks but is not used to alter target or feature values.
+    The demand curves and Condition-R1 features are computed only from the
+    job CSV and calendar CSV. When a node-inventory CSV is explicitly supplied,
+    this function validates its columns, non-empty rows, and GPU model labels
+    for input completeness; it does not alter targets or features.
 
     Args:
         node_info_csv (str | Path): Path to ``node_info_df.csv``.
 
     Returns:
-        dict: Row count and observed GPU model labels.
+        dict: ``path`` (resolved path string), ``rows`` (integer row count),
+        and ``gpu_models`` (sorted list of observed model labels).
 
     Raises:
-        DataError: If the file is missing, malformed, empty, or has unknown
-            GPU model labels.
+        DataError: If the file is missing, malformed, has missing columns,
+            is empty, or has missing/unknown GPU model labels.
     """
     path = _require_file(node_info_csv, "Node-info CSV")
     try:
@@ -512,24 +662,28 @@ def load_hourly_data(
     bin_seconds: int = BIN_SECONDS,
     anchor: str = CALENDAR_ANCHOR,
 ) -> HourlyData:
-    """Load local business files and construct all six-GPU hourly arrays.
+    """Load local CSV files and construct all six-GPU hourly arrays.
 
     Args:
-        jobs_csv (str | Path): Path to raw ``job_info_df.csv``.
-        calendar_csv (str | Path): Path to ``china_2024_calendar.csv``.
+        jobs_csv (str | Path): Path to raw ``job_info_df.csv`` containing the
+            required job columns (``submit_time``/``duration`` in seconds).
+        calendar_csv (str | Path): Path to ``china_2024_calendar.csv`` with
+            ``date`` and ``is_workday`` columns.
         node_info_csv (str | Path | None): Optional path to
-            ``node_info_df.csv``; validated if supplied but not used in the
-            authoritative target/condition formulas.
-        bin_seconds (int): Hourly bin width in seconds.
-        anchor (str): Calendar timestamp anchor.
+            ``node_info_df.csv``; validated if supplied but not used to alter
+            target or condition formulas.
+        bin_seconds (int): Hourly bin width in seconds (default 3,600).
+        anchor (str): Calendar timestamp anchor for hour indexing.
 
     Returns:
-        HourlyData: Hour-aligned target, submitted, active, and calendar
-        arrays for the six canonical GPU streams.
+        HourlyData: Hour-aligned target/peak demand (GCU), submitted GCU,
+        submitted HP count (jobs), end-of-hour active GCU, and five calendar
+        feature arrays for the six canonical GPU streams, plus source metadata.
 
     Raises:
-        DataError: If a required file is missing, malformed, has unsupported
-            labels, or cannot produce at least one complete hourly bin.
+        DataError: If a required file is missing or malformed, columns or
+            labels are unsupported, values are non-finite/negative, or the
+            time axis cannot produce at least one complete hourly bin.
     """
     jobs_path = _require_file(jobs_csv, "Raw job CSV")
     calendar_path = _require_file(calendar_csv, "Calendar CSV")
@@ -588,25 +742,31 @@ def build_condition(
 ) -> np.ndarray:
     """Build one raw Condition-R1 vector for a single origin hour.
 
-    The vector order is ``[submitted_gcu(W*6), submitted_count(W*6),
-    target_demand(W*6), active_gcu(6), calendar(5)]``; each window block is
-    hour-major ``W x 6`` flattened in C order.
+    The vector concatenates, in order, three hour-major ``W x 6`` window
+    blocks flattened in C order (hours ``h-W+1 .. h`` inclusive, six GPU
+    streams per hour): submitted GCU, submitted HP job count, and target
+    hourly peak active GCU demand. It then appends end-of-hour active GCU for
+    the current hour ``h`` (6 values) and the current hour's calendar features
+    (5 values). No future hours after ``h`` are read. The resulting dimension
+    is ``18*W + 11`` (227 for W=12, 443 for W=24).
 
     Args:
-        hour (int): Origin hour index ``h`` (current hour).
-        target (np.ndarray): Hourly peak active GCU, shape ``[N,6]``.
-        submitted_gcu (np.ndarray): Hourly submitted GCU, shape ``[N,6]``.
+        hour (int): Origin hour index ``h`` (current hour, inclusive).
+        target (np.ndarray): Hourly peak active GCU, shape ``[N,6]``, GCU.
+        submitted_gcu (np.ndarray): Hourly submitted GCU, shape ``[N,6]``, GCU.
         submitted_count (np.ndarray): Hourly submitted HP count, shape
-            ``[N,6]``.
-        active_gcu (np.ndarray): End-of-hour active GCU, shape ``[N,6]``.
-        calendar (np.ndarray): Calendar features, shape ``[N,5]``.
+            ``[N,6]``, jobs.
+        active_gcu (np.ndarray): End-of-hour active GCU, shape ``[N,6]``, GCU.
+        calendar (np.ndarray): Calendar features, shape ``[N,5]``,
+            dimensionless.
         window (int): Historical window length ``W`` in hours.
 
     Returns:
         np.ndarray: Float64 raw condition vector of length ``18*W+11``.
 
     Raises:
-        DataError: If shapes, finiteness, window, or origin range are invalid.
+        DataError: If shapes, finiteness, window, or origin range are invalid
+            (including insufficient history or non-negative hour checks).
     """
     y = np.asarray(target, dtype=np.float64)
     sg = np.asarray(submitted_gcu, dtype=np.float64)
@@ -640,6 +800,8 @@ def build_condition(
     start = int(hour) - int(window) + 1
     if start < 0 or int(hour) >= y.shape[0]:
         raise DataError("Origin is outside the data range or lacks sufficient history window")
+    # Concatenation order defines Condition-R1: three hour-major W*6 history
+    # blocks followed by current-hour active GCU (6) and calendar (5).
     return np.concatenate(
         [
             sg[start : hour + 1, :].ravel(),
@@ -652,7 +814,11 @@ def build_condition(
 
 
 def build_series_condition(series: HourlyData, hour: int, window: int) -> np.ndarray:
-    """Build one raw Condition-R1 vector from an :class:`HourlyData` object."""
+    """Build one raw Condition-R1 vector from an :class:`HourlyData` object.
+
+    Convenience wrapper around :func:`build_condition` selecting the hourly
+    arrays and six-stream column order stored in ``series``.
+    """
     if not isinstance(series, HourlyData):
         raise DataError("series must be an HourlyData instance")
     return build_condition(
@@ -669,12 +835,29 @@ def build_series_condition(series: HourlyData, hour: int, window: int) -> np.nda
 class ConditionPreprocessor:
     """Condition-R1 feature standardizer fitted on Train origins only.
 
+    The three continuous window blocks are transformed as follows: submitted
+    GCU, target demand, and active GCU use ``log1p(max(x, 0))`` before
+    standardization; submitted job count is standardized on its raw scale;
+    the final five calendar features pass through unchanged. Fitting must use
+    Train origins only, and the same fitted moments are applied to every
+    split. Per-column standard deviations below ``1e-6`` are replaced by
+    ``1.0`` to avoid division by zero.
+
     Args:
-        window (int): Historical condition window ``W`` in hours.
+        window (int): Historical condition window ``W`` in hours (positive
+            integer); determines ``condition_dim = 18W + 11`` and block width
+            ``bw = 6W``.
     """
 
     def __init__(self, window: int):
-        """Initialize an unfitted standardizer for history window ``W``."""
+        """Initialize an unfitted standardizer for history window ``W``.
+
+        Args:
+            window (int): Historical condition window ``W`` in hours.
+
+        Raises:
+            DataError: If ``window`` is not a positive integer.
+        """
         if isinstance(window, bool) or not isinstance(window, int) or window < 1:
             raise DataError("window must be a positive integer")
         self.window = int(window)
@@ -704,12 +887,17 @@ class ConditionPreprocessor:
     def fit(self, conditions: np.ndarray) -> "ConditionPreprocessor":
         """Fit standardization moments from a ``[N,condition_dim]`` matrix.
 
+        Fits four groups of moments on the supplied raw Train conditions only:
+        window-block submitted GCU (log1p), submitted count (raw), window-block
+        target demand (log1p), and six active-GCU values (log1p). Calendar
+        columns need no fitted parameters.
+
         Args:
             conditions (np.ndarray): Raw Condition-R1 matrix with shape
-                ``[N,18W+11]``, finite float64.
+                ``[N,18W+11]``, finite numeric values.
 
         Returns:
-            ConditionPreprocessor: The fitted instance.
+            ConditionPreprocessor: The fitted instance (returned for chaining).
 
         Raises:
             DataError: If the matrix is empty, non-finite, or has wrong shape.
@@ -721,6 +909,10 @@ class ConditionPreprocessor:
             )
         if values.shape[0] < 1 or not np.all(np.isfinite(values)):
             raise DataError("training conditions are empty or contain non-finite values")
+        # Column layout: [submitted_gcu(W*6), submitted_count(W*6),
+        # target_demand(W*6), active_gcu(6), calendar(5)]. Only the first
+        # three groups and active GCU have fitted moments; calendar features
+        # are passed through by transform().
         bw = self.bw
         self.window_means, self.window_stds = self._mean_std(
             np.log1p(np.maximum(values[:, :bw], 0.0))
@@ -736,6 +928,11 @@ class ConditionPreprocessor:
 
     def transform(self, conditions: np.ndarray) -> np.ndarray:
         """Transform one or many raw conditions using Train-fitted moments.
+
+        Applies the same log1p/standardization mapping as :meth:`fit` using
+        the fitted Train moments, without refitting. A one-dimensional input
+        returns a one-dimensional result; a matrix returns a matrix of the
+        same shape.
 
         Args:
             conditions (np.ndarray): Raw condition vector ``[18W+11]`` or
@@ -793,9 +990,15 @@ def build_origin_bundle(
 ) -> OriginBundle:
     """Assemble an OriginBundle using raw ``Y[origin,gpu]`` anchors.
 
+    For each origin ``h`` in ``origins``, the anchor is the raw demand at
+    hour ``h`` and the four targets are raw demand at ``h+1 .. h+4``. If a
+    codec is supplied, residuals ``targets - anchors`` are encoded to 28 Gray
+    bits and reconstructed integer centres; otherwise those fields remain
+    ``None``. Origin indices must leave room for four future hours.
+
     Args:
         gpu (str): Canonical GPU stream name.
-        origins (np.ndarray): Origin hour indices, shape ``[N]``.
+        origins (np.ndarray): Origin hour indices, shape ``[N]``, int64.
         conditions (np.ndarray): Transformed conditions, shape
             ``[N,18W+11]``.
         target_curve (np.ndarray): Six-GPU hourly demand curve, shape
@@ -805,10 +1008,12 @@ def build_origin_bundle(
         split (str, optional): Split label stored in identity metadata.
 
     Returns:
-        OriginBundle: Validated split bundle.
+        OriginBundle: Validated split bundle with raw anchors/targets and
+        optional DDA-H bits/centre values.
 
     Raises:
-        DataError: If GPU, shapes, finiteness, or origin range are invalid.
+        DataError: If GPU, shapes, finiteness, condition width, or origin
+            range are invalid.
     """
     if gpu not in GPU_PROFILES:
         raise DataError(f"Unknown GPU stream: {gpu!r}")
@@ -832,6 +1037,8 @@ def build_origin_bundle(
             f"conditions width {cond.shape[1]} does not match {gpu} "
             f"condition_dim {profile.condition_dim}"
         )
+    # Targets are origin+1..origin+4 for the selected GPU column; anchors use
+    # the raw origin-hour demand Y[origin, gpu] for every split.
     targets = y[
         origin_array[:, None] + np.arange(1, HORIZONS + 1, dtype=np.int64)[None, :],
         gpu_index,
@@ -868,7 +1075,21 @@ def build_origin_bundle(
 
 
 def _subsample_origins(start: int, end: int, limit: int | None) -> np.ndarray:
-    """Return all origins or a deterministic evenly spaced subset."""
+    """Return all origins or a deterministic evenly spaced subset.
+
+    Args:
+        start (int): Inclusive start origin hour.
+        end (int): Inclusive end origin hour.
+        limit (int | None): Optional positive subset size. ``None`` or a limit
+            at least the full range length returns every origin.
+
+    Returns:
+        np.ndarray: Sorted unique int64 origin indices (rounded evenly spaced
+        positions when subsampled).
+
+    Raises:
+        DataError: If the range is reversed or ``limit`` is non-positive.
+    """
     if end < start:
         raise DataError("split origin range is reversed")
     all_origins = np.arange(int(start), int(end) + 1, dtype=np.int64)
@@ -885,7 +1106,12 @@ def _subsample_origins(start: int, end: int, limit: int | None) -> np.ndarray:
 def _validate_origin_range(
     name: str, start: int, end: int, profile: GPUProfile, n_hours: int
 ) -> None:
-    """Validate history-window and forecast-horizon bounds for one split."""
+    """Validate history-window and forecast-horizon bounds for one split.
+
+    The start origin must have ``W - 1`` preceding hours available, and the
+    last origin must satisfy ``end + HORIZONS < n_hours`` so all four target
+    hours exist. Raises :class:`DataError` with the split name otherwise.
+    """
     if start < max(0, int(profile.window) - 1):
         raise DataError(
             f"{name} origin start {start} lacks history for window {profile.window}"
@@ -908,17 +1134,21 @@ def prepare_real_data(
 ) -> PreparedData:
     """Build train-fitted scaler/codec and causal real-data origin bundles.
 
-    The standardizer and DDA-H codec are fitted on the complete configured
-    Train range using raw anchors. Origin limit arguments only select a
-    deterministic subset for a bounded run; they do not change scaler/codec fit
-    data and the returned identity records the selected counts.
+    The Condition-R1 standardizer and DDA-H residual codec are fitted on the
+    complete configured Train range using raw ``Y[origin, gpu]`` anchors; no
+    Validation, Assessment, or Test data enters fitting. Origin limit
+    arguments only select deterministic evenly spaced subsets for a bounded
+    run; scaler/codec fit data and range semantics stay unchanged. Returned
+    conditions are cast to float32, while anchors, targets, and centres stay
+    float64 in GCU. Identity metadata records fit counts, limits, selected
+    counts, and the raw-anchor rule.
 
     Args:
-        series (HourlyData): Loaded real hourly arrays for all six streams.
-        config (Config): GPU profile and sparse split ranges.
+        series (HourlyData): Loaded hourly arrays for all six streams.
+        config (Config): GPU profile and inclusive split ranges.
         train_limit (int | None): Optional positive cap on train origins used
             for actual optimization steps.
-        validation_limit (int | None): Optional cap on full Validation origins.
+        validation_limit (int | None): Optional cap on Validation origins.
         qac_fit_limit (int | None): Optional cap on QAC Fit origins.
         assessment_limit (int | None): Optional cap on QAC Assessment origins.
         test_limit (int | None): Optional cap on Historical Test origins.
@@ -943,6 +1173,8 @@ def prepare_real_data(
     }
     for name, (start, end) in ranges.items():
         _validate_origin_range(name, start, end, profile, series.n_hours)
+    # Fit scaler and codec only once on the complete Train range; bounded-run
+    # limits below do not shrink this fitting set.
     train_start, train_end = ranges["train"]
     full_train_origins = np.arange(train_start, train_end + 1, dtype=np.int64)
     raw_train = np.stack(
@@ -961,6 +1193,8 @@ def prepare_real_data(
     full_train_anchors = series.target[full_train_origins, gpu_index]
     codec = construct_ddah(full_train_targets - full_train_anchors[:, None])
 
+    # Select causal origin subsets; every bundle shares the same fitted scaler
+    # and codec but keeps its own conditions, anchors, and four targets.
     selected_origins = {
         "train": _subsample_origins(train_start, train_end, train_limit),
         "validation": _subsample_origins(
