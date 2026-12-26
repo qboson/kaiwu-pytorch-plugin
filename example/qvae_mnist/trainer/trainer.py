@@ -34,6 +34,20 @@ logger = get_logger(__name__)
 # logger = logging.getLogger(__name__)
 
 
+def _custom_dataset(images, labels):
+    """Keep the order of flipped NumPy views when converting custom splits."""
+    def compatible_view(values):
+        # A reversed singleton can be C-contiguous and still have a negative stride.
+        if isinstance(values, np.ndarray) and any(step < 0 for step in values.strides):
+            return values.copy()
+        return values
+
+    return TensorDataset(
+        torch.FloatTensor(compatible_view(images)),
+        torch.LongTensor(compatible_view(labels)),
+    )
+
+
 class Trainer:
     """统一的训练器类，封装数据加载、模型创建、训练循环、结果保存"""
 
@@ -78,8 +92,8 @@ class Trainer:
         if self.custom_train_data is not None:
             X_train, y_train = self.custom_train_data
             X_test, y_test = self.custom_test_data
-            train_dataset = TensorDataset(torch.FloatTensor(X_train), torch.LongTensor(y_train))
-            test_dataset = TensorDataset(torch.FloatTensor(X_test), torch.LongTensor(y_test))
+            train_dataset = _custom_dataset(X_train, y_train)
+            test_dataset = _custom_dataset(X_test, y_test)
             self.train_loader = DataLoader(train_dataset, batch_size=self.config.batch_size, shuffle=True)
             self.test_loader = DataLoader(test_dataset, batch_size=self.config.batch_size, shuffle=False)
         else:

@@ -81,6 +81,10 @@ qvae_mnist/
 `name` supports `mnist` (default), `fashion-mnist`, and `kmnist`; the data
 is downloaded automatically to `data_path` on first use.
 
+For custom `Trainer` splits, NumPy views such as `images[:, :, ::-1]` or
+`(images[::-1], labels[::-1])` retain their supplied pixel and sample
+order. The trainer copies negative-stride views before tensor conversion.
+
 For Bernoulli training, the trainer computes one mean per input feature (per
 pixel for MNIST) from the selected training examples. The Q-VAE uses these
 means to center encoder inputs and initialize the reconstruction bias.
