@@ -198,6 +198,8 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--device", default="cpu", help="cpu, cuda, or cuda:N; SA remains on CPU")
     parser.add_argument("--threads", type=_positive_int, default=1)
     args = parser.parse_args()
+    if args.evaluate is None and args.n_val >= 60000:
+        parser.error("--n-val must leave at least one of the 60000 MNIST images for training")
     try:
         args.device = str(select_device(args.device))
     except (ValueError, RuntimeError) as error:
