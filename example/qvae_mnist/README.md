@@ -153,6 +153,9 @@ results.json                     # Config + losses, or test accuracy (CLI)
   `run_pipeline.py` report the test accuracy of the MLP classifier trained
   on Q-VAE latent features.
 
+When calling `FeatureExtractor.extract(loader)`, the returned feature and
+label rows follow iteration order even if the loader reuses batch buffers.
+
 ## Key Parameters
 
 ```text
