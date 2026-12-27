@@ -63,3 +63,36 @@ def test_custom_smoothing_uses_its_own_log_density(distributions):
     posterior.smoothing_dist = QuadraticDensity()
     expected = torch.log(torch.tensor([9.0, 1.0, 1.0 / 9.0]))
     torch.testing.assert_close(posterior.log_ratio(zeta), expected)
+
+
+def test_exponential_subclass_keeps_its_log_density(distributions):
+    """An increasing exponential has the opposite log ratio and derivative."""
+
+    class IncreasingExponential(distributions.Exponential):
+        """Reflect the base density for this log-density check."""
+
+        def pdf(self, zeta):
+            """Use the increasing density instead of the decreasing density."""
+            return super().pdf(1.0 - zeta)
+
+        def log_pdf(self, zeta):
+            """Return the log density of the reflected distribution."""
+            return super().log_pdf(1.0 - zeta)
+
+    zeta = torch.tensor([0.25, 0.5, 0.75], requires_grad=True)
+    posterior = distributions.MixtureGeneric(torch.zeros_like(zeta), 2.0)
+    posterior.smoothing_dist = IncreasingExponential(2.0)
+    ratio = posterior.log_ratio(zeta)
+    (gradient,) = torch.autograd.grad(ratio.sum(), zeta)
+    density = posterior.smoothing_dist.pdf
+    expected = torch.log(density(1.0 - zeta) / density(zeta))
+    torch.testing.assert_close(ratio, expected)
+    torch.testing.assert_close(gradient, torch.full_like(zeta, -4.0))
+
+
+def test_scalar_log_ratio_preserves_promoted_precision(distributions):
+    """A BF16 scalar combined with a FP32 rate has an FP32 result."""
+    zeta = torch.tensor(2.0**-12, dtype=torch.bfloat16)
+    posterior = distributions.MixtureGeneric(torch.zeros_like(zeta), 1.0)
+    expected = torch.tensor(-0.99951171875, dtype=torch.float32)
+    torch.testing.assert_close(posterior.log_ratio(zeta), expected, atol=0, rtol=0)
