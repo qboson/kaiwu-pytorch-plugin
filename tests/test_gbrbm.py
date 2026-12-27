@@ -232,6 +232,87 @@ class TestGaussianBernoulliRestrictedBoltzmannMachine(unittest.TestCase):
         )
         torch.testing.assert_close(bm.linear_bias.detach(), linear.to(torch.float64))
 
+    def test_init_parameter_accepts_valid_values_including_zero_std(self):
+        """init_parameter should accept positive init_var/max_fold and std >= 0."""
+        self.bm.init_parameter(
+            init_var=np.float64(2.5),
+            std=0.0,
+            max_fold=np.int64(8),
+        )
+        torch.testing.assert_close(
+            self.bm.mu.detach(), torch.zeros_like(self.bm.mu)
+        )
+        torch.testing.assert_close(
+            self.bm.log_var.detach(),
+            torch.full_like(self.bm.log_var, float(np.log(2.5))),
+        )
+        torch.testing.assert_close(
+            self.bm.quadratic_coef.detach(),
+            torch.zeros_like(self.bm.quadratic_coef),
+        )
+        torch.testing.assert_close(
+            self.bm.linear_bias.detach(),
+            torch.zeros_like(self.bm.linear_bias),
+        )
+
+    def test_init_parameter_rejects_invalid_values_without_mutating_state(self):
+        """Out-of-range or non-finite values should raise ValueError before mutating."""
+        expected_mu = self.bm.mu.detach().clone()
+        expected_log_var = self.bm.log_var.detach().clone()
+        expected_quadratic = self.bm.quadratic_coef.detach().clone()
+        expected_linear = self.bm.linear_bias.detach().clone()
+
+        invalid_kwargs_cases = [
+            {"init_var": 0.0},
+            {"init_var": -1.0},
+            {"init_var": float("nan")},
+            {"init_var": float("inf")},
+            {"init_var": float("-inf")},
+            {"std": -0.01},
+            {"std": float("nan")},
+            {"std": float("inf")},
+            {"std": float("-inf")},
+            {"max_fold": 0.0},
+            {"max_fold": -2.0},
+            {"max_fold": float("nan")},
+            {"max_fold": float("inf")},
+            {"max_fold": float("-inf")},
+        ]
+        for kwargs in invalid_kwargs_cases:
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaises(ValueError):
+                    self.bm.init_parameter(**kwargs)
+                torch.testing.assert_close(self.bm.mu.detach(), expected_mu)
+                torch.testing.assert_close(
+                    self.bm.log_var.detach(), expected_log_var
+                )
+                torch.testing.assert_close(
+                    self.bm.quadratic_coef.detach(), expected_quadratic
+                )
+                torch.testing.assert_close(
+                    self.bm.linear_bias.detach(), expected_linear
+                )
+
+    def test_init_parameter_rejects_non_numeric_and_bool_types(self):
+        """Non-real or boolean numeric inputs and non-bool flags should raise TypeError."""
+        invalid_type_cases = [
+            {"init_var": True},
+            {"init_var": "1.0"},
+            {"init_var": None},
+            {"std": False},
+            {"std": "0.01"},
+            {"std": None},
+            {"max_fold": True},
+            {"max_fold": "16"},
+            {"max_fold": None},
+            {"init_quadratic": 1},
+            {"init_linear": "true"},
+        ]
+        for kwargs in invalid_type_cases:
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaises(TypeError):
+                    self.bm.init_parameter(**kwargs)
+
 
 if __name__ == "__main__":
     unittest.main()
