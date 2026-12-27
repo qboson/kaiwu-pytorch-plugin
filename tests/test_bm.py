@@ -200,6 +200,57 @@ class TestBoltzmannMachine(unittest.TestCase):
                 (-x @ ising_mat @ x.T - (-x2 @ ising_mat @ x2.T)).item(),
             )
 
+    def test_bias_slices_valid_and_boundaries(self):
+        """visible_bias and hidden_bias should slice linear_bias across [0, num_nodes]."""
+        torch.testing.assert_close(
+            self.bm.visible_bias(0), torch.FloatTensor([])
+        )
+        torch.testing.assert_close(
+            self.bm.visible_bias(2), torch.FloatTensor([0.0, 1.0])
+        )
+        torch.testing.assert_close(
+            self.bm.visible_bias(np.int64(3)),
+            torch.FloatTensor([0.0, 1.0, 2.0]),
+        )
+        torch.testing.assert_close(
+            self.bm.visible_bias(self.num_nodes),
+            torch.FloatTensor([0.0, 1.0, 2.0, 3.0]),
+        )
+
+        torch.testing.assert_close(
+            self.bm.hidden_bias(0), torch.FloatTensor([])
+        )
+        torch.testing.assert_close(
+            self.bm.hidden_bias(2), torch.FloatTensor([2.0, 3.0])
+        )
+        torch.testing.assert_close(
+            self.bm.hidden_bias(np.int64(1)), torch.FloatTensor([3.0])
+        )
+        torch.testing.assert_close(
+            self.bm.hidden_bias(self.num_nodes),
+            torch.FloatTensor([0.0, 1.0, 2.0, 3.0]),
+        )
+
+    def test_bias_slices_reject_out_of_range_widths(self):
+        """Out-of-range or negative slice widths should raise ValueError."""
+        for invalid_width in (-5, -1, self.num_nodes + 1, self.num_nodes + 10):
+            with self.subTest(method="visible_bias", width=invalid_width):
+                with self.assertRaises(ValueError):
+                    self.bm.visible_bias(invalid_width)
+            with self.subTest(method="hidden_bias", width=invalid_width):
+                with self.assertRaises(ValueError):
+                    self.bm.hidden_bias(invalid_width)
+
+    def test_bias_slices_reject_non_integer_and_bool_widths(self):
+        """Boolean and non-integer slice widths should raise TypeError."""
+        for invalid_width in (True, False, 1.5, 2.0, "2", None):
+            with self.subTest(method="visible_bias", width=invalid_width):
+                with self.assertRaises(TypeError):
+                    self.bm.visible_bias(invalid_width)
+            with self.subTest(method="hidden_bias", width=invalid_width):
+                with self.assertRaises(TypeError):
+                    self.bm.hidden_bias(invalid_width)
+
 
 if __name__ == "__main__":
     unittest.main()

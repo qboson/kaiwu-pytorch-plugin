@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """Boltzmann Machine"""
 
+from numbers import Integral
+
 import numpy as np
 import torch
 
@@ -58,22 +60,53 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
         self.get_parameter("linear_bias").data.clamp_(*h_range)
         self.get_parameter("quadratic_coef").data.clamp_(*j_range)
 
+    def _validate_slice_width(self, width: int, name: str) -> int:
+        """Validate a bias-slice width against ``self.num_nodes``."""
+        if isinstance(width, bool) or not isinstance(width, Integral):
+            raise TypeError(
+                f"{name} must be an integer, got {type(width).__name__}"
+            )
+        resolved = int(width)
+        if resolved < 0 or resolved > self.num_nodes:
+            raise ValueError(
+                f"{name} must be between 0 and {self.num_nodes}, got {resolved}"
+            )
+        return resolved
+
     def hidden_bias(self, num_hidden: int) -> torch.Tensor:
         """Get the hidden bias.
 
         Args:
-            num_hidden (int): Number of hidden nodes.
+            num_hidden (int): Number of hidden nodes, in ``[0, num_nodes]``.
+
+        Returns:
+            torch.Tensor: Slice view of ``linear_bias`` for the last
+                ``num_hidden`` nodes.
+
+        Raises:
+            TypeError: If ``num_hidden`` is not an integer (or is a ``bool``).
+            ValueError: If ``num_hidden`` is outside ``[0, num_nodes]``.
         """
-        num_visible = self.num_nodes - num_hidden
+        resolved = self._validate_slice_width(num_hidden, "num_hidden")
+        num_visible = self.num_nodes - resolved
         return self.linear_bias[num_visible:]
 
-    def visible_bias(self, num_visible) -> torch.Tensor:
+    def visible_bias(self, num_visible: int) -> torch.Tensor:
         """Get the visible bias.
 
         Args:
-            num_visible (int): Number of visible nodes.
+            num_visible (int): Number of visible nodes, in ``[0, num_nodes]``.
+
+        Returns:
+            torch.Tensor: Slice view of ``linear_bias`` for the first
+                ``num_visible`` nodes.
+
+        Raises:
+            TypeError: If ``num_visible`` is not an integer (or is a ``bool``).
+            ValueError: If ``num_visible`` is outside ``[0, num_nodes]``.
         """
-        return self.linear_bias[:num_visible]
+        resolved = self._validate_slice_width(num_visible, "num_visible")
+        return self.linear_bias[:resolved]
 
     def forward(self, s_all: torch.Tensor) -> torch.Tensor:
         """Compute the Hamiltonian.
