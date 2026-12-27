@@ -6,6 +6,9 @@ This module implements a restricted Boltzmann machine with one Gaussian
 partition and one Bernoulli partition.
 """
 
+import math
+from numbers import Real
+
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -13,6 +16,31 @@ from torch import nn
 from torch.nn import init
 
 from .abstract_boltzmann_machine import AbstractBoltzmannMachine
+
+
+def _validate_init_scalar(
+    value: float,
+    name: str,
+    *,
+    allow_zero: bool = False,
+) -> float:
+    """Validate a finite positive (or non-negative) real initialization scalar."""
+    if isinstance(value, bool) or not isinstance(value, Real):
+        raise TypeError(
+            f"{name} must be a real number, got {type(value).__name__}"
+        )
+    try:
+        resolved = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"{name} must be finite, got {value}") from exc
+    if not math.isfinite(resolved):
+        raise ValueError(f"{name} must be finite, got {value}")
+    if allow_zero:
+        if resolved < 0.0:
+            raise ValueError(f"{name} must be non-negative, got {resolved}")
+    elif resolved <= 0.0:
+        raise ValueError(f"{name} must be positive, got {resolved}")
+    return resolved
 
 
 class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
@@ -123,26 +151,47 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         """Initialize model parameters with normal distribution.
 
         Args:
-            init_var (float, optional): Initial variance for Gaussian units.
-                Defaults to 1.
-            std (float, optional): Standard deviation for parameter initialization.
+            init_var (float, optional): Initial variance for Gaussian units;
+                must be finite and positive. Defaults to 1.
+            std (float, optional): Standard deviation for parameter
+                initialization; must be finite and non-negative.
                 Defaults to 0.01.
-            max_fold (float, optional): Maximum factor for clipping parameters.
-                Defaults to 16.
+            max_fold (float, optional): Maximum factor for clipping parameters;
+                must be finite and positive. Defaults to 16.
             init_quadratic (bool, optional): Whether to (re-)initialize the
                 quadratic coefficients. Defaults to True.
             init_linear (bool, optional): Whether to (re-)initialize the linear
                 bias. Defaults to True.
+
+        Raises:
+            TypeError: If ``init_var``, ``std``, or ``max_fold`` is not a real
+                number (or is a ``bool``), or if ``init_quadratic`` /
+                ``init_linear`` is not a ``bool``.
+            ValueError: If ``init_var <= 0``, ``std < 0``, ``max_fold <= 0``,
+                or any numeric parameter is non-finite.
         """
-        bound = max_fold * std
-        init.normal_(self.mu, 0, std)
+        resolved_var = _validate_init_scalar(init_var, "init_var")
+        resolved_std = _validate_init_scalar(std, "std", allow_zero=True)
+        resolved_fold = _validate_init_scalar(max_fold, "max_fold")
+        if not isinstance(init_quadratic, bool):
+            raise TypeError(
+                "init_quadratic must be a bool, "
+                f"got {type(init_quadratic).__name__}"
+            )
+        if not isinstance(init_linear, bool):
+            raise TypeError(
+                f"init_linear must be a bool, got {type(init_linear).__name__}"
+            )
+
+        bound = resolved_fold * resolved_std
+        init.normal_(self.mu, 0, resolved_std)
         self.get_parameter("mu").data.clip_(-bound, bound)
-        init.constant_(self.log_var, np.log(init_var))
+        init.constant_(self.log_var, float(np.log(resolved_var)))
         if init_quadratic:
-            init.normal_(self.quadratic_coef, 0, std)
+            init.normal_(self.quadratic_coef, 0, resolved_std)
             self.quadratic_coef.data.clip_(-bound, bound)
         if init_linear:
-            init.normal_(self.linear_bias, 0, std)
+            init.normal_(self.linear_bias, 0, resolved_std)
             self.linear_bias.data.clip_(-bound, bound)
 
     def forward(self, s_all: torch.Tensor) -> torch.Tensor:
