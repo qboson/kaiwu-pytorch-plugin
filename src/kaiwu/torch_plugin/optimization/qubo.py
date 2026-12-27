@@ -912,6 +912,10 @@ def solve_qubo(
                 **split_kwargs,
             )
         elif solver_name == "kaiwu_cim":
+            # A nonempty string such as "false" must never enable record removal.
+            cleanup_records = solver_kwargs.get("cleanup_records", True)
+            if not isinstance(cleanup_records, (bool, np.bool_)):
+                raise ValueError("cleanup_records must be a boolean")
             max_bits = solver_kwargs.get("max_bits", DEFAULT_CIM_MAX_BITS)
             spin_solutions = _solve_ising_kaiwu_cim(
                 ising_matrix,
@@ -932,7 +936,7 @@ def solve_qubo(
                     solver_kwargs.get("sample_number", DEFAULT_CIM_SAMPLE_NUMBER)
                 ),
                 save_dir=cast(str | Path | None, solver_kwargs.get("save_dir", None)),
-                cleanup_records=bool(solver_kwargs.get("cleanup_records", True)),
+                cleanup_records=bool(cleanup_records),
                 project_no=cast(str | None, solver_kwargs.get("project_no", None)),
                 task_mode=solver_kwargs.get("task_mode", DEFAULT_CIM_TASK_MODE),
                 interval=cast(int | None, solver_kwargs.get("interval", None)),
