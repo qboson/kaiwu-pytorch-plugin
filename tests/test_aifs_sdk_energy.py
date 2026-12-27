@@ -1,6 +1,7 @@
 """AIFS SDK submissions must minimize the original binary QUBO objective."""
 from itertools import product
 import inspect
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -251,3 +252,55 @@ def test_local_search_keeps_correct_existing_results_from_every_initial_state(
     for initial in states:
         result = qubo.solve_qubo(2 * coefficients, linear, initial, solver="local_search")
         assert polynomial([result], coefficients, linear)[0] == pytest.approx(expected.min())
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("gauge", [1, -1])
+@pytest.mark.parametrize("small", [1.0, -1.0, 0.0])
+def test_split_sa_ranks_small_differences_beside_a_shared_field(
+    monkeypatch, reverse, gauge, small
+):
+    """Both candidates omit the costly feature. Only the second bit matters."""
+    rows = np.array([[-1, 1, 1], [-1, -1, 1]])
+    rows[1] *= gauge
+    if reverse:
+        rows = rows[::-1]
+
+    class OfflineAnnealer:
+        def __init__(self, **kwargs):
+            pass
+
+        def solve(self, matrix):
+            return rows
+
+    monkeypatch.setattr(kw.classical, "SimulatedAnnealingOptimizer", OfflineAnnealer)
+    monkeypatch.setattr(
+        qubo.PrecisionSplitExplorer, "search",
+        lambda self, matrix: SimpleNamespace(split_matrix=np.zeros((3, 3))),
+    )
+    monkeypatch.setattr(
+        qubo.PrecisionSplitExplorer, "restore_solution", lambda self, row, vote: row
+    )
+    selected = qubo.solve_qubo(
+        np.zeros((2, 2)), np.array([2.0**56, small]), np.zeros(2), solver="split_sa"
+    )
+    expected = int(small < 0) if small else int(not reverse)
+    np.testing.assert_array_equal(selected, [0, expected])
+
+
+def test_restored_energy_comparison_matches_exact_pair_interactions():
+    """Use integer arithmetic to check all orderings, including gauge ties."""
+    matrix = np.array([
+        [0, 2**56, 1, -3],
+        [0, 0, -2, 4],
+        [0, 0, 0, 1],
+        [0, 0, 0, 0],
+    ], dtype=np.int64)
+    spins = np.array(list(product((-1, 1), repeat=4)))
+    energies = [int(row @ matrix @ row) for row in spins]
+    weights = matrix.astype(float)
+    for i, candidate in enumerate(spins):
+        for j, incumbent in enumerate(spins):
+            assert qubo._lower_restored_energy(weights, candidate, incumbent) == (
+                energies[i] < energies[j]
+            )
