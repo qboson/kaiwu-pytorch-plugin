@@ -57,6 +57,10 @@ class SmoothingDist:
         """
         raise NotImplementedError
 
+    def log_ratio(self, zeta: torch.Tensor) -> torch.Tensor:
+        """Return the log density at the reflected sample minus that at the sample."""
+        return self.log_pdf(1.0 - zeta) - self.log_pdf(zeta)
+
 
 class Exponential(SmoothingDist):
     """Exponential smoothing distribution class.
@@ -121,6 +125,10 @@ class Exponential(SmoothingDist):
             - self.beta * zeta
             - torch.log(1 - torch.exp(-self.beta))
         )
+
+    def log_ratio(self, zeta: torch.Tensor) -> torch.Tensor:
+        """Cancel the common log normalizer before evaluating the density ratio."""
+        return self.beta * (2.0 * zeta - 1.0)
 
 
 class DistUtil:
@@ -310,7 +318,4 @@ class MixtureGeneric(FactorialBernoulliUtil):
         Returns:
             torch.Tensor: log r(zeta|z=1) - log r(zeta|z=0).
         """
-        log_pdf_0 = self.smoothing_dist.log_pdf(zeta)
-        log_pdf_1 = self.smoothing_dist.log_pdf(1.0 - zeta)
-        log_ratio = log_pdf_1 - log_pdf_0
-        return log_ratio
+        return self.smoothing_dist.log_ratio(zeta)

@@ -50,6 +50,15 @@ The three components are:
 - **QBM prior**: models the latent distribution $p_\theta(\mathbf{z})$ using a quantum Boltzmann machine instead of a Gaussian.
 - **Decoder**: maps the latent sample $\mathbf{z}$ back to data space, reconstructing the input as a Bernoulli distribution.
 
+### Inspecting the smoothed posterior
+
+For exponential smoothing, `MixtureGeneric.log_ratio(zeta)` compares the log
+densities at $1-\zeta$ and $\zeta$. On the unit interval their difference is
+$\beta(2\zeta-1)$. Evaluating this expression directly cancels the common
+normalizer before rounding. For example, with $\beta=10^{-8}$ and
+$\zeta=0.25$, the log ratio is $-5\times10^{-9}$. This diagnostic is separate
+from the training objective below.
+
 ### Training objective and metric scope
 
 The implementation optimizes a reconstruction term, a weighted KL gradient surrogate, and weight decay. The surrogate is the batch-mean energy difference between the positive and negative phases minus the posterior entropy; the negative-phase energy is used to estimate the training gradient, and no `log Z` is computed. The returned value is therefore not a real KL divergence and cannot be read as a negative ELBO. For two binary latent variables with identical uniform prior and posterior, the true KL is 0 while the surrogate is `-2 * log(2)`, approximately -1.3863; a negative value does not indicate a numerical failure.
