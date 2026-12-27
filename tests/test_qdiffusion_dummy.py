@@ -139,6 +139,38 @@ class TestQDiffusionDummy(unittest.TestCase):
         self.assertGreaterEqual(scorer_model_energy.num_score_calls, 2)
         self.assertEqual(outputs["energy_objective"].shape, (2, 1))
 
+    def test_objective_snapshots_reused_phase_statistics(self):
+        class BufferedEnergy(DummyEnergyModel):
+            def __init__(self):
+                super().__init__(vocab_size=8, hidden_size=12)
+                self.register_buffer("calls", torch.zeros(()))
+                self.scale = nn.Parameter(torch.tensor(1.0))
+
+            def score_conditioned(self, noisy_tokens, candidate_tokens, attention_mask):
+                self.calls.add_(1)
+                return self.scale * super().score_conditioned(
+                    noisy_tokens, candidate_tokens, attention_mask
+                )
+
+            def get_last_stats(self):
+                return {"calls": self.calls, "scale": self.scale}
+
+        energy = BufferedEnergy()
+        self.model.energy_model = energy
+        first = self.model.objective({"targets": self.targets})
+        self.assertEqual(first["positive_calls"].item(), 1)
+        self.assertEqual(first["negative_calls"].item(), 2)
+        self.assertFalse(first["positive_scale"].requires_grad)
+        first["energy_objective"].mean().backward()
+        self.assertIsNotNone(energy.scale.grad)
+        second = self.model.objective({"targets": self.targets})
+        self.assertEqual(second["positive_calls"].item(), 3)
+        self.assertEqual(second["negative_calls"].item(), 4)
+        self.assertEqual(first["positive_calls"].item(), 1)
+        self.assertEqual(first["negative_calls"].item(), 2)
+        second["negative_calls"].zero_()
+        self.assertEqual(energy.calls.item(), 4)
+
     def test_objective_fields(self):
         outputs = self.model.objective({"targets": self.targets})
         self.assertEqual(outputs["logits"].shape, (2, 5, 8))
