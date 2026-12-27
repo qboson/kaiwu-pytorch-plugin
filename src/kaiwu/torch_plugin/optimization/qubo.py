@@ -818,6 +818,8 @@ def _binary_from_solver_solution(
     num_variables: int,
 ) -> np.ndarray:
     """Convert the first auxiliary-spin solver solution to a binary QUBO state."""
+    if np.iscomplexobj(spin_solutions):
+        raise RuntimeError("spin solution must contain only -1/1 values")
     spin_array = np.asarray(spin_solutions, dtype=float)
     if spin_array.ndim == 2:
         if spin_array.shape[0] == 0:
