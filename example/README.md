@@ -166,3 +166,22 @@ leidenalg
 scib_metrics
 scgraph
 ```
+
+---
+
+### Anomaly Detection: Bearing Vibration Fault Detection with GBRBM
+
+`example/gbrbm_vibration_fault/` demonstrates unsupervised rotating-machinery fault detection using `GaussianBernoulliRestrictedBoltzmannMachine` (GBRBM) on synthetic bearing vibration Welch log-power spectra (healthy bimodal load regimes vs. outer-race periodic impulse faults). The model trains strictly on healthy spectra via Contrastive Divergence (CD-k) with zero fault-label or scaler leakage, scores held-out test signals by exact analytical free energy (`marginal_energy`), benchmarks against a PCA reconstruction-error baseline, and exports `metrics.json` plus a 300 DPI diagnostic figure. An optional Kaiwu simulated annealing (SA) hook verifies Ising matrix conversion via `get_ising_matrix()` and `sample()`.
+
+Run the example via `example/gbrbm_vibration_fault/train_vibration_gbrbm.py` (supports `--quick`, `--epochs`, `--seed`, `--device auto|cpu|cuda`, and `--output-dir`) or interactively through `example/gbrbm_vibration_fault/gbrbm_vibration_fault.ipynb`.
+
+For details, see [example/gbrbm_vibration_fault/README.md](gbrbm_vibration_fault/README.md).
+
+**Dependencies**
+
+```
+numpy
+scipy
+scikit-learn
+matplotlib
+```

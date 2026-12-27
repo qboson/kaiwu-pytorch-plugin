@@ -126,6 +126,8 @@ scanpy
 leidenalg
 scib_metrics
 scgraph
+```
+
 ### 时间序列预测：基于QDEQ的ETTh1预测
 
 该示例在 ETTh1 数据集上训练一个参照 iTransformer 的小型预测模型，其编码器是一个 `QDEQ` 深度均衡层，不动点由 Kaiwu 模拟退火、CIM 或经典 Anderson 方法求解。主要内容包括：
@@ -150,4 +152,23 @@ pandas
 
 ```
 torchvision
+```
+
+---
+
+### 异常检测：基于 GBRBM 的旋转机械振动频谱故障检测
+
+`example/gbrbm_vibration_fault/` 演示了如何利用 `GaussianBernoulliRestrictedBoltzmannMachine`（GBRBM）在旋转机械轴承振动 Welch 对数功率谱上开展无监督故障检测。场景包含双负载模态的健康工况与外圈周期冲击故障（含早期微弱与中度两个严重度）。流程严格先划分 `train` / `val` / `test`，仅使用健康训练集拟合标准化器与模型（CD-k 对比散度，无硬件 license 也可离线运行），测试阶段以解析自由能（`marginal_energy`）作为异常得分并与 PCA 重构误差基线公平对比，输出 `metrics.json` 与 300 DPI 多联诊断图，并保留可选的 Kaiwu 模拟退火（SA）Ising 采样校验钩子。
+
+可通过 `example/gbrbm_vibration_fault/train_vibration_gbrbm.py`（支持 `--quick`、`--epochs`、`--seed`、`--device auto|cpu|cuda` 和 `--output-dir`）或教学 Notebook `example/gbrbm_vibration_fault/gbrbm_vibration_fault.ipynb` 运行。
+
+详细说明请参见 [example/gbrbm_vibration_fault/README_ZH.md](gbrbm_vibration_fault/README_ZH.md)。
+
+**依赖项**
+
+```
+numpy
+scipy
+scikit-learn
+matplotlib
 ```
