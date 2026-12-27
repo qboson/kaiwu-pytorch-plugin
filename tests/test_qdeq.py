@@ -191,6 +191,32 @@ class TestHooksAndRegulariser(unittest.TestCase):
 class TestCustomForwardSolver(unittest.TestCase):
     """Subclasses can replace the forward solver and keep the implicit backward pass."""
 
+    def test_retained_graph_keeps_its_backward_settings(self):
+        """Tuning the next solve should not change a pending gradient."""
+        class IteratedForward(QDEQ):
+            def solve_fixed_point(self, func, z0):
+                for _ in range(60):
+                    z0 = func(z0)
+                return z0, {"nstep": 60}
+
+        config = solve_config()
+        layer = LinearLayer()
+        deq = IteratedForward(layer, None, config)
+        x = torch.ones(1, 6, dtype=torch.float64, requires_grad=True)
+        loss = deq(x).sum()
+        (first,) = torch.autograd.grad(loss, x, retain_graph=True)
+        expected = torch.linalg.solve(
+            torch.eye(6, dtype=x.dtype) - layer.weight.detach().T, torch.ones_like(x.T)
+        ).T
+        torch.testing.assert_close(first, expected, rtol=1e-5, atol=1e-5)
+
+        config.b_thres = 3
+        next_loss = deq(x).sum()
+        (repeated,) = torch.autograd.grad(loss, x)
+        torch.testing.assert_close(repeated, first)
+        torch.autograd.grad(next_loss, x)
+        self.assertEqual(deq.get_last_stats()["backward_nstep"], 1)
+
     def test_override_solve_fixed_point(self):
         """A plain-iteration subclass needs no sampler and gets the implicit gradient."""
 
