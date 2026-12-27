@@ -147,6 +147,61 @@ def test_learnable_replacement_masks_and_trains_excluded_values() -> None:
     assert selector.replacement.requires_grad
 
 
+def test_mask_derivatives_allow_a_parameter_gradient_penalty() -> None:
+    """Differentiate the requested loss without freezing weights or accumulating gradients."""
+    model = nn.Linear(2, 1)
+    with torch.no_grad():
+        model.weight.copy_(torch.tensor([[2.0, 1.0]]))
+        model.bias.zero_()
+    model.bias.requires_grad_(False)
+    model.weight.grad = torch.tensor([[3.0, -1.0]])
+    selector = FeatureSelectionWrapper(model, feature_dim=2)
+    batch = [(torch.tensor([[1.0, 2.0]]), torch.ones(1, 1))]
+
+    def loss_fn(prediction, target):
+        loss = 0.5 * (prediction - target).square().sum()
+        (grad,) = torch.autograd.grad(loss, model.weight, create_graph=True)
+        return loss + 0.5 * grad.square().sum()
+
+    gradient, hessian = selector.compute_mask_derivatives(batch, loss_fn)
+
+    # At mask (1, 1), differentiate (2a + 2b - 1)^2 * (1 + a^2 + 4b^2) / 2.
+    np.testing.assert_array_equal(gradient, [45, 72])
+    np.testing.assert_array_equal(hessian, [[57, 84], [84, 156]])
+    assert model.weight.requires_grad and not model.bias.requires_grad
+    assert torch.equal(model.weight.grad, torch.tensor([[3.0, -1.0]]))
+    assert model.bias.grad is None
+
+
+def test_mask_derivatives_with_functional_weights() -> None:
+    """A differentiable trial weight should not change the original trainable parameters."""
+
+    class Probe(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.selector = FeatureSelectionWrapper(
+                nn.Linear(2, 1, bias=False), feature_dim=2, learnable_replacement=True
+            )
+
+        def forward(self, inputs, targets):
+            return self.selector.compute_mask_derivatives([(inputs, targets)], nn.MSELoss())
+
+    probe = Probe()
+    weight = probe.selector.model.weight
+    with torch.no_grad():
+        weight.fill_(1.0)
+    trial = {"selector.model.weight": 2 * weight}
+    inputs = torch.tensor([[1.0, 2.0]])
+    gradient, hessian = torch.func.functional_call(probe, trial, (inputs, torch.ones(1, 1)))
+
+    # Squared error (2a + 4b - 1)^2 for the trial weights.
+    np.testing.assert_array_equal(gradient, [20, 40])
+    np.testing.assert_array_equal(hessian, [[8, 16], [16, 32]])
+    assert probe.selector.model.weight is weight
+    assert probe.selector.training and probe.selector.replacement.requires_grad
+    assert all(p.grad is None for p in probe.parameters())
+
+
 def test_chunked_hessian_and_first_order_mode() -> None:
     """测试分块 Hessian、对角模式与一阶模式的结果一致性。"""
     model = nn.Sequential(nn.Linear(5, 4), nn.Tanh(), nn.Linear(4, 1))

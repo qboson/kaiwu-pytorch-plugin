@@ -30,6 +30,14 @@ variable splitting, so splitting penalties retain their intended sign.
 Precision settings still control quantization; the conversion does not make a
 heuristic solver exact.
 
+## AIFS mask derivatives
+
+`FeatureSelectionWrapper.compute_mask_derivatives` evaluates the model in
+evaluation mode and requests derivatives only for the continuous mask.
+It leaves parameter `requires_grad` flags and existing `.grad` buffers intact.
+This lets a scalar loss use `torch.autograd.grad(..., create_graph=True)`
+to include a differentiable penalty on the model's weight gradients.
+
 ## AIFS CIM Checkpoint Records
 
 `FeatureSelectionWrapper` accepts CIM checkpoint options through
