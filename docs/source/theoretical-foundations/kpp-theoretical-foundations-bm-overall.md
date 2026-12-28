@@ -21,7 +21,7 @@ Crucially, the classic Boltzmann machine is **fully connected**: every unit is s
 
 $$w_{ij} = w_{ji}, \quad \text{for all } i, j$$
 
-is essential because it guarantees the existence of a well-defined energy function and ensures that the stochastic dynamics converge to an equilibrium distribution. Self-connections are prohibited (\( w_{ii} = 0 \)), as they would merely add a constant offset to the energy without affecting the conditional distributions that drive sampling.
+is essential because it guarantees the existence of a well-defined energy function and ensures that the stochastic dynamics converge to an equilibrium distribution. Self-connections are set to zero ($w_{ii} = 0$). For these binary units, $x_i^2 = x_i$, so a diagonal energy term can be absorbed into the corresponding bias.
 
 Each unit also has a **bias** $b_i$, which can be interpreted as a connection from an always-active unit or as an external field acting on that unit.
 
@@ -58,9 +58,11 @@ Consequently, if the network is allowed to run for a sufficiently long time (i.e
 Consequently, repeated application drives the network toward equilibrium, where configurations are sampled according to $P(\mathbf{v}, \mathbf{h})$.
 
 ## Learning Objective: Maximum Likelihood with Hidden Variables
-The goal of learning is to adjust the weights and biases so that the marginal distribution over visible units, $P(\mathbf{v})$, approximates the empirical distribution of the training data. As derived in Section [3.1 Defining the Objective: Low Energy for Real Data](kpp-theoretical-foundations-ebms-def.md) (Eq. {eq}`eq-nll-gradient-tf`), the gradient of the negative log-likelihood for a single training example $\mathbf{v}$ with respect to a weight $w_{ij}$ is:
+The goal of learning is to adjust the weights and biases so that the marginal distribution over visible units, $P(\mathbf{v})$, approximates the empirical distribution of the training data. As derived in Section [3.1 Defining the Objective: Low Energy for Real Data](kpp-theoretical-foundations-ebms-def.md) (Eq. {eq}`eq-nll-gradient-tf`), the gradient of the log-likelihood for a single training example $\mathbf{v}$ with respect to a weight $w_{ij}$ is:
 
-$$\frac{\partial \left( -\log P(\mathbf{v}) \right)}{\partial w_{ij}} = \mathbb{E}_{\mathbf{h} \mid \mathbf{v}} \left[ x_i x_j \right] - \mathbb{E}_{P(\mathbf{v}, \mathbf{h})} \left[ x_i x_j \right]$$
+$$\frac{\partial \log P(\mathbf{v})}{\partial w_{ij}} = \mathbb{E}_{\mathbf{h} \mid \mathbf{v}} \left[ x_i x_j \right] - \mathbb{E}_{P(\mathbf{v}, \mathbf{h})} \left[ x_i x_j \right]$$
+
+For the negative log-likelihood $\mathcal{L}(\mathbf{v}) = -\log P(\mathbf{v})$ minimized by a PyTorch optimizer, the gradient has the opposite sign: $\partial \mathcal{L}/\partial w_{ij} = \mathbb{E}_{P(\mathbf{v}, \mathbf{h})}[x_i x_j] - \mathbb{E}_{\mathbf{h} \mid \mathbf{v}}[x_i x_j]$. The [CPU exact-likelihood example](https://github.com/qboson/kaiwu-pytorch-plugin/blob/main/example/run_exact_likelihood.py) enumerates all four states of a two-node BM at zero weights and biases: observing $(1, 1)$ gives an NLL edge-weight gradient of $0.25 - 1 = -0.75$, and subtracting that gradient raises the observed state's probability.
 
 Here, $ x_i$ and $x_j$ denote the states of the two connected units. The first term is the expected product of their activities when the visible units are **clamped** to the training example $\mathbf{v}$ and the hidden units are allowed to fluctuate according to their conditional distribution. This is the **positive phase** or **wake phase** statistic.
 

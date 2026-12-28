@@ -15,17 +15,20 @@ The interfaces most used in training are:
 
 - `get_hidden(s_visible, ...)`: builds the positive-phase state containing both visible and hidden states for an RBM.
 - `sample(sampler)`: constructs the Ising matrix from the current model parameters, calls `sampler.solve()`, and returns the negative-phase state tensor.
-- `objective(s_positive, s_negative)`: computes a surrogate objective whose gradient is equivalent to the negative log-likelihood gradient.
+- `objective(s_positive, s_negative)`: computes a surrogate objective whose gradient estimates the negative log-likelihood gradient when `s_positive` follows the data-conditioned distribution (observed units clamped, hidden units conditional) and `s_negative` follows the model distribution, with both states held fixed during differentiation.
 
 Note that `sample()` does **not** take a data state as input, nor does it return separate visible and hidden tensors; `objective()` takes exactly the two phase tensors.
 
 ## Creating a CIM Sampler
 
-Real hardware quantum sampling requires configured Kaiwu SDK credentials and real-machine access. `PrecisionReducer` adapts the Ising parameters to hardware precision constraints:
+Real hardware quantum sampling requires configured Kaiwu SDK credentials and real-machine access. A CIM task writes intermediate records, so the SDK also requires a save directory, `kaiwu.common.CheckpointManager.save_dir`, to be set before the sampler is constructed. `PrecisionReducer` adapts the Ising parameters to hardware precision constraints:
 
 ```python
-from kaiwu.cim import CIMOptimizer, PrecisionReducer
+import kaiwu as kw
+from kaiwu.cim import CIMOptimizer
+from kaiwu.torch_plugin._kaiwu_compat import PrecisionReducer
 
+kw.common.CheckpointManager.save_dir = './tmp'
 quantum_sampler = CIMOptimizer(task_name="rbm_mnist", wait=True)
 sampler = PrecisionReducer(
     quantum_sampler,
@@ -40,9 +43,7 @@ sampler = PrecisionReducer(
 
 The loop mirrors the [Quick Start](../quickstart.md) example: positive phase from data, negative phase from `sample(sampler)`. Swap in `SimulatedAnnealingOptimizer()` to run the same loop locally.
 
-Local execution still requires a configured Kaiwu SDK license. Complete the
-[SDK configuration and license setup](../installation.md#kaiwu-sdk-configuration--license)
-before calling `sample()`; SA does not require CIM hardware access or QPU quota.
+Before running the snippet below, initialize the Kaiwu SDK license using the [installation guide](../installation.md). Local SA requires an SDK license, but does not require access to a real quantum device or a QPU quota.
 
 ```python
 import torch
@@ -82,7 +83,7 @@ The table below consolidates the SA-vs-CIM comparison introduced in the [previou
 | Consideration            | `SimulatedAnnealingOptimizer`                                       | `CIMOptimizer`                                        |
 | ------------------------ | ------------------------------------------------------------------- | ----------------------------------------------------- |
 | Run location             | Local CPU                                                           | Kaiwu real-machine service (cloud processor)          |
-| Prerequisite             | Configured SDK license; no CIM hardware access or QPU quota                                                                | SDK credentials, access rights, quota                 |
+| Prerequisite             | Configured SDK license; no real-device access or QPU quota           | SDK credentials, access rights, quota                 |
 | Escape from local minima | Thermal activation (barrier crossing $\propto \exp(-\Delta E / T)$) | Quantum tunneling                                     |
 | Suitable phase           | Debugging, baselines, small experiments                             | Comparative experiments with real-machine access      |
 | End-to-end latency       | Determined by local problem size and settings                       | High — job submission, queuing, and physical evolution |

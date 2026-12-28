@@ -32,8 +32,8 @@ Simulated annealing is a classical metaheuristic inspired by the annealing proce
 P_{\mathrm{accept}} = \min\left(1, \exp\left(-\frac{\Delta E}{T}\right)\right).
 ```
 
-3. **Cooling**: reduce the temperature by a schedule, e.g., geometric cooling $T_{k+1} = \alpha T_k$ with $0 < \alpha < 1$.
-4. **Termination**: stop when the temperature is low; the final configuration approximates a low-energy state.
+3. **Cooling**: reduce the temperature by a schedule, e.g., geometric cooling $T_{k+1} = \alpha T_k$ with $0 < \alpha < 1$. This practical schedule does not by itself carry a global-optimality guarantee. Under the conditions in [Hajek (1988)](https://doi.org/10.1287/moor.13.2.311), a logarithmic schedule $T_k = c/\log(1+k)$ converges in probability to the set of global minima when $c$ is at least the escape depth of the deepest nonglobal local minimum.
+4. **Termination**: stop when the temperature is low; the final configuration approximates a low-energy state, not necessarily the global minimum.
 
 ## From Optimization to Sampling
 
@@ -53,15 +53,9 @@ which is precisely the Boltzmann distribution needed for training (Eq. {eq}`eq-b
 
 ## Using SA in KPP
 
-The [Quick Start](../quickstart.md) example already trains an RBM with `SimulatedAnnealingOptimizer`.
-Before running the snippet, complete the [SDK license setup](../installation.md#kaiwu-sdk-configuration--license).
-The local SA optimizer also requires an SDK license; local execution does not
-imply license-free execution. The [Kaiwu SDK 1.3.1 installation instructions](https://kaiwu-sdk-docs.qboson.com/zh/v1.3.1/source/getting_started/sdk_installation_instructions.html)
-describe license initialization for both `CIMOptimizer` and `SimulatedAnnealingOptimizer`.
-Without a configured license, the SDK can prompt for credentials, which is unsuitable
-for an unattended script. Follow the installation guide to initialize it explicitly.
+The [Quick Start](../quickstart.md) example already trains an RBM with `SimulatedAnnealingOptimizer`. `sample()` constructs the Ising matrix and calls the optimizer; you only pass the sampler to the model:
 
-`sample()` constructs the Ising matrix and calls the optimizer; you only pass the sampler to the model:
+Before running the snippet below, initialize the Kaiwu SDK license using the [installation guide](../installation.md). Local SA requires an SDK license, but does not require access to a real quantum device or a QPU quota.
 
 ```python
 import torch
@@ -77,7 +71,7 @@ Here, `samples` is the state tensor returned by the model; KPP calls `sampler.so
 
 ## Relationship to Quantum Sampling
 
-SA is a suitable starting point for local development, debugging, and baseline experiments. Real quantum hardware, i.e., the CIM, requires credentials, task queueing, and quota; whether it provides a benefit must be evaluated on the specific model, sample-quality metrics, and end-to-end latency. See the side-by-side comparison in [Integrating Quantum Samplers into PyTorch](quantum_sampling_pytorch.md) in the next chapter.
+SA is a suitable starting point for local development, debugging, and baseline experiments. Quantum annealers and Coherent Ising Machines (CIMs) are distinct hardware realizations with different physical mechanisms and access requirements: credentials, task queueing, and quota. Whether either provides a benefit must be evaluated on the specific model, sample-quality metrics, and end-to-end latency. See the side-by-side comparison in [Integrating Quantum Samplers into PyTorch](quantum_sampling_pytorch.md) in the next chapter.
 
 ## Summary
 

@@ -9,37 +9,25 @@
 
 [example/qdiffusion 使用的数据](https://www.uniprot.org/proteomes/UP000005640)
 
-仓库不附带 FASTA 数据。运行示例前，请从上面的 UniProt 页面下载蛋白质序列的
-FASTA 文件，并在仓库根目录创建本地数据目录：
-
-```bash
-mkdir -p example/qdiffusion/data
-```
-
 下载数据后，请将 FASTA 文件放到：
 
 ```text
 example/qdiffusion/data/UP000005640_9606.fasta
 ```
 
-如果下载的是压缩文件，请先解压；读取器接收的是纯文本 FASTA 文件。
-如果你使用自己的数据，也可以放在其他位置，但需要在对应脚本或工作流配置中将
-`fasta_path` 或 `reference_fasta` 改成你的实际路径。下面命令中的相对路径均以仓库根目录为起点。
+如果你使用自己的数据，也可以放在其他位置，但需要在对应脚本中将
+`fasta_path` 或 `reference_fasta` 改成你的实际路径。
 
 ## 快速开始
 
-先完成上面的 FASTA 数据准备，再运行：
+请在仓库根目录运行以下命令。如果已安装与示例兼容的 KPP，可以跳过第一条命令。
 
 ```bash
-pip install -r example/qdiffusion/requirements.txt
+python -m pip install .
+python -m pip install -r example/qdiffusion/requirements.txt
 python example/qdiffusion/simple/simple_train_example.py
 python example/qdiffusion/simple/simple_generate_example.py
 ```
-
-以上命令适用于两种常见使用方式：
-
-- 开发态源码运行：直接在仓库根目录执行
-- 安装态运行：先执行 `pip install -e .`，再运行相同命令
 
 ## 目录结构与整体关系
 
@@ -132,10 +120,8 @@ factory helper 间接接入。
 
 ## 共享资源
 
-- `data/UP000005640_9606.fasta`：用户在本地准备的 FASTA 数据，不随仓库分发
-- `graph/*`：原始案例笔记中的可选本地图示，运行脚本不需要这些文件
-
-`data` 和 `example/qdiffusion/graph/` 均被 Git 忽略，新克隆的仓库不包含这些资源。
+- `data/UP000005640_9606.fasta`：示例使用的 FASTA 数据
+- `graph/*`：从原始案例笔记中整理出的图示资源
 
 ## 说明
 
