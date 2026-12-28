@@ -23,4 +23,5 @@ Start the Jupyter Notebook server:
 docker compose up
 ```
 
-After running this command, the Jupyter Notebook server should be accessible at `http://localhost:8888`.
+Open `http://127.0.0.1:8888` in your browser on the Docker host.
+The Compose configuration publishes the notebook port on the host loopback address.
