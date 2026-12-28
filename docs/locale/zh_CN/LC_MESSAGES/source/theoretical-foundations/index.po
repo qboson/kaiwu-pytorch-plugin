@@ -160,7 +160,7 @@ msgid ""
 "connection to modern pre-training."
 msgstr ""
 "[超越单层：堆叠实现深度学习](kpp-theoretical-foundations-bm-"
-"deep.md)：构建深度信念网络（DBNs）及其与现代预训练的联系。"
+"deep.md)：构建深度置信网络（DBNs）及其与现代预训练的联系。"
 
 #: ../../source/theoretical-foundations/index.md:93
 msgid "Recap: From Statistical Physics to Sampling Bottlenecks"
@@ -214,6 +214,3 @@ msgstr ""
 #: ../../source/theoretical-foundations/index.md:113
 msgid "References and Further Reading"
 msgstr "参考文献与延伸阅读"
-
-#~ msgid "理论基础"
-#~ msgstr "理论基础"

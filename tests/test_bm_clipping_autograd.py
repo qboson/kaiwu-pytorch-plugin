@@ -6,8 +6,9 @@ import torch
 from kaiwu.torch_plugin import BoltzmannMachine, RestrictedBoltzmannMachine
 
 
-@pytest.fixture(params=[BoltzmannMachine, RestrictedBoltzmannMachine])
-def model(request):
+@pytest.fixture(name="model", params=[BoltzmannMachine, RestrictedBoltzmannMachine])
+def clipping_model(request):
+    """Use the same two-node energy model in the BM and RBM cases."""
     if request.param is BoltzmannMachine:
         return BoltzmannMachine(
             2, quadratic_coef=torch.tensor([[0., 2.], [0., 0.]]),
@@ -20,6 +21,7 @@ def model(request):
 
 
 def test_clipping_between_forward_and_backward_is_detected(model):
+    """Backward must reject saved weights modified since forward."""
     states = torch.tensor([[0.2, 0.7]], requires_grad=True)
     loss = model(states).sum()
     model.clip_parameters(h_range=(-0.5, 0.5), j_range=(-0.25, 0.25))
@@ -30,6 +32,7 @@ def test_clipping_between_forward_and_backward_is_detected(model):
 
 
 def test_clipping_preserves_parameters_gradients_and_optimizer_references(model):
+    """Normal optimizer/clip/forward order retains parameters and gradients."""
     parameters = list(model.parameters())
     optimizer = torch.optim.SGD(parameters, lr=0.1)
     loss = model(torch.tensor([[0.2, 0.7]])).sum()
