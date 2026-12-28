@@ -152,6 +152,14 @@ The wrapper exposes both training and decoding APIs:
 | `resample_top_p` | 0.95 | Top-p cutoff used during resampling. |
 | `decoding_strategy` | "reparam-uncond-deterministic-linear" | Skeptical-remasking strategy string. |
 
+For positive proposal temperature `T` and Gumbel noise scale `s`, the
+proposal sampler uses the maximum of `logits / T + s * Gumbel`, with marginal
+token probabilities `softmax(logits / (T * s))`. A zero temperature selects
+untempered Gumbel-max sampling. A zero noise scale with positive temperature
+selects ordinary categorical sampling with probabilities `softmax(logits / T)`.
+In Gumbel-max modes the perturbed log-softmax score at the selected token provides
+the proposal confidence used by skeptical remasking.
+
 The Quick Start passes `num_candidates=4`, overriding the default of 1. The remaining defaults are kept.
 
 ### 3. The EnergyModel Interface
