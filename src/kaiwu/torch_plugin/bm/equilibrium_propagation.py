@@ -219,6 +219,16 @@ class EquilibriumPropagation(nn.Module):
             layer.out_features for layer in self.layers
         )
 
+    @staticmethod
+    def _layer_device_dtype(
+        layer: nn.Module,
+    ) -> tuple[torch.device, torch.dtype] | None:
+        """Return the device and dtype of ``layer``'s parameters, if any."""
+        parameter = next(layer.parameters(), None)
+        if parameter is None:
+            return None
+        return parameter.device, parameter.dtype
+
     def energy(
         self, inputs: torch.Tensor, states: Sequence[torch.Tensor]
     ) -> torch.Tensor:
@@ -232,15 +242,43 @@ class EquilibriumPropagation(nn.Module):
         Returns:
             Energies of shape ``(B,)``.
         """
-        total = inputs.new_zeros(inputs.shape[0])
-        previous = inputs
-        for layer, state in zip(self.layers, states):
-            total = total - (state * (layer.drive(previous) + layer.bias_vector())).sum(
-                -1
+        first_spec = self._layer_device_dtype(self.layers[0])
+        if first_spec is not None:
+            total = torch.zeros(
+                inputs.shape[0], device=first_spec[0], dtype=first_spec[1]
             )
-            previous = state
+        else:
+            fallback_dtype = (
+                inputs.dtype
+                if inputs.is_floating_point()
+                else torch.get_default_dtype()
+            )
+            total = torch.zeros(
+                inputs.shape[0], device=inputs.device, dtype=fallback_dtype
+            )
+        previous = inputs
+        last_state: torch.Tensor | None = None
+        for layer, state in zip(self.layers, states):
+            spec = self._layer_device_dtype(layer)
+            if spec is not None:
+                layer_device, layer_dtype = spec
+                layer_prev = previous.to(device=layer_device, dtype=layer_dtype)
+                layer_state = state.to(device=layer_device, dtype=layer_dtype)
+            else:
+                layer_prev, layer_state = previous, state
+            term = (
+                layer_state * (layer.drive(layer_prev) + layer.bias_vector())
+            ).sum(-1)
+            total = total.to(device=term.device) - term
+            previous = layer_state
+            last_state = layer_state
         if self.output_penalty > 0.0:
-            residual = states[-1].sum(dim=-1) + (self.layer_sizes[-1] - 2)
+            output_state = (
+                last_state
+                if last_state is not None
+                else states[-1].to(device=total.device, dtype=total.dtype)
+            )
+            residual = output_state.sum(dim=-1) + (self.layer_sizes[-1] - 2)
             total = total + self.output_penalty * residual.square()
         return total
 
