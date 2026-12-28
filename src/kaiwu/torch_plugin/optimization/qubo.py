@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import math
 import shutil
 import tempfile
 from dataclasses import dataclass
@@ -640,6 +641,27 @@ def _solve_ising_sa(
     return np.asarray(result, dtype=int)
 
 
+def _lower_restored_energy(
+    matrix: np.ndarray, candidate: np.ndarray, incumbent: np.ndarray
+) -> bool:
+    """Compare spin energies without rounding away small differences."""
+    # Only couplings with exactly one flipped endpoint change sign.
+    # Their candidate contributions sum to half the energy difference.
+    changed = candidate != incumbent
+    if not changed.any() or changed.all():
+        return False
+    flipped = np.flatnonzero(changed)
+    fixed = np.flatnonzero(~changed)
+    # Stream rows so the comparison needs no second dense matrix.
+    terms = (
+        value
+        for rows, columns in ((flipped, fixed), (fixed, flipped))
+        for i in rows
+        for value in matrix[i, columns] * candidate[i] * candidate[columns]
+    )
+    return math.fsum(terms) < 0
+
+
 def _solve_ising_split_sa(
     ising_matrix: np.ndarray,
     target_precision: int = DEFAULT_CIM_TARGET_PRECISION,
@@ -700,7 +722,10 @@ def _solve_ising_split_sa(
         np.asarray(explorer.restore_solution(row, vote=vote), dtype=int)
         for row in solutions
     ]
-    best = min(restored, key=lambda spins: float(spins @ ising_matrix @ spins))
+    best = restored[0]
+    for candidate in restored[1:]:
+        if _lower_restored_energy(ising_matrix, candidate, best):
+            best = candidate
     return best.reshape(1, -1)
 
 
