@@ -32,6 +32,16 @@ def restore_candidate_context(
 
 # Skeptical-remasking helpers.
 
+def _sample_gumbel_noise(reference: torch.Tensor) -> torch.Tensor:
+    """Samples finite Gumbel noise while preserving ``reference``'s dtype."""
+    uniform = torch.rand(
+        reference.shape, device=reference.device, dtype=torch.float32
+    )
+    limits = torch.finfo(uniform.dtype)
+    uniform = uniform.clamp(min=limits.eps, max=1.0 - limits.eps)
+    return -torch.log(-torch.log(uniform)).to(dtype=reference.dtype)
+
+
 def topk_masking(
     scores: torch.Tensor,
     cutoff_len: torch.Tensor,
@@ -52,7 +62,7 @@ def topk_masking(
         cutoff.
     """
     if stochastic:
-        gumbel_noise = -torch.log(-torch.log(torch.rand_like(scores) + 1e-8) + 1e-8)
+        gumbel_noise = _sample_gumbel_noise(scores)
         ranked_scores = scores + temp * gumbel_noise
     else:
         ranked_scores = scores
@@ -105,7 +115,7 @@ def stochastic_sample_from_categorical(
         tuple[torch.Tensor, torch.Tensor]: A tuple ``(tokens, scores)``
         sampled from the perturbed categorical distribution.
     """
-    gumbel_noise = -torch.log(-torch.log(torch.rand_like(logits) + 1e-8) + 1e-8)
+    gumbel_noise = _sample_gumbel_noise(logits)
     noisy_logits = logits + noise_scale * gumbel_noise
     return sample_from_categorical(noisy_logits, temperature)
 
@@ -131,9 +141,7 @@ def stochastic_sample_from_categorical_n(
         whose leading dimension indexes the sampled candidate set.
     """
     expanded_logits = logits.unsqueeze(0).expand(n, *logits.shape)
-    gumbel_noise = -torch.log(
-        -torch.log(torch.rand_like(expanded_logits) + 1e-8) + 1e-8
-    )
+    gumbel_noise = _sample_gumbel_noise(expanded_logits)
     noisy_logits = expanded_logits + noise_scale * gumbel_noise
     return sample_from_categorical(noisy_logits, temperature)
 
