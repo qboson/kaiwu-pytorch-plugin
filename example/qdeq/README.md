@@ -109,6 +109,20 @@ The two solvers give the same forecasts to within 0.01% in MSE, so the fixed
 points found through CIM match the classical solver. The iTransformer example
 used here will be added in a follow-up.
 
+## Forecast a supplied history
+
+Checkpoints from the simple training script store the column order and
+standardization fitted on training data. Pass `--history-csv` to forecast from
+the most recent hourly observations in a separate CSV. The saved embedding
+and projection weights determine the required history and forecast lengths
+(both 96 for the default model). The CSV can contain
+an optional `date` column and must use the same feature names as the training
+data. The script prints a JSON forecast in the original feature units.
+
+```sh
+python example/qdeq/simple/simple_raw_forecast.py --sampler anderson --history-csv latest-hours.csv
+```
+
 ## Use with quantized models
 
 `QDEQ` provides two hooks that a subclass can override to switch the state of
