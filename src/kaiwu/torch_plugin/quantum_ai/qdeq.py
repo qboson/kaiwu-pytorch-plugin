@@ -399,8 +399,11 @@ class QDEQ(nn.Module):
         with self.reattach_context():
             if not torch.is_grad_enabled() or torch.is_inference_mode_enabled():
                 return self.layer(z_star, x)
-            z_star = z_star.detach().requires_grad_()
-            new_z = self.layer(z_star, x)
+            reattach_x = x.clone() if x.is_inference() else x
+            z_star = (
+                z_star.clone() if z_star.is_inference() else z_star.detach()
+            ).requires_grad_()
+            new_z = self.layer(z_star, reattach_x)
         if self.training and cfg.jac_loss_vecs > 0:
             self.last_jac_loss = self.jacobian_loss(new_z, z_star, cfg.jac_loss_vecs)
         # 3. Replace the one-step gradient with the implicit-function gradient.
