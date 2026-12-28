@@ -92,6 +92,10 @@ Classification quality is measured by test accuracy and the per-class
 `classification_report` of logistic regression on RBM hidden features versus
 logistic regression on raw pixels.
 
+A fitted runner can decode the latent probabilities from `runner.transform(X)`
+with `runner.inverse_transform(features)`. Each output row contains the
+conditional mean of the visible pixels in the scaled training coordinates.
+
 ## Key Parameters
 
 `RBMRunner` (defaults):

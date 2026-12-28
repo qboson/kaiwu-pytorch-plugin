@@ -257,6 +257,19 @@ class RBMRunner(TransformerMixin, BaseEstimator):
             features = hidden_output[:, self.rbm.num_visible :]
         return features.cpu().numpy()
 
+    def inverse_transform(self, X):
+        """Decode hidden features into visible-unit probabilities."""
+        if self.rbm is None:
+            raise ValueError("RBM model not trained yet. Call fit first.")
+        weight = self.rbm.quadratic_coef
+        if isinstance(X, np.ndarray) and any(stride < 0 for stride in X.strides):
+            X = X.copy()
+        hidden = torch.as_tensor(X, dtype=weight.dtype, device=weight.device)
+        if hidden.ndim != 2 or hidden.shape[1] != self.rbm.num_hidden:
+            raise ValueError(f"Expected a matrix with {self.rbm.num_hidden} hidden features")
+        visible = self.rbm.get_visible(hidden, bernoulli=False)
+        return visible[:, :self.rbm.num_visible].cpu().numpy()
+
     # 绘制原始和重构图像
     def plot_images(
         self,
