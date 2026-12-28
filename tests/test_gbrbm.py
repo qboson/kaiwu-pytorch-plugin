@@ -179,10 +179,36 @@ class TestGaussianBernoulliRestrictedBoltzmannMachine(unittest.TestCase):
             s_gaussian=torch.zeros(2, 2, dtype=torch.float64),
         )
 
-        self.assertEqual(random_sample.shape, (4, 4))
-        self.assertEqual(data_sample.shape, (4, 4))
+        # n_step=3 with n_burnin=2 discards the first two steps, leaving
+        # one retained batch of 2 samples.
+        self.assertEqual(random_sample.shape, (2, 4))
+        self.assertEqual(data_sample.shape, (2, 4))
         self.assertFalse(hasattr(self.bm, "conditional_gibbs_sample"))
         self.assertFalse(hasattr(self.bm, "cd_gibbs_sample"))
+
+    def test_gibbs_sampling_discards_exactly_n_burnin_steps(self):
+        """Retained batches should be n_step - n_burnin for every burn-in."""
+        for n_burnin, expected_rows in [(0, 6), (1, 4), (2, 2), (3, 0)]:
+            with self.subTest(n_burnin=n_burnin):
+                torch.manual_seed(0)
+                samples = self.bm.gibbs_sample(
+                    n_step=3,
+                    n_burnin=n_burnin,
+                    n_sample=2,
+                )
+                self.assertEqual(samples.shape, (expected_rows, 4))
+
+    def test_gibbs_sampling_rejects_invalid_step_counts(self):
+        """Invalid step/burn-in counts should raise instead of crashing in cat."""
+        for kwargs in [
+            {"n_step": 0},
+            {"n_step": -1},
+            {"n_step": 3, "n_burnin": -1},
+            {"n_step": 3, "n_burnin": 4},
+        ]:
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaises(ValueError):
+                    self.bm.gibbs_sample(n_sample=2, **kwargs)
 
     def test_constructor_supports_bernoulli_visible_layout(self):
         """Non-Gaussian visible mode should still build Gaussian-first internals."""
