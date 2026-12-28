@@ -55,6 +55,20 @@ For **CD-1** (the most common variant), the negative phase consists of a single 
 $\mathbf{v}^{(0)} \rightarrow \mathbf{h}^{(0)} \rightarrow \mathbf{v}^{(1)} \rightarrow \mathbf{h}^{(1)}$.
 
 ## Geometric Interpretation: Approximating the Gradient
+
+Run the two-visible, two-hidden unit example from a source checkout:
+
+```console
+python example/rbm_digits/cd_gradient_reference.py --steps 1 2 4 8
+```
+
+The data assign probabilities 0.55 and 0.45 to the visible patterns 00 and
+11. The script differentiates their mean log-likelihood through the KPP RBM
+Hamiltonian. For CD it propagates the same initial distribution through the
+exact visible-to-visible Gibbs transition matrix. Each printed error is the
+Frobenius norm of the difference between the two weight updates. Enumeration
+removes Monte Carlo noise so the remaining discrepancy measures finite-chain
+bias for these parameters. The joint table grows exponentially with model size.
 The contrastive divergence update can be understood geometrically. The true gradient of the log-likelihood points in the direction that reduces the energy of data configurations and increases the energy of configurations that the model currently deems probable. CD approximates this by comparing the data configurations to nearby **reconstructions**, which are configurations obtained by following the Markov chain a short distance.
 
 Consider the energy landscape. The data points sit in (or near) basins of low energy. Running Gibbs sampling for a few steps moves the state slightly away from the data, typically toward regions of higher energy if the model has not yet fully learned the data distribution. The CD update pushes the energy **down** at the data point and **up** at the nearby reconstruction. This effectively deepens the basin around the data while raising the energy of the surrounding region, creating a steeper attractor.
