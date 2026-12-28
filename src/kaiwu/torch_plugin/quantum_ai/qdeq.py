@@ -22,6 +22,7 @@ reference implementation (https://github.com/locuslab/deq), Copyright (c)
 from __future__ import annotations
 
 import contextlib
+import copy
 import math
 import time
 from dataclasses import dataclass
@@ -376,6 +377,9 @@ class QDEQ(nn.Module):
     def forward(self, x: torch.Tensor, z0: torch.Tensor | None = None) -> torch.Tensor:
         """Returns the layer output at its fixed point.
 
+        The backward solver uses the settings captured during this forward
+        call. Later configuration changes apply to subsequent calls.
+
         Args:
             x: Input injected into every layer call.
             z0: Initial guess for the fixed point. Defaults to zeros shaped like ``x``.
@@ -419,7 +423,8 @@ class QDEQ(nn.Module):
             new_z: Layer output at the fixed point.
             z_star: Fixed point with ``requires_grad`` set.
         """
-        cfg = self.config
+        # A retained graph can outlive changes to the next solve's settings.
+        cfg = copy.copy(self.config)
 
         def backward_hook(grad):
             # y -> J^T y + g, evaluated with one vector-Jacobian product per call.
