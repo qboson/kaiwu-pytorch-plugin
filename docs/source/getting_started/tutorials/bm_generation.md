@@ -181,3 +181,21 @@ The worker function runs in separate processes, performing both full and partial
 - The training objective mixes KL divergence (generation) and NCL term (conditional reconstruction), controlled by `alpha`.
 - The `num_output` parameter designates output units, enabling conditional generation (set to 0 for pure unsupervised generation).
 - Multi-process sampling parallelizes the positive-phase conditional sampling; cosine warmup stabilizes early training.
+
+## Fitting a BM from fully observed binary rows
+
+When each training row records every node, single-node conditionals can train
+the couplings directly. For binary states, the conditional log odds at node
+`i` equal its bias plus the weighted sum of the other observed bits. The
+example below optimizes all of these conditional predictions with a shared
+symmetric coupling matrix and a quadratic penalty on the pair weights.
+
+```console
+python example/bm_generation/fit_pseudolikelihood.py
+```
+
+The example generates observations from a known three-node model and compares
+its fitted conditional log loss with an independent-bit baseline on a separate
+sample. To fit your own observations, pass a rows-by-nodes tensor of zeros and
+ones to `fit_observations`. Enumeration is used only to generate the synthetic
+data. Fitting uses the observed rows directly.
