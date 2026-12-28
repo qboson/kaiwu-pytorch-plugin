@@ -43,7 +43,10 @@ The example uses the ETTh1 electricity transformer dataset
 example/qdeq/data/ETTh1.csv
 ```
 
-Use `--data-path` for another location.
+Use `--data-path` for another location. To train a different forecasting task,
+pass, for example, `--lookback 168 --horizon 24` to the training command.
+The forecast command restores both lengths from the input and output weights,
+including for the original 96-hour checkpoints.
 
 ## Quick start
 
