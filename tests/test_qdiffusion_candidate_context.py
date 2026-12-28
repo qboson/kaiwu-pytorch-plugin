@@ -93,6 +93,53 @@ def test_objective_scores_structurally_valid_negatives_and_gradients(coupled, nu
     torch.testing.assert_close(energy.weight.grad, expected_gradient)
 
 
+def test_objective_pairs_flat_energy_scores_per_observation(monkeypatch):
+    """An independent per-observation weight must only scale that row's energy."""
+    generator, _, energy = make_generator(
+        use_coupled_sampling=False, num_candidates=2,
+        proposal_temperature=0, proposal_noise_scale=0,
+    )
+    column_scorer = energy.score_conditioned
+
+    def flat_scorer(**kwargs):
+        return column_scorer(**kwargs).squeeze(-1)
+
+    monkeypatch.setattr(energy, "score_conditioned", flat_scorer)
+    targets = torch.tensor([[1, 5, 2, 0, 0], [1, 6, 7, 2, 0], [1, 7, 6, 7, 2]])
+    objective = generator.objective({"targets": targets})["energy_objective"]
+
+    # ConstantProposal chooses 5 at every editable position. The positive and
+    # negative energy on each row is its token sum times the scorer's weight.
+    positive = energy.weight.new_tensor([8, 16, 23])
+    negative = energy.weight.new_tensor([8, 13, 18])
+    expected = torch.nn.functional.softplus(positive * energy.weight)
+    expected = expected + torch.nn.functional.softplus(-negative * energy.weight)
+    torch.testing.assert_close(objective, expected[:, None])
+    weights = energy.weight.new_tensor([0.1, 0.2, 0.7])
+    actual_grad, = torch.autograd.grad((objective[:, 0] * weights).sum(), energy.weight)
+    expected_grad, = torch.autograd.grad((expected * weights).sum(), energy.weight)
+    torch.testing.assert_close(actual_grad, expected_grad)
+
+
+@pytest.mark.parametrize("scores", [
+    torch.tensor(3.0), torch.arange(6.0)[::2], torch.arange(3.0).reshape(3, 1, 1),
+])
+def test_energy_normalizes_one_scalar_per_candidate(monkeypatch, scores):
+    generator, _, energy = make_generator()
+    monkeypatch.setattr(energy, "score_conditioned", lambda **_kwargs: scores)
+    tokens = torch.zeros(scores.numel(), 2, dtype=torch.long)
+    torch.testing.assert_close(generator.energy(tokens, tokens), scores.reshape(-1, 1))
+
+
+@pytest.mark.parametrize("scores", [None, True, torch.zeros(3), torch.zeros(4, 2), torch.zeros(2, 2)])
+def test_energy_rejects_invalid_scores(monkeypatch, scores):
+    generator, _, energy = make_generator()
+    monkeypatch.setattr(energy, "score_conditioned", lambda **_kwargs: scores)
+    tokens = torch.zeros(4, 2, dtype=torch.long)
+    with pytest.raises(ValueError, match="one scalar energy per candidate"):
+        generator.energy(tokens, tokens)
+
+
 @pytest.mark.parametrize("coupled", [False, True])
 def test_objective_energy_and_gradient_are_invariant_to_extra_padding(coupled):
     """Batch padding cannot supply an energy discriminator's negative signal."""

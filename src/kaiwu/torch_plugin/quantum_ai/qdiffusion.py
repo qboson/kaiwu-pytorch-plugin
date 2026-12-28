@@ -125,7 +125,7 @@ class EnergyModel(nn.Module):
         candidate_tokens: torch.Tensor,
         attention_mask: torch.Tensor,
     ) -> torch.Tensor | None:
-        """Scores candidates conditioned on noisy tokens."""
+        """Return one scalar energy per candidate, in the same batch order."""
         del noisy_tokens, candidate_tokens, attention_mask
         raise NotImplementedError(
             "EnergyModel subclasses must implement score_conditioned()."
@@ -324,11 +324,14 @@ class QDiffusion(nn.Module):
         if attention_mask is None:
             attention_mask = candidate_tokens.ne(self.pad_id)
 
-        return self.energy_model.score_conditioned(
-            noisy_tokens=noisy_tokens,
-            candidate_tokens=candidate_tokens,
+        scores = self.energy_model.score_conditioned(
+            noisy_tokens=noisy_tokens, candidate_tokens=candidate_tokens,
             attention_mask=attention_mask,
         )
+        batch_size = candidate_tokens.size(0)
+        if not torch.is_tensor(scores) or scores.numel() != batch_size or scores.squeeze().ndim > 1:
+            raise ValueError("score_conditioned must return one scalar energy per candidate")
+        return scores if scores.shape == (batch_size, 1) else scores.reshape(batch_size, 1)
 
     def objective(
         self, batch: dict[str, torch.Tensor], weighting: str = "constant"
