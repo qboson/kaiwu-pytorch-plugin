@@ -146,6 +146,10 @@ results.json                     # Config + losses, or test accuracy (CLI)
 
 ## Evaluation
 
+Pass `--calibration-report` to `run_pipeline.py` to record the multiclass Brier
+score, expected calibration error and nonempty confidence bins in
+`results.json`. Confidence and accuracy use the same held-out predictions.
+
 - **Generation quality (FID)**: `train_qvae.ipynb` computes the FID score
   between generated and real test images (flattened 28x28 inputs) using
   `torchmetrics` and writes the result to `fid_results.txt`.
