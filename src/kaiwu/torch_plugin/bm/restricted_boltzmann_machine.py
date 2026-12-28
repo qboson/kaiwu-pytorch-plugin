@@ -66,6 +66,31 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         self.get_parameter("linear_bias").data.clamp_(*h_range)
         self.get_parameter("quadratic_coef").data.clamp_(*j_range)
 
+    def _as_batch(self, states: torch.Tensor, width: int, name: str) -> torch.Tensor:
+        """Normalize a single state vector to a one-row batch and reject bad shapes.
+
+        Args:
+            states: Candidate state tensor.
+            width: Number of features the tensor must have.
+            name: Argument name used in the error message.
+
+        Returns:
+            torch.Tensor: A 2-D tensor of shape ``(batch, width)``.
+        """
+        if states.ndim not in (1, 2):
+            raise ValueError(
+                f"{name} must be a 1-D or 2-D tensor, got {states.ndim}-D "
+                f"with shape {tuple(states.shape)}"
+            )
+        if states.shape[-1] != width:
+            raise ValueError(
+                f"{name} must have {width} features, got {states.shape[-1]} "
+                f"with shape {tuple(states.shape)}"
+            )
+        if states.ndim == 1:
+            states = states.unsqueeze(0)
+        return states
+
     def get_hidden(
         self,
         s_visible: torch.Tensor,
@@ -75,9 +100,20 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         """Propagate visible spins to the hidden layer.
 
         Args:
-            s_visible: Visible layer tensor.
+            s_visible: Visible layer tensor of shape ``(num_visible,)`` or
+                ``(batch, num_visible)``. A single state vector is treated as a
+                batch of one.
             requires_grad: Whether to allow gradient backpropagation.
+
+        Returns:
+            torch.Tensor: Visible and hidden states of shape
+            ``(batch, num_visible + num_hidden)``.
+
+        Raises:
+            ValueError: If ``s_visible`` is not 1-D/2-D or its width does not
+                match ``num_visible``.
         """
+        s_visible = self._as_batch(s_visible, self.num_visible, "s_visible")
         context = torch.enable_grad if requires_grad else torch.no_grad
         with context():
             s_all = torch.zeros(
@@ -98,7 +134,22 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
     def get_visible(
         self, s_hidden: torch.Tensor, bernoulli: bool = False
     ) -> torch.Tensor:
-        """Propagate hidden spins to the visible layer."""
+        """Propagate hidden spins to the visible layer.
+
+        Args:
+            s_hidden: Hidden layer tensor of shape ``(num_hidden,)`` or
+                ``(batch, num_hidden)``. A single state vector is treated as a
+                batch of one.
+
+        Returns:
+            torch.Tensor: Visible and hidden states of shape
+            ``(batch, num_visible + num_hidden)``.
+
+        Raises:
+            ValueError: If ``s_hidden`` is not 1-D/2-D or its width does not
+                match ``num_hidden``.
+        """
+        s_hidden = self._as_batch(s_hidden, self.num_hidden, "s_hidden")
         with torch.no_grad():
             s_all = torch.zeros(
                 s_hidden.size(0), self.num_hidden + self.num_visible
