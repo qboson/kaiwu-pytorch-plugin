@@ -1,5 +1,7 @@
 #!/bin/bash
 # Example script to run run_pipeline.py with arguments
+set -e
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 
 python run_pipeline.py \
   --model-type QVAE \

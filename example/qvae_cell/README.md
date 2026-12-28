@@ -83,7 +83,7 @@ training bias. The default `mse` mode does not rescale expression values.
 The default data file is:
 
 ```text
-../immune_processed.h5ad
+./immune_processed.h5ad
 ```
 
 The default observation fields are:
@@ -98,6 +98,10 @@ Run training:
 ```bash
 bash scripts/train.sh
 ```
+
+The shell scripts resolve data and output paths relative to this example directory,
+so they can also be launched from the repository root with
+`bash example/qvae_cell/scripts/train.sh`.
 
 Quick check:
 
@@ -197,7 +201,8 @@ python evaluate_benchmark.py \
   --root-cell-type HSPCs
 ```
 
-`bash scripts/eval.sh` is equivalent to running `--metrics clustering`.
+`bash scripts/eval_clustering.sh` runs `--metrics clustering`;
+`bash scripts/eval.sh` runs clustering, classification, scIB, scGraph and DPT.
 
 The results will be saved as corresponding CSV files and summarized into:
 

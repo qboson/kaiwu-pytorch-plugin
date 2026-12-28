@@ -1,6 +1,9 @@
 #!/bin/bash
+set -e
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+
 export OUTPUT_DIR=./outputs_100ep_sa_mse_fullbm_batch_q_binpos
-echo $OUTPUT_DIR
+echo "$OUTPUT_DIR"
 python train_qvae_cell.py \
   --epochs 100 \
   --batch-size 512 \
@@ -17,5 +20,5 @@ python train_qvae_cell.py \
   --sa-iterations-per-t 10 \
   --sa-size-limit 10 \
   --sa-rand-seed 512 \
-  --output-dir OUTPUT_DIR \
+  --output-dir "$OUTPUT_DIR" \
   --checkpoint-every 20
