@@ -15,6 +15,7 @@ from torch import nn
 
 from ..bm.full_boltzmann_machine import BoltzmannMachine
 from ._qdiffusion_sampling import (
+    prepare_visible_logits,
     restore_candidate_context,
     stochastic_sample_from_categorical,
     stochastic_sample_from_categorical_n,
@@ -185,6 +186,7 @@ class EnergyModel(nn.Module):
         """Scores visible logits under the conditioned BM energy model."""
         if self.bm_num_visible is None:
             raise RuntimeError("BM visible-logit scoring requires bm_num_visible.")
+        visible_logits = prepare_visible_logits(visible_logits, getattr(self, "energy_bm", None))
         visible_state = self.discretize_visible_state(visible_logits)
         full_states, split_sizes = self.sample_hidden_state(visible_state)
         hidden_state = full_states[:, self.bm_num_visible :]

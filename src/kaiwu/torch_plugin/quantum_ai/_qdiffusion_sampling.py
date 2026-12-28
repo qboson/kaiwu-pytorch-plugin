@@ -7,6 +7,23 @@ from __future__ import annotations
 
 import torch
 
+from ..bm.full_boltzmann_machine import BoltzmannMachine
+
+
+def prepare_visible_logits(logits: torch.Tensor, bm: torch.nn.Module | None) -> torch.Tensor:
+    """Match reduced-precision logits to an FP32 BM before conditioning.
+
+    Casting after sigmoid cannot recover a gradient lost when the probability
+    rounds to one. The sampled states and their diagnostics then use FP32 too.
+    """
+    if (
+        logits.dtype in (torch.float16, torch.bfloat16)
+        and isinstance(bm, BoltzmannMachine)
+        and bm.quadratic_coef.dtype == bm.linear_bias.dtype == torch.float32
+    ):
+        return logits.float()
+    return logits
+
 
 def restore_candidate_context(
     noisy_tokens: torch.Tensor,
