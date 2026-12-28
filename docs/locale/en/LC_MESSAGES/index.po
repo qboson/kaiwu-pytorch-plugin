@@ -22,4 +22,3 @@ msgstr ""
 #: ../../index.rst:7
 msgid "欢迎使用 Kaiwu-PyTorch-Plugin"
 msgstr "Welcome to Kaiwu-PyTorch-Plugin"
-

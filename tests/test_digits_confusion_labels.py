@@ -3,7 +3,6 @@
 import importlib.util
 from pathlib import Path
 import sys
-from types import ModuleType
 
 import numpy as np
 import pytest
@@ -17,20 +16,18 @@ def unavailable_solver(*args, **kwargs):
 
 @pytest.fixture(name="plotter", params=["rbm", "dbn"])
 def fixture_plotter(request, monkeypatch, tmp_path):
-    """Import each real visualizer and isolate only unavailable SDK imports."""
+    """Import each actual visualizer and reject any external solver construction."""
     for dependency in ("scipy", "sklearn", "seaborn"):
         pytest.importorskip(dependency)
     matplotlib = pytest.importorskip("matplotlib")
     matplotlib.use("Agg")
     plt = pytest.importorskip("matplotlib.pyplot")
-    for name, exports in (
-        ("kaiwu.classical", ("SimulatedAnnealingOptimizer",)),
-        ("kaiwu.cim", ("CIMOptimizer", "PrecisionReducer")),
-    ):
-        boundary = ModuleType(name)
-        for export in exports:
-            setattr(boundary, export, unavailable_solver)
-        monkeypatch.setitem(sys.modules, name, boundary)
+    # The installed SDK is used for imports. The visualizers do not need a
+    # solver, so fail explicitly if this plotting path starts to construct one.
+    classical = pytest.importorskip("kaiwu.classical")
+    cim = pytest.importorskip("kaiwu.cim")
+    monkeypatch.setattr(classical, "SimulatedAnnealingOptimizer", unavailable_solver)
+    monkeypatch.setattr(cim, "CIMOptimizer", unavailable_solver)
     folder = Path(__file__).resolve().parents[1] / "example"
     if request.param == "rbm":
         path = folder / "rbm_digits/rbm_digits.py"
