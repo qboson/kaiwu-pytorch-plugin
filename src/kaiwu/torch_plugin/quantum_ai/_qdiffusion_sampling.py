@@ -56,9 +56,18 @@ def topk_masking(
         ranked_scores = scores + temp * gumbel_noise
     else:
         ranked_scores = scores
-    sorted_scores = ranked_scores.sort(-1)[0]
-    cutoff = sorted_scores.gather(dim=-1, index=cutoff_len)
-    return ranked_scores < cutoff
+    # Comparing against the kth score alone drops positions when scores tie.
+    # That can leave more tokens unmasked than the schedule requested and,
+    # with identical logits, prevent decoding from making progress. Select by
+    # rank instead so every sample gets exactly its requested number of masks.
+    seq_len = ranked_scores.size(-1)
+    cutoff_len = cutoff_len.to(device=ranked_scores.device, dtype=torch.long)
+    cutoff_len = cutoff_len.clamp(min=0, max=seq_len)
+    order = ranked_scores.argsort(dim=-1, stable=True)
+    ranks = torch.empty_like(order)
+    positions = torch.arange(seq_len, device=order.device).expand_as(order)
+    ranks.scatter_(-1, order, positions)
+    return ranks < cutoff_len
 
 
 # Categorical sampling helpers.
