@@ -197,11 +197,18 @@ def run_structural_validation(
     *,
     max_length: int,
     steps: int,
+    seed: int | None = None,
 ) -> dict[str, Any]:
     header, sequence = record
     target_tokens = encode_sequence(generator, sequence, max_length=max_length)
     with torch.no_grad():
+        if seed is not None:
+            seed_torch(seed)
         objective_outputs = generator.objective({"targets": target_tokens})
+        if seed is not None:
+            # Re-seed independently before generate() so objective() RNG draws
+            # do not perturb structural validation generation.
+            seed_torch(seed)
         generated_tokens = generator.generate(target_tokens, max_steps=steps)
 
     decoded_target = generator.tokenizer.batch_decode(
@@ -238,10 +245,15 @@ def run_generation_over_records(
 
     for index, (header, sequence) in enumerate(records, start=1):
         target_tokens = encode_sequence(generator, sequence, max_length=None)
-        seed_torch(seed_base + index)
+        record_seed = seed_base + index
 
         with torch.no_grad():
+            seed_torch(record_seed)
             objective_outputs = generator.objective({"targets": target_tokens})
+            # Re-seed right before generate() so paired baseline/guided runs
+            # start generation from identical RNG state even when objective()
+            # consumes different numbers of random draws (e.g., num_candidates).
+            seed_torch(record_seed)
             generated_tokens = generator.generate(target_tokens, max_steps=max_steps)
 
         decoded_output = generator.tokenizer.batch_decode(
