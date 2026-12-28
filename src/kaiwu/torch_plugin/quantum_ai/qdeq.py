@@ -334,10 +334,11 @@ class QDEQ(nn.Module):
 
     ``layer(z, x)`` must return a tensor shaped like ``z``. ``QDEQ(x)`` finds
     ``z*`` with ``layer(z*, x) = z*`` and returns ``layer(z*, x)``. When
-    gradients are enabled, both training and evaluation use the implicit
-    function theorem to differentiate through the fixed point. The optional
-    Jacobian regularizer is only computed in training mode. The solver
-    iterations run without recording gradients.
+    gradients are enabled and the output depends on differentiable inputs or
+    parameters, both training and evaluation use the implicit function theorem
+    to differentiate through the fixed point. The optional Jacobian regularizer
+    is only computed in training mode. The solver iterations run without
+    recording gradients.
 
     ``layer`` must behave identically while solving and during the final
     call. Subclasses can override ``solve_context`` and ``reattach_context``
@@ -399,14 +400,22 @@ class QDEQ(nn.Module):
         with self.reattach_context():
             if not torch.is_grad_enabled() or torch.is_inference_mode_enabled():
                 return self.layer(z_star, x)
-            z_star = z_star.detach().requires_grad_()
+            needs_grad = x.requires_grad or any(
+                parameter.requires_grad for parameter in self.layer.parameters()
+            )
+            z_star = z_star.detach()
+            if needs_grad:
+                z_star.requires_grad_()
             new_z = self.layer(z_star, x)
+            if not needs_grad and new_z.requires_grad:
+                z_star = z_star.detach().requires_grad_()
+                new_z = self.layer(z_star, x)
+        if not new_z.requires_grad:
+            return new_z
         if self.training and cfg.jac_loss_vecs > 0:
             self.last_jac_loss = self.jacobian_loss(new_z, z_star, cfg.jac_loss_vecs)
         # 3. Replace the one-step gradient with the implicit-function gradient.
-        if new_z.requires_grad:
-            return self._attach_implicit_backward(new_z, z_star)
-        return new_z
+        return self._attach_implicit_backward(new_z, z_star)
 
     def _attach_implicit_backward(self, new_z: torch.Tensor, z_star: torch.Tensor) -> torch.Tensor:
         """Returns a copy whose backward hook solves ``y = J^T y + g`` for incoming gradient ``g``.
