@@ -1,5 +1,6 @@
 """QVAE public interface and loss behavior tests."""
 
+import io
 import types
 import unittest
 
@@ -125,6 +126,59 @@ class TestQVAE(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             self.qvae.set_train_bias(torch.zeros(self.input_dim - 1))
+
+    def test_train_bias_matches_clipped_logits_after_dtype_conversion(self):
+        """Clipping and the logit transform must precede low-precision storage."""
+        means = torch.tensor([0, 0.001, 0.1, 0.5, 0.99, 0.998, 0.999, 1], dtype=torch.float64)
+        expected = torch.logit(means, eps=0.001)
+        for dtype in (torch.bfloat16, torch.float16, torch.float32, torch.float64):
+            with self.subTest(dtype=dtype):
+                self.qvae.to(dtype)
+                self.qvae.set_train_bias(means)
+                bias = self.qvae.state_dict()["_train_bias"]
+                torch.testing.assert_close(bias, expected.to(dtype), rtol=1e-5, atol=1e-7)
+
+    def test_bfloat16_train_bias_survives_checkpoint_and_loss(self):
+        """An always-on feature must not poison a checkpoint restored in FP32."""
+        self.qvae.bfloat16().set_train_bias(1.0)
+        checkpoint = io.BytesIO()
+        torch.save(self.qvae.state_dict(), checkpoint)
+        checkpoint.seek(0)
+        self.qvae.float()
+        self.qvae.set_train_bias(0.5)
+        self.qvae.load_state_dict(torch.load(checkpoint, weights_only=True))
+        inputs = torch.ones(2, self.input_dim)
+        logits, posterior, _, _ = self.qvae(inputs)
+        expected = torch.logit(torch.full_like(inputs, 0.999)).bfloat16().float()
+        torch.testing.assert_close(logits, expected)
+        loss = self.qvae.loss(inputs, logits, posterior)
+        self.assertTrue(torch.isfinite(loss))
+        self.assertTrue(torch.isfinite(self.qvae.last_recon_loss))
+        loss.backward()
+        self.assertTrue(torch.isfinite(self.rbm.quadratic_coef.grad).all())
+
+    def test_repair_legacy_bias_and_restore_encoder_centering(self):
+        """Recompute a saturated BF16 bias from the original feature means."""
+        means = torch.tensor([1.0, 0.9985, 0.5, 0.0] * 2)
+        self.qvae.bfloat16()
+        self.qvae.set_dataset_mean(means)
+        legacy = self.qvae.state_dict()
+        legacy["_train_bias"] = torch.full_like(means, float("inf"), dtype=torch.bfloat16)
+        self.qvae.set_dataset_mean(None)
+        self.qvae.load_state_dict(legacy)
+        self.qvae.set_dataset_mean(means)
+        self.qvae.set_train_bias(means)
+        self.qvae.float()
+
+        inputs = torch.ones(2, self.input_dim)
+        logits, posterior, _, _ = self.qvae(inputs)
+        torch.testing.assert_close(self.encoder.inputs[-1], inputs - means)
+        expected = torch.logit(means, eps=0.001).bfloat16().float()
+        torch.testing.assert_close(logits, expected.expand_as(logits))
+        optimizer = torch.optim.SGD(self.qvae.parameters(), lr=0.1)
+        self.qvae.loss(inputs, logits, posterior).backward()
+        optimizer.step()
+        self.assertTrue(torch.isfinite(self.rbm.quadratic_coef).all())
 
     def test_energy_uses_centered_input_and_optional_loss_type(self):
         """Energy uses the configured loss type and centers Bernoulli inputs."""
