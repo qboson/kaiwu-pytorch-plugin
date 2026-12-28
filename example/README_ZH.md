@@ -126,6 +126,8 @@ scanpy
 leidenalg
 scib_metrics
 scgraph
+```
+
 ### 时间序列预测：基于QDEQ的ETTh1预测
 
 该示例在 ETTh1 数据集上训练一个参照 iTransformer 的小型预测模型，其编码器是一个 `QDEQ` 深度均衡层，不动点由 Kaiwu 模拟退火、CIM 或经典 Anderson 方法求解。主要内容包括：
@@ -141,6 +143,10 @@ scgraph
 ```
 pandas
 ```
+
+### QMoE
+
+`example/qmoe/` 使用 PyTorch 生成三分类传感器数据，对比贪心 Top-k 路由与 Ising 联合路由。默认在 CPU 上使用确定性本地搜索，报告分类准确率和验证集各专家的负载。[运行命令与实测结果](qmoe/README_ZH.md)
 
 ### 均衡传播：MNIST 分类
 
