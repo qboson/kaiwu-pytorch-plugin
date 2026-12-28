@@ -130,3 +130,21 @@ def test_conv_penalty_crop_normalize_adam_round_trip(entry, monkeypatch, tmp_pat
     entry.main()
     restored = json.loads((evaluation / "evaluation.json").read_text())
     assert restored["val_accuracy"] == summary["history"][-1]["val_accuracy"]
+
+
+def test_eval_cadence_still_measures_the_final_epoch(entry, monkeypatch, tmp_path):
+    output = tmp_path / "cadence"
+    monkeypatch.setattr(
+        sys, "argv",
+        ["train_mnist", "--output-dir", str(output), "--validation-only",
+         "--n-val", "2", "--limit-train", "4", "--epochs", "3",
+         "--eval-every", "2", "--hidden", "2", "--batch-size", "2"],
+    )
+    entry.main()
+    history = json.loads((output / "summary.json").read_text())["history"]
+    assert [row["epoch"] for row in history] == [1, 2, 3]
+    assert [row["train_sa_calls"] for row in history] == [8, 8, 8]
+    assert "val_accuracy" not in history[0]
+    assert [row["eval_sa_calls"] for row in history[1:]] == [6, 6]
+    checkpoint = torch.load(output / "checkpoint.pt", weights_only=True)
+    assert checkpoint["epoch"] == 3
