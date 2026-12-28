@@ -81,6 +81,15 @@ Always use a new output directory. Each epoch saves `checkpoint.pt` and
 configuration and sampler settings, takes the device from the command line,
 and writes `evaluation.json`. Checkpoints support evaluation, not training resume.
 
+To summarize independent seeds from new runs with the same model, data split,
+and training configuration, pass their summaries to the command below. It
+reports mean accuracy and sample standard deviation for the final validation
+pass and, when available for the entire cohort, the held-out test set.
+
+```sh
+python example/ep_mnist/summarize_replicates.py runs/ep-seed0/summary.json runs/ep-seed1/summary.json
+```
+
 ## Reference results
 
 Kaiwu SA results on the official 10,000-image MNIST test set:
