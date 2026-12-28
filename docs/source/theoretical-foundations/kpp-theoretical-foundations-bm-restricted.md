@@ -205,6 +205,14 @@ The conditional $P(v_i \mid \mathbf{h})$ is Gaussian with mean $b_i + \sigma_i \
 
 These variants preserve the bipartite structure and conditional independence properties, allowing the same efficient block Gibbs sampling and contrastive divergence training.
 
+### Conditional binary probabilities for a Gaussian–Bernoulli RBM
+
+When the Gaussian coordinates are unobserved, integrating them out couples
+the Bernoulli sites. On a `GaussianBernoulliRestrictedBoltzmannMachine`,
+`model.bernoulli_conditional_logits(states).sigmoid()` gives each site's
+probability conditioned on all other Bernoulli sites in the same row. The
+Bernoulli columns follow their internal order in either model orientation.
+
 ## Limitations of the RBM
 Despite its success, the RBM has limitations:
 
