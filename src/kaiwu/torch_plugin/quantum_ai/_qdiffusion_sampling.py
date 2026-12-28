@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import math
+
 import torch
 
 
@@ -28,6 +30,40 @@ def restore_candidate_context(
         candidate_tokens,
         noisy_tokens.unsqueeze(1),
     )
+
+
+def select_candidate_indices(
+    energies: torch.Tensor,
+    energy_temperature: float,
+) -> torch.Tensor:
+    """Selects one candidate index per batch row from candidate energies.
+
+    Args:
+        energies: Candidate energies shaped as ``[batch, num_candidates]``.
+        energy_temperature: Non-negative finite temperature. ``0`` selects the
+            minimum-energy candidate deterministically.
+
+    Returns:
+        torch.Tensor: Selected candidate indices shaped as ``[batch]``.
+
+    Raises:
+        ValueError: If ``energy_temperature`` is negative or non-finite.
+    """
+    if not math.isfinite(energy_temperature) or energy_temperature < 0.0:
+        raise ValueError(
+            "energy_temperature must be a finite non-negative number."
+        )
+    if energy_temperature == 0.0:
+        return energies.argmin(dim=-1)
+    score_dtype = (
+        energies.dtype
+        if energies.dtype in (torch.float32, torch.float64)
+        else torch.float32
+    )
+    neg_energies = -energies.to(score_dtype)
+    neg_energies = neg_energies - neg_energies.max(dim=-1, keepdim=True)[0]
+    weights = torch.softmax(neg_energies / energy_temperature, dim=-1)
+    return torch.multinomial(weights, 1).squeeze(-1)
 
 
 # Skeptical-remasking helpers.
