@@ -99,6 +99,24 @@ class UnsupervisedDBN(nn.Module):
                 )  # Extract only the hidden part
         return data_in
 
+    def to_encoder(self) -> nn.Sequential:
+        """Copy the trained upward pass into a differentiable PyTorch module.
+
+        The result accepts tensors, follows ordinary PyTorch device and dtype
+        rules, and can be fine-tuned without modifying the pretrained RBMs.
+        """
+        if not self._is_trained or not self.rbm_layers:
+            raise ValueError("Build and train the DBN before exporting its encoder")
+        layers = []
+        for rbm in self.rbm_layers:
+            # Linear stores (out, in), whereas RBM couplings store (visible, hidden).
+            linear = nn.Linear(rbm.num_visible, rbm.num_hidden, device="meta")
+            weights = rbm.quadratic_coef.detach().T.clone(memory_format=torch.contiguous_format)
+            linear.weight = nn.Parameter(weights)
+            linear.bias = nn.Parameter(rbm.hidden_bias.detach().clone())
+            layers.extend((linear, nn.Sigmoid()))
+        return nn.Sequential(*layers)
+
     def transform(self, data_in):
         """An sklearn-compatible transform method.
 

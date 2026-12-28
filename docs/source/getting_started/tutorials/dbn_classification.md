@@ -102,6 +102,14 @@ accuracy = dbn.score(X_test, y_test)
 features = dbn.transform(X_test)
 ```
 
+## Fine-tuning a standalone encoder
+
+After pretraining an `UnsupervisedDBN` and calling `mark_as_trained()`,
+`encoder = dbn.to_encoder()` gives a PyTorch module initialized from its upward
+conditional probabilities. Pass input tensors on the encoder's device and in
+its parameter dtype. A supervised optimizer can update the encoder parameters
+while the original DBN remains available for feature extraction.
+
 ## Key Code
 
 ### 1. DBNPretrainer Initialization (SA vs CIM per layer)
