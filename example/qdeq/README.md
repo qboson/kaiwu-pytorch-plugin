@@ -109,6 +109,13 @@ The two solvers give the same forecasts to within 0.01% in MSE, so the fixed
 points found through CIM match the classical solver. The iTransformer example
 used here will be added in a follow-up.
 
+For a direct comparison of the simple checkpoint's predictions, run
+`python example/qdeq/simple/compare_solvers.py --candidate sa --max-windows 128`.
+Both solvers use the same weights and windows. The JSON report includes each
+solver's target MSE, the RMSE and maximum absolute difference between their
+forecasts, and counts of candidate wins and ties by window. Errors use the
+training-standardized scale. Overlapping windows contribute separately.
+
 ## Use with quantized models
 
 `QDEQ` provides two hooks that a subclass can override to switch the state of
