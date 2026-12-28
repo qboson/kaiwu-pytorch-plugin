@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Kaiwu-PyTorch-Plugin 0.2.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-14 15:29+0800\n"
+"POT-Creation-Date: 2026-11-30 18:26+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: zh <LL@li.org>\n"
@@ -271,32 +271,35 @@ msgstr "热力学极限与系综等价"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:70
 msgid ""
-"For a macroscopic system (large $N$), the canonical and microcanonical "
-"ensembles become equivalent. This is because the energy fluctuations in the "
-"canonical ensemble scale as:"
-msgstr "对于宏观系统（大 $N$），正则系综与微正则系综会变得等价。这是因为正则系综中的能量涨落满足："
+"In the canonical ensemble, the energy variance is set by the temperature $T$"
+" and the heat capacity $C_V$ at constant volume."
+msgstr "在正则系综中，能量方差由温度 $T$ 和恒容热容 $C_V$ 决定。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:72
-msgid "\\frac{\\Delta E}{\\langle E \\rangle} \\propto \\frac{1}{\\sqrt{N}}"
-msgstr "\\frac{\\Delta E}{\\langle E \\rangle} \\propto \\frac{1}{\\sqrt{N}}"
+msgid ""
+"\\mathrm{Var}(E) = k_B T^2 C_V, \\qquad \\mathrm{sd}(E/N) = "
+"\\frac{\\sqrt{k_B T^2 C_V}}{N}"
+msgstr ""
+"\\mathrm{Var}(E) = k_B T^2 C_V, \\qquad \\mathrm{sd}(E/N) = "
+"\\frac{\\sqrt{k_B T^2 C_V}}{N}"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:74
+#, python-brace-format
 msgid ""
-"which becomes negligible as $N \\to \\infty$. This is the **thermodynamic "
-"limit**. In this limit, the energy of the system is essentially fixed, and "
-"the canonical ensemble gives the same results as the microcanonical "
-"ensemble."
+"At fixed temperature, if $C_V$ grows proportionally to $N$, the standard "
+"deviation of the energy per unit decreases as $1/\\sqrt{N}$. Equivalence "
+"with the microcanonical ensemble also depends on the thermodynamic "
+"properties of the system."
 msgstr ""
-"当 $N \\to \\infty$ 时，该涨落变得可以忽略。这就是 "
-"**热力学极限**。在这个极限下，系统能量实际上固定，正则系综与微正则系综给出相同结果。"
+"在固定温度下，若 $C_V$ 随 $N$ 成比例增长，则每单元能量的标准差按 $1/\\sqrt{N}$ "
+"减小。与微正则系综的等价性还取决于系统的热力学性质。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:76
 msgid ""
-"This property is important for Boltzmann machines: when the number of units "
-"is large, the model's equilibrium distribution is sharply peaked around the "
-"mean energy, and the system behaves as if it were isolated with a fixed "
-"energy."
-msgstr "这一性质对玻尔兹曼机很重要：当单元数量很大时，模型的平衡分布会在平均能量附近高度集中，系统的行为近似于一个具有固定能量的孤立系统。"
+"For a Boltzmann machine with this scaling, the energy per unit concentrates "
+"as the model grows. The total energy and the sampled configurations can "
+"still fluctuate."
+msgstr "对于具有这种标度行为的玻尔兹曼机，随着模型增大，每单元能量会趋于集中。总能量和采样得到的构型仍可能涨落。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:78
 msgid "The Boltzmann Distribution in Neural Networks"
@@ -305,16 +308,13 @@ msgstr "神经网络中的玻尔兹曼分布"
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:79
 #, python-brace-format
 msgid ""
-"Translating the physical expression into the language of neural networks "
-"requires only a redefinition of variables. For a Boltzmann machine with "
-"binary units $\\mathbf{x} \\in \\{0,1\\}^N$ (or equivalently "
-"$\\{-1,+1\\}^N$), we absorb the Boltzmann constant into the temperature "
-"parameter and define the **energy function** $E_\\theta(\\mathbf{x})$ "
-"parameterized by biases $\\mathbf{b}$ and symmetric weights $\\mathbf{W}$:"
+"For a Boltzmann machine with binary units $\\mathbf{x} \\in \\{0,1\\}^N$, we"
+" absorb the Boltzmann constant into the temperature parameter and define the"
+" **energy function** $E_\\theta(\\mathbf{x})$ parameterized by biases "
+"$\\mathbf{b}$ and symmetric weights $\\mathbf{W}$:"
 msgstr ""
-"把物理表达式翻译成神经网络语言，只需要重新定义变量。对于一个包含二值单元 $\\mathbf{x} \\in \\{0,1\\}^N$（或等价地 "
-"$\\{-1,+1\\}^N$）的玻尔兹曼机，我们把玻尔兹曼常数吸收到温度参数中，并定义由偏置 $\\mathbf{b}$ 和对称权重 "
-"$\\mathbf{W}$ 参数化的 **能量函数** $E_\\theta(\\mathbf{x})$："
+"对于具有二值单元 $\\mathbf{x} \\in \\{0,1\\}^N$ 的玻尔兹曼机，我们将玻尔兹曼常数吸收到温度参数中，并定义由偏置 "
+"$\\mathbf{b}$ 和对称权重 $\\mathbf{W}$ 参数化的 **能量函数** $E_\\theta(\\mathbf{x})$："
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:81
 #, python-brace-format
@@ -358,10 +358,23 @@ msgstr ""
 "表示。实践中，温度通常被视为控制采样随机性的超参数。"
 
 #: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:93
+#, python-brace-format
+msgid ""
+"The spin encoding $s_i=2x_i-1$ is equivalent only after transforming the "
+"coefficients: for the energy above, $J_{ij}=w_{ij}/4$ and "
+"$h_i=b_i/2+\\sum_{j\\ne i}w_{ij}/4$, up to an additive energy constant. Its "
+"conditional update uses $\\sigma(2H_i/T)$, as described in Section 1.1, "
+"rather than the $0/1$ update with unchanged coefficients."
+msgstr ""
+"自旋编码 $s_i=2x_i-1$ 只有在变换系数后才与之等价：对于上述能量，$J_{ij}=w_{ij}/4$ 且 "
+"$h_i=b_i/2+\\sum_{j\\ne i}w_{ij}/4$，可相差一个能量加性常数。其条件更新使用 $\\sigma(2H_i/T)$（如第"
+" 1.1 节所述），而不是系数保持不变的 $0/1$ 更新。"
+
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:95
 msgid "The Meaning of Equilibrium in a Neural Context"
 msgstr "神经语境中的平衡含义"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:94
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:96
 #, python-brace-format
 msgid ""
 "When we say a Boltzmann machine samples from its **equilibrium "
@@ -377,7 +390,7 @@ msgstr ""
 " $P_\\theta(\\mathbf{x})$。这一性质由更新规则满足 **细致平衡** 来保证；细致平衡要求在平衡态下，从状态 "
 "$\\mathbf{x}$ 流向状态 $\\mathbf{x}'$ 的概率流，恰好与反向概率流相抵消："
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:96
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:98
 #, python-brace-format
 msgid ""
 "P_\\theta(\\mathbf{x}) \\, P(\\mathbf{x} \\to \\mathbf{x}') = "
@@ -386,19 +399,19 @@ msgstr ""
 "P_\\theta(\\mathbf{x}) \\, P(\\mathbf{x} \\to \\mathbf{x}') = "
 "P_\\theta(\\mathbf{x}') \\, P(\\mathbf{x}' \\to \\mathbf{x})"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:98
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:100
 #, python-brace-format
 msgid ""
 "The stochastic neuron update rule introduced in Eq. {eq}`eq-stoch-update` "
 "(Section 1.1),"
 msgstr "第 1.1 节引入的随机神经元更新规则 (Eq. {eq}`eq-stoch-update`)，"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:100
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:102
 #, python-brace-format
 msgid "P(x_i = 1) = \\sigma\\left( \\sum_j w_{ij} x_j + b_i \\right)"
 msgstr "P(x_i = 1) = \\sigma\\left( \\sum_j w_{ij} x_j + b_i \\right)"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:102
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:104
 msgid ""
 "where $\\sigma(z) = 1/(1+\\exp(-z))$, is precisely designed to satisfy "
 "detailed balance with respect to the energy function $E_\\theta$. "
@@ -409,11 +422,11 @@ msgstr ""
 "其中 $\\sigma(z) = 1/(1+\\exp(-z))$，正是为了相对于能量函数 $E_\\theta$ "
 "满足细致平衡而设计的。因此，只要网络运行足够长，让它“遗忘”初始状态，它生成的构型就会按照 $P_\\theta$ 分布。"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:104
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:106
 msgid "From Physics to Learning"
 msgstr "从物理到学习"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:105
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:107
 #, python-brace-format
 msgid ""
 "The Boltzmann distribution reframes the learning problem in probabilistic "
@@ -432,7 +445,7 @@ msgstr ""
 "玻尔兹曼分布把学习问题重新表述为概率问题。我们不再问“如何从输入计算输出函数？”，而是问：**“如何调节参数 **$\\theta$**，使平衡分布 "
 "**$P_\\theta$** 匹配观测数据的经验分布？”**"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:107
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:109
 msgid ""
 "The challenge, as we shall see, lies in estimating how the partition "
 "function $Z_\\theta$ changes as we modify the parameters. Because "
@@ -444,11 +457,11 @@ msgstr ""
 "正如我们即将看到的，挑战在于估计当我们修改参数时配分函数 $Z_\\theta$ 如何变化。由于 $Z_\\theta$ 依赖于所有 $2^N$ "
 "个状态，我们无法精确计算它或其梯度。本教程系列的其余部分，在很大程度上就是研究如何通过巧妙的采样技术和架构限制来绕开这种不可处理性。"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:109
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:111
 msgid "Summary"
 msgstr "小结"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:110
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:112
 #, python-brace-format
 msgid ""
 "The **Boltzmann distribution** $P(\\mathbf{x}) \\propto "
@@ -458,146 +471,36 @@ msgstr ""
 "**玻尔兹曼分布** $P(\\mathbf{x}) \\propto \\exp(-E(\\mathbf{x})/T)$ "
 "在热平衡中自然出现，并构成玻尔兹曼机的概率核心。"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:111
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:113
 msgid ""
 "The **partition function** $Z$normalizes the distribution but requires "
 "summing over an exponential number of states, making exact computation "
 "infeasible for large systems."
 msgstr "**配分函数** $Z$ 对分布进行归一化，但需要对指数数量的状态求和，因此在大系统中无法精确计算。"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:112
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:114
 msgid ""
 "In neural terms, **equilibrium** means the network's stochastic dynamics "
 "have converged to a stationary distribution defined by its weights and "
 "biases."
 msgstr "在神经网络语境中，**平衡** 意味着网络的随机动力学已经收敛到由权重和偏置定义的平稳分布。"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:113
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:115
 msgid ""
 "Learning in a Boltzmann machine is equivalent to **energy landscape "
 "shaping**: lowering the energy of observed data configurations while "
 "implicitly raising the energy elsewhere."
 msgstr "玻尔兹曼机中的学习等价于 **塑造能量景观**：降低观测数据构型的能量，同时隐式提高其他区域的能量。"
 
-#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:114
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:116
+#, python-brace-format
+msgid ""
+"The $0/1$ and $\\{-1,+1\\}$ encodings are equivalent only after transforming"
+" the energy coefficients and using the matching conditional update."
+msgstr "$0/1$ 编码与 $\\{-1,+1\\}$ 编码只有在变换能量系数并使用与之匹配的条件更新后才等价。"
+
+#: ../../source/theoretical-foundations/kpp-theoretical-foundations-stat-boltzmann.md:117
 msgid ""
 "The intractability of $Z$ motivates the development of approximate inference"
 " and learning algorithms, which will be explored in subsequent sections."
 msgstr "$Z$ 的不可处理性推动了近似推断和学习算法的发展，后续章节将继续讨论这些方法。"
-
-#~ msgid "The stochastic neuron update rule introduced earlier,"
-#~ msgstr "前面引入的随机神经元更新规则："
-
-#~ msgid "P(\\mathbf{x}) = \\frac{1}{Z} \\exp\\left(-\\frac{E(\\mathbf{x})}{k_B T}\\right)"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "\\Omega_R(E_{\\text{total}} - E_i) = \\exp\\left[ k^{-1} "
-#~ "S_R(E_{\\text{total}} - E_i) \\right]"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "S_R(E_{\\text{total}} - E_i) \\approx S_R(E_{\\text{total}}) - \\left( "
-#~ "\\frac{\\partial S_R}{\\partial E} \\right) E_i = S_R(E_{\\text{total}}) - "
-#~ "\\frac{1}{T} E_i"
-#~ msgstr ""
-
-#~ msgid "\\frac{1}{T} = \\left( \\frac{\\partial S}{\\partial E} \\right)_{V,N}"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "P_i \\propto \\Omega_R(E_{\\text{total}} - E_i) \\propto \\exp\\left( "
-#~ "-\\frac{E_i}{k_B T} \\right)"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "Z = \\sum_{\\tilde{\\mathbf{x}}} "
-#~ "\\exp\\left(-\\frac{E(\\tilde{\\mathbf{x}})}{k_B T}\\right)"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "\\sum_{\\tilde{\\mathbf{x}}} P(\\tilde{\\mathbf{x}}) = \\frac{1}{Z} "
-#~ "\\sum_{\\tilde{\\mathbf{x}}} "
-#~ "\\exp\\left(-\\frac{E(\\tilde{\\mathbf{x}})}{k_B T}\\right) = 1"
-#~ msgstr ""
-
-#~ msgid "\\frac{\\Delta E}{\\langle E \\rangle} \\propto \\frac{1}{\\sqrt{N}}"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "P_\\theta(\\mathbf{x}) = \\frac{1}{Z_\\theta} "
-#~ "\\exp\\left(-E_\\theta(\\mathbf{x})\\right)"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "Z_\\theta = \\sum_{\\tilde{\\mathbf{x}}} "
-#~ "\\exp\\left(-E_\\theta(\\tilde{\\mathbf{x}})\\right)"
-#~ msgstr ""
-
-#~ msgid "E_\\theta(\\mathbf{x}) = -\\sum_i b_i x_i - \\sum_{i<j} w_{ij} x_i x_j"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "P_\\theta(\\mathbf{x}) \\, P(\\mathbf{x} \\to \\mathbf{x}') = "
-#~ "P_\\theta(\\mathbf{x}') \\, P(\\mathbf{x}' \\to \\mathbf{x})"
-#~ msgstr ""
-
-#~ msgid "P(x_i = 1) = \\sigma\\left( \\sum_j w_{ij} x_j + b_i \\right)"
-#~ msgstr ""
-
-#~ msgid "$$P(\\mathbf{x}) = \\frac{1}{Z} \\exp\\left(-\\frac{E(\\mathbf{x})}{k_B T}\\right)$$"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "$$\\Omega_R(E_{\\text{total}} - E_i) = \\exp\\left[ k^{-1} "
-#~ "S_R(E_{\\text{total}} - E_i) \\right]$$"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "$$S_R(E_{\\text{total}} - E_i) \\approx S_R(E_{\\text{total}}) - \\left( "
-#~ "\\frac{\\partial S_R}{\\partial E} \\right) E_i = S_R(E_{\\text{total}}) - "
-#~ "\\frac{1}{T} E_i$$"
-#~ msgstr ""
-
-#~ msgid "$$\\frac{1}{T} = \\left( \\frac{\\partial S}{\\partial E} \\right)_{V,N}$$"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "$$P_i \\propto \\Omega_R(E_{\\text{total}} - E_i) \\propto \\exp\\left( "
-#~ "-\\frac{E_i}{k_B T} \\right)$$"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "$$Z = \\sum_{\\tilde{\\mathbf{x}}} "
-#~ "\\exp\\left(-\\frac{E(\\tilde{\\mathbf{x}})}{k_B T}\\right)$$"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "$$\\sum_{\\tilde{\\mathbf{x}}} P(\\tilde{\\mathbf{x}}) = \\frac{1}{Z} "
-#~ "\\sum_{\\tilde{\\mathbf{x}}} "
-#~ "\\exp\\left(-\\frac{E(\\tilde{\\mathbf{x}})}{k_B T}\\right) = 1$$"
-#~ msgstr ""
-
-#~ msgid "$$\\frac{\\Delta E}{\\langle E \\rangle} \\propto \\frac{1}{\\sqrt{N}}$$"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "$$P_\\theta(\\mathbf{x}) = \\frac{1}{Z_\\theta} "
-#~ "\\exp\\left(-E_\\theta(\\mathbf{x})\\right)$$"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "$$Z_\\theta = \\sum_{\\tilde{\\mathbf{x}}} "
-#~ "\\exp\\left(-E_\\theta(\\tilde{\\mathbf{x}})\\right)$$"
-#~ msgstr ""
-
-#~ msgid "$$E_\\theta(\\mathbf{x}) = -\\sum_i b_i x_i - \\sum_{i<j} w_{ij} x_i x_j$$"
-#~ msgstr ""
-
-#~ msgid ""
-#~ "$$P_\\theta(\\mathbf{x}) \\, P(\\mathbf{x} \\to \\mathbf{x}') = "
-#~ "P_\\theta(\\mathbf{x}') \\, P(\\mathbf{x}' \\to \\mathbf{x})$$"
-#~ msgstr ""
-
-#~ msgid "$$P(x_i = 1) = \\sigma\\left( \\sum_j w_{ij} x_j + b_i \\right)$$"
-#~ msgstr ""

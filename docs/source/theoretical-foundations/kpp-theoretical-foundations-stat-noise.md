@@ -12,7 +12,7 @@ hide_child: false
 > The Boltzmann distribution provides a probabilistic description of equilibrium, but it does not, by itself, explain *why* we must introduce stochasticity into neural dynamics. To appreciate the essential role of noise, we must first examine its absence: the deterministic Hopfield network and its notorious tendency to become trapped in **spurious minima**.
 
 ## The Hopfield Network: Deterministic Descent
-A Hopfield network is a recurrent neural network with symmetric weights $w_{ij} = w_{ji}$ and no self-connections $w_{ii} = 0$. Its state evolves via the deterministic sign update (Eq. {eq}`eq-sign-update`, Section 1.1): asynchronous updates: at each time step, a single unit $i$is selected and its new state is determined by the sign of its total input:
+A Hopfield network is a recurrent neural network with symmetric weights $w_{ij} = w_{ji}$ and no self-connections $w_{ii} = 0$. Its states are $x_i \in \{-1,+1\}$. In the deterministic sign update (Eq. {eq}`eq-sign-update`, Section 1.1), one unit $i$ is selected at each time step and its new state is determined by the sign of its total input:
 
 $$x_i \leftarrow \text{sign}\left( \sum_{j \neq i} w_{ij} x_j + b_i \right)$$
 
@@ -27,7 +27,7 @@ The Hopfield network was originally proposed as a model of **associative memory*
 
 $$w_{ij} = \frac{1}{N} \sum_{\mu=1}^P \xi_i^\mu \xi_j^\mu$$
 
-each stored pattern becomes a local minimum of the energy function. When presented with a corrupted or partial version of a memory as the initial state, the deterministic dynamics naturally flow downhill and restore the complete pattern. This is **content-addressable memory**: retrieval is driven by similarity to the stored patterns rather than by an explicit address.
+each stored pattern becomes a local minimum of the energy function. When presented with a corrupted or partial version of a memory as the initial state, the deterministic dynamics can flow downhill and restore the complete pattern, provided the cue falls within that pattern's **basin of attraction** and the cross-talk from other stored memories is small. Retrieval is therefore conditional, not guaranteed: a heavily corrupted cue or substantial interference may instead settle into a spurious state. This is **content-addressable memory**: retrieval is driven by similarity to the stored patterns rather than by an explicit address, with stability holding only under the stated conditions.
 
 ## The Curse of Spurious Minima
 The Hebbian learning rule, however, is imperfect. The weight matrix $\mathbf{W}$ contains not only the intended contributions from the stored patterns but also unwanted **cross-talk** terms arising from overlaps between different memories. These cross-talk terms create additional local minima in the energy landscape—states that are stable under the deterministic dynamics but do not correspond to any stored pattern. Such states are called **spurious minima** (or *spurious memories*).
@@ -35,7 +35,7 @@ The Hebbian learning rule, however, is imperfect. The weight matrix $\mathbf{W}$
 Spurious minima manifest in several forms:
 
 - **Mixture states**: Linear combinations of an odd number of stored patterns (e.g., $ \text{sign}(\xi^1 + \xi^2 + \xi^3)$) often form stable attractors.
-- **Spin-reversed states**: For every stored pattern, its global negation (all spins flipped) is also an energy minimum.
+- **Spin-reversed states**: When the network has no external bias ($b_i = 0$), the global negation of every stored pattern (all spins flipped) is also an energy minimum. A non-zero bias breaks this symmetry, because the field term changes sign under the flip.
 - **Random valleys**: Even random weight matrices produce numerous local minima purely due to quenched disorder.
 
 As the number of stored patterns $P$ increases relative to the number of neurons $N$, the density of spurious minima grows catastrophically. Beyond a critical **storage capacity** of approximately $0.14 N$, the network undergoes a phase transition: the intended memories are no longer stable, and the landscape becomes dominated by spurious attractors. Retrieval fails entirely.
@@ -46,17 +46,19 @@ Deterministic downhill dynamics face a fundamental limitation: once the state en
 The core problem is that the network lacks any mechanism for **exploration**. It always takes the greedy, myopic path downhill, never venturing uphill to discover potentially deeper valleys elsewhere. In optimization terms, deterministic descent is a **local** search method with no capacity for global exploration.
 
 ## Enter Noise: Stochastic Dynamics and Thermal Fluctuations
-The Boltzmann machine resolves this impasse by introducing **thermal noise**. Instead of setting a neuron deterministically to the sign of its input (Eq. {eq}`eq-sign-update`, Section 1.1), the state is sampled stochastically (Eq. {eq}`eq-stoch-update`):
+The Boltzmann machine resolves this impasse by introducing **thermal noise**. For binary states $x_i \in \{0,1\}$, the state is sampled stochastically (Eq. {eq}`eq-stoch-update`):
 
 $$P(x_i = 1) = \sigma\left( \frac{\sum_j w_{ij} x_j + b_i}{T} \right)$$
 
 where $\sigma(z) = 1/(1+\exp(-z))$ is the sigmoid function, and $T > 0$ is the **temperature** parameter.
 
-At finite temperature, the probability of transitioning to a state with *higher* energy is non-zero. Specifically, the ratio of probabilities for two states differing only in unit $i$satisfies:
+For $\{-1,+1\}$ spins, the corresponding update uses $\sigma(2H_i/T)$ with the spin local field $H_i$, as explained in Section 1.1. Switching encodings also requires transforming the energy coefficients; see Section 1.2.
+
+At finite temperature, the probability of transitioning to a state with *higher* energy is non-zero. Specifically, the ratio of probabilities for two states differing only in unit $i$ satisfies:
 
 $$\frac{P(x_i = 1)}{P(x_i = 0)} = \exp\left( \frac{\Delta E_i}{T} \right)$$
 
-where $\Delta E_i = E_{x_i=0} - E_{x_i=1}$ is the energy *decrease* when unit $i$turns on. If $\Delta E_i$ is positive (turning on lowers energy), the probability ratio favors the on state. Crucially, even if $\Delta E_i$ is negative (turning on *increases* energy), the probability of turning on remains greater than zero. Thermal fluctuations occasionally push the system **uphill**.
+where $\Delta E_i = E_{x_i=0} - E_{x_i=1}$ is the energy *decrease* when unit $i$ turns on. If $\Delta E_i$ is positive (turning on lowers energy), the probability ratio favors the on state. Crucially, even if $\Delta E_i$ is negative (turning on *increases* energy), the probability of turning on remains greater than zero. Thermal fluctuations occasionally push the system **uphill**.
 
 This ability to climb energy barriers is precisely what enables escape from spurious minima. A network trapped in a shallow local minimum can, after a sequence of unfavorable thermal fluctuations, surmount the surrounding energy barrier and descend into a deeper, more favorable basin. The noise provides the **exploration** mechanism that deterministic dynamics lack.
 
@@ -73,13 +75,13 @@ $$
 Thus, the noise is **not** a heuristic; it is the physical manifestation of the system being in thermal equilibrium with its environment. The probability of moving uphill is exactly the Boltzmann factor ratio, ensuring that the system obeys detailed balance and converges to the correct equilibrium distribution.
 
 ## Simulated Annealing: From Exploration to Exploitation
-Noise alone, however, is not a panacea. If the temperature remains high, the network never settles. it wanders endlessly across the energy landscape, sampling configurations roughly uniformly. To obtain a meaningful low-energy state, we must gradually reduce the temperature over time, a process known as **simulated annealing**.
+Noise alone, however, is not a panacea. If the temperature remains high, the network never settles: it wanders endlessly across the energy landscape, sampling configurations roughly uniformly. To obtain a meaningful low-energy state, we must gradually reduce the temperature over time, a process known as **simulated annealing**.
 
 The annealing schedule typically starts with a high temperature $T_{\text{high}}$, where the system easily escapes local minima and explores the global structure of the landscape. The temperature is then slowly lowered according to a cooling schedule, often geometric:
 
 $$T_{k+1} = \alpha T_k, \quad 0 < \alpha < 1$$
 
-As $T \to 0$, the stochastic dynamics approach the deterministic Hopfield limit, and the network freezes into the nearest local minimum. If the annealing is sufficiently slow, the system converges to the **global minimum** with high probability, which is a result formally guaranteed by the theory of Markov chain Monte Carlo (MCMC).
+At low temperatures, uphill moves become rare, and geometric cooling can leave the network trapped in a nonglobal minimum. Under the conditions in [Hajek (1988)](https://doi.org/10.1287/moor.13.2.311), a logarithmic schedule $T_k = c/\log(1+k)$ gives convergence in probability to the set of global minima when $c$ is at least the escape depth of the deepest nonglobal local minimum.
 
 In practice, true global optimization is rarely achievable for large networks due to the exponential slowdown of mixing times at low temperatures (critical slowing down). Nonetheless, simulated annealing provides a powerful heuristic for finding deep, low-energy states that correspond to likely configurations under the model's learned distribution.
 
