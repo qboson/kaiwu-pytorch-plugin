@@ -5,7 +5,29 @@
 
 from __future__ import annotations
 
+from numbers import Real
+from sys import float_info
+
 import torch
+
+
+def validate_decode_temperature(temperature: float | None) -> None:
+    """Checks an optional override supplied through the public decode API."""
+    if temperature is not None and (
+        not isinstance(temperature, Real) or not 0 <= temperature <= float_info.max
+    ):
+        raise ValueError("temperature must be a finite non-negative number or None")
+
+
+def compute_loss_weight(
+    timesteps: torch.Tensor, weighting: str, num_timesteps: int
+) -> torch.Tensor:
+    """Converts sampled timesteps into normalized per-sample loss weights."""
+    weight = {
+        "linear": num_timesteps - (timesteps - 1),
+        "constant": num_timesteps * torch.ones_like(timesteps),
+    }[weighting]
+    return weight[:, None].float() / num_timesteps
 
 
 def restore_candidate_context(
