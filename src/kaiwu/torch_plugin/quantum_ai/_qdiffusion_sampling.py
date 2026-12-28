@@ -168,13 +168,13 @@ def top_k_top_p_filtering(
         indices_to_remove = (
             flat_logits < torch.topk(flat_logits, top_k, dim=1)[0][..., -1, None]
         )
-        flat_logits[indices_to_remove] = filter_value
+        flat_logits = flat_logits.masked_fill(indices_to_remove, filter_value)
 
     sorted_logits, sorted_indices = torch.sort(flat_logits, descending=True)
     cumulative_probs = torch.cumsum(torch.softmax(sorted_logits, dim=-1), dim=-1)
     sorted_indices_to_remove = cumulative_probs > top_p
     sorted_indices_to_remove[..., 1:] = sorted_indices_to_remove[..., :-1].clone()
     sorted_indices_to_remove[..., 0] = 0
-    sorted_logits[sorted_indices_to_remove] = filter_value
+    sorted_logits = sorted_logits.masked_fill(sorted_indices_to_remove, filter_value)
     restored_logits = torch.gather(sorted_logits, 1, sorted_indices.argsort(-1))
     return restored_logits.reshape(original_shape)
