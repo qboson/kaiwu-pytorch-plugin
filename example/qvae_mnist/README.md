@@ -90,6 +90,9 @@ means to center encoder inputs and initialize the reconstruction bias.
 Run the notebooks from inside `example/qvae_mnist/` (they import the local
 `model`, `trainer`, `utils`, and `downstream` packages).
 
+This pipeline trains `MnistQVAE` with `--model-type QVAE`. Use the
+[`qvae_cell` example](../qvae_cell/) for CellQVAE training.
+
 ### Option A: Notebook
 
 1. **Train the Q-VAE** — open `train_qvae.ipynb` and run the cells. This
