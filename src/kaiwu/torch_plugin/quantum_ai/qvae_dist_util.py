@@ -81,7 +81,8 @@ class Exponential(SmoothingDist):
         Returns:
             torch.Tensor: Probability density value.
         """
-        return self.beta * torch.exp(-self.beta * zeta) / (1 - torch.exp(-self.beta))
+        normalizer = -torch.expm1(-self.beta)
+        return self.beta * torch.exp(-self.beta * zeta) / normalizer
 
     def cdf(self, zeta: torch.Tensor) -> torch.Tensor:
         """Cumulative distribution function.
@@ -92,7 +93,7 @@ class Exponential(SmoothingDist):
         Returns:
             torch.Tensor: Cumulative distribution value.
         """
-        return (1.0 - torch.exp(-self.beta * zeta)) / (1 - torch.exp(-self.beta))
+        return -torch.expm1(-self.beta * zeta) / -torch.expm1(-self.beta)
 
     def sample(self, shape: tuple) -> torch.Tensor:
         """Sampling.
@@ -104,7 +105,7 @@ class Exponential(SmoothingDist):
             torch.Tensor: Sample result.
         """
         rho = torch.rand(shape)
-        zeta = -torch.log(1.0 - (1.0 - torch.exp(-self.beta)) * rho) / self.beta
+        zeta = -torch.log1p(torch.expm1(-self.beta) * rho) / self.beta
         return zeta
 
     def log_pdf(self, zeta: torch.Tensor) -> torch.Tensor:
@@ -119,7 +120,7 @@ class Exponential(SmoothingDist):
         return (
             torch.log(self.beta)
             - self.beta * zeta
-            - torch.log(1 - torch.exp(-self.beta))
+            - torch.log(-torch.expm1(-self.beta))
         )
 
 
@@ -276,9 +277,20 @@ class MixtureGeneric(FactorialBernoulliUtil):
         cdf_0 = self.smoothing_dist.cdf(zeta)
         cdf_1 = 1.0 - self.smoothing_dist.cdf(1.0 - zeta)
 
-        # Compute gradient
-        grad_q = (cdf_0 - cdf_1) / (q * pdf_1 + (1 - q) * pdf_0)
-        grad_q = grad_q.detach()
+        # Compute the mixture density in log space so saturated Bernoulli
+        # probabilities and underflowed exponential tails cannot create 0/0.
+        log_q = F.logsigmoid(self.logit_mu)
+        log_one_minus_q = F.logsigmoid(-self.logit_mu)
+        log_pdf_0 = self.smoothing_dist.log_pdf(zeta)
+        log_pdf_1 = self.smoothing_dist.log_pdf(1.0 - zeta)
+        log_density = torch.logaddexp(
+            log_q + log_pdf_1, log_one_minus_q + log_pdf_0
+        )
+        min_log_density = torch.log(
+            torch.tensor(torch.finfo(log_density.dtype).tiny, device=log_density.device)
+        )
+        density = torch.exp(torch.clamp_min(log_density, min_log_density))
+        grad_q = ((cdf_0 - cdf_1) / density).detach()
         grad_term = grad_q * q
         grad_term = grad_term - grad_term.detach()
         # Only let the gradient flow to q, not zeta itself
