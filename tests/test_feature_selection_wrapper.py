@@ -4,6 +4,7 @@ import os
 import sys
 
 import numpy as np
+import pytest
 import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
@@ -225,11 +226,105 @@ def test_ema_cardinality_penalty_and_support_change_cap(monkeypatch) -> None:
 
 def test_invalid_aifs_options_raise_value_error() -> None:
     """测试非法 AIFS 扩展参数会抛出 ValueError。"""
-    import pytest
-
     with pytest.raises(ValueError, match="cardinality_penalty"):
         FeatureSelectionWrapper(nn.Identity(), feature_dim=3, cardinality_penalty=-0.1)
     with pytest.raises(ValueError, match="ema_decay"):
         FeatureSelectionWrapper(nn.Identity(), feature_dim=3, ema_decay=1.0)
     with pytest.raises(ValueError, match="max_support_changes"):
         FeatureSelectionWrapper(nn.Identity(), feature_dim=3, max_support_changes=-1)
+
+
+@pytest.mark.parametrize("initial_mode", ["frozen_backbone", "training_child", "eval_model"])
+@pytest.mark.parametrize("failure", [None, "loss", "forward"])
+def test_mask_derivatives_restore_individual_training_modes(initial_mode, failure) -> None:
+    """Derivative evaluation must preserve mixed modes and existing parameter state."""
+    model = nn.Sequential(
+        nn.BatchNorm1d(3),
+        nn.Dropout(p=0.5),
+        nn.Linear(3, 1),
+    )
+    selector = FeatureSelectionWrapper(model, feature_dim=3)
+    if initial_mode == "frozen_backbone":
+        model[0].eval()
+        model[1].eval()
+    elif initial_mode == "training_child":
+        selector.eval()
+        model[1].train()
+    else:
+        model.eval()
+
+    parameters = list(model.parameters())
+    parameters[0].requires_grad_(False)
+    for index, parameter in enumerate(parameters):
+        if index % 2:
+            parameter.grad = torch.full_like(parameter, float(index))
+    original_modes = {name: module.training for name, module in selector.named_modules()}
+    original_requires_grad = [parameter.requires_grad for parameter in parameters]
+    original_gradients = [parameter.grad for parameter in parameters]
+    original_gradient_values = [
+        None if gradient is None else gradient.clone() for gradient in original_gradients
+    ]
+    original_buffers = {name: value.clone() for name, value in model.named_buffers()}
+    original_weights = [parameter.detach().clone() for parameter in parameters]
+    original_mask = selector.mask.clone()
+    evaluation_modes = []
+
+    def observe_evaluation(_module, _inputs):
+        evaluation_modes.append([module.training for module in selector.modules()])
+        if failure == "forward":
+            raise RuntimeError("model forward failed")
+
+    def loss_fn(prediction, target):
+        if failure == "loss":
+            return (prediction - target).square()
+        return (prediction - target).square().mean()
+
+    inputs = torch.tensor([[1.0, 2.0, 3.0], [2.0, 4.0, 1.0]])
+    targets = torch.tensor([[1.0], [-1.0]])
+    handle = model.register_forward_pre_hook(observe_evaluation)
+    try:
+        if failure == "forward":
+            with pytest.raises(RuntimeError, match="model forward failed"):
+                selector.compute_mask_derivatives([(inputs, targets)], loss_fn)
+        elif failure == "loss":
+            with pytest.raises(ValueError, match="loss_fn must return a scalar tensor"):
+                selector.compute_mask_derivatives([(inputs, targets)], loss_fn)
+        else:
+            gradient, hessian = selector.compute_mask_derivatives([(inputs, targets)], loss_fn)
+            assert gradient.shape == (3,)
+            assert hessian.shape == (3, 3)
+            assert np.isfinite(gradient).all()
+            assert np.isfinite(hessian).all()
+    finally:
+        handle.remove()
+
+    assert evaluation_modes == [[False] * len(original_modes)]
+    assert [parameter.requires_grad for parameter in parameters] == original_requires_grad
+    for parameter, original, expected, weight in zip(
+        parameters, original_gradients, original_gradient_values, original_weights
+    ):
+        assert parameter.grad is original
+        if expected is not None:
+            assert torch.equal(parameter.grad, expected)
+        assert torch.equal(parameter, weight)
+    for name, value in model.named_buffers():
+        assert torch.equal(value, original_buffers[name])
+    assert torch.equal(selector.mask, original_mask)
+    assert {name: module.training for name, module in selector.named_modules()} == original_modes
+
+
+def test_mask_derivatives_restore_individual_training_modes_on_eval_error() -> None:
+    """A failing child can leave only part of the tree in eval mode."""
+    class RejectEval(nn.Identity):
+        def train(self, mode=True):
+            if not mode:
+                raise RuntimeError("eval unavailable")
+            return super().train(mode)
+
+    model = nn.Sequential(nn.Dropout(), RejectEval(), nn.Linear(3, 1))
+    selector = FeatureSelectionWrapper(model, feature_dim=3)
+    model[-1].eval()
+    modes = [module.training for module in selector.modules()]
+    with pytest.raises(RuntimeError, match="eval unavailable"):
+        selector.compute_mask_derivatives([(torch.ones(2, 3), torch.ones(2, 1))], nn.MSELoss())
+    assert [module.training for module in selector.modules()] == modes
