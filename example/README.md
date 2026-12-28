@@ -4,22 +4,6 @@
 
 From the repository root, run `python -m pip install .` to use the KPP version that ships with these examples. If you already have a compatible KPP version, keep it and follow the individual example’s instructions for any extra dependencies.
 
-### Probabilistic Time Series Forecasting with a Conditional RBM
-
-`example/gpu_demand_forecasting/` is a compact KPP-native example that extends
-`kaiwu.torch_plugin.RestrictedBoltzmannMachine` with condition-dependent
-biases. It reads local GPU job and calendar files in the customer 1.2.3 data
-layout, fits condition standardization and the DDA-H residual codec on Train
-origins only, and supports independent Gibbs or Kaiwu SA training and
-prediction backends through KPP's energy-difference objective, Ising
-conversion, and sampler decoding. It forecasts four-horizon probability
-distributions and reports basic CRPS and interval metrics. Raw business data
-is not bundled; place files in the ignored local `data/` directory or pass
-paths explicitly. The `kaiwu` package is required for normal KPP imports.
-Optional CIM prediction is explicit and never called by default. See
-`example/gpu_demand_forecasting/README.md` for data format, backend commands,
-and optional QAC calibration.
-
 ### Examples of BoltzmannMachine and RestrictedBoltzmannMachine
 
 * `run_bm.py`: Demonstrates how to use the `BoltzmannMachine` class for model instantiation, sampling, objective function calculation, and parameter optimization. This is suitable for understanding the basic training workflow of a Boltzmann Machine, including sampling and gradient backpropagation.
