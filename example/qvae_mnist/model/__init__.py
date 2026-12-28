@@ -10,10 +10,12 @@ from .model import MnistQVAE
 from .feature_extractor import FeatureExtractor
 from .networks import BasicEncoder, BasicDecoder
 from .config import Config
+from .reconstruction import reconstruction_error_maps
 
 # Define public API
 __all__ = [
     "MnistQVAE",
+    "reconstruction_error_maps",
     "FeatureExtractor",
     "BasicEncoder",
     "BasicDecoder",

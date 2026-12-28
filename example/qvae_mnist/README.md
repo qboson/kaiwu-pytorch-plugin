@@ -146,6 +146,18 @@ results.json                     # Config + losses, or test accuracy (CLI)
 
 ## Evaluation
 
+To inspect where the fitted model over- or underestimates pixel intensities,
+accumulate a map over a held-out loader. The diagnostic uses one posterior
+draw per image and weights every image equally, including a short final batch.
+
+```python
+from model import reconstruction_error_maps
+
+maps = reconstruction_error_maps(trainer.model, trainer.test_loader)
+pixel_bias = maps["bias"].reshape(28, 28)  # predicted minus observed intensity
+pixel_mse = maps["mse"].reshape(28, 28)
+```
+
 - **Generation quality (FID)**: `train_qvae.ipynb` computes the FID score
   between generated and real test images (flattened 28x28 inputs) using
   `torchmetrics` and writes the result to `fid_results.txt`.
