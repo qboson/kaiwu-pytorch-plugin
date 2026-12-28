@@ -166,3 +166,17 @@ leidenalg
 scib_metrics
 scgraph
 ```
+
+---
+
+### Compound–Protein Interaction Prediction: Bilateral QBM-VAE (`BiVAE-CPI`)
+
+`example/bivae_cpi/` reproduces the bilateral VAE framework from *BiVAE-CPI* and replaces its independent isotropic Gaussian priors with coupled `BoltzmannMachine` (or `RestrictedBoltzmannMachine`) priors and `MixtureGeneric` reparameterization from `kaiwu.torch_plugin`. It compares `BiVAE` (Gaussian baseline), `BiBernVAE` (uncoupled Bernoulli ablation), and `BiQBMVAE` (coupled KPP Boltzmann Machine) under a leak-free split on the `Human` and `C. elegans` datasets, and also includes a pure-PyTorch (DGL-free) end-to-end multimodal GIN + Gated-CNN + Morgan-fingerprint classifier.
+
+For commands, sampler backends (`local_sa`, Kaiwu `sa`, and `cim`), and multi-seed reference results, see [example/bivae_cpi/README.md](bivae_cpi/README.md).
+
+**Dependencies**
+```
+scikit-learn
+matplotlib
+```

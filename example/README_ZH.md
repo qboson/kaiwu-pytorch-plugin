@@ -151,3 +151,14 @@ pandas
 ```
 torchvision
 ```
+
+### 小分子-蛋白质相互作用预测：双边 QBM-VAE（`BiVAE-CPI`）
+
+`example/bivae_cpi/` 复现 *BiVAE-CPI* 的双边变分自编码框架，将原论文中独立各向同性高斯先验替换为 `kaiwu.torch_plugin` 的耦合 `BoltzmannMachine`（或 `RestrictedBoltzmannMachine`）先验与 `MixtureGeneric` 隐式重参数化。在 `Human` 与 `C. elegans` 数据集的严格无泄露划分下，同预算多随机种子对比 `BiVAE`（高斯基线）、`BiBernVAE`（无耦合伯努利消融）与 `BiQBMVAE`（KPP 耦合玻尔兹曼机），同时提供免 DGL 依赖的纯 PyTorch 端到端 GIN + Gated-CNN + Morgan 指纹融合分类器。运行命令、采样器后端（`local_sa`、Kaiwu `sa` 与 `cim`）及参考结果见 [example/bivae_cpi/README_ZH.md](bivae_cpi/README_ZH.md)。
+
+**依赖项**
+
+```
+scikit-learn
+matplotlib
+```
