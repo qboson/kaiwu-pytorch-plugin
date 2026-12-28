@@ -23,9 +23,11 @@ python -m pip install -r requirements/requirements_example.txt "torch==2.7.0"
 
 For a custom CPU or CUDA build, install the matching TorchVision build from the same PyTorch index first. PyTorch 2.6.0 pairs with TorchVision 0.21.0.
 
-The notebooks additionally use `pandas`, `tqdm`, `pillow`, `imageio`, and
-`gif` (the latter only for the training-evolution animation). Install them
-if they are missing:
+The notebooks additionally use `pandas`, `tqdm` and `pillow`. The t-SNE
+animation uses `imageio`, and the decorated frame renderers use `gif`.
+The downstream classifier can import its training-curve helper without
+installing these animation packages or the FID stack. Install the notebook
+extras if they are missing:
 
 ```bash
 pip install pandas tqdm pillow imageio gif
