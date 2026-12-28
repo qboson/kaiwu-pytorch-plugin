@@ -1,13 +1,13 @@
 import os
 from tqdm import tqdm
 import logging
-import numpy as np
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset
 from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score
+from sklearn.preprocessing import LabelEncoder
 
 from utils.helpers import plot_training_curves
 
@@ -56,7 +56,8 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
             layers.append(nn.ReLU())
             layers.append(nn.Dropout(0.2))
             prev_dim = h
-        layers.append(nn.Linear(prev_dim, self.output_dim))
+        n_classes = len(self.classes_) if self.classes_ is not None else self.output_dim
+        layers.append(nn.Linear(prev_dim, n_classes))
         return nn.Sequential(*layers).to(self.device)
 
     def _train_mlp_epoch(self, model, data_loader, optimizer, criterion, device):
@@ -129,15 +130,19 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
 
     def fit(self, X, y, validation_split=0.2):
         """训练MLP模型"""
+        label_encoder = LabelEncoder()
+        y_encoded = label_encoder.fit_transform(y)
+        if len(label_encoder.classes_) > self.output_dim:
+            raise ValueError("output_dim must cover all observed classes")
         if self.input_dim is None:
             self.input_dim = X.shape[1]
             logger.info(f"Auto-detected input_dim: {self.input_dim}")
         # 数据划分
         X_train, X_val, y_train, y_val = train_test_split(
-            X, y, 
+            X, y_encoded,
             test_size=validation_split, 
             random_state=self.random_state,
-            stratify=y
+            stratify=y_encoded
         )
         # 转为 Tensor
         X_train = torch.FloatTensor(X_train).to(self.device)
@@ -145,7 +150,7 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
         X_val = torch.FloatTensor(X_val).to(self.device)
         y_val = torch.LongTensor(y_val).to(self.device)
 
-        self.classes_ = np.unique(y)
+        self.classes_ = label_encoder.classes_
 
         # 创建数据加载器
         train_dataset = TensorDataset(X_train, y_train)
@@ -235,9 +240,10 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
         with torch.no_grad():
             out = self.model(X_tensor)
             _, pred = out.max(1)
-        return pred.cpu().numpy()
+        return self.classes_[pred.cpu().numpy()]
 
     def predict_proba(self, X):
+        """Return probabilities in the same order as ``classes_``."""
         self.model.eval()
         X_tensor = torch.FloatTensor(X).to(self.device)
         with torch.no_grad():
