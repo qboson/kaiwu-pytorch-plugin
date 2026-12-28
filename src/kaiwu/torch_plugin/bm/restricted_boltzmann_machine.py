@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Restricted Boltzmann Machine"""
 import torch
+from torch.nn import functional as F
 from .abstract_boltzmann_machine import AbstractBoltzmannMachine
 
 
@@ -65,6 +66,53 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         """
         self.get_parameter("linear_bias").data.clamp_(*h_range)
         self.get_parameter("quadratic_coef").data.clamp_(*j_range)
+
+    def visible_conditional_logits(
+        self, visible: torch.Tensor, indices: torch.Tensor
+    ) -> torch.Tensor:
+        """Compute exact conditional log odds for one missing visible bit per row.
+
+        All other bits are observed. Summing over the binary hidden units
+        gives a difference of softplus terms for each hidden field. The
+        queried bit is ignored, so its placeholder cannot affect the result.
+
+        Args:
+            visible: Binary observations of shape ``(batch, num_visible)``.
+            indices: One zero-based visible column per row, shape ``(batch,)``,
+                with dtype ``torch.long``.
+
+        Returns:
+            Log odds of a one versus a zero, shape ``(batch,)``. Apply sigmoid
+            for probabilities or use the logits for a held-out-bit loss.
+
+        Examples:
+            >>> rbm = RestrictedBoltzmannMachine(3, 2, device=torch.device("cpu"))
+            >>> x = torch.tensor([[1., 0., 1.], [0., 1., 0.]])
+            >>> rbm.visible_conditional_logits(x, torch.tensor([0, 2])).shape
+            torch.Size([2])
+        """
+        if visible.ndim != 2 or visible.shape[1] != self.num_visible:
+            raise ValueError("visible must have shape (batch, num_visible)")
+        if indices.shape != (visible.shape[0],) or indices.dtype != torch.long:
+            raise ValueError("indices must contain one torch.long column per row")
+
+        weight = self.quadratic_coef
+        indices = indices.to(weight.device)
+        dtype = torch.promote_types(weight.dtype, torch.float32)
+        with torch.autocast(device_type=weight.device.type, enabled=False):
+            observed = visible.to(device=weight.device, dtype=dtype).scatter(
+                1, indices[:, None], 0
+            )
+            field = observed @ weight.to(dtype) + self.hidden_bias.to(dtype)
+            change = weight.index_select(0, indices).to(dtype)
+            # For large positive fields, subtract the linear terms analytically
+            # to preserve small changes that would round away in field + change.
+            delta = torch.where(
+                field > 0,
+                change + F.softplus(-field - change) - F.softplus(-field),
+                F.softplus(field + change) - F.softplus(field),
+            )
+            return self.visible_bias.index_select(0, indices).to(dtype) + delta.sum(dim=1)
 
     def get_hidden(
         self,
