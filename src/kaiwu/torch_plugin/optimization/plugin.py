@@ -261,11 +261,12 @@ class FeatureSelectionWrapper(nn.Module):
                 (``"full"``, ``"diagonal"``, or ``"first_order"``).
 
         Returns:
-            Mean loss over all processed batches.
+            Mean loss over all processed batches. Empty batches, where both
+            tensors have zero rows, are skipped without touching the optimizer.
 
         Raises:
-            ValueError: If ``data_loader`` yields no batches or ``loss_fn`` does
-                not return a scalar tensor.
+            ValueError: If ``data_loader`` yields no non-empty batches or
+                ``loss_fn`` does not return a scalar tensor.
         """
         train_epochs = int(train_epochs)
         self.train()
@@ -275,6 +276,8 @@ class FeatureSelectionWrapper(nn.Module):
         for _ in range(train_epochs):
             epoch_batches = 0
             for input_batch, target_batch in data_loader:
+                if input_batch.shape[0] == 0 and target_batch.shape[0] == 0:
+                    continue
                 input_batch = input_batch.to(self.mask.device)
                 target_batch = target_batch.to(self.mask.device)
                 optimizer.zero_grad(set_to_none=True)
@@ -287,7 +290,7 @@ class FeatureSelectionWrapper(nn.Module):
                 batch_count += 1
                 epoch_batches += 1
             if epoch_batches == 0:
-                raise ValueError("data_loader produced no batches")
+                raise ValueError("data_loader produced no non-empty batches")
             self._trained_epochs += 1
             if (
                 self.mask_update_epochs is not None
@@ -297,7 +300,7 @@ class FeatureSelectionWrapper(nn.Module):
                 self.update_mask(data_loader, loss_fn, hessian_mode=hessian_mode)
 
         if batch_count == 0:
-            raise ValueError("data_loader produced no batches")
+            raise ValueError("data_loader produced no non-empty batches")
         return total_loss / batch_count
 
     def compute_mask_derivatives(
@@ -320,11 +323,12 @@ class FeatureSelectionWrapper(nn.Module):
 
         Returns:
             A tuple containing the mask gradient and Hessian as NumPy arrays.
+            Empty batches, where both tensors have zero rows, are ignored.
 
         Raises:
             ValueError: If ``hessian_mode`` or ``hessian_chunk_size`` is
-                invalid, ``data_loader`` yields no batches, or ``loss_fn`` does
-                not return a scalar tensor.
+                invalid, ``data_loader`` yields no non-empty batches, or
+                ``loss_fn`` does not return a scalar tensor.
         """
         if hessian_mode not in {"full", "diagonal", "first_order"}:
             raise ValueError(
@@ -337,6 +341,8 @@ class FeatureSelectionWrapper(nn.Module):
         target_batches: list[torch.Tensor] = []
         count = 0
         for input_batch, target_batch in data_loader:
+            if input_batch.shape[0] == 0 and target_batch.shape[0] == 0:
+                continue
             input_batches.append(input_batch)
             target_batches.append(target_batch)
             count += len(input_batch)
@@ -344,7 +350,7 @@ class FeatureSelectionWrapper(nn.Module):
                 break
 
         if not input_batches:
-            raise ValueError("data_loader produced no batches")
+            raise ValueError("data_loader produced no non-empty batches")
         input_all = torch.cat(input_batches, dim=0)
         target_all = torch.cat(target_batches, dim=0)
         if max_samples is not None:
