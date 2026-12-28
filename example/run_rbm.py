@@ -7,12 +7,15 @@ from kaiwu.classical import SimulatedAnnealingOptimizer
 from kaiwu.cim import CIMOptimizer
 from kaiwu.torch_plugin._kaiwu_compat import PrecisionReducer
 
-# 添加licence认证
-# print("User ID:", os.getenv("USER_ID"), "SDK Code:", os.getenv("SDK_CODE"))
-# kw.license.init(os.getenv("USER_ID"), os.getenv("SDK_CODE"))
-
 
 if __name__ == "__main__":
+    # The example needs a Kaiwu SDK license before any solver work; the
+    # helper prompts interactively, or fails fast with instructions when
+    # running non-interactively. example/ is sys.path[0] here.
+    from license_activate import ensure_license
+
+    ensure_license()
+
     NUM_READS = 1
     SAMPLE_SIZE = 1
     USE_CIM = False

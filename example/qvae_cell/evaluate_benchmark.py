@@ -11,6 +11,7 @@ Metric groups:
     DPT: Computes pseudotime and optional trajectory agreement with PCA.
 """
 
+# Modified: exclude non-finite pseudotimes from DPT counts and trajectory metrics.
 import argparse
 import os
 import tempfile
@@ -271,6 +272,9 @@ def evaluate_classifier(adata, rep_key, label_key, test_size, random_state, max_
     from the learned representation? A stronger representation should usually
     yield higher held-out classification scores.
 
+    Cells without reference annotations are excluded before splitting. Literal
+    string labels such as "nan" remain valid; counts report the evaluated cohort.
+
     Args:
         adata: AnnData object with an embedding in ``adata.obsm``.
         rep_key: Embedding key, such as ``X_qvae``.
@@ -283,8 +287,12 @@ def evaluate_classifier(adata, rep_key, label_key, test_size, random_state, max_
         One-row DataFrame with accuracy, weighted precision, weighted recall,
         weighted F1, and class count.
     """
-    x = adata.obsm[rep_key]
-    labels = adata.obs[label_key].astype(str).to_numpy()
+    annotations = adata.obs[label_key]
+    valid = annotations.notna().to_numpy()
+    if not valid.any():
+        raise ValueError("Classification requires non-missing reference labels")
+    x = adata.obsm[rep_key][valid]
+    labels = annotations[valid].astype(str).to_numpy()
     encoder = LabelEncoder()
     y = encoder.fit_transform(labels)
 
@@ -316,6 +324,8 @@ def evaluate_classifier(adata, rep_key, label_key, test_size, random_state, max_
                 "rep_key": rep_key,
                 "label_key": label_key,
                 "classifier": "logistic_regression",
+                "n_labeled_cells": int(valid.sum()),
+                "n_missing_labels": int((~valid).sum()),
                 "test_size": test_size,
                 "accuracy": metrics.accuracy_score(y_test, y_pred),
                 "precision_weighted": metrics.precision_score(
@@ -394,7 +404,7 @@ def evaluate_dpt(adata, rep_key, label_key, root_cell_type, n_neighbors):
         "rep_key": rep_key,
         "label_key": label_key,
         "root_cell_type": root_cell_type,
-        "n_cells_with_dpt": int(integrated_pt.notna().sum()),
+        "n_cells_with_dpt": int(np.isfinite(integrated_pt).sum()),
     }
 
     if "X_pca" in adata.obsm:
@@ -410,7 +420,7 @@ def evaluate_dpt(adata, rep_key, label_key, root_cell_type, n_neighbors):
         common = integrated.obs_names.intersection(baseline.obs_names)
         left = integrated_pt.loc[common]
         right = baseline_pt.loc[common]
-        valid = left.notna() & right.notna()
+        valid = np.isfinite(left) & np.isfinite(right)
         if valid.sum() >= 2:
             tau, _ = kendalltau(left[valid], right[valid])
             row["kendall_tau_vs_X_pca"] = tau

@@ -7,7 +7,7 @@
 ### 新增
 
 - GBRBM 高斯-伯努利受限玻尔兹曼机；
-- MAIFS 模型无关特征选择（`FeatureSelectionWrapper`）；
+- AIFS 交替伊辛特征选择（`FeatureSelectionWrapper`）；
 - 新增 Docker 开发环境。
 - 用量统计；
 
