@@ -12,6 +12,16 @@ class FeatureExtractor:
         self.feature_type = feature_type
         self.device = next(qvae_model.parameters()).device
 
+    def _batch_features(self, data):
+        if self.feature_type == 'q':
+            encode_logits = getattr(self.model, "encode_logits", None)
+            if callable(encode_logits):
+                return encode_logits(data)
+            return self.model(data)[2]
+        if self.feature_type == 'zeta':
+            return self.model(data)[3]
+        raise ValueError("feature_type must be 'q' or 'zeta'")
+
     def extract(self, dataloader, return_labels=True):
         """提取特征和标签"""
         self.model.eval()
@@ -19,14 +29,7 @@ class FeatureExtractor:
         with torch.no_grad():
             for data, label in dataloader:
                 data = data.to(self.device)
-                _, _, q, zeta = self.model(data)  # 返回四个值
-                if self.feature_type == 'q':
-                    feat = q.cpu()
-                elif self.feature_type == 'zeta':
-                    feat = zeta.cpu()
-                else:
-                    raise ValueError("feature_type must be 'q' or 'zeta'")
-                features.append(feat)
+                features.append(self._batch_features(data).cpu())
                 if return_labels:
                     labels.append(label)
         features = torch.cat(features, dim=0)
@@ -47,10 +50,4 @@ class FeatureExtractor:
             X_tensor = X.to(self.device)
 
         with torch.no_grad():
-            # QVAE forward 返回: (recon_x, posterior, q, zeta)
-            _, _, q, zeta = self.model(X_tensor)
-            if self.feature_type == 'q':
-                feat = q.cpu().numpy()
-            else:
-                feat = zeta.cpu().numpy()
-        return feat
+            return self._batch_features(X_tensor).cpu().numpy()

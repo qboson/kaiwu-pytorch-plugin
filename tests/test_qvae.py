@@ -118,6 +118,17 @@ class TestQVAE(unittest.TestCase):
         self.assertEqual(posterior.logit_mu.shape, q.shape)
         self.assertIn("_train_bias", dict(self.qvae.named_buffers()))
 
+    def test_encode_logits_matches_forward_without_sampling_or_decoding(self):
+        from unittest.mock import patch
+
+        self.qvae.eval()
+        self.qvae.set_dataset_mean(torch.full((self.input_dim,), .25))
+        x = torch.ones(2, self.input_dim)
+        expected = self.qvae(x)[2]
+        with patch.object(self.qvae, "posterior", side_effect=AssertionError("posterior was called")):
+            with patch.object(self.decoder, "forward", side_effect=AssertionError("decoder was called")):
+                torch.testing.assert_close(self.qvae.encode_logits(x), expected)
+
     def test_set_train_bias_accepts_scalar_and_rejects_wrong_shape(self):
         """Train bias accepts a scalar mean and validates vector dimensions."""
         self.qvae.set_train_bias(0.5)
