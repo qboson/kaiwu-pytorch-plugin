@@ -163,6 +163,23 @@ def _anderson_solver(
     return best_z, {"nstep": nstep, "residual": best_res}
 
 
+def _to_solver_double(tensor: torch.Tensor) -> torch.Tensor:
+    """Promotes a tensor to float64 for QUBO construction, staging on CPU if needed.
+
+    Accelerators such as Apple Silicon MPS do not support float64 tensors, so
+    promoting on device raises ``TypeError``. Moving to CPU before casting
+    preserves float64 accuracy for the CPU-based Kaiwu Ising sampler while
+    keeping float64-capable devices on device.
+    """
+    detached = tensor.detach()
+    if detached.device.type == "mps":
+        return detached.cpu().to(dtype=torch.float64)
+    try:
+        return detached.to(dtype=torch.float64)
+    except (TypeError, RuntimeError):
+        return detached.cpu().to(dtype=torch.float64)
+
+
 def _ising_fixed_point_solver(
     func: Callable[[torch.Tensor], torch.Tensor],
     z0: torch.Tensor,
@@ -211,9 +228,11 @@ def _ising_fixed_point_solver(
         basis = _search_directions(residual, history_r, history_dz, history_dr, config.num_basis)
         shifted = z + config.fd_eps * basis
         g_mat = torch.stack([(func(zs) - zs - residual).reshape(-1) for zs in shifted])
-        g_mat = (g_mat / config.fd_eps).double()
+        g_mat = _to_solver_double(g_mat / config.fd_eps)
         start = time.perf_counter()
-        coeff = _sample_coefficients(g_mat, residual.reshape(-1).double(), abs_res, sampler, config)
+        coeff = _sample_coefficients(
+            g_mat, _to_solver_double(residual.reshape(-1)), abs_res, sampler, config
+        )
         sampler_time += time.perf_counter() - start
         if coeff is None:
             break
@@ -296,6 +315,11 @@ def _sample_coefficients(g_mat, residual, residual_norm, sampler, config):
             Ising matrix size.
     """
     # ||r + G^T a||^2 / 2 = a^T H a / 2 + g^T a + const with H = G G^T, g = G r.
+    g_mat = _to_solver_double(g_mat)
+    residual = _to_solver_double(residual)
+    if g_mat.device != residual.device:
+        g_mat = g_mat.cpu()
+        residual = residual.cpu()
     hess = (g_mat @ g_mat.T).cpu().numpy()
     grad = (g_mat @ residual).cpu().numpy()
     if not (np.all(np.isfinite(hess)) and np.all(np.isfinite(grad))):
