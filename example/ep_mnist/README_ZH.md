@@ -67,6 +67,24 @@ python example/ep_mnist/train_mnist.py --device cuda --data-dir data --evaluate 
 评估恢复模型配置和采样设置，设备由当前命令指定，输出 `evaluation.json`。
 checkpoint 支持跨设备评估，不支持断点续训。
 
+### 绘制本地训练曲线
+
+第一轮训练完成后，即可用 Matplotlib 离线绘制已完成轮次的曲线。卷积网络读取
+`summary_conv.json`，全连接网络读取 `summary.json`。使用 `--validation-only` 时也可绘制。
+
+```sh
+python example/ep_mnist/plot_training_history.py runs/ep-conv12-cuda/summary_conv.json --output-dir runs/ep-conv12-cuda/plots
+```
+
+`training_history.png` 以百分比展示训练集和验证集的准确率，`training_history.csv`
+保留各轮准确率的原始小数值。若有最终测试集准确率，可在原始 JSON 中查看。
+
+安装 Matplotlib 后，可在仓库根目录用自带的 CPU 训练记录试画，无需安装 Kaiwu SDK。
+
+```sh
+python example/ep_mnist/plot_training_history.py example/ep_mnist/reference_results/ep-full-cpu/summary.json --output-dir runs/ep-cpu-preview
+```
+
 ## 参考结果
 
 Kaiwu SA 在 MNIST 官方 10,000 张测试图像上的结果如下。
