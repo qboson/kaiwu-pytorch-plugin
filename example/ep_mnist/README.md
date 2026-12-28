@@ -81,6 +81,20 @@ Always use a new output directory. Each epoch saves `checkpoint.pt` and
 configuration and sampler settings, takes the device from the command line,
 and writes `evaluation.json`. Checkpoints support evaluation, not training resume.
 
+## Predict local digit images
+
+Save each centered digit as a 28×28 image with light strokes on a dark
+background, matching MNIST. Run the following command after training:
+
+```sh
+python example/ep_mnist/predict_images.py runs/ep-cpu/checkpoint.pt digit1.png digit2.png
+```
+
+The command uses the checkpoint's network and evaluation sampler and accepts
+`--device cuda` for the model. It reads one image at a time, converts it to
+grayscale, applies the checkpoint’s crop and standardization settings, and prints a JSON record per input.
+A local SDK license is required for the simulated annealing solver.
+
 ## Reference results
 
 Kaiwu SA results on the official 10,000-image MNIST test set:
