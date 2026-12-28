@@ -108,6 +108,25 @@ class TestRestrictedBoltzmannMachine(unittest.TestCase):
         s_all_grad = self.bm.get_hidden(s_visible_grad, requires_grad=True)
         self.assertTrue(s_all_grad.requires_grad)
 
+    def test_low_precision_bernoulli_draws_match_float32_for_exact_logits(self):
+        """Check both conditional distributions without a statistical tolerance."""
+        with torch.random.fork_rng(devices=[]):
+            model = RBM(2, 2, device="cpu")
+            with torch.no_grad():
+                model.quadratic_coef.zero_()
+                model.linear_bias.copy_(torch.tensor([-9., 9., -9., 9.]))
+            for dtype in (torch.float16, torch.bfloat16):
+                for method, sampled in (("get_hidden", slice(2, 4)), ("get_visible", slice(0, 2))):
+                    with self.subTest(method=method, dtype=dtype):
+                        inputs = torch.zeros(65536, 2)
+                        torch.random.default_generator.manual_seed(7)
+                        expected = getattr(model.float(), method)(inputs, bernoulli=True)
+                        torch.random.default_generator.manual_seed(7)
+                        actual = getattr(model.to(dtype=dtype), method)(
+                            inputs.to(dtype=dtype), bernoulli=True
+                        )
+                        self.assertTrue(torch.equal(actual[:, sampled], expected[:, sampled]))
+
     def test_get_visible(self):
         # 输入隐藏层，输出应为(batch_size, num_visible + num_hidden)
         s_hidden = torch.rand(6, self.num_hidden)

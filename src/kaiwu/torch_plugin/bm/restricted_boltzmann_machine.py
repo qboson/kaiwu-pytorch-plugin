@@ -7,6 +7,18 @@ import torch
 from .abstract_boltzmann_machine import AbstractBoltzmannMachine
 
 
+def _conditional_state(logits: torch.Tensor, bernoulli: bool) -> torch.Tensor:
+    """Return probabilities or sample bits at sufficient precision."""
+    if not bernoulli:
+        return torch.sigmoid(logits)
+    # Half precision can round sigmoid to one or leave just one uniform
+    # draw below a tiny probability. Widen before both operations.
+    if logits.dtype in (torch.float16, torch.bfloat16):
+        logits = logits.float()
+    prob = torch.sigmoid(logits)
+    return (prob > torch.rand_like(prob)).float()
+
+
 class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
     """Create a Restricted Boltzmann Machine.
 
@@ -86,13 +98,8 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
                 device=self.device,
             )
             s_all[:, : self.num_visible] = s_visible
-            prob = torch.sigmoid(
-                s_visible @ self.quadratic_coef + self.linear_bias[self.num_visible :]
-            )
-            if bernoulli:
-                s_all[:, self.num_visible :] = (prob > torch.rand_like(prob)).float()
-            else:
-                s_all[:, self.num_visible :] = prob
+            logits = s_visible @ self.quadratic_coef + self.linear_bias[self.num_visible :]
+            s_all[:, self.num_visible :] = _conditional_state(logits, bernoulli)
             return s_all
 
     def get_visible(
@@ -104,15 +111,8 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
                 s_hidden.size(0), self.num_hidden + self.num_visible
             ).to(self.device)
             s_all[:, self.num_visible :] = s_hidden
-            prob = torch.sigmoid(
-                s_hidden @ self.quadratic_coef.t()
-                + self.linear_bias[: self.num_visible]
-            )
-
-            if bernoulli:
-                s_all[:, : self.num_visible] = (prob > torch.rand_like(prob)).float()
-            else:
-                s_all[:, : self.num_visible] = prob
+            logits = s_hidden @ self.quadratic_coef.t() + self.linear_bias[: self.num_visible]
+            s_all[:, : self.num_visible] = _conditional_state(logits, bernoulli)
             return s_all
 
     def forward(self, s_all: torch.Tensor) -> torch.Tensor:
