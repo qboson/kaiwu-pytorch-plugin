@@ -138,6 +138,7 @@ After training the Q-VAE, the encoder's hidden representations can be fed to a d
 
 ## Training and Evaluation
 
+- **Reconstructions**: the trainer saves up to five input/reconstruction pairs from the last test batch every `max(1, num_epochs // 10)` epochs and on the final epoch. For runs shorter than ten epochs this produces one plot per epoch.
 - **Training curves**: `plot_training_curves` tracks reconstruction loss, KL gradient surrogate, and validation accuracy over epochs.
 - **Latent space**: `t_SNE` reduces the 64-dim latent representation to 2-D, colored by digit class, revealing cluster structure.
 - **Generated samples**: after training, the decoder can generate new images by sampling from the QBM prior and decoding.
