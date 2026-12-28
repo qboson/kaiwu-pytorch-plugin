@@ -175,6 +175,14 @@ The worker function runs in separate processes, performing both full and partial
 
 ---
 
+## Removing an unobserved low-degree unit
+
+For a trained binary `BoltzmannMachine`, `reduced, offset = model.marginalize_node(i)`
+sums over an unobserved unit with at most two nonzero incident weights. The reduced
+model retains the other units in order. For a remaining state `x`,
+`reduced(x) + offset` gives the energy after summing the two original Boltzmann
+weights. Offsets add when eliminating several nodes in sequence.
+
 ## Summary
 
 - A BM drops the bipartite restriction, enabling arbitrary dependencies but requiring sequential sampling.

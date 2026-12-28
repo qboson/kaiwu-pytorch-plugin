@@ -89,6 +89,39 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
             s_all.matmul(self.symmetrized_quadratic_coef()) * s_all, dim=-1
         )
 
+    @torch.no_grad()
+    def marginalize_node(self, node: int):
+        """Return an independent pairwise model and its additive energy constant.
+
+        Summing out a binary node of degree at most two introduces at most one
+        new pairwise coupling. Remaining nodes retain their original order.
+        For each remaining assignment, the reduced energy plus the returned
+        constant is the negative log of the summed original Boltzmann weights.
+        """
+        if not 0 <= node < self.num_nodes:
+            raise ValueError("node index is outside the model")
+        coupling = self.symmetrized_quadratic_coef()
+        keep = torch.arange(self.num_nodes, device=coupling.device) != node
+        weights = coupling[node, keep]
+        neighbors = torch.nonzero(weights, as_tuple=True)[0]
+        if neighbors.numel() > 2:
+            raise ValueError("marginalization requires a node with at most two neighbors")
+
+        bias = self.linear_bias[keep]
+        reduced = coupling[keep][:, keep].triu(1)
+        field = self.linear_bias[node]
+        constant = torch.nn.functional.softplus(field)
+        shifts = torch.nn.functional.softplus(field + weights[neighbors]) - constant
+        bias[neighbors] += shifts
+        if neighbors.numel() == 2:
+            first, second = neighbors.unbind()
+            jointly_on = torch.nn.functional.softplus(field + weights[neighbors].sum())
+            reduced[first, second] += jointly_on - constant - shifts.sum()
+
+        return BoltzmannMachine(
+            self.num_nodes - 1, reduced, bias, device=bias.device
+        ), -constant
+
     def _to_ising_matrix(self):
         """Convert Boltzmann Machine to Ising matrix."""
         with torch.no_grad():
