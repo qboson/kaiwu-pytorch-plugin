@@ -59,8 +59,11 @@ def process_solve_graph_worker(params):
         # 正相位采样 (Condition Sample)
         state_v_chunk = bm_shared.condition_sample(sampler, s_visible_chunk).detach()
         # 输入条件采样
+        conditioned_visible = (
+            s_visible_chunk[:, :-num_output] if num_output else s_visible_chunk
+        )
         state_vi_chunk = bm_shared.condition_sample(
-            sampler, s_visible_chunk[:, :-num_output]
+            sampler, conditioned_visible
         ).detach()
 
     return state_v_chunk, state_vi_chunk
@@ -102,6 +105,8 @@ class Trainer:
         self.worker = worker
         self.num_visible = num_visible
         self.num_hidden = num_hidden
+        if not 0 <= num_output <= num_visible:
+            raise ValueError("num_output must be between 0 and num_visible")
         self.num_output = num_output
 
         self.learning_parameters = {
@@ -235,8 +240,9 @@ class Trainer:
                 # 保持原逻辑：将输出部分置零后计算 objective
                 v_ncl = combined_v.clone()
                 vi_ncl = combined_vi.clone()
-                v_ncl[:, -self.num_output :] = 0.0
-                vi_ncl[:, -self.num_output :] = 0.0
+                output_start = self.num_visible - self.num_output
+                v_ncl[:, output_start : self.num_visible] = 0.0
+                vi_ncl[:, output_start : self.num_visible] = 0.0
                 ncl = self.bm_net.objective(v_ncl, vi_ncl)
 
                 # 组合目标函数
