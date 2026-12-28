@@ -6,6 +6,7 @@ This module implements a restricted Boltzmann machine with one Gaussian
 partition and one Bernoulli partition.
 """
 
+import math
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -47,6 +48,10 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
     ):
         """Initialize the Restricted Gaussian-Bernoulli Boltzmann Machine."""
         super().__init__(device=device)
+        if not math.isfinite(eps) or eps <= 0:
+            raise ValueError("eps must be a finite positive number.")
+        if eps > torch.finfo(dtype).max:
+            raise ValueError("eps must be representable by dtype.")
         self.dtype = dtype
         self.num_visible = num_visible
         self.num_hidden = num_hidden
@@ -100,7 +105,17 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
     @property
     def var(self):
         """torch.tensor: Variance of Gaussian units, clipped to avoid numerical issues."""
-        return self.log_var.exp().clip(min=self.eps)
+        limits = torch.finfo(self.log_var.dtype)
+        # Keep exp() inside the representable range. A half-max upper bound
+        # leaves room for rounding when the Python scalar is cast to the tensor
+        # dtype, while the dtype's smallest normal value prevents underflow to
+        # a zero variance (notably for float16).
+        min_var = max(float(self.eps), limits.tiny)
+        max_log_var = math.log(limits.max) - math.log(2.0)
+        bounded_log_var = self.log_var.clamp(
+            min=math.log(min_var), max=max_log_var
+        )
+        return bounded_log_var.exp()
 
     @property
     def std(self):
@@ -134,6 +149,8 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             init_linear (bool, optional): Whether to (re-)initialize the linear
                 bias. Defaults to True.
         """
+        if not math.isfinite(init_var) or init_var <= 0:
+            raise ValueError("init_var must be a finite positive number.")
         bound = max_fold * std
         init.normal_(self.mu, 0, std)
         self.get_parameter("mu").data.clip_(-bound, bound)

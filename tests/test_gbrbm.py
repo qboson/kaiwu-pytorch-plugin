@@ -232,6 +232,39 @@ class TestGaussianBernoulliRestrictedBoltzmannMachine(unittest.TestCase):
         )
         torch.testing.assert_close(bm.linear_bias.detach(), linear.to(torch.float64))
 
+    def test_variance_stays_finite_and_positive_at_log_variance_limits(self):
+        """Exponentiating extreme learned log variances must not yield Inf or zero."""
+        self.bm.log_var.data = torch.tensor(
+            [float("inf"), float("-inf")], dtype=torch.float64
+        )
+
+        variance = self.bm.var
+        self.assertTrue(torch.isfinite(variance).all())
+        self.assertTrue((variance > 0).all())
+        self.assertGreaterEqual(variance[1].item(), self.bm.eps)
+
+    def test_low_precision_variance_respects_dtype_floor_and_ceiling(self):
+        """Low-precision exp bounds must remain representable by the tensor dtype."""
+        bm = GaussianBernoulliRestrictedBoltzmannMachine(
+            num_visible=2, num_hidden=1, dtype=torch.float16
+        )
+        bm.log_var.data.fill_(float("inf"))
+        high_variance = bm.var
+        bm.log_var.data.fill_(float("-inf"))
+        low_variance = bm.var
+
+        self.assertTrue(torch.isfinite(high_variance).all())
+        self.assertTrue(torch.isfinite(low_variance).all())
+        self.assertTrue((high_variance > 0).all())
+        self.assertTrue((low_variance > 0).all())
+
+    def test_invalid_variance_configuration_is_rejected(self):
+        """A zero or non-finite variance floor/initial value is not meaningful."""
+        with self.assertRaisesRegex(ValueError, "eps"):
+            GaussianBernoulliRestrictedBoltzmannMachine(2, 1, eps=0)
+        with self.assertRaisesRegex(ValueError, "init_var"):
+            self.bm.init_parameter(init_var=0)
+
 
 if __name__ == "__main__":
     unittest.main()
