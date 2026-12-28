@@ -56,7 +56,10 @@ has no checkpoint directory configured.
 
 With the default `cleanup_records=True`, a successful solve, restoration and
 spin validation remove only the current job directory. Set
-`cleanup_records=False` to retain that directory. If optimizer construction,
+`cleanup_records=False` to retain that directory. Pass a boolean value.
+Strings such as `"false"` raise `ValueError` before job submission.
+
+If optimizer construction,
 solving, restoration or validation fails, including a restored solution with
 invalid spins, the job's records remain available for inspection under either
 setting. The prior SDK `CheckpointManager.save_dir` setting is restored after

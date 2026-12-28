@@ -139,6 +139,20 @@ def wrapper_update(options):
     return selected
 
 
+@pytest.mark.parametrize("caller", [public_solve, wrapper_update])
+@pytest.mark.parametrize("invalid", ["false", "0", 1, None])
+def test_invalid_cleanup_option_stops_before_submission(
+    tmp_path, monkeypatch, offline_cim, caller, invalid
+):
+    base, previous, _, _, options = prepare_directories(tmp_path, monkeypatch, "explicit")
+    before = set(base.iterdir())
+    with pytest.raises(ValueError, match="cleanup_records"):
+        caller({**options, "cleanup_records": invalid})
+    assert not offline_cim["jobs"]
+    assert set(base.iterdir()) == before
+    assert kaiwu.common.CheckpointManager.save_dir == previous
+
+
 @pytest.mark.parametrize("caller", ["solver", "wrapper"])
 @pytest.mark.parametrize("cleanup", [True, False])
 @pytest.mark.parametrize("mode", ["explicit", "existing", "default"])
