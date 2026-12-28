@@ -39,6 +39,8 @@ def test_linear_example_uses_paired_weights_and_the_same_mask_schedule(monkeypat
         inputs=inputs, targets=targets, feature_dim=2, signal_features=[0],
         loader=DataLoader(TensorDataset(inputs, targets), batch_size=2),
     )
+    # RecordingSelector replaces every solver. Exercise all three with no SDK calls.
+    monkeypatch.setattr(script, "has_license_env", lambda: True)
     monkeypatch.setattr(script, "_init_kaiwu_license_from_env", lambda: None)
     monkeypatch.setattr(script, "build_linear_regression_dataset", lambda: dataset)
     monkeypatch.setattr(script, "FeatureSelectionWrapper", RecordingSelector)
