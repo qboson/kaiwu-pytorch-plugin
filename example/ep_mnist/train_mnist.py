@@ -173,6 +173,8 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--n-val", type=_positive_int, default=5000)
     parser.add_argument("--epochs", type=_positive_int, default=1)
     parser.add_argument("--batch-size", type=_positive_int, default=20)
+    parser.add_argument("--microbatch-size", type=_positive_int,
+                        help="maximum number of images per training phase solve")
     parser.add_argument("--lr", type=float, default=0.05)
     parser.add_argument("--beta", type=float, default=2.0)
     parser.add_argument("--hidden", type=_positive_int, default=128)
@@ -218,20 +220,23 @@ def _write_json(path, payload):
     pending.replace(path)
 
 
-def _train_epoch(model, sampler, optimizer, loader, beta):
+def _train_epoch(model, sampler, optimizer, loader, beta, microbatch_size=None):
     """Apply EP updates and return the sample-weighted mean objective."""
     device = next(model.parameters()).device
     total = torch.zeros((), dtype=torch.float64, device=device)
     processed, reported = 0, time.perf_counter()
     for inputs, labels in loader:
-        inputs, labels = inputs.to(device), labels.to(device)
-        free = model.equilibrate(inputs, sampler)
-        nudged = model.equilibrate(inputs, sampler, _spin_targets(labels), beta)
         optimizer.zero_grad()
-        loss = model.objective(inputs, free, nudged, beta)
-        loss.backward()
+        step = microbatch_size or len(inputs)
+        for offset in range(0, len(inputs), step):
+            images = inputs[offset:offset + step].to(device)
+            targets = labels[offset:offset + step].to(device)
+            free = model.equilibrate(images, sampler)
+            nudged = model.equilibrate(images, sampler, _spin_targets(targets), beta)
+            loss = model.objective(images, free, nudged, beta)
+            (loss * (len(images) / len(inputs))).backward()
+            total += loss.detach().to(torch.float64) * len(images)
         optimizer.step()
-        total += loss.detach().to(torch.float64) * len(inputs)
         processed += len(inputs)
         if time.perf_counter() - reported >= 30:
             print(json.dumps({"phase": "train", "processed": processed,
@@ -354,7 +359,7 @@ def _train(args, output_dir):
         synchronize(model)
         sa_before, calls_before = sampler.seconds, sampler.calls
         started = time.perf_counter()
-        objective = _train_epoch(model, sampler, optimizer, batches, args.beta)
+        objective = _train_epoch(model, sampler, optimizer, batches, args.beta, args.microbatch_size)
         synchronize(model)
         elapsed = time.perf_counter() - started
         sa_elapsed = sampler.seconds - sa_before
