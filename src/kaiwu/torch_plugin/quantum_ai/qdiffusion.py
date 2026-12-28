@@ -408,7 +408,7 @@ class QDiffusion(nn.Module):
             ("negative", negative_stats),
         ):
             for key, value in stats.items():
-                outputs[f"{prefix}_{key}"] = value.detach()
+                outputs[f"{prefix}_{key}"] = value
         return outputs
 
     def initialize_state(
@@ -554,7 +554,9 @@ class QDiffusion(nn.Module):
         get_last_stats = getattr(self.energy_model, "get_last_stats", None)
         if not callable(get_last_stats):
             return {}
-        return get_last_stats()
+        # A scorer can update the same buffers in place on its next call.
+        # Snapshot this phase before scoring the next one or returning to training.
+        return {key: value.detach().clone() for key, value in get_last_stats().items()}
 
     def _initialize_output_tokens(
         self, input_tokens: torch.Tensor, partial_masks: torch.Tensor | None = None
