@@ -369,17 +369,34 @@ class FeatureSelectionWrapper(nn.Module):
             )
             if loss.ndim != 0:
                 raise ValueError("loss_fn must return a scalar tensor")
-            gradient = torch.autograd.grad(
-                loss,
-                continuous_mask,
-                create_graph=hessian_mode != "first_order",
-            )[0]
-            hessian = self._compute_hessian(
-                gradient,
-                continuous_mask,
-                hessian_mode,
-                int(hessian_chunk_size),
-            )
+            if not loss.requires_grad:
+                gradient = torch.zeros_like(continuous_mask)
+                hessian = torch.zeros(
+                    (continuous_mask.numel(), continuous_mask.numel()),
+                    dtype=continuous_mask.dtype,
+                    device=continuous_mask.device,
+                )
+            else:
+                gradient = torch.autograd.grad(
+                    loss,
+                    continuous_mask,
+                    create_graph=hessian_mode != "first_order",
+                    allow_unused=True,
+                )[0]
+                if gradient is None:
+                    gradient = torch.zeros_like(continuous_mask)
+                    hessian = torch.zeros(
+                        (continuous_mask.numel(), continuous_mask.numel()),
+                        dtype=continuous_mask.dtype,
+                        device=continuous_mask.device,
+                    )
+                else:
+                    hessian = self._compute_hessian(
+                        gradient,
+                        continuous_mask,
+                        hessian_mode,
+                        int(hessian_chunk_size),
+                    )
         finally:
             for parameter, requires_grad in zip(
                 parameters,
