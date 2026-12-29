@@ -88,6 +88,55 @@ class QDEQConfig:
     anderson_lam: float = 1e-4
     jac_loss_vecs: int = 0
 
+    def __post_init__(self) -> None:
+        """Validates numeric configuration fields on construction."""
+        _validate_config(self)
+
+
+def _validate_config(config: QDEQConfig) -> None:
+    """Validates numeric bounds and finiteness of a ``QDEQConfig``."""
+    non_negative_ints = (
+        ("f_thres", config.f_thres),
+        ("b_thres", config.b_thres),
+        ("history_size", config.history_size),
+        ("anderson_m", config.anderson_m),
+        ("jac_loss_vecs", config.jac_loss_vecs),
+    )
+    for name, value in non_negative_ints:
+        if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < 0:
+            raise ValueError(f"{name} must be a non-negative integer, got {value!r}")
+
+    positive_ints = (
+        ("num_basis", config.num_basis),
+        ("coeff_bits", config.coeff_bits),
+    )
+    for name, value in positive_ints:
+        if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value <= 0:
+            raise ValueError(f"{name} must be a positive integer, got {value!r}")
+
+    non_negative_floats = (
+        ("f_eps", config.f_eps),
+        ("b_eps", config.b_eps),
+        ("coeff_range", config.coeff_range),
+        ("anderson_lam", config.anderson_lam),
+    )
+    for name, value in non_negative_floats:
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float, np.integer, np.floating))
+            or not math.isfinite(float(value))
+            or value < 0
+        ):
+            raise ValueError(f"{name} must be a finite non-negative number, got {value!r}")
+
+    if (
+        isinstance(config.fd_eps, bool)
+        or not isinstance(config.fd_eps, (int, float, np.integer, np.floating))
+        or not math.isfinite(float(config.fd_eps))
+        or config.fd_eps <= 0
+    ):
+        raise ValueError(f"fd_eps must be a finite positive number, got {config.fd_eps!r}")
+
 
 def _residual_norms(residual: torch.Tensor, f_value: torch.Tensor) -> tuple[float, float]:
     """Returns the absolute and relative norms of a fixed-point residual.
@@ -141,6 +190,9 @@ def _anderson_solver(
     rhs[:, 0] = 1
 
     best_z, best_res, nstep = z0, float("inf"), 0
+    if not (torch.isfinite(f_hist[:, 0]).all() and torch.isfinite(f_hist[:, 1]).all()):
+        return best_z, {"nstep": nstep, "residual": best_res}
+
     for k in range(2, max(threshold, 3)):
         n = min(k, m)
         # alpha = argmin ||sum_i alpha_i (f(x_i) - x_i)||^2  s.t.  sum_i alpha_i = 1.
@@ -155,6 +207,8 @@ def _anderson_solver(
         nstep = k - 1
         abs_res, rel_res = _residual_norms(f_hist[:, k % m] - x_hist[:, k % m], f_hist[:, k % m])
         tracked = rel_res if config.stop_mode == "rel" else abs_res
+        if not (math.isfinite(abs_res) and math.isfinite(tracked)):
+            break
         # Iterations are not monotone, so the best iterate seen is returned.
         if tracked < best_res:
             best_res, best_z = tracked, x_hist[:, k % m].reshape_as(z0).clone()
@@ -289,7 +343,8 @@ def _sample_coefficients(g_mat, residual, residual_norm, sampler, config):
 
     Returns:
         np.ndarray: Coefficients of length ``num_basis``, or ``None`` if
-        ``G`` or ``r`` contains non-finite values.
+        ``G`` or ``r`` contains non-finite values or all sampled candidates
+        yield non-finite objectives or coefficients.
 
     Raises:
         RuntimeError: If ``sampler.solve`` does not return spin rows of the
@@ -322,11 +377,21 @@ def _sample_coefficients(g_mat, residual, residual_norm, sampler, config):
             f"sampler must return spin rows of length {enc.shape[1] + 1}, "
             f"got shape {spins.shape}"
         )
+    finite_spins = np.all(np.isfinite(spins), axis=1)
+    if not np.any(finite_spins):
+        return None
+    spins = spins[finite_spins]
     # The last spin is the auxiliary spin; x_i = (s_i s_aux + 1) / 2 is invariant
     # to flipping every spin. Every returned row is decoded and the best kept.
-    coeffs = offset + ((spins[:, :-1] * spins[:, -1:] + 1) / 2) @ enc.T
-    objective = 0.5 * np.einsum("bi,ij,bj->b", coeffs, hess, coeffs) + coeffs @ grad
-    return coeffs[int(np.argmin(objective))]
+    with np.errstate(over="ignore", invalid="ignore"):
+        coeffs = offset + ((spins[:, :-1] * spins[:, -1:] + 1) / 2) @ enc.T
+        objective = 0.5 * np.einsum("bi,ij,bj->b", coeffs, hess, coeffs) + coeffs @ grad
+    finite_mask = np.isfinite(objective) & np.all(np.isfinite(coeffs), axis=1)
+    if not np.any(finite_mask):
+        return None
+    valid_indices = np.flatnonzero(finite_mask)
+    best_idx = int(valid_indices[int(np.argmin(objective[finite_mask]))])
+    return coeffs[best_idx]
 
 
 class QDEQ(nn.Module):
@@ -355,7 +420,8 @@ class QDEQ(nn.Module):
         config: Solver configuration. Defaults to ``QDEQConfig()``.
 
     Raises:
-        ValueError: If ``config.stop_mode`` is not ``"rel"`` or ``"abs"``.
+        ValueError: If ``config.stop_mode`` is not ``"rel"`` or ``"abs"``, or
+            if numeric configuration fields are out of bounds or non-finite.
     """
 
     def __init__(
@@ -368,6 +434,7 @@ class QDEQ(nn.Module):
         self.layer = layer
         self.sampler = sampler
         self.config = config or QDEQConfig()
+        _validate_config(self.config)
         if self.config.stop_mode not in ("rel", "abs"):
             raise ValueError("stop_mode must be 'rel' or 'abs'")
         self.last_jac_loss = None
@@ -491,11 +558,21 @@ class QDEQ(nn.Module):
             torch.Tensor: Differentiable scalar to add to the training loss.
         """
         # E_p ||J^T p||^2 = ||J||_F^2 for standard normal probes p.
-        total = 0
+        if vecs <= 0 or z_star.numel() == 0:
+            return torch.zeros((), dtype=z_star.dtype, device=z_star.device)
+        total = torch.zeros((), dtype=z_star.dtype, device=z_star.device)
         for _ in range(vecs):
             probe = torch.randn_like(z_star)
-            vjp = torch.autograd.grad(new_z, z_star, probe, retain_graph=True, create_graph=True)[0]
-            total = total + vjp.norm() ** 2
+            vjp = torch.autograd.grad(
+                new_z,
+                z_star,
+                probe,
+                retain_graph=True,
+                create_graph=True,
+                allow_unused=True,
+            )[0]
+            if vjp is not None:
+                total = total + vjp.norm() ** 2
         return total / vecs / z_star.numel()
 
     def get_last_stats(self) -> dict[str, float]:
