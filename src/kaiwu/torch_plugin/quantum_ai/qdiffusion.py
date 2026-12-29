@@ -879,11 +879,11 @@ class QDiffusion(nn.Module):
         )
 
         logits = self._mask_logits(self.forward(output_tokens))
-        if logits.dtype != output_scores.dtype:
-            logits = logits.type_as(output_scores)
-
+        # Preserve small gaps in the FP32 buffer for greedy or low-temperature sampling.
+        if logits.dtype == torch.float64 and (self.config.proposal_temperature or 0.0) <= 1:
+            logits = logits - logits.detach().amax(dim=-1, keepdim=True)
         candidate_tokens, candidate_scores = self._sample_candidates(
-            logits, self.config.num_candidates
+            logits.type_as(output_scores), self.config.num_candidates
         )
         candidate_tokens = restore_candidate_context(
             output_tokens, candidate_tokens, output_masks

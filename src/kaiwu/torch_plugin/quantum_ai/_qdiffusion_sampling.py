@@ -80,12 +80,38 @@ def sample_from_categorical(
         the associated log-probability-style scores.
     """
     if temperature:
-        dist = torch.distributions.Categorical(logits=logits.div(temperature))
-        tokens = dist.sample()
-        scores = dist.log_prob(tokens)
-    else:
-        scores, tokens = logits.log_softmax(dim=-1).max(dim=-1)
-    return tokens, scores
+        # Sharpen gaps, not offsets. Dividing first can round two different
+        # logits to the same value. Above one, divide first to avoid overflow
+        # when the two extremes have opposite signs.
+        if 0 < temperature < 1 and logits.numel():
+            logits = logits - logits.detach().amax(dim=-1, keepdim=True)
+        logits = logits.div(temperature)
+    # Exclude the winner before summing. Even in FP32, 1 + exp(-18)
+    # rounds to one and makes two distinct high confidences look identical.
+    # In half precision individual alternatives can underflow even when
+    # their combined probability and the winner's gradient are representable.
+    values = logits.float() if logits.dtype in (torch.float16, torch.bfloat16) else logits
+    peak, winner = values.max(dim=-1)
+    gaps = values - peak.unsqueeze(-1)
+    gaps.scatter_(-1, winner.unsqueeze(-1), -torch.inf)
+    scores = -gaps.exp_().sum(dim=-1).log1p()
+    if not temperature:
+        return winner, scores.to(logits.dtype)
+    # A sampled winner needs no correction. Avoid subtracting its own
+    # logit again, which would cancel its small score gradient.
+    tokens = torch.distributions.Categorical(logits=logits).sample()
+    selected = values.gather(-1, tokens.unsqueeze(-1)).squeeze(-1)
+    correction = (selected - peak).masked_fill(tokens == winner, 0.0)
+    return tokens, (scores + correction).to(logits.dtype)
+
+
+def _center_for_greedy_noise(
+    logits: torch.Tensor, temperature: float, noise_scale: float
+) -> torch.Tensor:
+    """Remove the common offset before it can round away Gumbel noise."""
+    if temperature or not noise_scale or not logits.numel():
+        return logits
+    return logits - logits.detach().amax(dim=-1, keepdim=True)
 
 
 def stochastic_sample_from_categorical(
@@ -106,6 +132,7 @@ def stochastic_sample_from_categorical(
         sampled from the perturbed categorical distribution.
     """
     gumbel_noise = -torch.log(-torch.log(torch.rand_like(logits) + 1e-8) + 1e-8)
+    logits = _center_for_greedy_noise(logits, temperature, noise_scale)
     noisy_logits = logits + noise_scale * gumbel_noise
     return sample_from_categorical(noisy_logits, temperature)
 
@@ -134,7 +161,8 @@ def stochastic_sample_from_categorical_n(
     gumbel_noise = -torch.log(
         -torch.log(torch.rand_like(expanded_logits) + 1e-8) + 1e-8
     )
-    noisy_logits = expanded_logits + noise_scale * gumbel_noise
+    logits = _center_for_greedy_noise(logits, temperature, noise_scale)
+    noisy_logits = logits.unsqueeze(0) + noise_scale * gumbel_noise
     return sample_from_categorical(noisy_logits, temperature)
 
 
