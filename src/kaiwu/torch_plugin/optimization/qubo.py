@@ -325,6 +325,11 @@ class PrecisionSplitExplorer:
         if ising_matrix.shape[0] > self.max_bits:
             raise ValueError("The original matrix size cannot be larger than max_bits")
 
+        # SDK bit-width estimation can overflow float16 before splitting.
+        # Widen once so every precision attempt sees the same couplings.
+        if ising_matrix.dtype.type is np.float16:
+            ising_matrix = ising_matrix.astype(np.float64)
+
         self.history = []
         best_plan = None
         previous_coarse_precision = None
