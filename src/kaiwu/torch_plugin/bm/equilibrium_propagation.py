@@ -680,8 +680,9 @@ class EquilibriumPropagation(nn.Module):
                         sites = left.numel() // bias.numel()
                         # Cap by the loss divisor so tiny beta values do not
                         # introduce a large multiplier in the backward pass.
-                        bound = min(2 * sites, max(1.0, float(beta) * inputs.shape[0]))
-                        scale = 1 << (int(bound) - 1).bit_length()
+                        divisor = left.new_full((), inputs.shape[0]) * float(beta)
+                        bound = divisor.clamp(min=1, max=2 * sites)
+                        scale = bound.log2().ceil().exp2()
                         delta = self._spin_products(layer, inputs, (left - right) / scale)
                         # Retain both weight and input derivatives, including
                         # their mixed derivative, without changing the loss.
