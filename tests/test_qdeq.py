@@ -142,6 +142,43 @@ class TestImplicitGradient(unittest.TestCase):
 class TestHooksAndRegulariser(unittest.TestCase):
     """Subclass contexts and the Jacobian regulariser."""
 
+    def test_autocast_keeps_shared_weights_trainable(self):
+        """Solving without gradients must not detach the autocast weight used for training."""
+
+        class AffineLayer(torch.nn.Linear):
+            """Weight-tied contraction with an analytic equilibrium."""
+
+            def forward(self, z, x):
+                """Return Wz + x using an autocast-eligible linear operator."""
+                return super().forward(z) + x
+
+        cases = [("cpu", torch.bfloat16)]
+        if torch.cuda.is_available():
+            cases.append(("cuda", torch.float16))
+            if torch.cuda.is_bf16_supported():
+                cases.append(("cuda", torch.bfloat16))
+
+        for device, dtype in cases:
+            with self.subTest(device=device, dtype=dtype):
+                layer = AffineLayer(2, 2, bias=False, device=device)
+                with torch.no_grad():
+                    layer.weight.copy_(torch.eye(2, device=device) * 0.5)
+                model = QDEQ(layer, LocalSearchSampler())
+                x = torch.ones(1, 2, device=device, requires_grad=True)
+                optimizer = torch.optim.SGD(model.parameters(), lr=0.125)
+                with torch.autocast(device, dtype=dtype):
+                    output = model(x, z0=2 * x)
+                output.sum().backward()
+
+                # z* = 2x and (I - W)^-T 1 = 2, so every weight gradient is 4.
+                self.assertIsNotNone(layer.weight.grad)
+                torch.testing.assert_close(
+                    layer.weight.grad, torch.full_like(layer.weight, 4), atol=0.04, rtol=0
+                )
+                optimizer.step()
+                expected = 0.5 * torch.eye(2, device=device) - 0.5
+                torch.testing.assert_close(layer.weight, expected, atol=0.005, rtol=0)
+
     def test_contexts_wrap_solve_and_reattach(self):
         """solve_context wraps every no-grad call and reattach_context the final call."""
         events = []
