@@ -9,6 +9,15 @@
    :show-inheritance:
 ```
 
+## AIFS learned replacements
+
+When FP32 or FP64 inputs share a large baseline with learned replacements, their
+difference can be small. For a differentiable mask, AIFS combines the two
+contributions to the mask gradient at each observation before summing across
+the batch and spatial dimensions. This avoids subtracting two large totals.
+The extra intermediate tensors can be as large as the input. Ordinary
+prediction with the stored binary mask keeps the compact broadcast.
+
 ## AIFS QUBO and SDK energy conventions
 
 Alternating Ising Feature Selection (AIFS) provides a feature-selection

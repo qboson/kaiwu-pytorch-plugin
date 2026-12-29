@@ -228,6 +228,14 @@ class FeatureSelectionWrapper(nn.Module):
         mask_view = self._mask_view(input_feature, resolved_mask)
         if self.replacement is None:
             return input_feature * mask_view
+        if (
+            torch.is_grad_enabled()
+            and mask_view.requires_grad
+            and input_feature.dtype in (torch.float32, torch.float64)
+        ):
+            # Combine the two mask gradients at each observation before reducing.
+            # Subtracting separate sums can erase small differences from the replacement.
+            mask_view = mask_view.expand_as(input_feature)
         replacement_view = self._mask_view(input_feature, self.replacement)
         return input_feature * mask_view + (1.0 - mask_view) * replacement_view
 
