@@ -159,17 +159,14 @@ class RBMRunner(TransformerMixin, BaseEstimator):
                             f" hmax {torch.abs(rbm.linear_bias).max()}"
                         )
 
-                        if self.plot_img:
-                            display_samples = (
-                                rbm.sample(self.sampler)
-                                .cpu()
-                                .numpy()[:20, : rbm.num_visible]
-                            )
-                            # 生成样本
+                        if self.plot_img and s.size(0) >= 20:
+                            # 展示本步实际使用的负相样本，避免额外采样改变后续训练。
+                            display_samples = s[:20, : rbm.num_visible].detach().cpu().numpy()
                             plt.figure(figsize=(16, 2))
                             plt.imshow(self.gen_digits_image(display_samples, 8))
                             plt.title(f"Generated samples at iteration {iteration}")
                             plt.show()
+                        if self.plot_img:
                             _, axes = plt.subplots(1, 2)
                             axes[0].imshow(rbm.quadratic_coef.detach().cpu().numpy())
                             axes[1].imshow(
