@@ -179,3 +179,24 @@ def test_overflow_after_finite_mixing_step_skips_update():
     # The adjoint is (4, 1) and the direct term contributes (-3, 0).
     torch.testing.assert_close(x, torch.full_like(x, -0.0625), rtol=0.01, atol=0)
     assert math.isfinite(model.get_last_stats()["backward_residual"])
+
+
+@pytest.mark.parametrize("batch", [1, 64])
+def test_finite_scaled_batch_keeps_the_same_update(batch):
+    """A large finite batch norm must not turn an unfinished solve into a zero residual."""
+    model = QDEQ(TwoRates(), sampler=object())
+    x = nn.Parameter(torch.zeros(batch, 2))
+    optimizer = torch.optim.SGD([x, *model.parameters()], lr=0.0625)
+    scale = 2.0**60
+    scaler = torch.amp.GradScaler("cpu", init_scale=scale)
+    output = model(x)
+    loss = 0.5 * ((output + 1).square().sum() + (x[:, 0] - 3).square().sum())
+    scaler.scale(loss).backward()
+    scaler.step(optimizer)
+    scaler.update()
+
+    # Each row has the same finite mixing system. With 64 rows, only the
+    # sum of squares in the first mixed image's FP32 norm overflows.
+    # The exact gradient per row is (4, 1) + (-3, 0), independent of batch.
+    assert scaler.get_scale() == scale
+    torch.testing.assert_close(x, torch.full_like(x, -0.0625), atol=1e-5, rtol=0)

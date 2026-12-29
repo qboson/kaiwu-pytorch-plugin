@@ -100,7 +100,16 @@ def _residual_norms(residual: torch.Tensor, f_value: torch.Tensor) -> tuple[floa
         tuple: ``||residual||`` and ``||residual|| / ||f_value||``.
     """
     abs_res = residual.norm().item()
-    return abs_res, abs_res / (f_value.norm().item() + 1e-9)
+    reference = f_value.norm().item()
+    if math.isinf(reference) and math.isfinite(abs_res):
+        # Squaring finite entries across a batch can overflow. Dividing by
+        # that infinite norm would report convergence for any finite residual.
+        peak = f_value.abs().max().item()
+        if not math.isfinite(peak):
+            return abs_res, math.inf
+        scaled = (f_value / peak).norm().item()
+        return abs_res, (abs_res / peak) / (scaled + 1e-9 / peak)
+    return abs_res, abs_res / (reference + 1e-9)
 
 
 def _anderson_solver(
