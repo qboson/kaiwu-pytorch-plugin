@@ -939,17 +939,17 @@ class QDiffusion(nn.Module):
             state.
         """
         _, condition, topk_mode, schedule = decoding_strategy.split("-")
-
+        editable_count = editable_token_mask.sum(1, keepdim=True)
         if schedule == "linear":
             rate = 1 - t / max_step
+            # Even in float64, 22 * (1 - 9 / 22) rounds just below 13.
+            cutoff_len = (editable_count * (max_step - t)).div(max_step, rounding_mode="trunc")
         elif schedule == "cosine":
             rate = np.cos(t / max_step * np.pi * 0.5)
+            cutoff_len = (editable_count.type_as(output_scores) * rate).long()
         else:
             raise NotImplementedError(f"Unknown schedule: {schedule}")
 
-        cutoff_len = (
-            editable_token_mask.sum(1, keepdim=True).type_as(output_scores) * rate
-        ).long()
         scores_for_topk = step_scores.masked_fill(~editable_token_mask, 1000.0)
 
         if topk_mode.startswith("stochastic"):
