@@ -436,7 +436,12 @@ class QDEQ(nn.Module):
 
         # VJPs start at new_z, so they bypass the hook even on repeated backward passes.
         output = new_z.clone()
-        output.register_hook(backward_hook)
+        # Keep the caller's output gradient intact. Only the gradient crossing
+        # the clone into the layer needs an implicit solve. A backward pass
+        # ending at output can also run this node with no input gradient.
+        output.grad_fn.register_hook(
+            lambda inputs, _: None if inputs[0] is None else (backward_hook(inputs[0]),)
+        )
         return output
 
     def solve_fixed_point(
