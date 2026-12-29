@@ -44,6 +44,15 @@ free = model.equilibrate(inputs, sampler)
 nudged = model.equilibrate(inputs, sampler, targets, beta=2.0)
 ```
 
+## Mixed precision
+
+For a built-in `EquilibriumPropagation` model composed of `EPLinear` or
+`EPConv2d` layers with FP32 parameters, inputs and spins, `objective()`
+disables autocast locally. This keeps small differences between the two
+phase gradients from disappearing when the loss itself looks correct.
+The solver and direct calls to `energy()` keep the caller's precision
+settings, as do custom layers and mixed-dtype inputs.
+
 ## Quick start (Kaiwu SA)
 
 Initialize your Kaiwu SDK license locally before running simulated annealing.
