@@ -55,8 +55,9 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
             h_range (tuple[float, float]): Range for quadratic weights. for example, [-1, 1]
             j_range (tuple[float, float]): Range for linear weights. for example, [-1, 1]
         """
-        self.get_parameter("linear_bias").data.clamp_(*h_range)
-        self.get_parameter("quadratic_coef").data.clamp_(*j_range)
+        with torch.no_grad():
+            self.get_parameter("linear_bias").clamp_(*h_range)
+            self.get_parameter("quadratic_coef").clamp_(*j_range)
 
     def hidden_bias(self, num_hidden: int) -> torch.Tensor:
         """Get the hidden bias.
