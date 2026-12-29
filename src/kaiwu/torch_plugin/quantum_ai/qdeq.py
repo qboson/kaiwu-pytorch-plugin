@@ -326,7 +326,72 @@ def _sample_coefficients(g_mat, residual, residual_norm, sampler, config):
     # to flipping every spin. Every returned row is decoded and the best kept.
     coeffs = offset + ((spins[:, :-1] * spins[:, -1:] + 1) / 2) @ enc.T
     objective = 0.5 * np.einsum("bi,ij,bj->b", coeffs, hess, coeffs) + coeffs @ grad
-    return coeffs[int(np.argmin(objective))]
+    best = int(np.argmin(objective))
+    if len(coeffs) == 1:
+        return coeffs[best]
+
+    # Dropping ||r||^2/2 can hide differences between near-perfect steps.
+    # Bound ||G^T a|| by scale * sum_i ||G_i||. Allow for roundoff in the
+    # state-length dot products and the quadratic and linear sums in each score.
+    size = residual.numel() + hess.size + grad.size + 4
+    row_norms = np.sqrt(np.diag(hess))
+    bound = scale * row_norms.sum()
+    precision = math.ulp(1.0) * size
+    margin = precision * bound * (bound + 2 * residual_norm)
+    close = np.flatnonzero(objective <= objective[best] + margin)
+    if len(close) < 2:
+        return coeffs[best]
+    tied = _minimum_residual_candidates(coeffs[close], g_mat, residual, precision)
+    if len(tied) == 1:
+        return tied[0]
+
+    # A large common residual can round distinct direct norms to the same
+    # value. Compare their squared differences relative to the first row
+    # without subtracting the common term. Keep unresolved ties in order.
+    diff, total = tied - tied[0], tied + tied[0]
+    gaps = np.einsum("ij,ij->i", diff, total @ hess + 2 * grad)
+    errors = precision * _gap_magnitudes(diff, total, g_mat, residual)
+    winners = np.flatnonzero(gaps - errors <= np.min(gaps + errors))
+    return tied[winners[0] if len(winners) else 0]
+
+
+def _gap_magnitudes(diff, total, g_mat, residual):
+    """Bound roundoff using only coordinates that contribute to the gap."""
+    # Products of row norms can swamp a strict gap when the directions
+    # overlap on only a small part of the state. Accumulate |G| |G|^T
+    # and |G| |r| in blocks to avoid a full extra copy of G.
+    count = g_mat.shape[0]
+    gram = g_mat.new_zeros(count, count)
+    linear = g_mat.new_zeros(count)
+    block = max(1, (1 << 20) // (count + 1))
+    for cols, rhs in zip(g_mat.split(block, dim=1), residual.split(block)):
+        magnitudes = cols.abs()
+        gram.addmm_(magnitudes, magnitudes.T)
+        linear.addmv_(magnitudes, rhs.abs())
+    terms = np.abs(total) @ gram.cpu().numpy() + 2 * linear.cpu().numpy()
+    return np.einsum("ij,ij->i", np.abs(diff), terms)
+
+
+def _minimum_residual_candidates(coeffs, g_mat, residual, precision):
+    """Keep near-minimal direct norms, retaining sampler order for ties."""
+    # Repeated solutions and global spin flips decode to identical coefficients.
+    if np.all(coeffs == coeffs[0]):
+        return coeffs[:1]
+    _, first = np.unique(coeffs, axis=0, return_index=True)
+    candidates = coeffs[np.sort(first)]
+    rows = torch.as_tensor(candidates, dtype=g_mat.dtype, device=g_mat.device)
+    # Limit the temporary residual matrix to 8 MiB of float64 or one row.
+    block = max(1, (1 << 20) // max(1, residual.numel()))
+    norms = [
+        torch.addmm(residual, chunk, g_mat).norm(dim=1)
+        for chunk in rows.split(block)
+    ]
+    values = torch.cat(norms).cpu().numpy()
+    best = int(np.argmin(values))
+    if not 0 < values[best] < math.inf:
+        return candidates[best : best + 1]
+    close = np.flatnonzero(values <= values[best] * (1 + precision))
+    return candidates[close[np.argsort(values[close], kind="stable")]]
 
 
 class QDEQ(nn.Module):
