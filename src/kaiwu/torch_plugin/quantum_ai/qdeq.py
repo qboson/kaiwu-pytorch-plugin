@@ -64,6 +64,10 @@ class QDEQConfig:
 
         fd_eps: Step of the finite-difference Jacobian estimate.
 
+        fd_scheme: Directional derivative stencil. "forward" uses one layer
+            probe per direction. "central" uses two for second-order accuracy
+            on smooth residual maps.
+
         history_size: Past residuals and updates kept as search directions.
 
         anderson_m: Number of past iterates mixed by the backward Anderson solver.
@@ -87,6 +91,7 @@ class QDEQConfig:
     anderson_m: int = 6
     anderson_lam: float = 1e-4
     jac_loss_vecs: int = 0
+    fd_scheme: str = "forward"
 
 
 def _residual_norms(residual: torch.Tensor, f_value: torch.Tensor) -> tuple[float, float]:
@@ -209,9 +214,7 @@ def _ising_fixed_point_solver(
 
         # G[i] = (r(z + h v_i) - r(z)) / h approximates J v_i for each direction v_i.
         basis = _search_directions(residual, history_r, history_dz, history_dr, config.num_basis)
-        shifted = z + config.fd_eps * basis
-        g_mat = torch.stack([(func(zs) - zs - residual).reshape(-1) for zs in shifted])
-        g_mat = (g_mat / config.fd_eps).double()
+        g_mat = _residual_derivatives(func, z, residual, basis, config).double()
         start = time.perf_counter()
         coeff = _sample_coefficients(g_mat, residual.reshape(-1).double(), abs_res, sampler, config)
         sampler_time += time.perf_counter() - start
@@ -228,6 +231,23 @@ def _ising_fixed_point_solver(
         z, residual, nstep = z + delta, next_residual, step + 1
 
     return best_z, {"nstep": nstep, "residual": best_res, "sampler_time": sampler_time}
+
+
+def _residual_derivatives(func, z, residual, basis, config):
+    """Finite differences of f(z) - z along each search direction."""
+    rows = []
+    for direction in basis:
+        delta = config.fd_eps * direction
+        plus = z + delta
+        upper = func(plus) - plus
+        if config.fd_scheme == "central":
+            minus = z - delta
+            lower = func(minus) - minus
+            derivative = (upper - lower) / (2 * config.fd_eps)
+        else:
+            derivative = (upper - residual) / config.fd_eps
+        rows.append(derivative.reshape(-1))
+    return torch.stack(rows)
 
 
 def _search_directions(residual, history_r, history_dz, history_dr, num_basis) -> torch.Tensor:
@@ -370,6 +390,8 @@ class QDEQ(nn.Module):
         self.config = config or QDEQConfig()
         if self.config.stop_mode not in ("rel", "abs"):
             raise ValueError("stop_mode must be 'rel' or 'abs'")
+        if self.config.fd_scheme not in ("forward", "central"):
+            raise ValueError("fd_scheme must be 'forward' or 'central'")
         self.last_jac_loss = None
         self._last_stats: dict[str, float] = {}
 
