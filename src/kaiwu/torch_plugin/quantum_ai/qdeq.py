@@ -192,7 +192,9 @@ def _ising_fixed_point_solver(
         tuple: The iterate with the lowest tracked residual, and a dict with
         ``"nstep"``, ``"residual"`` and ``"sampler_time"`` (seconds).
     """
-    z, residual = z0, func(z0) - z0
+    z = z0
+    f_value = func(z)
+    residual = f_value - z
     history_r, history_dz, history_dr = [], [], []
     best_z, best_res, nstep, sampler_time = z, float("inf"), 0, 0.0
 
@@ -207,11 +209,8 @@ def _ising_fixed_point_solver(
         if tracked < eps or step == threshold:
             break
 
-        # G[i] = (r(z + h v_i) - r(z)) / h approximates J v_i for each direction v_i.
         basis = _search_directions(residual, history_r, history_dz, history_dr, config.num_basis)
-        shifted = z + config.fd_eps * basis
-        g_mat = torch.stack([(func(zs) - zs - residual).reshape(-1) for zs in shifted])
-        g_mat = (g_mat / config.fd_eps).double()
+        g_mat = _residual_directions(func, z, f_value, basis, config.fd_eps)
         start = time.perf_counter()
         coeff = _sample_coefficients(g_mat, residual.reshape(-1).double(), abs_res, sampler, config)
         sampler_time += time.perf_counter() - start
@@ -221,13 +220,27 @@ def _ising_fixed_point_solver(
         # z <- z + sum_i a_i v_i, then record the step for the next search directions.
         coeff = torch.as_tensor(coeff, dtype=z.dtype, device=z.device)
         delta = (coeff.view(-1, *[1] * z.ndim) * basis).sum(0)
-        next_residual = func(z + delta) - (z + delta)
+        next_z = z + delta
+        f_value = func(next_z)
+        next_residual = f_value - next_z
         history_r = (history_r + [residual])[-config.history_size :]
         history_dz = (history_dz + [delta])[-config.history_size :]
         history_dr = (history_dr + [next_residual - residual])[-config.history_size :]
-        z, residual, nstep = z + delta, next_residual, step + 1
+        z, residual, nstep = next_z, next_residual, step + 1
 
     return best_z, {"nstep": nstep, "residual": best_res, "sampler_time": sampler_time}
+
+
+def _residual_directions(func, z, f_value, basis, step):
+    """Approximate (Df - I)v without rounding the known -v into a large residual."""
+    # A layer may reuse its output buffer for every probe, even in FP64.
+    base = f_value.to(dtype=torch.float64, copy=True)
+    rows = torch.empty((len(basis), z.numel()), dtype=torch.float64, device=z.device)
+    for row, direction in zip(rows, basis):
+        shifted_value = func(z + step * direction)
+        row.copy_(shifted_value.reshape(-1))
+        row.sub_(base.reshape(-1)).div_(step).sub_(direction.reshape(-1))
+    return rows
 
 
 def _search_directions(residual, history_r, history_dz, history_dr, num_basis) -> torch.Tensor:
