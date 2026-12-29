@@ -156,6 +156,17 @@ class FeatureSelectionWrapper(nn.Module):
             else None
         )
 
+    def get_extra_state(self) -> dict[str, int]:
+        """Persist training epoch counter in ``state_dict`` checkpoints."""
+        return {"trained_epochs": int(self._trained_epochs)}
+
+    def set_extra_state(self, state: dict[str, object] | None) -> None:
+        """Restore training epoch counter from ``state_dict`` checkpoints."""
+        if isinstance(state, dict) and "trained_epochs" in state:
+            self._trained_epochs = int(state["trained_epochs"])
+        else:
+            self._trained_epochs = 0
+
     @staticmethod
     def _validate_update_options(
         cardinality_penalty: float,
