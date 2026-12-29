@@ -4,6 +4,8 @@
 
 `FeatureSelectionWrapper` maintains a binary mask over the input features. PyTorch trains the model weights. Every `mask_update_epochs` epochs, the solver updates the mask with a target of `cardinality_k` selected features (weighted by `cardinality_penalty`). It also supports optional AIFS stability options—a learned replacement vector (`learnable_replacement=True`), derivative EMA smoothing (`ema_decay`), per-update flip caps (`max_support_changes`), `"full"` / `"diagonal"` / `"first_order"` curvature modes, and finite-precision split SA (`solver="split_sa"`). Call `selected_indices()` after training to retrieve the selected indices.
 
+For integer counts, hard masking alone retains the input dtype. Learned replacements use their floating-point dtype, and soft-mask derivatives use the mask dtype. The wrapped model must accept floating inputs for these operations.
+
 Alternating Ising Feature Selection (AIFS) uses the gradient and Hessian of the task loss with respect to the mask to build a quadratic approximation. The solver updates the mask by solving a quadratic unconstrained binary optimization (QUBO) problem that includes a penalty for deviating from the target feature count.
 
 ![Training and QUBO mask-update sequence for FeatureSelectionWrapper](feature-selection-sequence.svg)
