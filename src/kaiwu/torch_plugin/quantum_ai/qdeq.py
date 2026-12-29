@@ -316,12 +316,19 @@ def _sample_coefficients(g_mat, residual, residual_norm, sampler, config):
 
     with kpp_caller_context():
         solution = sampler.solve(ising_mat)
-    spins = np.atleast_2d(np.asarray(solution, dtype=np.float64))
+    raw = np.asarray(solution, dtype=np.float64)
+    if raw.ndim not in (1, 2):
+        raise RuntimeError(
+            f"sampler must return a 1D or 2D spin array, got shape {raw.shape}"
+        )
+    spins = np.atleast_2d(raw)
     if spins.shape[0] == 0 or spins.shape[1] != enc.shape[1] + 1:
         raise RuntimeError(
             f"sampler must return spin rows of length {enc.shape[1] + 1}, "
             f"got shape {spins.shape}"
         )
+    if not np.all(np.isfinite(spins)) or not np.all((spins == -1) | (spins == 1)):
+        raise RuntimeError("sampler must return only finite -1/+1 spin values")
     # The last spin is the auxiliary spin; x_i = (s_i s_aux + 1) / 2 is invariant
     # to flipping every spin. Every returned row is decoded and the best kept.
     coeffs = offset + ((spins[:, :-1] * spins[:, -1:] + 1) / 2) @ enc.T
