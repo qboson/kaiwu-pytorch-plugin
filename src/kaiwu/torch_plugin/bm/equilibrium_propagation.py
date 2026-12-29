@@ -232,12 +232,18 @@ class EquilibriumPropagation(nn.Module):
         Returns:
             Energies of shape ``(B,)``.
         """
+        return self._row_energies(inputs, states, fixed_bias=False)
+
+    def _row_energies(
+        self, inputs: torch.Tensor, states: Sequence[torch.Tensor], *, fixed_bias: bool
+    ) -> torch.Tensor:
+        """Evaluate each row, optionally reserving bias gradients for the batch."""
         total = inputs.new_zeros(inputs.shape[0])
         previous = inputs
         for layer, state in zip(self.layers, states):
-            total = total - (state * (layer.drive(previous) + layer.bias_vector())).sum(
-                -1
-            )
+            drive = layer.drive(previous)
+            bias = layer.bias_vector()
+            total = total - (state * (drive + (bias.detach() if fixed_bias else bias))).sum(-1)
             previous = state
         if self.output_penalty > 0.0:
             residual = states[-1].sum(dim=-1) + (self.layer_sizes[-1] - 2)
@@ -524,6 +530,24 @@ class EquilibriumPropagation(nn.Module):
         )
         return list(torch.split(states, list(self.layer_sizes[1:]), dim=1))
 
+    def _use_spin_counts(self, inputs, free, nudged):
+        """Only the standard FP32 energies have the per-channel bias formula below."""
+        if type(self).energy is not EquilibriumPropagation.energy or "energy" in self.__dict__:
+            return False
+        batch = inputs.shape[0]
+        if not batch or len(free) != len(self.layers) or len(nudged) != len(free):
+            return False
+        for layer, left, right in zip(self.layers, free, nudged):
+            if type(layer) not in (EPLinear, EPConv2d) or "bias_vector" in layer.__dict__:
+                return False
+            tensors = (layer.bias, layer.weight, left, right)
+            if not layer.bias.numel() or any(t.dtype != torch.float32 for t in tensors):
+                return False
+            shape = (batch, layer.out_features)
+            if left.shape != shape or right.shape != shape:
+                return False
+        return True
+
     def objective(
         self,
         inputs: torch.Tensor,
@@ -536,6 +560,8 @@ class EquilibriumPropagation(nn.Module):
         The solver states are constants. Differentiating the energies gives
         the free-minus-nudged correlation difference, so
         minimising it with any PyTorch optimizer applies the EP update.
+        For built-in FP32 layers and spins, the bias gradient uses spin
+        counts before scaling so balanced changes cancel exactly.
 
         Args:
             inputs: Clamped inputs of shape ``(B, n_in)``.
@@ -553,6 +579,23 @@ class EquilibriumPropagation(nn.Module):
             raise ValueError("objective requires a strictly positive beta")
         free = [state.detach() for state in free_states]
         nudged = [state.detach() for state in nudged_states]
+        if float(beta) >= torch.finfo(torch.float32).tiny and self._use_spin_counts(
+            inputs, free, nudged
+        ):
+            difference = self._row_energies(inputs, nudged, fixed_bias=True) - self._row_energies(
+                inputs, free, fixed_bias=True
+            )
+            loss = (difference / float(beta)).mean()
+            # Sum the integer spin differences before scaling. Even tiny rounding
+            # errors in a balanced batch can cause a near-full Adam step.
+            for layer, left, right in zip(self.layers, free, nudged):
+                bias = layer.bias
+                changes = (left - right).reshape(inputs.shape[0], bias.numel(), -1)
+                counts = changes.sum(dim=(0, 2))
+                # Keep the forward energy unchanged and attach its exact bias derivative.
+                shift = ((bias - bias.detach()) * counts).sum()
+                loss = loss + shift / float(beta) / inputs.shape[0]
+            return loss
         return (
             (self.energy(inputs, nudged) - self.energy(inputs, free)) / float(beta)
         ).mean()
