@@ -356,3 +356,24 @@ def test_low_precision_observations_keep_small_residual_after_load(dtype, count)
     torch.testing.assert_close(target.encoder[1].bias.grad, gradient.expand(2))
     torch.testing.assert_close(target.energy(rows), torch.tensor([-expected]))
     assert seen == [dtype, dtype]
+
+
+@pytest.mark.parametrize("dtype, count", [(torch.bfloat16, 1024), (torch.float16, 8192)])
+def test_checkpoint_keeps_wider_statistics_for_low_precision_encoder(dtype, count):
+    """Restoring the same encoder must preserve the gap between two feature means."""
+    source, target = make_model(), make_model()
+    for model in (source, target):
+        model.encoder = nn.Sequential(nn.Linear(2, 2, bias=False, dtype=dtype), Shift())
+    source.set_dataset_mean(torch.tensor([0.75, 0.75 + 1 / count]))
+    with torch.no_grad():
+        source.encoder[0].weight.copy_(torch.tensor([[1, -1], [1, -1]]))
+        source.encoder[1].bias.fill_(-0.5 / count)
+    rows = torch.ones(1, 2, dtype=dtype)
+    target.load_state_dict(serialize_state(source), strict=True)
+
+    # The projected difference of the centered features is exactly 1 / count.
+    expected = torch.full((1, 2), 0.5 / count)
+    torch.testing.assert_close(source(rows)[2], expected)
+    torch.testing.assert_close(target(rows)[2], expected)
+    torch.testing.assert_close(target.energy(rows), torch.tensor([-3.0]))
+    assert target.encoder[0].weight.dtype == dtype

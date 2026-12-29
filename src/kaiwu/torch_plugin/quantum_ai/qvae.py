@@ -91,7 +91,9 @@ class AutoEncoderBase(nn.Module):
                 disables centering. The mean is included in model checkpoints.
 
         When a QVAE's first parameter is stored as an integer, ordinary
-        checkpoint loads restore the mean in the reconstruction bias precision.
+        checkpoint loads use the reconstruction bias as a reference. For
+        FP16 or BF16 destinations, retain wider floating-point statistics
+        so the encoder can subtract the mean before rounding.
         When centering integer or boolean Bernoulli observations, QVAE uses
         the first floating-point encoder parameter's dtype or, if there is
         none, the reconstruction bias dtype.
@@ -133,7 +135,16 @@ class AutoEncoderBase(nn.Module):
                 if not (parameter.is_floating_point() or parameter.is_complex()):
                     # Integer storage would truncate fractional centering means.
                     parameter = getattr(self, "_train_bias", mean_state)
-                state_dict[extra_key] = mean_state.to(parameter)
+                dtype = parameter.dtype
+                if dtype in (torch.float16, torch.bfloat16) and mean_state.dtype in (
+                    torch.float16, torch.bfloat16, torch.float32, torch.float64
+                ):
+                    # A half-precision encoder can use wider statistics. Keep
+                    # their precision across a save/load of the same model.
+                    dtype = torch.promote_types(dtype, mean_state.dtype)
+                    if dtype == torch.float64 and parameter.device.type not in ("cpu", "cuda"):
+                        dtype = torch.float32
+                state_dict[extra_key] = mean_state.to(device=parameter.device, dtype=dtype)
         super()._load_from_state_dict(
             state_dict, prefix, local_metadata, strict,
             missing_keys, unexpected_keys, error_msgs,
