@@ -179,15 +179,45 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
 
         """
         with torch.set_grad_enabled(enable_grad):
+            if s_all.ndim != 2 or s_all.size(1) != self.num_nodes:
+                raise ValueError(f"Expected a joint state of shape (batch, {self.num_nodes})")
             s_gaussian = s_all[:, : self.num_gaussian]
             s_bernoulli = s_all[:, self.num_gaussian :]
-            return (
-                0.5 * torch.sum((s_gaussian - self.mu).square() / self.var, dim=-1)
-                - torch.sum(
-                    (s_gaussian / self.var) @ self.quadratic_coef * s_bernoulli, dim=-1
-                )
-                - s_bernoulli @ self.linear_bias
-            )
+            return self._joint_energy(s_gaussian, s_bernoulli)
+
+    @staticmethod
+    def _energy_sum_dtype(dtype, device):
+        """Keep energy terms and their difference in the same wider dtype."""
+        if dtype in (torch.float16, torch.bfloat16):
+            return torch.float32
+        if dtype == torch.float32 and device.type in ("cpu", "cuda"):
+            return torch.float64
+        return dtype
+
+    def _joint_energy(self, s_gaussian, s_bernoulli):
+        """Use the conditional mean energy if no Bernoulli state is supplied."""
+        # Apply the exp derivative separately to each branch. Sharing one
+        # variance can overflow its FP16 gradient before the chain rule scales it.
+        deviations = (s_gaussian - self.mu).square() / self.var
+        interactions = (s_gaussian / self.var) @ self.quadratic_coef
+        # Accumulate all three terms before rounding the energy. Either
+        # the bias or the Gaussian cost may cancel a large interaction.
+        output_dtype = torch.promote_types(deviations.dtype, interactions.dtype)
+        dtype = self._energy_sum_dtype(output_dtype, deviations.device)
+        gaussian = 0.5 * deviations.sum(dim=-1, dtype=dtype)
+        if s_bernoulli is None:
+            # Split off the lower-energy state before weighting the other
+            # one. The smaller probability survives even when 1 - p rounds
+            # to zero. Keep the posterior detached for phase gradients.
+            fields = interactions.to(dtype) + self.linear_bias
+            occupied = fields >= 0
+            gap = torch.where(occupied, fields, -fields)
+            tail = gap * torch.sigmoid(-gap.detach())
+            minimum = gaussian - torch.where(occupied, fields, 0.0).sum(dim=-1)
+            return (minimum + tail.sum(dim=-1)).to(output_dtype)
+        coupling = (interactions * s_bernoulli).sum(dim=-1, dtype=dtype)
+        bias = (self.linear_bias * s_bernoulli).sum(dim=-1, dtype=dtype)
+        return (gaussian - coupling - bias).to(output_dtype)
 
     def marginal_energy(
         self,
@@ -202,14 +232,26 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             torch.tensor: Free Hamiltonian of Gaussian nodes.
         """
         with torch.no_grad():
-            return 0.5 * torch.sum(
-                (s_gaussian - self.mu).square() / self.var, dim=-1
-            ) - torch.sum(
-                F.softplus(
-                    (s_gaussian / self.var) @ self.quadratic_coef + self.linear_bias
-                ),
-                dim=-1,
-            )
+            difference = s_gaussian - self.mu
+            projection = (s_gaussian / self.var) @ self.quadratic_coef
+            field_dtype = torch.promote_types(projection.dtype, self.linear_bias.dtype)
+            output_dtype = torch.promote_types(difference.dtype, field_dtype)
+            dtype = self._energy_sum_dtype(output_dtype, difference.device)
+            if output_dtype in (torch.float16, torch.bfloat16):
+                difference = difference.float()
+            deviations = difference.square() / self.var
+            gaussian = 0.5 * deviations.sum(dim=-1, dtype=dtype)
+            # Add the bias before rounding the field. Subtract the positive
+            # part first so a cancelling Gaussian cost leaves the softplus tail.
+            fields = projection.to(dtype) + self.linear_bias
+            residual = gaussian - fields.clamp_min(0).sum(dim=-1)
+            if fields.device.type == "cpu" and output_dtype == torch.float32:
+                # Reuse the local field buffer for the nonpositive softplus
+                # argument. log1p retains the small tails after cancellation.
+                tail = fields.abs_().neg_().exp_().log1p_().sum(dim=-1)
+            else:
+                tail = F.softplus(-fields.abs()).sum(dim=-1)
+            return (residual - tail).to(output_dtype)
 
     def _to_ising_matrix(self):
         """Convert the Bernoulli part to Ising format.
@@ -410,15 +452,15 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         Returns:
             torch.tensor: Expected Hamiltonian values.
         """
-        prob_bernoulli = self.infer_from_gaussian(s_gaussian, binarize=False)[
-            :, self.num_gaussian :
-        ]
+        posterior = None
+        base = GaussianBernoulliRestrictedBoltzmannMachine
+        if (
+            type(self).infer_from_gaussian is not base.infer_from_gaussian
+            or "infer_from_gaussian" in self.__dict__
+        ):
+            # Respect custom conditional probabilities supplied by the caller.
+            posterior = self.infer_from_gaussian(s_gaussian, binarize=False)[
+                :, self.num_gaussian :
+            ]
         with torch.set_grad_enabled(enable_grad):
-            return (
-                0.5 * torch.sum((s_gaussian - self.mu).square() / self.var, dim=-1)
-                - torch.sum(
-                    (s_gaussian / self.var) @ self.quadratic_coef * prob_bernoulli,
-                    dim=-1,
-                )
-                - prob_bernoulli @ self.linear_bias
-            )
+            return self._joint_energy(s_gaussian, posterior)
