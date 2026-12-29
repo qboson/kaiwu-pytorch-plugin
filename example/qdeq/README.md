@@ -76,6 +76,14 @@ token and the encoder is one `QDEQ` layer around a weight-tied
 variable-attention block. To finish within minutes, training windows are taken
 with stride 4 and each epoch trains on 60 batches.
 
+During evaluation the Anderson baseline selects its best iterate and checks
+convergence separately for each window. Later windows in a batch can include
+readings from beyond an earlier forecast horizon. Using one stopping decision
+for the batch would let those readings influence the earlier forecast.
+The reported step count is the number of mixing steps taken by the batch,
+and the residual is the largest of the selected window residuals.
+Training and the SA and CIM solvers still use batch-wide decisions.
+
 ```python
 from kaiwu.classical import SimulatedAnnealingOptimizer
 from kaiwu.torch_plugin import QDEQ, QDEQConfig
