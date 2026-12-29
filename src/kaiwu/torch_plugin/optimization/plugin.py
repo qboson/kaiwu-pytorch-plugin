@@ -255,13 +255,16 @@ class FeatureSelectionWrapper(nn.Module):
         Args:
             data_loader: Iterable that yields ``(input_batch, target_batch)``.
             loss_fn: Loss function returning a scalar tensor.
-            optimizer: Optimizer for the wrapped model parameters.
+            optimizer: Optimizer for the wrapped model parameters. For
+                ``torch.optim.LBFGS``, use a deterministic full batch and
+                a fixed mask. Start a fresh optimizer if the mask changes.
             train_epochs: Number of training epochs to run.
             hessian_mode: Curvature mode passed to ``update_mask``
                 (``"full"``, ``"diagonal"``, or ``"first_order"``).
 
         Returns:
-            Mean loss over all processed batches.
+            Mean pre-step loss over all processed batches. Repeated LBFGS
+            closure evaluations count only once per batch.
 
         Raises:
             ValueError: If ``data_loader`` yields no batches or ``loss_fn`` does
@@ -277,12 +280,7 @@ class FeatureSelectionWrapper(nn.Module):
             for input_batch, target_batch in data_loader:
                 input_batch = input_batch.to(self.mask.device)
                 target_batch = target_batch.to(self.mask.device)
-                optimizer.zero_grad(set_to_none=True)
-                loss = loss_fn(self(input_batch), target_batch)
-                if loss.ndim != 0:
-                    raise ValueError("loss_fn must return a scalar tensor")
-                loss.backward()
-                optimizer.step()
+                loss = self._fit_batch(input_batch, target_batch, loss_fn, optimizer)
                 total_loss += float(loss.detach())
                 batch_count += 1
                 epoch_batches += 1
@@ -299,6 +297,28 @@ class FeatureSelectionWrapper(nn.Module):
         if batch_count == 0:
             raise ValueError("data_loader produced no batches")
         return total_loss / batch_count
+
+    def _fit_batch(
+        self,
+        inputs: torch.Tensor,
+        targets: torch.Tensor,
+        loss_fn: LossFunction,
+        optimizer: torch.optim.Optimizer,
+    ) -> torch.Tensor:
+        """Run one optimizer step and return its initial loss."""
+        def closure() -> torch.Tensor:
+            optimizer.zero_grad(set_to_none=True)
+            loss = loss_fn(self(inputs), targets)
+            if loss.ndim != 0:
+                raise ValueError("loss_fn must return a scalar tensor")
+            loss.backward()
+            return loss
+
+        if isinstance(optimizer, torch.optim.LBFGS):
+            return optimizer.step(closure)
+        loss = closure()
+        optimizer.step()
+        return loss
 
     def compute_mask_derivatives(
         self,
