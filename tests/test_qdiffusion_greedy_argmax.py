@@ -139,3 +139,40 @@ def test_score_rounding_does_not_reverse_the_remasking_order():
     # The maximum probability at position one is 1 / (2 + exp(-11)).
     torch.testing.assert_close(step["output_masks"], torch.tensor([[False, True]]))
     torch.testing.assert_close(step["output_scores"][0, 0], -torch.tensor(2.0).log())
+
+
+@pytest.mark.parametrize(
+    "dtype,offset,margin,temperature",
+    [
+        (torch.bfloat16, 26.125, 0.125, 0.1),
+        (torch.float16, 26 + 2**-6, 2**-6, 0.0125),
+        (torch.float32, 26.0, 2**-19, 1.5e-6),
+    ],
+)
+def test_temperature_preserves_the_gap_between_legal_logits(dtype, offset, margin, temperature):
+    """The probability of either draw depends only on the scaled gap."""
+    row = torch.tensor([[offset, offset + margin, -torch.inf]], dtype=dtype, requires_grad=True)
+    with torch.random.fork_rng(devices=[]):
+        tokens, scores = sample_from_categorical(row, temperature)
+    scores.sum().backward()
+    ref = torch.tensor([0, margin / temperature, -torch.inf], dtype=torch.float64)
+    expected = nn.functional.one_hot(tokens, 3) - ref.softmax(-1)
+    torch.testing.assert_close(scores, ref.log_softmax(-1)[tokens].to(dtype))
+    torch.testing.assert_close(row.grad, (expected / temperature).to(dtype))
+
+
+def test_decode_preserves_the_scaled_gap_before_narrowing():
+    """A gap of two temperatures must not become a fair coin in the FP32 buffer."""
+    row = torch.tensor([0.0] * 5 + [2**-21, -torch.inf], dtype=torch.float64) + 16
+    model = QDiffusion(
+        nn.Embedding.from_pretrained(row.repeat(7, 1)),
+        PaletteEnergy(),
+        SequenceTokenSpec(mask_id=0, pad_id=1, bos_id=2, eos_id=3),
+        QDiffusionConfig(
+            proposal_temperature=2**-22, proposal_noise_scale=0, disable_resample=True
+        ),
+    )
+    with torch.random.fork_rng(devices=[]):
+        state = model.generate(torch.tensor([[4, 5]]), max_steps=1, return_state=True)
+    expected = torch.tensor([0.0, 2.0]).log_softmax(0)
+    torch.testing.assert_close(state["output_scores"], expected[state["output_tokens"] - 4])

@@ -80,6 +80,11 @@ def sample_from_categorical(
         the associated log-probability-style scores.
     """
     if temperature:
+        # Sharpen gaps, not offsets. Dividing first can round two different
+        # logits to the same value. Above one, divide first to avoid overflow
+        # when the two extremes have opposite signs.
+        if 0 < temperature < 1 and logits.numel():
+            logits = logits - logits.detach().amax(dim=-1, keepdim=True)
         logits = logits.div(temperature)
         tokens = torch.distributions.Categorical(logits=logits).sample()
     else:

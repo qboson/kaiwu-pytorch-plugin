@@ -879,8 +879,8 @@ class QDiffusion(nn.Module):
         )
 
         logits = self._mask_logits(self.forward(output_tokens))
-        # Keep greedy margins when the FP32 score buffer cannot resolve an FP64 offset.
-        if logits.dtype == torch.float64 and not self.config.proposal_temperature:
+        # Preserve small gaps in the FP32 buffer for greedy or low-temperature sampling.
+        if logits.dtype == torch.float64 and (self.config.proposal_temperature or 0.0) <= 1:
             logits = logits - logits.detach().amax(dim=-1, keepdim=True)
         candidate_tokens, candidate_scores = self._sample_candidates(
             logits.type_as(output_scores), self.config.num_candidates
