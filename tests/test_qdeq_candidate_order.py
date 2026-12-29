@@ -8,7 +8,7 @@ import pytest
 import torch
 
 from kaiwu.torch_plugin import QDEQ, QDEQConfig
-from kaiwu.torch_plugin.quantum_ai import qdeq
+from kaiwu.torch_plugin.quantum_ai.qdeq import _sample_coefficients
 
 
 class Pool:
@@ -18,7 +18,12 @@ class Pool:
         self.rows = np.asarray(rows)
         self.calls = 0
 
+    def assert_called_once(self):
+        """The extra comparison must not request another sampler run."""
+        assert self.calls == 1
+
     def solve(self, matrix):
+        """Check the auxiliary column and return the prescribed rows."""
         assert self.rows.shape[1] == len(matrix)
         self.calls += 1
         return self.rows
@@ -28,6 +33,7 @@ class Contraction(torch.nn.Module):
     """For input (1, 1), the sum is 2 and the unique fixed point is (2, 0)."""
 
     def forward(self, z, x):
+        """Move the two coordinates in opposite directions."""
         shift = (z[:, 0] - z[:, 1]) / 2 + 2.0**-28 * z[:, 1]
         return x + torch.stack((shift, -shift), dim=1)
 
@@ -47,7 +53,7 @@ def test_fixed_point_is_independent_of_sampler_row_order(reverse):
         output = model(x)
     torch.testing.assert_close(output, x.new_tensor([[2, 0]]), rtol=0, atol=2e-9)
     assert model.get_last_stats()["forward_residual"] < config.f_eps
-    assert pool.calls == 1
+    pool.assert_called_once()
 
 
 @pytest.mark.parametrize("scale", [2.0**-10, 1.0, 2.0**20])
@@ -58,7 +64,7 @@ def test_small_nonzero_residual_is_not_a_tie(scale):
     g_mat = torch.diag(torch.tensor([1.0, delta], dtype=torch.float64))
     config = QDEQConfig(num_basis=2, coeff_bits=1, coeff_range=math.sqrt(2))
     pool = Pool([[-1, 1, 1], [1, 1, -1]])
-    coeff = qdeq._sample_coefficients(g_mat, residual, residual.norm().item(), pool, config)
+    coeff = _sample_coefficients(g_mat, residual, residual.norm().item(), pool, config)
     torch.testing.assert_close(residual + torch.from_numpy(coeff) @ g_mat,
                                torch.zeros_like(residual), rtol=0, atol=0)
 
@@ -69,5 +75,26 @@ def test_equal_residuals_keep_first_sampler_row(sign):
     config = QDEQConfig(num_basis=2, coeff_bits=1, coeff_range=math.sqrt(2))
     g_mat = torch.tensor([[1.0], [0.0]], dtype=torch.float64)
     pool = Pool([[-1, sign, 1], [1, -sign, -1], [-1, -sign, 1]])
-    coeff = qdeq._sample_coefficients(g_mat, g_mat[0], 1.0, pool, config)
+    coeff = _sample_coefficients(g_mat, g_mat[0], 1.0, pool, config)
     np.testing.assert_array_equal(coeff, [-1.0, sign])
+
+
+def test_winner_after_first_residual_block():
+    """The last of 256 distinct rows is the only exact cancellation."""
+    width = 9
+    residual = torch.zeros(8192, dtype=torch.float64)
+    residual[0] = 1
+    residual[1:width] = 2.0**-32
+    g_mat = residual.new_zeros(width, residual.numel())
+    g_mat[:, :width] = torch.diag(residual[:width])
+    # The leading sign cancels the unit component. Count down to all minus
+    # signs so that the first 128-row block cannot contain the optimum.
+    rows = np.ones((256, width + 1), dtype=np.int8)
+    rows[:, 0] = -1
+    bits = np.arange(255, -1, -1)[:, None] >> np.arange(width - 1)
+    rows[:, 1:width] = 2 * (bits & 1) - 1
+    pool = Pool(rows)
+    config = QDEQConfig(num_basis=width, coeff_bits=1, coeff_range=math.sqrt(width))
+    coeff = _sample_coefficients(g_mat, residual, 1.0, pool, config)
+    np.testing.assert_array_equal(coeff, -np.ones(width))
+    pool.assert_called_once()
