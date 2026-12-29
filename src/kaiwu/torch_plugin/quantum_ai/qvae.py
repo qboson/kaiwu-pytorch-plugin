@@ -92,6 +92,9 @@ class AutoEncoderBase(nn.Module):
 
         When a QVAE's first parameter is stored as an integer, ordinary
         checkpoint loads restore the mean in the reconstruction bias precision.
+        When centering integer or boolean Bernoulli observations, QVAE uses
+        the first floating-point encoder parameter's dtype or, if there is
+        none, the reconstruction bias dtype.
         """
         self.register_buffer(
             "_dataset_mean",
@@ -220,6 +223,18 @@ class QVAE(AutoEncoderBase):
     def _create_bm(self):
         pass
 
+    def _center_bernoulli(self, x):
+        """Subtract the dataset mean without rounding it to a binary input dtype."""
+        if self._dataset_mean is None:
+            return x
+        if not (x.is_floating_point() or x.is_complex()):
+            dtype = next(
+                (p.dtype for p in self.encoder.parameters() if p.is_floating_point()),
+                self._train_bias.dtype,
+            )
+            x = x.to(dtype=dtype)
+        return x - self._dataset_mean.to(x)
+
     def energy(self, x, loss_type=None):
         """Compute the Boltzmann-machine energy for each input sample.
 
@@ -237,10 +252,7 @@ class QVAE(AutoEncoderBase):
 
         x = x.view(-1, self._input_dimension)
         if configured_loss_type == "bernoulli":
-            if self._dataset_mean is not None:
-                x = x - torch.as_tensor(
-                    self._dataset_mean, dtype=x.dtype, device=x.device
-                )
+            x = self._center_bernoulli(x)
         elif configured_loss_type != "mse":
             raise ValueError(f"Unsupported loss type: {configured_loss_type}")
 
@@ -283,13 +295,7 @@ class QVAE(AutoEncoderBase):
 
         # For Bernoulli data, we optionally subtract dataset mean
         if self.config.loss_type == "bernoulli":
-            encoder_x = x
-            if self._dataset_mean is not None:
-                encoder_x = encoder_x - torch.as_tensor(
-                    self._dataset_mean,
-                    dtype=x.dtype,
-                    device=x.device,
-                )
+            encoder_x = self._center_bernoulli(x)
         elif self.config.loss_type == "mse":
             encoder_x = x
         else:

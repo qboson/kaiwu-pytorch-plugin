@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 import torch
 from torch import nn
@@ -275,3 +276,51 @@ def test_complex_first_parameter_retains_checkpoint_conversion():
     restored.load_state_dict(serialize_state(source), strict=True)
 
     torch.testing.assert_close(restored._dataset_mean, source._dataset_mean.to(torch.complex128))
+
+
+class Shift(nn.Module):
+    """Accept binary or floating input and add a trainable offset."""
+
+    def __init__(self):
+        super().__init__()
+        self.bias = nn.Parameter(torch.full((2,), -0.5))
+
+    def forward(self, inputs):
+        """Shift each centered feature by its own bias."""
+        return inputs + self.bias
+
+
+@pytest.mark.parametrize("dtype", [torch.uint8, torch.int64, torch.bool, torch.float32])
+def test_binary_observations_keep_fractional_mean_in_encoder_gradients(dtype):
+    """Check KL gradients with no checkpoint and no integer parameters."""
+    model = make_model([0.75, 0.25]).train()
+    model.encoder = Shift()
+    model.kl_beta = 1.0
+    model.sampler = SimpleNamespace(solve=lambda _: np.array([[-1, -1, 1]], dtype=np.float32))
+    with torch.no_grad():
+        model.decoder.weight.zero_()
+        model.bm.linear_bias.copy_(torch.tensor([0.125, 0.0]))
+
+    rows = torch.tensor([[1, 0]], dtype=dtype)
+    reconstruction, posterior, logits, _ = model(rows)
+    model.loss(rows, reconstruction, posterior).backward()
+
+    # The constant decoder leaves only d(-b*p - H(p))/dq = (q-b)*p*(1-p).
+    expected = torch.tensor([[-0.25, -0.75]])
+    prob = expected.sigmoid()
+    gradient = (expected - torch.tensor([0.125, 0.0])) * prob * (1 - prob)
+    torch.testing.assert_close(model.encoder.bias.grad, gradient[0])
+    torch.testing.assert_close(logits, expected)
+    torch.testing.assert_close(model.energy(rows), torch.zeros(1))
+
+
+def test_binary_observations_after_frozen_integer_checkpoint_load():
+    """A frozen projection has no floating weights to determine the input dtype."""
+    source, target = make_model([0.75, 0.25]), make_model()
+    source.encoder = FrozenInt8Projection()
+    target.encoder = FrozenInt8Projection()
+    target.double().load_state_dict(serialize_state(source), strict=True)
+    rows = torch.tensor([[True, False]])
+    expected = torch.tensor([[0.25, -0.25]], dtype=torch.float64)
+    torch.testing.assert_close(target(rows)[2], expected)
+    torch.testing.assert_close(target.energy(rows), torch.tensor([-1.0], dtype=torch.float64))
