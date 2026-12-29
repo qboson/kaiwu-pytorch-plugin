@@ -234,13 +234,28 @@ class EquilibriumPropagation(nn.Module):
         """
         return self._row_energies(inputs, states)
 
+    @staticmethod
+    def _count_correlations(index, layer):
+        """Only deeper linear layers have a dense spin-to-spin weight matrix."""
+        return (
+            index > 0
+            and isinstance(layer, EPLinear)
+            and "drive" not in vars(layer)
+            and layer.weight.requires_grad
+            and layer.weight.device.type != "meta"
+            and not torch.is_autocast_enabled(layer.weight.device.type)
+        )
+
     def _row_energies(self, inputs, states, *, promoted=None, fixed_bias=False):
         """Evaluate both phases with the same optional FP32 parameter copies."""
         total = inputs.new_zeros(inputs.shape[0])
         previous = inputs
-        for layer, state in zip(self.layers, states):
+        for index, (layer, state) in enumerate(zip(self.layers, states)):
             if promoted is None:
-                drive = layer.drive(previous)
+                if fixed_bias and self._count_correlations(index, layer):
+                    drive = previous @ layer.weight.detach()
+                else:
+                    drive = layer.drive(previous)
                 bias = layer.bias_vector()
                 if fixed_bias:
                     bias = bias.detach()
@@ -572,7 +587,8 @@ class EquilibriumPropagation(nn.Module):
         the free-minus-nudged correlation difference, so
         minimising it with any PyTorch optimizer applies the EP update.
         For built-in FP32 layers and spins, the bias gradient uses spin
-        counts before scaling so balanced changes cancel exactly.
+        counts before scaling so balanced changes cancel exactly. Deeper
+        linear layers also count spin products before scaling outside autocast.
 
         Args:
             inputs: Clamped inputs of shape ``(B, n_in)``.
@@ -626,12 +642,17 @@ class EquilibriumPropagation(nn.Module):
             loss = (difference / float(beta)).mean()
             # Sum the integer spin differences before scaling. Even tiny rounding
             # errors in a balanced batch can cause a near-full Adam step.
-            for layer, left, right in zip(self.layers, free, nudged):
+            for index, (layer, left, right) in enumerate(zip(self.layers, free, nudged)):
                 bias = layer.bias
                 changes = (left - right).reshape(inputs.shape[0], bias.numel(), -1)
                 counts = changes.sum(dim=(0, 2))
                 # Keep the forward energy unchanged and attach its exact bias derivative.
                 shift = ((bias - bias.detach()) * counts).sum()
+                if self._count_correlations(index, layer):
+                    # Count spin products before scaling so equal correlations cancel.
+                    delta = free[index - 1].T @ left - nudged[index - 1].T @ right
+                    weight = layer.weight
+                    shift = shift + ((weight - weight.detach()) * delta).sum()
                 loss = loss + shift / float(beta) / inputs.shape[0]
             return loss
         return (

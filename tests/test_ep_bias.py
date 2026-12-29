@@ -1,5 +1,8 @@
 """The EP bias update depends on spin counts, not the order of a batch."""
 
+from itertools import product
+from types import SimpleNamespace
+
 import pytest
 import torch
 
@@ -79,3 +82,33 @@ def test_balanced_counts_with_scaled_loss_and_small_beta():
     loss = model.objective(torch.zeros_like(spins), [spins], [-spins], beta=1e-34)
     (65536 * loss).backward()
     assert layer.bias.grad.item() == 0
+
+
+def test_balanced_spin_products_do_not_move_hidden_weights():
+    """Enumerate both phases. Two output flips have opposite hidden spins."""
+    model = EquilibriumPropagation(layer_sizes=(1, 1, 1))
+    hidden, output = model.layers
+    with torch.no_grad():
+        hidden.weight.fill_(2)
+        output.weight.fill_(0.25)
+        output.bias.fill_(33 / 128)
+    inputs = torch.tensor([[1.0]] * 3 + [[-1.0]] * 17)
+    targets = torch.ones_like(inputs)
+    targets[[0, -1]] = -1
+
+    sampler = SimpleNamespace(solve=lambda _: list(product((-1, 1), repeat=3)))
+    free = model.equilibrate(inputs, sampler)
+    nudged = model.equilibrate(inputs, sampler, targets, beta=2)
+    torch.testing.assert_close(free, [inputs, torch.ones_like(inputs)])
+    torch.testing.assert_close(nudged, [inputs, targets])
+
+    # The two flips contribute +2 and -2 to the weight, but +4 to the bias.
+    optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
+    model.objective(inputs, free, nudged, beta=2).backward()
+    assert output.bias.grad.item() == pytest.approx(0.1)
+    assert output.weight.grad.item() == 0
+    optimizer.step()
+    assert output.weight.item() == 0.25
+    # After the bias update, a negative hidden spin should give a negative output.
+    prediction = model.equilibrate(inputs[:1].neg(), sampler)
+    assert prediction[-1].item() == -1
