@@ -18,8 +18,13 @@ class TinyCNN(nn.Module):
         )
 
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
-        """Return class logits for flattened image inputs."""
-        images = inputs.view(-1, 1, self.image_size, self.image_size)
+        """Return one pair of logits per flattened or single-channel image."""
+        side = self.image_size
+        if inputs.ndim == 1 or inputs.shape == (side, side):
+            inputs = inputs.unsqueeze(0)
+        if inputs.shape[1:] not in ((side * side,), (side, side), (1, side, side)):
+            raise ValueError(f"Expected {side}x{side} grayscale images or flattened rows")
+        images = inputs.reshape(inputs.shape[0], 1, side, side)
         return self.net(images)
 
 
