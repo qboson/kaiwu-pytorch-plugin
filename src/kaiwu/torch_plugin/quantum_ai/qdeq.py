@@ -100,7 +100,16 @@ def _residual_norms(residual: torch.Tensor, f_value: torch.Tensor) -> tuple[floa
         tuple: ``||residual||`` and ``||residual|| / ||f_value||``.
     """
     abs_res = residual.norm().item()
-    return abs_res, abs_res / (f_value.norm().item() + 1e-9)
+    reference = f_value.norm().item()
+    if math.isinf(reference) and math.isfinite(abs_res):
+        # Squaring finite entries across a batch can overflow. Dividing by
+        # that infinite norm would report convergence for any finite residual.
+        peak = f_value.abs().max().item()
+        if not math.isfinite(peak):
+            return abs_res, math.inf
+        scaled = (f_value / peak).norm().item()
+        return abs_res, (abs_res / peak) / (scaled + 1e-9 / peak)
+    return abs_res, abs_res / (reference + 1e-9)
 
 
 def _anderson_solver(
@@ -121,7 +130,8 @@ def _anderson_solver(
 
     Returns:
         tuple: The iterate with the lowest tracked residual, and a dict with
-        ``"nstep"`` and ``"residual"``.
+        ``"nstep"`` and ``"residual"``. A non-finite image of a finite mixed
+        iterate signals failure with an infinite residual.
     """
     # Ring buffers of the last m iterates x_i and their images f(x_i), one row
     # per sample; each sample is mixed independently.
@@ -146,14 +156,26 @@ def _anderson_solver(
         # alpha = argmin ||sum_i alpha_i (f(x_i) - x_i)||^2  s.t.  sum_i alpha_i = 1.
         g_mat = f_hist[:, :n] - x_hist[:, :n]
         eye = torch.eye(n, dtype=z0.dtype, device=z0.device)[None]
-        h_mat[:, 1 : n + 1, 1 : n + 1] = g_mat @ g_mat.transpose(1, 2) + config.anderson_lam * eye
-        alpha = torch.linalg.solve(h_mat[:, : n + 1, : n + 1], rhs[:, : n + 1])[:, 1 : n + 1, 0]
-        # The next iterate mixes the stored images and overwrites the oldest slot.
-        x_hist[:, k % m] = (alpha[:, None] @ f_hist[:, :n])[:, 0]
+        # A surrounding autocast region can narrow even FP32 products.
+        # Keep layer VJPs outside this block in the caller's original mode.
+        device = z0.device.type
+        protect = z0.dtype == torch.float32 and torch.is_autocast_enabled(device)
+        with torch.autocast(device, enabled=False) if protect else contextlib.nullcontext():
+            gram = g_mat @ g_mat.transpose(1, 2)
+            h_mat[:, 1 : n + 1, 1 : n + 1] = gram + config.anderson_lam * eye
+            alpha = torch.linalg.solve(h_mat[:, : n + 1, : n + 1], rhs[:, : n + 1])[:, 1 : n + 1, 0]
+            # The next iterate mixes the stored images and overwrites the oldest slot.
+            x_hist[:, k % m] = (alpha[:, None] @ f_hist[:, :n])[:, 0]
         f_hist[:, k % m] = func(x_hist[:, k % m].reshape_as(z0)).reshape(bsz, -1)
 
         nstep = k - 1
-        abs_res, rel_res = _residual_norms(f_hist[:, k % m] - x_hist[:, k % m], f_hist[:, k % m])
+        trial, image = x_hist[:, k % m], f_hist[:, k % m]
+        abs_res, rel_res = _residual_norms(image - trial, image)
+        if not math.isfinite(abs_res):
+            # A finite trial can overflow inside the VJP after earlier valid
+            # iterations. Falling back to those would hide it from GradScaler.
+            if torch.isfinite(trial).all() and not torch.isfinite(image).all():
+                return best_z, {"nstep": nstep, "residual": math.inf}
         tracked = rel_res if config.stop_mode == "rel" else abs_res
         # Iterations are not monotone, so the best iterate seen is returned.
         if tracked < best_res:
@@ -422,6 +444,13 @@ class QDEQ(nn.Module):
         cfg = self.config
 
         def backward_hook(grad):
+            # No valid batch solve exists for a non-finite right-hand side.
+            # Returning the zero initial iterate would hide overflow from GradScaler.
+            if not torch.isfinite(grad).all():
+                self._last_stats.update(backward_nstep=0, backward_residual=math.inf)
+                # A gate could mask the bad entry and pass unsolved finite entries.
+                return torch.full_like(grad, math.nan)
+
             # y -> J^T y + g, evaluated with one vector-Jacobian product per call.
             def backward_map(y):
                 vjp = torch.autograd.grad(new_z, z_star, y, retain_graph=True, allow_unused=True)[0]
@@ -431,6 +460,10 @@ class QDEQ(nn.Module):
                 backward_map, torch.zeros_like(grad), cfg, cfg.b_thres, cfg.b_eps
             )
             self._last_stats.update({f"backward_{key}": value for key, value in stats.items()})
+            # Even a finite FP32 seed can overflow a lower-precision VJP.
+            # The zero initial guess or an earlier finite iterate cannot signal it.
+            if not math.isfinite(stats["residual"]):
+                return torch.full_like(grad, math.nan)
             # Autograd continues from new_z with the solved gradient.
             return solution
 
@@ -505,5 +538,12 @@ class QDEQ(nn.Module):
             dict[str, float]: A copy with ``forward_nstep``, ``forward_residual``
             and ``forward_sampler_time`` (seconds); after
             ``backward()`` also ``backward_nstep`` and ``backward_residual``.
+            A non-finite incoming gradient skips the implicit solve for the
+            whole batch (zero steps, infinite residual). The hook returns NaNs for
+            the whole batch to signal the failed solve to loss scaling.
+            The same signal applies when no finite residual was found or
+            when a finite mixed iterate produces a non-finite backward map,
+            even if an earlier iterate had a finite residual.
+            Discard this update even if the layer masks those NaNs.
         """
         return dict(self._last_stats)
