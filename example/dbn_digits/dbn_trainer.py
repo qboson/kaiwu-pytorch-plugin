@@ -84,6 +84,10 @@ class DBNTrainer:
     def train(self, dbn, data_in):
         """Pre-trains the DBN model layer by layer.
 
+        Existing layers are updated in place. Once the first SGD step begins,
+        an interrupted run leaves feature extraction disabled. Retry training
+        to complete the stack. Partial weight updates are retained.
+
         Args:
             dbn (UnsupervisedDBN): An instance of the UnsupervisedDBN model.
             data_in (numpy.ndarray): The training data, shape (n_samples, n_features).
@@ -158,6 +162,18 @@ class DBNTrainer:
         """
         optimizer = SGD(rbm.parameters(), lr=self.learning_rate_rbm)
 
+        # A sampler failure before the first step leaves a trained stack intact.
+        guard = None
+        dbn = self.dbn_ref
+        if (
+            layer_idx == 0 and isinstance(dbn, UnsupervisedDBN)
+            and dbn.rbm_layers and dbn.get_rbm_layer(0) is rbm
+        ):
+            def invalidate(_optimizer, _args, _kwargs):
+                dbn.mark_as_trained(False)
+
+            guard = optimizer.register_step_pre_hook(invalidate)
+
         # Use the input data for the current layer, not the original data
         data_in = torch.FloatTensor(data_in).to(rbm.device)
 
@@ -182,6 +198,9 @@ class DBNTrainer:
                 loader
             ):  # Get batch data, batch_x: size=[batch, n_visible]
                 loss = self._train_batch(rbm, optimizer, batch_x)
+                if guard is not None:
+                    guard.remove()
+                    guard = None
 
                 # Accumulate objective value
                 total_loss += loss.item()
