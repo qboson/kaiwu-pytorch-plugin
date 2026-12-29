@@ -190,8 +190,10 @@ def _ising_fixed_point_solver(
 
     Returns:
         tuple: The iterate with the lowest tracked residual, and a dict with
-        ``"nstep"``, ``"residual"`` and ``"sampler_time"`` (seconds).
+        ``"nstep"``, ``"residual"``, ``"sampler_time"`` (seconds), solver map
+        evaluations ``"nfe"`` and the returned iterate's index ``"best_step"``.
     """
+    best_step = probe_calls = 0
     z, residual = z0, func(z0) - z0
     history_r, history_dz, history_dr = [], [], []
     best_z, best_res, nstep, sampler_time = z, float("inf"), 0, 0.0
@@ -203,10 +205,12 @@ def _ising_fixed_point_solver(
             break
         tracked = rel_res if config.stop_mode == "rel" else abs_res
         if tracked < best_res:
-            best_res, best_z = tracked, z
+            best_res, best_z, best_step = tracked, z, step
         if tracked < eps or step == threshold:
             break
 
+        # Even an abandoned coefficient solve has already evaluated its probes.
+        probe_calls += config.num_basis
         # G[i] = (r(z + h v_i) - r(z)) / h approximates J v_i for each direction v_i.
         basis = _search_directions(residual, history_r, history_dz, history_dr, config.num_basis)
         shifted = z + config.fd_eps * basis
@@ -227,7 +231,13 @@ def _ising_fixed_point_solver(
         history_dr = (history_dr + [next_residual - residual])[-config.history_size :]
         z, residual, nstep = z + delta, next_residual, step + 1
 
-    return best_z, {"nstep": nstep, "residual": best_res, "sampler_time": sampler_time}
+    return best_z, {
+        "nstep": nstep,
+        "residual": best_res,
+        "sampler_time": sampler_time,
+        "nfe": 1 + probe_calls + nstep,
+        "best_step": best_step,
+    }
 
 
 def _search_directions(residual, history_r, history_dz, history_dr, num_basis) -> torch.Tensor:
@@ -382,6 +392,12 @@ class QDEQ(nn.Module):
 
         Returns:
             torch.Tensor: ``layer(z*, x)``.
+
+        With the default Ising solver, ``get_last_stats()["forward_nfe"]``
+        counts layer calls inside the solve, including the initial call and
+        finite differences but excluding reattachment. ``forward_best_step``
+        identifies the returned iterate (zero for the warm start), whereas
+        ``forward_nstep`` counts all completed updates.
         """
         z0 = torch.zeros_like(x) if z0 is None else z0
         cfg = self.config
