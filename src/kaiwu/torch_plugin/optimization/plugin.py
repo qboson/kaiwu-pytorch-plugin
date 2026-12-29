@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from math import ceil
+from numbers import Integral
 
 import numpy as np
 import torch
@@ -14,6 +15,13 @@ from .qubo import solve_qubo
 Batch = tuple[torch.Tensor, torch.Tensor]
 LossFunction = Callable[[torch.Tensor, torch.Tensor], torch.Tensor]
 _CARDINALITY_PENALTY = 10.0
+
+
+def _validate_positive_int(value: object, name: str) -> int:
+    """Validate that ``value`` is a strict positive integer (excluding booleans)."""
+    if isinstance(value, bool) or not isinstance(value, Integral) or int(value) < 1:
+        raise ValueError(f"{name} must be a positive integer")
+    return int(value)
 
 
 def _tensor_to_numpy(
@@ -196,7 +204,16 @@ class FeatureSelectionWrapper(nn.Module):
         """
         if input_feature.ndim == 0:
             raise ValueError("input_feature must have at least one dimension")
-        axis = self.input_feature_axis % input_feature.ndim
+        if not -input_feature.ndim <= self.input_feature_axis < input_feature.ndim:
+            raise ValueError(
+                f"input_feature_axis {self.input_feature_axis} is out of range "
+                f"for tensor with {input_feature.ndim} dimensions"
+            )
+        axis = (
+            self.input_feature_axis
+            if self.input_feature_axis >= 0
+            else self.input_feature_axis + input_feature.ndim
+        )
         axis_size = input_feature.shape[axis]
         if axis_size != self.feature_dim:
             raise ValueError(
@@ -330,8 +347,14 @@ class FeatureSelectionWrapper(nn.Module):
             raise ValueError(
                 "hessian_mode must be 'full', 'diagonal', or 'first_order'"
             )
-        if int(hessian_chunk_size) < 1:
-            raise ValueError("hessian_chunk_size must be a positive integer")
+        resolved_chunk_size = _validate_positive_int(
+            hessian_chunk_size, "hessian_chunk_size"
+        )
+        resolved_max_samples = (
+            None
+            if max_samples is None
+            else _validate_positive_int(max_samples, "max_samples")
+        )
 
         input_batches: list[torch.Tensor] = []
         target_batches: list[torch.Tensor] = []
@@ -340,16 +363,16 @@ class FeatureSelectionWrapper(nn.Module):
             input_batches.append(input_batch)
             target_batches.append(target_batch)
             count += len(input_batch)
-            if max_samples is not None and count >= max_samples:
+            if resolved_max_samples is not None and count >= resolved_max_samples:
                 break
 
         if not input_batches:
             raise ValueError("data_loader produced no batches")
         input_all = torch.cat(input_batches, dim=0)
         target_all = torch.cat(target_batches, dim=0)
-        if max_samples is not None:
-            input_all = input_all[:max_samples]
-            target_all = target_all[:max_samples]
+        if resolved_max_samples is not None:
+            input_all = input_all[:resolved_max_samples]
+            target_all = target_all[:resolved_max_samples]
         input_all = input_all.to(self.mask.device)
         target_all = target_all.to(self.mask.device)
         was_training = self.training
@@ -378,7 +401,7 @@ class FeatureSelectionWrapper(nn.Module):
                 gradient,
                 continuous_mask,
                 hessian_mode,
-                int(hessian_chunk_size),
+                resolved_chunk_size,
             )
         finally:
             for parameter, requires_grad in zip(
