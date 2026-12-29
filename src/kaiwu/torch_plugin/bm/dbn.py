@@ -8,6 +8,8 @@ This module contains the DBN class and functions for training the DBN+model
 or only the model. Training the DBN+model will save the likelihood values
 and prediction accuracy during the training process.
 """
+from contextlib import nullcontext
+
 import numpy as np
 
 
@@ -15,6 +17,14 @@ import torch
 from torch import nn
 
 from .restricted_boltzmann_machine import RestrictedBoltzmannMachine
+
+
+def _inference_precision(rbm):
+    """Keep FP32 projections independent of cached or rounded autocast weights."""
+    weight = rbm.quadratic_coef
+    if weight.dtype == torch.float32 and rbm.linear_bias.dtype == torch.float32:
+        return torch.autocast(device_type=weight.device.type, enabled=False)
+    return nullcontext()
 
 
 # =================== Unsupervised DBN General Model =====================
@@ -90,7 +100,7 @@ class UnsupervisedDBN(nn.Module):
 
         data_in = data_in.astype(np.float32)
         for rbm in self.rbm_layers:
-            with torch.no_grad():
+            with torch.no_grad(), _inference_precision(rbm):
                 hidden_output = rbm.get_hidden(
                     torch.FloatTensor(data_in).to(self.device)
                 )
@@ -179,7 +189,7 @@ class UnsupervisedDBN(nn.Module):
         # Convert to PyTorch tensor
         data_in = torch.FloatTensor(data_in).to(device)
 
-        with torch.no_grad():
+        with torch.no_grad(), _inference_precision(rbm):
             # Get hidden representation using RBM's get_hidden
             hidden_act = rbm.get_hidden(data_in)
             hidden_part = hidden_act[
