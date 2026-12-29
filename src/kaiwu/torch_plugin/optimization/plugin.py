@@ -310,6 +310,9 @@ class FeatureSelectionWrapper(nn.Module):
     ) -> tuple[np.ndarray, np.ndarray]:
         """Compute the loss gradient and Hessian with respect to a soft mask.
 
+        Only the mask is a differentiation target. The model's parameter
+        flags and accumulated gradients are left intact.
+
         Args:
             data_loader: Iterable that yields ``(input_batch, target_batch)``.
             loss_fn: Loss function returning a scalar tensor.
@@ -353,11 +356,7 @@ class FeatureSelectionWrapper(nn.Module):
         input_all = input_all.to(self.mask.device)
         target_all = target_all.to(self.mask.device)
         was_training = self.training
-        parameters = list(self.parameters())
-        original_requires_grad = [p.requires_grad for p in parameters]
         self.eval()
-        for parameter in parameters:
-            parameter.requires_grad_(False)
 
         try:
             continuous_mask = (
@@ -381,11 +380,6 @@ class FeatureSelectionWrapper(nn.Module):
                 int(hessian_chunk_size),
             )
         finally:
-            for parameter, requires_grad in zip(
-                parameters,
-                original_requires_grad,
-            ):
-                parameter.requires_grad_(requires_grad)
             self.train(was_training)
 
         hessian = 0.5 * (hessian + hessian.T)
