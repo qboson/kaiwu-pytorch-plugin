@@ -56,6 +56,7 @@ class AbstractBoltzmannMachine(torch.nn.Module):
         Returns:
             torch.Tensor: Hamiltonian.
         """
+        raise NotImplementedError("Subclasses must implement forward()")
 
     def get_ising_matrix(self):
         """Converts the model to Ising format.
