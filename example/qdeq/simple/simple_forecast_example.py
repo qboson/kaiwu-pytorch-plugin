@@ -41,6 +41,7 @@ def main() -> None:
     model = DEQForecaster(96, 96, sampler, build_config())
     model.load_state_dict(torch.load(args.checkpoint)["state_dict"])
 
+    model.eval()  # Keep the separate preview in inference mode as well.
     test = evaluate(model, loaders["test"])
     print(
         f"{args.sampler}: test mse {test['mse']:.4f} mae {test['mae']:.4f} "
