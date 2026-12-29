@@ -226,9 +226,42 @@ class FeatureSelectionWrapper(nn.Module):
         """
         resolved_mask = self.mask if mask is None else mask
         mask_view = self._mask_view(input_feature, resolved_mask)
-        if self.replacement is None:
+        replacement = self.replacement
+        frozen = replacement is None or not replacement.requires_grad
+        if (
+            torch.is_grad_enabled()
+            and mask_view.requires_grad
+            and input_feature.dtype == torch.float32
+            and input_feature.device.type in ("cpu", "cuda")
+            and frozen
+        ):
+            # Signed readings can sum to zero, yet their separately rounded
+            # gradient products can outweigh a useful channel. Widen the
+            # compact mask before broadcasting, keeping the model in FP32.
+            weight = mask_view.double()
+            masked = input_feature * weight
+            if replacement is not None:
+                baseline = self._mask_view(input_feature, replacement)
+                masked = masked + (1.0 - weight) * baseline
+            return masked.float()
+        if replacement is None:
             return input_feature * mask_view
-        replacement_view = self._mask_view(input_feature, self.replacement)
+        replacement_view = self._mask_view(input_feature, replacement)
+        if (
+            torch.is_grad_enabled()
+            and mask_view.requires_grad
+            and input_feature.dtype in (torch.float32, torch.float64)
+        ):
+            if not replacement_view.requires_grad:
+                # For nearby values, subtract before multiplying by the loss
+                # gradient. For large opposing readings keep the compact
+                # replacement branch separate until after the reduction.
+                close = (input_feature - replacement_view).abs() <= replacement_view.abs()
+                end = torch.where(close, input_feature, replacement_view)
+                nearby = torch.lerp(replacement_view, end, mask_view)
+                other = input_feature * mask_view + (1.0 - mask_view) * replacement_view
+                return torch.where(close, nearby, other)
+            mask_view = mask_view.expand_as(input_feature)
         return input_feature * mask_view + (1.0 - mask_view) * replacement_view
 
     def forward(self, input_feature: torch.Tensor) -> torch.Tensor:

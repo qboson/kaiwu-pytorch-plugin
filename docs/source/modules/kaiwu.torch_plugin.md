@@ -9,6 +9,25 @@
    :show-inheritance:
 ```
 
+## AIFS learned replacements
+
+For FP32 inputs on CPU and CUDA, a differentiable mask with no replacement
+or a frozen replacement uses FP64 for the broadcast products and mask
+gradient reduction. This can preserve a zero derivative for a channel
+whose signed readings cancel. The model still receives FP32 features.
+This costs input-sized temporary tensors and can be slower on devices
+with limited FP64 throughput.
+
+For FP64 inputs and for FP32 inputs on other devices, readings close
+to the frozen replacement
+use interpolation. Their differences from the replacement are taken before
+multiplication by the loss gradient. Readings farther from the replacement
+than its magnitude use separate input and replacement sums. This keeps
+a small replacement contribution when large positive and negative readings
+cancel. Both paths use input-sized temporary tensors. Fractional masks
+can round differently. Ordinary prediction with the stored binary mask
+keeps the compact broadcast.
+
 ## AIFS QUBO and SDK energy conventions
 
 Alternating Ising Feature Selection (AIFS) provides a feature-selection
