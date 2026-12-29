@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 import torch
 from torch import nn
+from torch.utils.checkpoint import checkpoint
 
 from kaiwu.torch_plugin import FeatureSelectionWrapper
 
@@ -86,3 +87,25 @@ def test_failing_wrapper_hook_restores_registered_mask_and_parameters():
     assert selector.training and model.training
     assert model.weight.requires_grad and not model.bias.requires_grad
     torch.testing.assert_close(selector.state_dict(), saved)
+
+
+def test_checkpoint_replays_forward_with_the_same_mask():
+    """Activation recomputation must still see the differentiable mask."""
+
+    class CheckpointedSelector(FeatureSelectionWrapper):
+        """Checkpoint the entire masked predictor."""
+
+        def forward(self, input_feature):
+            """Rescale both outputs after the checkpointed call."""
+            return 2 * checkpoint(super().forward, input_feature, use_reentrant=False)
+
+    selector = CheckpointedSelector(nn.Identity(), feature_dim=2)
+    hard_mask = selector.mask
+    values = torch.tensor([[2.0, 3.0]])
+    data = [(values, torch.zeros_like(values))]
+    gradient, hessian = selector.compute_mask_derivatives(data, nn.MSELoss())
+
+    # L = ((4 m0)^2 + (6 m1)^2) / 2 at (1, 1).
+    np.testing.assert_array_equal(gradient, [16, 36])
+    np.testing.assert_array_equal(hessian, np.diag([16, 36]))
+    assert selector.mask is hard_mask and not hard_mask.requires_grad
