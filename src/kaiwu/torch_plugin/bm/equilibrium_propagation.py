@@ -232,12 +232,72 @@ class EquilibriumPropagation(nn.Module):
         Returns:
             Energies of shape ``(B,)``.
         """
+        return self._row_energies(inputs, states)
+
+    @staticmethod
+    def _count_correlations(layer, previous):
+        """Use native FP32 contractions outside mixed precision."""
+        return (
+            (isinstance(layer, EPLinear) or layer.weight.device.type in ("cpu", "cuda"))
+            and "drive" not in layer.__dict__
+            and (layer.weight.requires_grad or previous.requires_grad)
+            and layer.weight.device.type != "meta"
+            and not torch.is_autocast_enabled(layer.weight.device.type)
+        )
+
+    @staticmethod
+    def _spin_products(layer, previous, state):
+        """Sum spin products over rows and all sites sharing each weight."""
+        if isinstance(layer, EPLinear):
+            return previous.T @ state
+        return torch.nn.grad.conv2d_weight(
+            previous.reshape(-1, *layer.in_shape),
+            layer.weight.shape,
+            state.reshape(-1, *layer.out_shape),
+            stride=layer.stride,
+            padding=layer.padding,
+        )
+
+    @staticmethod
+    def _input_shift(layer, inputs, changes, weight):
+        """Contract spin differences before scaling a trainable input's derivative."""
+        weight = weight.detach()
+        if isinstance(layer, EPLinear):
+            slope = changes @ weight.T
+        else:
+            slope = torch.nn.grad.conv2d_input(
+                (inputs.shape[0], *layer.in_shape),
+                weight,
+                changes.reshape(-1, *layer.out_shape),
+                stride=layer.stride,
+                padding=layer.padding,
+            ).reshape_as(inputs)
+        return ((inputs - inputs.detach()) * slope).sum()
+
+    def _row_energies(self, inputs, states, *, promoted=None, fixed_bias=False):
+        """Evaluate both phases with the same optional FP32 parameter copies."""
         total = inputs.new_zeros(inputs.shape[0])
         previous = inputs
         for layer, state in zip(self.layers, states):
-            total = total - (state * (layer.drive(previous) + layer.bias_vector())).sum(
-                -1
-            )
+            if promoted is None:
+                drive = layer.drive(previous)
+                bias = layer.bias_vector()
+            else:
+                weight, bias = promoted[layer.weight], promoted[layer.bias]
+                if isinstance(layer, EPConv2d):
+                    images = previous.reshape(-1, *layer.in_shape)
+                    drive = F.conv2d(
+                        images, weight, stride=layer.stride, padding=layer.padding
+                    ).reshape(images.shape[0], layer.out_features)
+                    bias = bias.repeat_interleave(layer.out_shape[1] * layer.out_shape[2])
+                else:
+                    drive = previous @ weight
+            if fixed_bias:
+                bias = bias.detach()
+                if self._count_correlations(layer, previous):
+                    # The objective attaches this derivative from spin counts.
+                    drive = drive.detach()
+            total = total - (state * (drive + bias)).sum(-1)
             previous = state
         if self.output_penalty > 0.0:
             residual = states[-1].sum(dim=-1) + (self.layer_sizes[-1] - 2)
@@ -524,6 +584,30 @@ class EquilibriumPropagation(nn.Module):
         )
         return list(torch.split(states, list(self.layer_sizes[1:]), dim=1))
 
+    def _uses_default_energy(self):
+        """Preserve both class and instance overrides under graph capture."""
+        return type(self).energy is EquilibriumPropagation.energy and "energy" not in self.__dict__
+
+    def _use_spin_counts(self, inputs, free, nudged, promoted):
+        """Only the standard FP32 energies have the per-channel bias formula below."""
+        if not self._uses_default_energy():
+            return False
+        batch = inputs.shape[0]
+        if not batch or len(free) != len(self.layers) or len(nudged) != len(free):
+            return False
+        for layer, left, right in zip(self.layers, free, nudged):
+            if type(layer) not in (EPLinear, EPConv2d) or "bias_vector" in layer.__dict__:
+                return False
+            tensors = (left, right)
+            if promoted is None:
+                tensors += (layer.bias, layer.weight)
+            if not layer.bias.numel() or any(t.dtype != torch.float32 for t in tensors):
+                return False
+            shape = (batch, layer.out_features)
+            if left.shape != shape or right.shape != shape:
+                return False
+        return True
+
     def objective(
         self,
         inputs: torch.Tensor,
@@ -536,6 +620,11 @@ class EquilibriumPropagation(nn.Module):
         The solver states are constants. Differentiating the energies gives
         the free-minus-nudged correlation difference, so
         minimising it with any PyTorch optimizer applies the EP update.
+        For built-in FP32 layers and spins, the bias gradient uses spin
+        counts before scaling so balanced changes cancel exactly. Outside
+        autocast, linear layers and CPU/CUDA convolutions accumulate
+        correlations before applying the batch and nudging factors. This
+        also applies to input gradients through a frozen first layer.
 
         Args:
             inputs: Clamped inputs of shape ``(B, n_in)``.
@@ -544,7 +633,9 @@ class EquilibriumPropagation(nn.Module):
             beta: Strictly positive nudging coefficient.
 
         Returns:
-            Scalar loss.
+            Scalar loss. Built-in networks using FP16 or BF16 throughout use
+            FP32 for both phases, including their shared parameter gradients.
+            The combined gradients are cast back to the parameter dtype.
 
         Raises:
             ValueError: If ``beta`` is not strictly positive.
@@ -553,6 +644,83 @@ class EquilibriumPropagation(nn.Module):
             raise ValueError("objective requires a strictly positive beta")
         free = [state.detach() for state in free_states]
         nudged = [state.detach() for state in nudged_states]
+        if (
+            inputs.dtype in (torch.float16, torch.bfloat16)
+            and inputs.device.type != "meta"
+            and self._uses_default_energy()
+            and all(state.dtype == inputs.dtype for state in free + nudged)
+            and all(
+                type(layer) in (EPLinear, EPConv2d)
+                and "drive" not in layer.__dict__
+                and "bias_vector" not in layer.__dict__
+                and layer.weight.dtype == layer.bias.dtype == inputs.dtype
+                for layer in self.layers
+            )
+        ):
+            # Share casts so large phase gradients do not overflow in FP16 or
+            # round to the same BF16 value before their difference is taken.
+            with torch.autocast(inputs.device.type, enabled=False):
+                promoted = {p: p.float() for p in self.layers.parameters()}
+                return self._phase_loss(
+                    inputs.float(), [s.float() for s in free], [s.float() for s in nudged],
+                    beta, promoted,
+                )
+        return self._phase_loss(inputs, free, nudged, beta)
+
+    def _phase_loss(self, inputs, free, nudged, beta, promoted=None):
+        """Reduce correlations before scaling, including for promoted layers."""
+        if float(beta) >= torch.finfo(torch.float32).tiny and self._use_spin_counts(
+            inputs, free, nudged, promoted
+        ):
+            difference = self._row_energies(
+                inputs, nudged, promoted=promoted, fixed_bias=True
+            ) - self._row_energies(inputs, free, promoted=promoted, fixed_bias=True)
+            loss = (difference / float(beta)).mean()
+            # Sum the integer spin differences before scaling. Even tiny rounding
+            # errors in a balanced batch can cause a near-full Adam step.
+            for index, (layer, left, right) in enumerate(zip(self.layers, free, nudged)):
+                bias = layer.bias if promoted is None else promoted[layer.bias]
+                changes = (left - right).reshape(inputs.shape[0], bias.numel(), -1)
+                counts = changes.sum(dim=(0, 2))
+                # Keep the forward energy unchanged and attach its exact bias derivative.
+                shift = ((bias - bias.detach()) * counts).sum()
+                if self._count_correlations(layer, free[index - 1] if index else inputs):
+                    weight = layer.weight if promoted is None else promoted[layer.weight]
+                    if index:
+                        delta = self._spin_products(layer, free[index - 1], left)
+                        delta = delta - self._spin_products(layer, nudged[index - 1], right)
+                        shift = shift + ((weight - weight.detach()) * delta).sum()
+                    else:
+                        # Both phases see the same clamped inputs. A power of
+                        # two keeps the reduction in range without rounding
+                        # each spin change to a reciprocal batch size.
+                        sites = left.numel() // bias.numel()
+                        if inputs.requires_grad:
+                            # A single input also receives up to one term
+                            # from every output in its row.
+                            sites += layer.out_features
+                        # Cap by the loss divisor so tiny beta values do not
+                        # introduce a large multiplier in the backward pass.
+                        divisor = left.new_full((), inputs.shape[0]) * float(beta)
+                        bound = divisor.clamp(min=1, max=2 * sites)
+                        scale = bound.log2().ceil().exp2()
+                        flips = (left - right) / scale
+                        delta = self._spin_products(layer, inputs, flips)
+                        # Retain both weight and input derivatives, including
+                        # their mixed derivative, without changing the loss.
+                        term = ((weight - weight.detach()) * delta).sum()
+                        if inputs.requires_grad:
+                            term = term + self._input_shift(layer, inputs, flips, weight)
+                        else:
+                            term = term + (weight.detach() * (delta - delta.detach())).sum()
+                        shift = shift + scale * term
+                loss = loss + shift / float(beta) / inputs.shape[0]
+            return loss
+        if promoted is not None:
+            difference = self._row_energies(
+                inputs, nudged, promoted=promoted
+            ) - self._row_energies(inputs, free, promoted=promoted)
+            return (difference / float(beta)).mean()
         return (
             (self.energy(inputs, nudged) - self.energy(inputs, free)) / float(beta)
         ).mean()
