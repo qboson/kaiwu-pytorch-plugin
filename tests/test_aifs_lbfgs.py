@@ -5,6 +5,7 @@ from unittest.mock import Mock
 import pytest
 import torch
 from torch import nn
+from torch.utils.checkpoint import checkpoint
 
 from kaiwu.torch_plugin import FeatureSelectionWrapper
 
@@ -273,3 +274,45 @@ def test_failed_trial_restores_instance_norm_buffers():
     assert norm.running_mean is mean
     assert norm.running_var is variance
     assert variance.item() == pytest.approx(1.5)
+
+
+class CheckpointedPredictor(nn.Module):
+    """Recompute normalization during the backward pass."""
+
+    def __init__(self, norm, head):
+        super().__init__()
+        self.layers = nn.Sequential(norm, head)
+
+    def forward(self, inputs):
+        """Use non-reentrant checkpointing for higher-order mask derivatives."""
+        return checkpoint(self.layers, inputs, use_reentrant=False)
+
+
+@pytest.mark.parametrize("per_instance", [False, True])
+def test_checkpoint_replay_does_not_remove_the_signal(per_instance):
+    """Only the first forward should update statistics, even with a single evaluation."""
+    if per_instance:
+        inputs = torch.tensor([[[-0.75, -0.25]], [[0.25, 0.75]]])
+        targets = torch.tensor([[[-0.5, 0.5]], [[-0.5, 0.5]]])
+        norm = nn.InstanceNorm1d(1, momentum=0.5, eps=1e-8, affine=True, track_running_stats=True)
+        head = nn.Conv1d(1, 1, 1, bias=False)
+    else:
+        inputs = torch.tensor([[-1.0], [1.0]])
+        targets = inputs / 2
+        norm = nn.BatchNorm1d(1, momentum=0.5, eps=1e-8)
+        head = nn.Linear(1, 1, bias=False)
+    nn.init.zeros_(head.weight)
+    selector = FeatureSelectionWrapper(
+        CheckpointedPredictor(norm, head), feature_dim=1, input_feature_axis=1,
+        min_selected_features=0, mask_update_epochs=1, lambda_reg=0 if per_instance else 0.24,
+    )
+    optimizer = torch.optim.LBFGS(selector.parameters(), lr=0.5, max_iter=1)
+    selector.fit_weights([(inputs, targets)], nn.MSELoss(), optimizer)
+
+    # With one variance update both evaluation losses including penalty
+    # are below 1/4. Replaying the update pushes both above 1/4.
+    assert head.weight.item() == pytest.approx(0.5)
+    assert norm.running_var.item() == pytest.approx(9 / 16 if per_instance else 1.5)
+    assert selector.mask.item() == 1
+    if not per_instance:
+        assert norm.num_batches_tracked.item() == 1

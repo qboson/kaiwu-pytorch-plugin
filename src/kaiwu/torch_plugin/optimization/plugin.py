@@ -332,12 +332,12 @@ class FeatureSelectionWrapper(nn.Module):
             loss = loss_fn(self(inputs), targets)
             if loss.ndim != 0:
                 raise ValueError("loss_fn must return a scalar tensor")
-            loss.backward()
             return loss
 
         if isinstance(optimizer, torch.optim.LBFGS):
             return self._lbfgs_step(optimizer, closure, inputs.device.type)
         loss = closure()
+        loss.backward()
         optimizer.step()
         return loss
 
@@ -346,40 +346,37 @@ class FeatureSelectionWrapper(nn.Module):
     ) -> torch.Tensor:
         """Evaluate trial weights without counting extra batches in normalization."""
         tracked = None
-        instances = (nn.InstanceNorm1d, nn.InstanceNorm2d, nn.InstanceNorm3d)
 
         def evaluate():
             nonlocal tracked
+            initial_loss = None
             if tracked is None:
-                loss = closure()
+                initial_loss = closure()
                 # Discover modules after the first pass to include lazy BatchNorm.
                 kinds = (
                     nn.BatchNorm1d, nn.BatchNorm2d, nn.BatchNorm3d, nn.SyncBatchNorm,
-                    *instances,
+                    nn.InstanceNorm1d, nn.InstanceNorm2d, nn.InstanceNorm3d,
                 )
                 tracked = [
-                    (m, m.running_mean, m.running_var, isinstance(m, instances))
-                    for m in self.modules()
-                    if isinstance(m, kinds) and m.training and m.track_running_stats
+                    (module, name, buffer)
+                    for module in self.modules()
+                    if isinstance(module, kinds) and module.training and module.track_running_stats
+                    for name in ("running_mean", "running_var", "num_batches_tracked")
+                    if (buffer := getattr(module, name)) is not None
                 ]
-                return loss
 
-            # Keep training-mode normalization even for rejected line-search trials.
+            # Even the first backward can replay normalization under activation
+            # checkpointing. Keep the same training graph with temporary buffers
+            # during recomputation and all subsequent line-search trials.
             try:
-                # InstanceNorm still updates supplied buffers when the flag is off.
-                for module, mean, var, per_instance in tracked:
-                    if per_instance and mean is not None and var is not None:
-                        module.running_mean = mean.clone()
-                        module.running_var = var.clone()
-                    else:
-                        module.track_running_stats = False
-                return closure()
+                for module, name, buffer in tracked:
+                    setattr(module, name, buffer.clone())
+                loss = closure() if initial_loss is None else initial_loss
+                loss.backward()
+                return loss
             finally:
-                for module, mean, var, per_instance in tracked:
-                    if per_instance and mean is not None and var is not None:
-                        module.running_mean, module.running_var = mean, var
-                    else:
-                        module.track_running_stats = True
+                for module, name, buffer in tracked:
+                    setattr(module, name, buffer)
 
         if torch.is_autocast_enabled(device) and torch.is_autocast_cache_enabled():
             # Trial weights change within a single step. Discard any pre-step
