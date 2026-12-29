@@ -286,6 +286,8 @@ def _metrics(model, settings, train, val):
     }
 
 
+# Rebuilding the model and iterating loaders both draw from the CPU generator.
+@torch.random.fork_rng(devices=[])
 def _evaluate(args, checkpoint, output_dir):
     """Restore the saved model and evaluate the saved data configuration."""
     config = argparse.Namespace(**checkpoint["config"])

@@ -70,7 +70,9 @@ def test_training_and_checkpoint_evaluation(entry, monkeypatch, tmp_path, conv):
     monkeypatch.setattr(sys, "argv", ["train_mnist", "--evaluate", str(output / "checkpoint.pt"),
                                       "--output-dir", str(evaluation), "--hidden", "99",
                                       "--seed", "99", "--split-seed", "99"])
+    rng_state = torch.get_rng_state()
     entry.main()
+    assert torch.equal(torch.get_rng_state(), rng_state)
     restored = json.loads((evaluation / "evaluation.json").read_text())
     assert restored["epoch"] == 1
     assert "test_accuracy" not in restored
