@@ -86,6 +86,10 @@ z = deq(tokens)            # called like any other layer
 deq.get_last_stats()       # forward/backward steps, residuals, sampler time
 ```
 
+Pass `--horizon-report runs/etth1-by-hour.json` to save standardized test MSE
+and MAE at each forecast lead. The report uses the same held-out forecasts as
+the aggregate test metrics.
+
 `simple_train_example.py` with default arguments (2 epochs) finishes in a few
 minutes on a CPU and reaches a test MSE of about 0.43 in the standardised space.
 
