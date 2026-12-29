@@ -375,6 +375,20 @@ class EquilibriumPropagation(nn.Module):
             fields_cpu = fields.to(torch.float64).cpu().numpy()
         return template, fields, fields_cpu
 
+    @staticmethod
+    def _pool_argmax(
+        scores: torch.Tensor, row_idx: torch.Tensor, batch_size: int
+    ) -> torch.Tensor:
+        """Return the first maximum in each nonempty pool as a flat index."""
+        maxima = scores.new_full((batch_size,), -torch.inf)
+        maxima.scatter_reduce_(0, row_idx, scores, reduce="amax")
+        # Match argmax's first occurrence even when the maximum is NaN.
+        winners = scores.eq(maxima.index_select(0, row_idx)) | scores.isnan()
+        positions = torch.arange(scores.numel(), device=scores.device)
+        positions.masked_fill_(~winners, scores.numel())
+        first = row_idx.new_full((batch_size,), scores.numel())
+        return first.scatter_reduce_(0, row_idx, positions, reduce="amin")
+
     def _select_best_candidates(
         self,
         raw: np.ndarray | Sequence[np.ndarray],
@@ -404,7 +418,9 @@ class EquilibriumPropagation(nn.Module):
                 )
                 flat = (raw_tensor[:, :-1] * raw_tensor[:, -1:]).to(fields.dtype)
                 row_idx = torch.as_tensor(
-                    np.repeat(np.arange(len(counts)), counts), device=fields.device
+                    np.repeat(np.arange(len(counts)), counts),
+                    dtype=torch.long,
+                    device=fields.device,
                 )
                 scores = 2.0 * (flat * fields.index_select(0, row_idx)).sum(dim=1)
             layer_states = torch.split(flat, list(self.layer_sizes[1:]), dim=1)
@@ -420,13 +436,8 @@ class EquilibriumPropagation(nn.Module):
             if counts is None:
                 best = scores.view(batch, k).argmax(dim=1)
                 return candidates[torch.arange(batch, device=fields.device), best]
-            starts = np.cumsum([0] + counts[:-1])
-            scores_cpu = scores.cpu().numpy()
-            best_idx = [
-                int(start + np.argmax(scores_cpu[start : start + count]))
-                for start, count in zip(starts, counts)
-            ]
-            return flat.index_select(0, torch.as_tensor(best_idx, device=fields.device))
+            best_idx = self._pool_argmax(scores, row_idx, len(counts))
+            return flat.index_select(0, best_idx)
 
     def equilibrate(
         self,

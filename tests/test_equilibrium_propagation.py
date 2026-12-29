@@ -221,6 +221,31 @@ class TestEquilibriumPropagation(unittest.TestCase):
                 for state, expected in zip(states, best):
                     torch.testing.assert_close(state[row : row + 1], expected)
 
+    def test_equilibrate_ranks_uneven_pools_in_model_dtype(self):
+        """Select within each pool, undo the gauge and keep the first tied row."""
+        pools = [
+            [[-1, -1, -1]],
+            [[1, -1, 1], [1, -1, -1], [-1, -1, 1]],
+            [[1, -1, 1], [-1, 1, 1]],
+        ]
+
+        class Sampler:
+            def __init__(self):
+                self.rows = iter(pools)
+
+            def solve(self, _matrix):
+                return np.asarray(next(self.rows), dtype=np.int8)
+
+        for dtype in (torch.bfloat16, torch.float32, torch.float64):
+            with self.subTest(dtype=dtype):
+                model = EquilibriumPropagation(layer_sizes=(2, 2), dtype=dtype)
+                with torch.no_grad():
+                    model.layers[0].weight.copy_(torch.eye(2, dtype=dtype))
+                inputs = torch.tensor([[1, 1], [-1, 1], [0, 0]], dtype=dtype)
+                expected = torch.tensor([[1, 1], [-1, 1], [1, -1]], dtype=dtype)
+                (states,) = model.equilibrate(inputs, Sampler())
+                torch.testing.assert_close(states, expected, rtol=0, atol=0)
+
     def test_equilibrate_undoes_the_auxiliary_gauge(self):
         """Rows whose auxiliary spin is ``-1`` decode to the same spins."""
         model = linear_model()

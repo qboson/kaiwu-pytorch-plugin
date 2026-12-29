@@ -44,6 +44,12 @@ free = model.equilibrate(inputs, sampler)
 nudged = model.equilibrate(inputs, sampler, targets, beta=2.0)
 ```
 
+Each call to `sampler.solve` can return a different number of candidate rows.
+Return at least one row per input, with the auxiliary spin last. The default
+batched path in `equilibrate` decodes that spin and selects the lowest-energy
+candidate for each input on the model device. Ties keep the first candidate.
+Uneven pools also work with BF16 model tensors.
+
 ## Quick start (Kaiwu SA)
 
 Initialize your Kaiwu SDK license locally before running simulated annealing.
