@@ -55,8 +55,9 @@ Use `--device cuda:N` to select a GPU (or `--device cpu` to run on CPU).
 For a quick check, add `--limit-train 20 --limit-eval 20`.
 Use `--validation-only` for tuning without loading or evaluating the test set.
 
-The split reserves 5000 of the 60000 official training images for validation;
-the 10000 official test images are evaluated after the final epoch.
+By default, 5000 of the 60000 training images are held out for validation.
+Use `--n-val` from 1 to 59999 to leave at least one image for training.
+The 10000 official test images are evaluated after the final epoch.
 `--split-seed` controls the split separately from `--seed`.
 
 ## Model and outputs
