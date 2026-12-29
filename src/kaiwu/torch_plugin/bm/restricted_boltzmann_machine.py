@@ -142,7 +142,14 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             ising_mat[self.num_visible : -1, : self.num_visible] = (
                 self.quadratic_coef.t() / 8
             )
-            ising_bias = self.linear_bias / 4 + ising_mat.sum(dim=0)[:-1]
+            # Keep the field sum and the bias together until the final cast.
+            # Sum the rectangular block to avoid widening the full square matrix.
+            block = ising_mat[: self.num_visible, self.num_visible : -1]
+            dtype = block.dtype
+            if dtype == torch.float32 and block.device.type in ("cpu", "cuda"):
+                dtype = torch.float64
+            fields = torch.cat((block.sum(1, dtype=dtype), block.sum(0, dtype=dtype)))
+            ising_bias = self.linear_bias / 4 + fields
             ising_mat[:num_nodes, -1] = ising_bias
             ising_mat[-1, :num_nodes] = ising_bias
             return ising_mat.detach().cpu().numpy()
