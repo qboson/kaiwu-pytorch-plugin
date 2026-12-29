@@ -749,6 +749,10 @@ def _solve_ising_kaiwu_cim(
     """
 
 
+    normalized_task_mode = (
+        None if task_mode is None else normalize_task_mode(task_mode)
+    )
+
     explorer = PrecisionSplitExplorer(
         target_precision=target_precision,
         max_bits=max_bits,
@@ -768,8 +772,8 @@ def _solve_ising_kaiwu_cim(
         "project_no": None if project_no is None else str(project_no),
         "sample_number": int(sample_number),
     }
-    if task_mode is not None:
-        cim_kwargs["task_mode"] = normalize_task_mode(task_mode)
+    if normalized_task_mode is not None:
+        cim_kwargs["task_mode"] = normalized_task_mode
     if interval is not None:
         cim_kwargs["interval"] = int(interval)
 
