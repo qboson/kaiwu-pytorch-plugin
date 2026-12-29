@@ -1,3 +1,4 @@
+import math
 import os
 import random
 from types import SimpleNamespace
@@ -231,6 +232,12 @@ class Trainer:
         for epoch in progress:
             train_metrics = self.run_epoch(model, train_loader, vae_optimizer, bm_optimizer, True)
             val_metrics = self.run_epoch(model, val_loader, vae_optimizer, bm_optimizer, False)
+
+            for split, metrics in (("train", train_metrics), ("val", val_metrics)):
+                if not math.isfinite(metrics["loss"]):
+                    raise FloatingPointError(
+                        f"Non-finite {split} loss at epoch {epoch}: {metrics['loss']}"
+                    )
 
             for key in self.metric_keys:
                 # 训练曲线按 split_metric 命名，便于直接转成 DataFrame 保存。
