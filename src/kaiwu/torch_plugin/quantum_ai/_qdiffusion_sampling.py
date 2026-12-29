@@ -17,11 +17,16 @@ def visible_probability(logits: torch.Tensor) -> torch.Tensor:
         # no_grad still permits forward-mode derivatives.
         if torch.autograd.forward_ad.unpack_dual(probability).tangent is None:
             return probability
-    # For x > 0, d sigmoid(x) = -d sigmoid(-x). The latter still carries
-    # the derivative when the positive probability has rounded to one.
-    tail = torch.sigmoid(-logits)
-    positive = probability.detach() + (tail.detach() - tail)
-    return torch.where(logits > 0, positive, probability)
+    # Evaluate the smaller probability. In FP16 even this tail can round
+    # to zero before multiplying by a large upstream gradient. Keep that
+    # multiplication in FP32 and cast only the resulting gradient back.
+    values = logits.float() if logits.dtype in (torch.float16, torch.bfloat16) else logits
+    positive = values > 0
+    tail = torch.sigmoid(torch.where(positive, -values, values))
+    change = tail - tail.detach()
+    tangent = torch.where(positive, -change, change)
+    # Preserve the original sigmoid values and dtype seen by the sampler.
+    return probability.detach() + tangent.to(logits.dtype)
 
 
 def restore_candidate_context(

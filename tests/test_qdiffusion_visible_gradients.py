@@ -90,3 +90,44 @@ def test_visible_directional_derivative_under_no_grad():
         )
     torch.testing.assert_close(state, logits.sigmoid(), rtol=0, atol=0)
     assert tangent[0].item() == tangent[1].item() > 0.0
+
+
+def test_scaled_half_projection_keeps_the_larger_energy_contribution():
+    """Rounding both small probabilities before backward reverses the update."""
+    sampler = SimpleNamespace(solve=lambda _: np.array([[-1, 1]]))
+    model = EnergyModel(2, 1, sampler).cpu().half().requires_grad_(False)
+    with torch.no_grad():
+        model.energy_bm.quadratic_coef.zero_()
+        model.energy_bm.linear_bias.copy_(torch.tensor([4.0, 1.0, 0.0]))
+
+    gain = nn.Parameter(torch.tensor(0.0))
+    optimizer = torch.optim.Adam([gain], lr=0.01)
+    scaler = torch.amp.GradScaler("cpu", init_scale=8192.0)
+    logits = torch.stack([16 * gain - 18, -16 * gain - 17]).half()
+    energy = model.score_visible_logits(logits.unsqueeze(0))
+    loss = nn.functional.softplus(energy).mean()
+    scaler.scale(loss).backward()
+    scaler.unscale_(optimizer)
+
+    # The inactive hidden bit contributes nothing. The reference differentiates
+    # softplus(-4 * sigmoid(16g - 18) - sigmoid(-16g - 17)) before rounding.
+    p = 1 / (1 + math.exp(18))
+    q = 1 / (1 + math.exp(17))
+    expected = 16 * (q * (1 - q) - 4 * p * (1 - p)) / (1 + math.exp(4 * p + q))
+    assert gain.grad.item() == pytest.approx(expected, rel=0.01, abs=0)
+    scaler.step(optimizer)
+    scaler.update()
+    assert gain.item() > 0
+
+
+def test_scaled_half_tangents_survive_a_zero_tail():
+    """The probability can round to zero while the directional derivative fits."""
+    logits = torch.tensor([-18.0, 18.0], dtype=torch.float16)
+    direction = torch.full_like(logits, 8192)
+    with torch.no_grad():
+        state, tangent = torch.func.jvp(
+            EnergyModel().discretize_visible_state, (logits,), (direction,)
+        )
+    torch.testing.assert_close(state, logits.sigmoid(), rtol=0, atol=0)
+    expected = direction.double() * logits.double().sigmoid() * (-logits.double()).sigmoid()
+    torch.testing.assert_close(tangent, expected.half(), rtol=0.001, atol=0)
