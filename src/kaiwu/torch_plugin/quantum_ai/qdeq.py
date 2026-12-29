@@ -156,10 +156,16 @@ def _anderson_solver(
         # alpha = argmin ||sum_i alpha_i (f(x_i) - x_i)||^2  s.t.  sum_i alpha_i = 1.
         g_mat = f_hist[:, :n] - x_hist[:, :n]
         eye = torch.eye(n, dtype=z0.dtype, device=z0.device)[None]
-        h_mat[:, 1 : n + 1, 1 : n + 1] = g_mat @ g_mat.transpose(1, 2) + config.anderson_lam * eye
-        alpha = torch.linalg.solve(h_mat[:, : n + 1, : n + 1], rhs[:, : n + 1])[:, 1 : n + 1, 0]
-        # The next iterate mixes the stored images and overwrites the oldest slot.
-        x_hist[:, k % m] = (alpha[:, None] @ f_hist[:, :n])[:, 0]
+        # A surrounding autocast region can narrow even FP32 products.
+        # Keep layer VJPs outside this block in the caller's original mode.
+        device = z0.device.type
+        protect = z0.dtype == torch.float32 and torch.is_autocast_enabled(device)
+        with torch.autocast(device, enabled=False) if protect else contextlib.nullcontext():
+            gram = g_mat @ g_mat.transpose(1, 2)
+            h_mat[:, 1 : n + 1, 1 : n + 1] = gram + config.anderson_lam * eye
+            alpha = torch.linalg.solve(h_mat[:, : n + 1, : n + 1], rhs[:, : n + 1])[:, 1 : n + 1, 0]
+            # The next iterate mixes the stored images and overwrites the oldest slot.
+            x_hist[:, k % m] = (alpha[:, None] @ f_hist[:, :n])[:, 0]
         f_hist[:, k % m] = func(x_hist[:, k % m].reshape_as(z0)).reshape(bsz, -1)
 
         nstep = k - 1

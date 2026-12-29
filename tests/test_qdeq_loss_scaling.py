@@ -200,3 +200,24 @@ def test_finite_scaled_batch_keeps_the_same_update(batch):
     # The exact gradient per row is (4, 1) + (-3, 0), independent of batch.
     assert scaler.get_scale() == scale
     torch.testing.assert_close(x, torch.full_like(x, -0.0625), atol=1e-5, rtol=0)
+
+
+def test_fp32_anderson_products_stay_finite_inside_fp16_autocast():
+    """A valid FP32 adjoint must not be rejected because of a narrowed Gram product."""
+    model = QDEQ(AffineLayer(), sampler=object())
+    x = nn.Parameter(torch.zeros(1, 2))
+    optimizer = torch.optim.SGD([x, model.layer.bias], lr=0.0625)
+    scaler = torch.amp.GradScaler("cpu", init_scale=256.0)
+
+    with torch.autocast("cpu", dtype=torch.float16):
+        loss = 0.5 * (model(x) + 1).square().sum()
+        scaler.scale(loss).backward()
+        assert torch.is_autocast_enabled("cpu")
+    scaler.step(optimizer)
+    scaler.update()
+
+    # The first Gram entry is 2 * 256**2. The scaled adjoint is only 512.
+    # At zero, d(loss)/dx is (2, 2) and the shared bias derivative is 4.
+    assert scaler.get_scale() == 256.0
+    torch.testing.assert_close(x, torch.full_like(x, -0.125))
+    assert model.layer.bias.item() == pytest.approx(-0.25)
