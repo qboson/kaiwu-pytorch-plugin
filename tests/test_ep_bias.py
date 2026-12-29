@@ -139,3 +139,45 @@ def test_balanced_spin_products_do_not_move_a_shared_kernel():
     optimizer.step()
     assert output.weight.item() == 0.25
     assert (output.drive(inputs[-1:]) + output.bias_vector() < 0).all()
+
+
+@pytest.mark.parametrize("conv", [False, True])
+def test_balanced_first_layer_does_not_change_a_prediction(conv):
+    """The inputs cancel even though every output flips."""
+    layer = EPConv2d((1, 1, 1), 1, 1) if conv else EPLinear(1, 1)
+    model = EquilibriumPropagation([layer])
+    with torch.no_grad():
+        layer.weight.fill_(0.25)
+        layer.bias.fill_(33 / 128)
+
+    x = torch.tensor([[1.0]] * 5 + [[-1.0]] * 5, requires_grad=True)
+    sampler = SimpleNamespace(solve=lambda _: [[1, 1], [-1, 1]])
+    free = model.equilibrate(x, sampler)
+    nudged = model.equilibrate(x, sampler, -torch.ones_like(x), beta=2)
+    torch.testing.assert_close(free[0], torch.ones_like(x))
+    torch.testing.assert_close(nudged[0], -torch.ones_like(x))
+
+    optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
+    loss = model.objective(x, free, nudged, beta=2)
+    assert loss.item() == 33 / 128
+    loss.backward()
+    torch.testing.assert_close(x.grad, torch.full_like(x, 0.025))
+    assert layer.weight.grad.item() == 0
+    assert layer.bias.grad.item() == 1
+    optimizer.step()
+    assert model.equilibrate(x[-1:], sampler)[0].item() == -1
+
+
+def test_first_layer_correlation_scale_handles_large_and_small_divisors():
+    """Neither the input sum nor a scaled zero update should overflow."""
+    layer = EPLinear(1, 1)
+    model = EquilibriumPropagation([layer])
+    with torch.no_grad():
+        layer.weight.zero_()
+    spins = torch.ones(16, 1)
+    large = torch.full_like(spins, 2.0**125)
+    loss = model.objective(large, [spins], [-spins], beta=2)
+    assert torch.autograd.grad(loss, layer.weight)[0].item() == 2.0**125
+
+    zero = model.objective(torch.zeros_like(spins), [spins], [spins], beta=1e-34)
+    assert torch.autograd.grad(65536 * zero, layer.weight)[0].item() == 0
