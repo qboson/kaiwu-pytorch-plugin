@@ -143,8 +143,8 @@ class CellQVAE(QVAE):
             return zeta
         if batch_idx is None:
             raise ValueError("batch_idx is required when n_batches > 0")
-        batch_one_hot = (
-            F.one_hot(batch_idx, num_classes=self.n_batches).float().to(zeta.device)
+        batch_one_hot = F.one_hot(batch_idx, num_classes=self.n_batches).to(
+            dtype=zeta.dtype, device=zeta.device
         )
         return torch.cat([zeta, batch_one_hot], dim=-1)
 
