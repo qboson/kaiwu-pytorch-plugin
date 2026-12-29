@@ -83,7 +83,7 @@ class FeatureSelectionWrapper(nn.Module):
         ...     solver_kwargs={"max_iter": 200},
         ...     mask_update_epochs=5,
         ... )
-        >>> optimizer = torch.optim.SGD(selector.model.parameters(), lr=0.1)
+        >>> optimizer = torch.optim.SGD(selector.parameters(), lr=0.1)
         >>> loss = selector.fit_weights(loader, nn.MSELoss(), optimizer, train_epochs=1)
         >>> isinstance(loss, float)
         True
@@ -255,7 +255,8 @@ class FeatureSelectionWrapper(nn.Module):
         Args:
             data_loader: Iterable that yields ``(input_batch, target_batch)``.
             loss_fn: Loss function returning a scalar tensor.
-            optimizer: Optimizer for the wrapped model parameters.
+            optimizer: Optimizer for the wrapper parameters, including the
+                replacement vector when it is trainable.
             train_epochs: Number of training epochs to run.
             hessian_mode: Curvature mode passed to ``update_mask``
                 (``"full"``, ``"diagonal"``, or ``"first_order"``).
@@ -264,9 +265,20 @@ class FeatureSelectionWrapper(nn.Module):
             Mean loss over all processed batches.
 
         Raises:
-            ValueError: If ``data_loader`` yields no batches or ``loss_fn`` does
-                not return a scalar tensor.
+            ValueError: If the optimizer misses a trainable replacement,
+                ``data_loader`` yields no batches or ``loss_fn`` does not return
+                a scalar tensor.
         """
+        if self.replacement is not None and self.replacement.requires_grad:
+            if not any(
+                parameter is self.replacement
+                for group in optimizer.param_groups
+                for parameter in group["params"]
+            ):
+                raise ValueError(
+                    "optimizer must include the trainable replacement. "
+                    "Use selector.parameters() or explicitly freeze the replacement."
+                )
         train_epochs = int(train_epochs)
         self.train()
         total_loss = 0.0
