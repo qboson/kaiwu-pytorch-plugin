@@ -454,26 +454,26 @@ class QDiffusion(nn.Module):
 
         Args:
             state: Current decode state created by ``initialize_state``.
-            partial_masks: Optional boolean mask of fixed positions.
+            partial_masks: Updated fixed positions. Released mask tokens resume decoding.
 
         Returns:
             dict[str, Any]: The updated decode state after one iteration.
         """
-        partial_masks = (
-            partial_masks if partial_masks is not None else state.get("partial_masks")
-        )
+        partial_masks = state.get("partial_masks") if partial_masks is None else partial_masks
         step_outputs = self._decode_step(state, partial_masks=partial_masks)
-
         editable_token_mask = self.get_non_special_symbol_mask(
             state["output_tokens"], partial_masks=partial_masks
         )
+        pending = state["output_masks"]
+        if partial_masks is not None:
+            pending = pending | (editable_token_mask & state["output_tokens"].eq(self.mask_id))
         output_masks, result_tokens, result_scores = self._reparam_decoding(
             output_tokens=state["output_tokens"].clone(),
             output_scores=state["output_scores"].clone(),
             step_tokens=step_outputs["output_tokens"].clone(),
             step_scores=step_outputs["output_scores"].clone(),
             decoding_strategy=self.config.decoding_strategy,
-            still_noisy_mask=state["output_masks"],
+            still_noisy_mask=pending,
             editable_token_mask=editable_token_mask,
             t=state["step"] + 1,
             max_step=state["max_steps"],
