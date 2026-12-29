@@ -8,7 +8,7 @@ Guards against two classes of upstream regressions:
   blocks, which break copy-paste execution (upstream issue #340: CIM
   sampler snippet in introduction.md).
 
-Every ``python`` / ``{code-block} python`` fenced block under
+Every ``python`` or ``py`` fence (including MyST ``{code-block}``) under
 ``docs/source`` must ``compile()`` cleanly and must not contain U+00A0.
 A block can opt out with a ``# docs-compile-skip`` comment (e.g. for
 illustrative pseudo-code that is not meant to run).
@@ -17,22 +17,23 @@ illustrative pseudo-code that is not meant to run).
 import re
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 DOCS_SOURCE = Path(__file__).resolve().parents[1] / "docs" / "source"
 
-FENCE_RE = re.compile(r"^```(?:\{code-block\}\s+python|python)\s*$")
+FENCE_RE = re.compile(r"^```(?:\{code-block\}\s+)?py(?:thon)?\s*$")
 NBSP = "\u00a0"
 SKIP_MARKER = "# docs-compile-skip"
 
 
-def iter_python_blocks():
-    """Yield (path, lineno, source) for every python fenced block."""
-    for md in sorted(DOCS_SOURCE.rglob("*.md")):
+def iter_python_blocks(root=DOCS_SOURCE):
+    """Yield the path, first code line (1-based) and source of each Python fence."""
+    for md in sorted(root.rglob("*.md")):
         lines = md.read_text(encoding="utf-8").splitlines()
         i = 0
         while i < len(lines):
             if FENCE_RE.match(lines[i]):
-                start = i + 1  # 1-based line number of the first code line
+                start = i + 2  # i indexes the opening fence, not the code.
                 buf = []
                 j = i + 1
                 while j < len(lines) and not lines[j].startswith("```"):
@@ -41,6 +42,18 @@ def iter_python_blocks():
                 yield md, start, "\n".join(buf)
                 i = j
             i += 1
+
+
+def block_problems(rel, lineno, src):
+    """Report locations in the Markdown file so CI points to the offending line."""
+    for line_no, line in enumerate(src.split("\n"), start=lineno):
+        if NBSP in line:
+            yield f"{rel}:{line_no}: non-breaking space (U+00A0) in python block"
+    try:
+        compile(src, str(rel), "exec")
+    except SyntaxError as exc:
+        line_no = lineno + (exc.lineno or 1) - 1
+        yield f"{rel}:{line_no}: SyntaxError {exc.msg}"
 
 
 class TestDocsPythonBlocksCompile(unittest.TestCase):
@@ -53,16 +66,26 @@ class TestDocsPythonBlocksCompile(unittest.TestCase):
             if SKIP_MARKER in src:
                 continue
             checked += 1
-            if NBSP in src:
-                problems.append(f"{rel}:{lineno}: non-breaking space (U+00A0) in python block")
-            try:
-                compile(src, str(rel), "exec")
-            except SyntaxError as exc:
-                problems.append(
-                    f"{rel}:{lineno}: SyntaxError {exc.msg} (line {exc.lineno})"
-                )
+            problems.extend(block_problems(rel, lineno, src))
         self.assertTrue(checked > 0, "no python blocks found under docs/source")
         self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_py_fences_report_markdown_lines(self):
+        """Quickstart uses the short alias. Do not also match console transcripts."""
+        with TemporaryDirectory() as tmp:
+            md = Path(tmp) / "guide.md"
+            md.write_text(
+                "# Guide\n```py\nx = 1\ny =\n```\n"
+                "```{code-block} py\n# comment\nlabel = 'x\u00a0y'\n```\n"
+                "```pycon\n>>> print(x)\n```\n",
+                encoding="utf-8",
+            )
+            problems = []
+            for path, lineno, src in iter_python_blocks(md.parent):
+                problems.extend(block_problems(path.name, lineno, src))
+        self.assertEqual(len(problems), 2, problems)
+        self.assertTrue(problems[0].startswith("guide.md:4: SyntaxError"), problems)
+        self.assertTrue(problems[1].startswith("guide.md:8: non-breaking space"), problems)
 
     def test_faq_quickstart_snippet(self):
         """Regression anchor for upstream issue #1787 (FAQ indentation)."""
