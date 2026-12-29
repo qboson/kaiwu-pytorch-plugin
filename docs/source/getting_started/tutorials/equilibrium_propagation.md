@@ -75,8 +75,12 @@ test images and achieved **91%** (Section 3.3). The SA runs above use the
 official 10,000-image test set, so the hardware result is not directly comparable.
 
 `EquilibriumPropagation.equilibrate` batches Ising local-field construction,
-transfers candidate spins as `int8`, and performs gauge decoding and layerwise
-candidate scoring on the model device. Excluding solver time (`batch_size=64`,
+hands each batch sample an isolated copy of the shared coupling template so
+in-place solver normalization or rounding cannot corrupt subsequent rows,
+falls back to `ising_matrix` when a subclass or instance customizes Ising or
+penalty construction, transfers candidate spins as `int8`, and performs gauge
+decoding and layerwise candidate scoring on the model device. `output_penalty`
+must be finite and nonnegative. Excluding solver time (`batch_size=64`,
 `K=1`, RTX 3060), CUDA is **1.20x** faster than single-thread CPU on
 `Conv 12ch (768-10)` and **1.35x–1.97x** faster on 3-layer networks under
 3000 spins (`Conv16-512-10`, `Linear 784-512-256-10`).

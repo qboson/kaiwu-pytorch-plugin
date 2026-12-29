@@ -194,6 +194,10 @@ class EquilibriumPropagation(nn.Module):
     ) -> None:
         super().__init__()
         self.output_penalty = float(output_penalty)
+        if not math.isfinite(self.output_penalty) or self.output_penalty < 0.0:
+            raise ValueError(
+                f"output_penalty must be finite and nonnegative, got {output_penalty}"
+            )
         if (layers is None) == (layer_sizes is None):
             raise ValueError("pass exactly one of layers and layer_sizes")
         if layers is None:
@@ -428,6 +432,19 @@ class EquilibriumPropagation(nn.Module):
             ]
             return flat.index_select(0, torch.as_tensor(best_idx, device=fields.device))
 
+    def _uses_default_ising_matrix(self) -> bool:
+        """Return whether batched relaxation matches :meth:`ising_matrix`."""
+        default_ising = (
+            type(self).ising_matrix is EquilibriumPropagation.ising_matrix
+            and "ising_matrix" not in self.__dict__
+        )
+        default_penalty = self.output_penalty == 0.0 or (
+            type(self)._apply_output_penalty
+            is EquilibriumPropagation._apply_output_penalty
+            and "_apply_output_penalty" not in self.__dict__
+        )
+        return default_ising and default_penalty
+
     def equilibrate(
         self,
         inputs: torch.Tensor,
@@ -455,19 +472,16 @@ class EquilibriumPropagation(nn.Module):
                 Ising matrix size.
         """
         batch_size = inputs.shape[0]
-        shared = (
-            type(self).ising_matrix is EquilibriumPropagation.ising_matrix
-            and batch_size > 0
-        )
+        shared = self._uses_default_ising_matrix() and batch_size > 0
         if shared:
             template, fields, fields_cpu = self._batch_ising_components(
                 inputs, target, beta
             )
             width = template.shape[0]
-            ising_mat = template.copy()
             buffer: np.ndarray | None = None
             pools: list[np.ndarray] | None = None
             for index in range(batch_size):
+                ising_mat = template.copy()
                 ising_mat[:-1, -1] = fields_cpu[index]
                 ising_mat[-1, :-1] = fields_cpu[index]
                 with kpp_caller_context():
