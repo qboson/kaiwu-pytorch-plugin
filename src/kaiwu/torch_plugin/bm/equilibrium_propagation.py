@@ -262,6 +262,23 @@ class EquilibriumPropagation(nn.Module):
         matrix[out, size] -= bias_term
         matrix[size, out] -= bias_term
 
+    @staticmethod
+    def _input_drive(layer, inputs):
+        """Keep FP32 dot-product residuals through the first field addition."""
+        if not isinstance(layer, EPLinear) or type(layer).drive is not EPLinear.drive:
+            return layer.drive(inputs)
+        weight = layer.weight
+        if (
+            "drive" not in layer.__dict__
+            and weight.dtype == torch.float32
+            and weight.device.type in ("cpu", "cuda")
+            and not torch.is_autocast_enabled(weight.device.type)
+        ):
+            # A single row and a batch can use different FP32 reduction orders.
+            # Rounding before adding the bias can reverse the preferred spin.
+            return inputs.double() @ weight.double()
+        return layer.drive(inputs)
+
     def ising_matrix(
         self,
         inputs: torch.Tensor,
@@ -273,7 +290,9 @@ class EquilibriumPropagation(nn.Module):
         For spins ``s`` and ``z = [s, 1]``, ``-z^T J z`` equals
         ``E + beta * 1/2 ||s^L - y||^2`` up to a constant that does not depend
         on ``s``. Columns follow layer order, with each convolutional block
-        flattened in channel, height, width order.
+        flattened in channel, height, width order. Outside autocast, built-in
+        FP32 linear input projections on CPU and CUDA use FP64 to retain
+        residuals through cancellation with the first bias.
 
         Args:
             inputs: One clamped input of shape ``(n_in,)``.
@@ -301,7 +320,9 @@ class EquilibriumPropagation(nn.Module):
                 cols = slice(starts[index], starts[index + 1])
                 field = layer.bias_vector().detach().to(torch.float64)
                 if index == 0:
-                    drive = layer.drive(inputs.reshape(1, -1).to(layer.weight.dtype))
+                    drive = self._input_drive(
+                        layer, inputs.reshape(1, -1).to(layer.weight.dtype)
+                    )
                     field = field + drive.reshape(-1).to(torch.float64)
                 else:
                     # Symmetry counts each coupling twice in the quadratic form.
@@ -359,7 +380,7 @@ class EquilibriumPropagation(nn.Module):
             ).to(device=device, dtype=dtype)
             fields = (0.5 * base_bias).unsqueeze(0).expand(inputs.shape[0], -1).clone()
             first = self.layers[0]
-            drives = first.drive(inputs.to(device=device, dtype=dtype)).detach()
+            drives = self._input_drive(first, inputs.to(device=device, dtype=dtype)).detach()
             fields[:, : first.out_features].add_(drives, alpha=0.5)
             if self.output_penalty > 0.0:
                 classes = self.layer_sizes[-1]
