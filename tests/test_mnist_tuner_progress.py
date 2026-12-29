@@ -7,11 +7,14 @@ import sys
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 from torch.utils.data.datapipes.iter import IterableWrapper
+
+from kaiwu.torch_plugin import BoltzmannMachine, QVAE
 
 
 @pytest.fixture(name="training_loop")
@@ -100,3 +103,49 @@ def test_sized_progress_counts_a_short_final_batch(training_loop, caplog):
 
     assert "2 samples, 1/101 batches (1%)" in caplog.text
     assert "201 samples, 101/101 batches (100%)" in caplog.text
+
+
+@pytest.mark.parametrize("two_optimisers", [False, True])
+@pytest.mark.parametrize("validate_first", [False, True])
+def test_autocast_uses_current_weights(training_loop, two_optimisers, validate_first):
+    """Eight steps on (bias - 1)**2 should halve the error eight times."""
+    tuner, _ = training_loop
+    config = SimpleNamespace(
+        num_latent_units=2, loss_type="mse", dist_beta=1.0, kl_beta=0.0, weight_decay=0.0
+    )
+    encoder = nn.Linear(1, 2, bias=False).requires_grad_(False)
+    decoder = nn.Linear(2, 1)
+    decoder.weight.requires_grad_(False)
+    nn.init.zeros_(encoder.weight)
+    nn.init.zeros_(decoder.weight)
+    nn.init.zeros_(decoder.bias)
+    prior = BoltzmannMachine(2, torch.zeros(2, 2), torch.zeros(2), device="cpu")
+
+    def solve(_):
+        # Uniform binary states match the zero-logit posterior moments.
+        return np.array([[-1, -1, 1], [-1, 1, 1], [1, -1, 1], [1, 1, 1]], dtype=np.float32)
+
+    model = QVAE(
+        1, None, config, encoder=encoder, decoder=decoder,
+        bm=prior, sampler=SimpleNamespace(solve=solve),
+    )
+    tuner.register_model(model)
+    stream = IterableWrapper([(torch.ones(1), 0)] * 8)
+    loader = DataLoader(stream, batch_size=1, generator=torch.Generator())
+    tuner.register_dataLoaders(loader, [(torch.ones(1, 1), torch.zeros(1))])
+    optimiser = torch.optim.SGD([decoder.bias], lr=0.25)
+    if two_optimisers:
+        tuner.register_two_optimisers(optimiser, torch.optim.SGD(prior.parameters(), lr=0.125))
+    else:
+        tuner.register_optimiser(optimiser)
+
+    with torch.autocast("cpu", dtype=torch.bfloat16, cache_enabled=True):
+        if validate_first:
+            tuner.test()
+        mean = tuner.train(epoch=1)
+        assert torch.is_autocast_cache_enabled()
+        validation = tuner.test()[0]
+
+    assert decoder.bias.item() == 1 - 2**-8
+    assert mean == sum(4**-step for step in range(8)) / 8
+    assert validation == tuner.test()[0] == 4**-8

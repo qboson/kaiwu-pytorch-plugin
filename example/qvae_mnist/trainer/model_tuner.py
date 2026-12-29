@@ -113,10 +113,19 @@ class ModelTuner(object):
 		return
 
 	def train(self, epoch):
+		device = next(self._model.parameters()).device
+		if torch.is_autocast_enabled(device.type) and torch.is_autocast_cache_enabled():
+			# Validation may have cached detached casts. Training changes the
+			# weights after each batch, so never reuse casts across updates.
+			torch.clear_autocast_cache()
+			with torch.autocast(device.type, cache_enabled=False):
+				return self._train_epoch(epoch, device)
+		return self._train_epoch(epoch, device)
+
+	def _train_epoch(self, epoch, device):
 		logger.info("Training Model")
 		# set pytorch train mode
 		self._model.train()
-		device = next(self._model.parameters()).device
 
 		total_train_loss = 0.0
 		total_samples = 0
