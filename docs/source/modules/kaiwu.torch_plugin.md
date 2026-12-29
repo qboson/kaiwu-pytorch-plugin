@@ -62,3 +62,17 @@ invalid spins, the job's records remain available for inspection under either
 setting. The prior SDK `CheckpointManager.save_dir` setting is restored after
 success or failure. AIFS CIM calls in the same process serialize SDK optimizer
 execution to keep this process-wide directory setting scoped to the current job.
+
+## QDEQ Higher-Order Implicit Differentiation
+
+`QDEQ` computes first-order gradients through the implicit function theorem by
+solving `y = J^T y + g` with Anderson acceleration in its backward hook. When
+higher-order gradients are requested (for example via
+`torch.autograd.grad(..., create_graph=True)`, gradient penalties, or
+second-order feature-mask Hessians in `FeatureSelectionWrapper`), the backward
+fixed-point map preserves the autograd graph (`create_graph=True`) and switches
+`_anderson_solver` to an out-of-place formulation that avoids in-place history
+buffer overwrites. Batched VJPs (`is_grads_batched=True`) are also supported
+without triggering scalar `.item()` synchronization inside PyTorch `vmap`.
+Standard first-order `backward()` calls continue to use the zero-overhead
+in-place ring buffer.
