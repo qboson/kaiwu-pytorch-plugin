@@ -114,7 +114,8 @@ def _anderson_solver(
 
     Args:
         func: Fixed-point map; takes and returns tensors shaped like ``z0``.
-        z0: Initial guess with the batch axis first.
+        z0: Initial guess. A scalar or vector represents one sample, while
+            higher-rank tensors use the leading axis as the batch.
         config: Supplies ``stop_mode``, ``anderson_m`` and ``anderson_lam``.
         threshold: Maximum number of iterations.
         eps: Stopping tolerance.
@@ -125,14 +126,27 @@ def _anderson_solver(
     """
     # Ring buffers of the last m iterates x_i and their images f(x_i), one row
     # per sample; each sample is mixed independently.
-    bsz, m = z0.shape[0], max(config.anderson_m, 2)
-    x_hist = torch.zeros(bsz, m, z0[0].numel(), dtype=z0.dtype, device=z0.device)
+    if z0.ndim <= 1:
+        flat_z0 = z0.reshape(1, -1)
+
+        def unflatten(value):
+            return value.reshape(z0.shape)
+    else:
+        flat_z0 = z0.flatten(1)
+
+        def unflatten(value):
+            return value.reshape_as(z0)
+
+    bsz, m = flat_z0.shape[0], max(config.anderson_m, 2)
+    x_hist = torch.zeros(
+        bsz, m, flat_z0.shape[1], dtype=z0.dtype, device=z0.device
+    )
     f_hist = torch.zeros_like(x_hist)
     # Two plain fixed-point steps seed the history.
-    x_hist[:, 0] = z0.reshape(bsz, -1)
+    x_hist[:, 0] = flat_z0
     f_hist[:, 0] = func(z0).reshape(bsz, -1)
     x_hist[:, 1] = f_hist[:, 0]
-    f_hist[:, 1] = func(f_hist[:, 0].reshape_as(z0)).reshape(bsz, -1)
+    f_hist[:, 1] = func(unflatten(f_hist[:, 0])).reshape(bsz, -1)
 
     # Bordered system whose solution gives mixing weights summing to one.
     h_mat = torch.zeros(bsz, m + 1, m + 1, dtype=z0.dtype, device=z0.device)
@@ -150,14 +164,14 @@ def _anderson_solver(
         alpha = torch.linalg.solve(h_mat[:, : n + 1, : n + 1], rhs[:, : n + 1])[:, 1 : n + 1, 0]
         # The next iterate mixes the stored images and overwrites the oldest slot.
         x_hist[:, k % m] = (alpha[:, None] @ f_hist[:, :n])[:, 0]
-        f_hist[:, k % m] = func(x_hist[:, k % m].reshape_as(z0)).reshape(bsz, -1)
+        f_hist[:, k % m] = func(unflatten(x_hist[:, k % m])).reshape(bsz, -1)
 
         nstep = k - 1
         abs_res, rel_res = _residual_norms(f_hist[:, k % m] - x_hist[:, k % m], f_hist[:, k % m])
         tracked = rel_res if config.stop_mode == "rel" else abs_res
         # Iterations are not monotone, so the best iterate seen is returned.
         if tracked < best_res:
-            best_res, best_z = tracked, x_hist[:, k % m].reshape_as(z0).clone()
+            best_res, best_z = tracked, unflatten(x_hist[:, k % m]).clone()
         if tracked < eps:
             break
     return best_z, {"nstep": nstep, "residual": best_res}
@@ -342,6 +356,9 @@ class QDEQ(nn.Module):
     ``layer`` must behave identically while solving and during the final
     call. Subclasses can override ``solve_context`` and ``reattach_context``
     to switch state such as dropout or fake quantisation between the two.
+    Reverse-mode autograd is supported. Forward-mode dual inputs, initial
+    guesses, registered parameters, and buffers raise ``NotImplementedError``
+    instead of returning an incomplete tangent.
 
     Args:
         layer: Weight-tied layer ``layer(z, x) -> z_next``.
@@ -384,6 +401,15 @@ class QDEQ(nn.Module):
             torch.Tensor: ``layer(z*, x)``.
         """
         z0 = torch.zeros_like(x) if z0 is None else z0
+        forward_ad = torch.autograd.forward_ad
+        has_tangent = any(
+            forward_ad.unpack_dual(tensor).tangent is not None
+            for tensor in (x, z0, *self.parameters(), *self.buffers())
+        )
+        if has_tangent:
+            raise NotImplementedError(
+                "QDEQ supports reverse-mode autograd only; forward-mode AD is not implemented."
+            )
         cfg = self.config
         def func(z):
             return self.layer(z, x)
@@ -422,6 +448,10 @@ class QDEQ(nn.Module):
         cfg = self.config
 
         def backward_hook(grad):
+            if grad is None:
+                # Autograd can invoke a hook with an undefined gradient (for
+                # example torch.autograd.gradcheck with check_undefined_grad).
+                return None
             # y -> J^T y + g, evaluated with one vector-Jacobian product per call.
             def backward_map(y):
                 vjp = torch.autograd.grad(new_z, z_star, y, retain_graph=True, allow_unused=True)[0]
