@@ -491,11 +491,14 @@ class QDEQ(nn.Module):
             torch.Tensor: Differentiable scalar to add to the training loss.
         """
         # E_p ||J^T p||^2 = ||J||_F^2 for standard normal probes p.
-        total = 0
+        total = z_star.new_zeros((), dtype=torch.float32)
         for _ in range(vecs):
             probe = torch.randn_like(z_star)
-            vjp = torch.autograd.grad(new_z, z_star, probe, retain_graph=True, create_graph=True)[0]
-            total = total + vjp.norm() ** 2
+            vjp = torch.autograd.grad(
+                new_z, z_star, probe, retain_graph=True, create_graph=True
+            )[0]
+            vjp_fp32 = vjp.float() if vjp.dtype in (torch.float16, torch.bfloat16) else vjp
+            total = total + vjp_fp32.square().sum()
         return total / vecs / z_star.numel()
 
     def get_last_stats(self) -> dict[str, float]:
