@@ -334,19 +334,34 @@ def _sample_coefficients(g_mat, residual, residual_norm, sampler, config):
     # Bound ||G^T a|| by scale * sum_i ||G_i||. Allow for roundoff in the
     # state-length dot products and the quadratic and linear sums in each score.
     size = residual.numel() + hess.size + grad.size + 4
-    bound = scale * np.sqrt(np.diag(hess)).sum()
-    margin = math.ulp(1.0) * size * bound * (bound + 2 * residual_norm)
+    row_norms = np.sqrt(np.diag(hess))
+    bound = scale * row_norms.sum()
+    precision = math.ulp(1.0) * size
+    margin = precision * bound * (bound + 2 * residual_norm)
     close = np.flatnonzero(objective <= objective[best] + margin)
     if len(close) < 2:
         return coeffs[best]
-    return _resolve_close_candidates(coeffs[close], g_mat, residual)
+    tied = _minimum_residual_candidates(coeffs[close], g_mat, residual, precision)
+    if len(tied) == 1:
+        return tied[0]
+
+    # A large common residual can round distinct direct norms to the same
+    # value. Compare their squared differences relative to the first row
+    # without subtracting the common term. Keep unresolved ties in order.
+    diff, total = tied - tied[0], tied + tied[0]
+    gaps = np.einsum("ij,ij->i", diff, total @ hess + 2 * grad)
+    errors = precision * (np.abs(diff) @ row_norms) * (
+        np.abs(total) @ row_norms + 2 * residual_norm
+    )
+    winners = np.flatnonzero(gaps - errors <= np.min(gaps + errors))
+    return tied[winners[0] if len(winners) else 0]
 
 
-def _resolve_close_candidates(coeffs, g_mat, residual):
-    """Compare actual linearised residuals, keeping the first genuine tie."""
+def _minimum_residual_candidates(coeffs, g_mat, residual, precision):
+    """Keep near-minimal direct norms, retaining sampler order for ties."""
     # Repeated solutions and global spin flips decode to identical coefficients.
     if np.all(coeffs == coeffs[0]):
-        return coeffs[0]
+        return coeffs[:1]
     _, first = np.unique(coeffs, axis=0, return_index=True)
     candidates = coeffs[np.sort(first)]
     rows = torch.as_tensor(candidates, dtype=g_mat.dtype, device=g_mat.device)
@@ -356,7 +371,12 @@ def _resolve_close_candidates(coeffs, g_mat, residual):
         torch.addmm(residual, chunk, g_mat).norm(dim=1)
         for chunk in rows.split(block)
     ]
-    return candidates[int(torch.cat(norms).argmin().item())]
+    values = torch.cat(norms).cpu().numpy()
+    best = int(np.argmin(values))
+    if not 0 < values[best] < math.inf:
+        return candidates[best : best + 1]
+    close = np.flatnonzero(values <= values[best] * (1 + precision))
+    return candidates[close[np.argsort(values[close], kind="stable")]]
 
 
 class QDEQ(nn.Module):

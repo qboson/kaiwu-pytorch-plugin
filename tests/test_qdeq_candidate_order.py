@@ -98,3 +98,31 @@ def test_winner_after_first_residual_block():
     coeff = _sample_coefficients(g_mat, residual, 1.0, pool, config)
     np.testing.assert_array_equal(coeff, -np.ones(width))
     pool.assert_called_once()
+
+
+class SharedResidual(torch.nn.Module):
+    """An affine contraction with a common residual along (1, 1)."""
+
+    def forward(self, z, x):
+        """Mix the sum and first coordinate."""
+        mean = (z[:, 0] + z[:, 1]) / 2
+        gap = z[:, 0] * 2.0**-28
+        return z + x - mean[:, None] / 8 + torch.stack((-gap, gap), dim=1)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_common_residual_does_not_hide_smaller_step(reverse):
+    """Resolve a strict difference hidden by a large common residual."""
+    # The two steps (0, 2) and (2, 0) leave squared residuals of
+    # 49/32 and 49/32 + 2**-53 respectively. The norms round to a tie.
+    rows = [[-1, -1, 1], [-1, 1, 1]]
+    sampler = Pool(rows[::-1] if reverse else rows)
+    config = QDEQConfig(
+        num_basis=2, coeff_bits=1, coeff_range=math.sqrt(2) + 1e-9,
+        f_thres=1, fd_eps=1.0, stop_mode="abs",
+    )
+    x = torch.ones(1, 2, dtype=torch.float64)
+    with patch.object(torch, "randint_like", return_value=x.new_tensor([[0, 1]])):
+        output = QDEQ(SharedResidual(), sampler, config)(x)
+    torch.testing.assert_close(output, x.new_tensor([[0.875, 2.875]]), rtol=0, atol=1e-12)
+    sampler.assert_called_once()
