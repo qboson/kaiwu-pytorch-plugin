@@ -56,9 +56,13 @@ class PaletteEnergy(EnergyModel):
         return self.weight * slopes.mean(dim=1)
 
 
-def test_greedy_decode_and_negative_phase_agree_with_raw_logits():
+@pytest.mark.parametrize(
+    "dtype,offset,margin",
+    [(torch.float32, 0.0, 2**-27), (torch.float64, 16.0, 2**-21), (torch.float64, 2**24, 0.5)],
+)
+def test_greedy_decode_and_negative_phase_agree_with_raw_logits(dtype, offset, margin):
     """The wrong negative color reverses the energy update at zero weight."""
-    row = torch.tensor([0.0] * 5 + [2**-27, -1.0], dtype=torch.float32)
+    row = torch.tensor([0.0] * 5 + [margin, -1.0], dtype=dtype) + offset
     model = QDiffusion(
         nn.Embedding.from_pretrained(row.repeat(7, 1)),
         PaletteEnergy(),
@@ -71,7 +75,10 @@ def test_greedy_decode_and_negative_phase_agree_with_raw_logits():
     outputs = model.objective({"targets": targets})
     outputs["energy_objective"].mean().backward()
     assert model.energy_model.weight.grad.item() == -0.5
-    torch.testing.assert_close(model.generate(targets, max_steps=1), torch.full_like(targets, 5))
+    state = model.generate(targets, max_steps=1, return_state=True)
+    torch.testing.assert_close(state["output_tokens"], torch.full_like(targets, 5))
+    expected = row[4:].double().log_softmax(0)[1].float().expand_as(targets)
+    torch.testing.assert_close(state["output_scores"], expected)
 
 
 @pytest.mark.parametrize("dtype,offset", [(torch.bfloat16, 16.0), (torch.float32, 2.0**20)])
