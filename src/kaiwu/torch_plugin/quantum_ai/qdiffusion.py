@@ -188,9 +188,13 @@ class EnergyModel(nn.Module):
         visible_state = self.discretize_visible_state(visible_logits)
         full_states, split_sizes = self.sample_hidden_state(visible_state)
         hidden_state = full_states[:, self.bm_num_visible :]
+        visible_splits = torch.split(
+            full_states[:, : self.bm_num_visible], split_sizes.tolist()
+        )
+        hidden_splits = torch.split(hidden_state, split_sizes.tolist())
         self._set_last_stats(
-            visible_state=full_states[:, : self.bm_num_visible],
-            hidden_state=hidden_state,
+            visible_state=torch.stack([v.mean(dim=0) for v in visible_splits], dim=0),
+            hidden_state=torch.stack([h.mean(dim=0) for h in hidden_splits], dim=0),
         )
         flat_energy = self.energy_bm(full_states).unsqueeze(-1)
         split_energy = torch.split(flat_energy, split_sizes.tolist())
@@ -199,25 +203,10 @@ class EnergyModel(nn.Module):
 
 class QDiffusion(nn.Module):
     """Energy-guided discrete diffusion wrapper over generic sequence backbones.
-    Initializes a QDiffusion model.
 
-    The class combines two backbone roles:
-
-    - a proposal model that predicts token logits for the current noisy state
-    - an energy model that reranks candidate reconstructions
-
-    It exposes both training-oriented APIs such as ``objective`` and
-    decoding-oriented APIs such as ``initialize_state``, ``step``, and
-    ``generate``.
-
-    Args:
-        proposal_model: Backbone used to predict proposal logits.
-        energy_model: Energy-side model used to encode and score candidates.
-        token_spec: Special-token metadata required by the generator.
-        config: Optional generation/training configuration.
-        dtype: Floating point dtype tracked by the wrapper.
-        device: Optional target device. When omitted, infer from parameters.
-        freeze_proposal: Whether to freeze proposal model parameters.
+    Combines a proposal model (predicting token logits for the noisy state) and
+    an energy model (reranking candidate reconstructions), exposing training
+    (``objective``) and decoding (``initialize_state``, ``step``, ``generate``) APIs.
     """
 
     def __init__(
