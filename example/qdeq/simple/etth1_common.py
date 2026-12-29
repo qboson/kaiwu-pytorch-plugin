@@ -138,6 +138,8 @@ class AndersonDEQ(QDEQ):
     def solve_fixed_point(self, func, z0):
         """Finds ``z = func(z)`` by Anderson-accelerated iteration.
 
+        FP16 and BF16 states use FP32 for the mixing system only.
+
         Args:
             func: Fixed-point map; takes and returns tensors shaped like ``z0``.
             z0: Initial guess with the batch axis first.
@@ -155,25 +157,34 @@ class AndersonDEQ(QDEQ):
         x_hist[:, 1] = f_hist[:, 0]
         f_hist[:, 1] = func(f_hist[:, 0].reshape_as(z0)).reshape(bsz, -1)
         # Bordered system whose solution gives mixing weights summing to one.
-        h_mat = z0.new_zeros(bsz, m + 1, m + 1)
+        # Factor the small mixing system in at least float32. Keep the
+        # model and its history in the original state dtype.
+        mix_dtype = torch.float32 if z0.dtype in (torch.float16, torch.bfloat16) else z0.dtype
+        h_mat = z0.new_zeros(bsz, m + 1, m + 1, dtype=mix_dtype)
         h_mat[:, 0, 1:] = h_mat[:, 1:, 0] = 1
-        rhs = z0.new_zeros(bsz, m + 1, 1)
+        rhs = h_mat.new_zeros(bsz, m + 1, 1)
         rhs[:, 0] = 1
 
         best_z, best_res, nstep = z0, float("inf"), 0
         for k in range(2, max(cfg.f_thres, 3)):
             n = min(k, m)
-            g_mat = f_hist[:, :n] - x_hist[:, :n]
-            eye = torch.eye(n, dtype=z0.dtype, device=z0.device)[None]
-            h_mat[:, 1 : n + 1, 1 : n + 1] = g_mat @ g_mat.transpose(1, 2) + cfg.anderson_lam * eye
-            alpha = torch.linalg.solve(h_mat[:, : n + 1, : n + 1], rhs[:, : n + 1])[:, 1 : n + 1, 0]
-            x_hist[:, k % m] = (alpha[:, None] @ f_hist[:, :n])[:, 0]
+            with torch.autocast(device_type=z0.device.type, enabled=False):
+                mapped = f_hist[:, :n].to(mix_dtype)
+                g_mat = mapped - x_hist[:, :n].to(mix_dtype)
+                eye = torch.eye(n, dtype=mix_dtype, device=z0.device)
+                gram = g_mat @ g_mat.transpose(1, 2)
+                h_mat[:, 1 : n + 1, 1 : n + 1] = gram + cfg.anderson_lam * eye
+                solution = torch.linalg.solve(h_mat[:, : n + 1, : n + 1], rhs[:, : n + 1])
+                alpha = solution[:, 1 : n + 1, 0]
+                x_hist[:, k % m] = (alpha[:, None] @ mapped)[:, 0]
             f_hist[:, k % m] = func(x_hist[:, k % m].reshape_as(z0)).reshape(bsz, -1)
 
             nstep = k - 1
-            residual = (f_hist[:, k % m] - x_hist[:, k % m]).norm().item()
+            # A finite half-precision vector can have a norm above 65504.
+            mapped_state = f_hist[:, k % m].to(mix_dtype)
+            residual = (mapped_state - x_hist[:, k % m].to(mix_dtype)).norm().item()
             if cfg.stop_mode == "rel":
-                residual /= f_hist[:, k % m].norm().item() + 1e-9
+                residual /= mapped_state.norm().item() + 1e-9
             if residual < best_res:
                 best_res, best_z = residual, x_hist[:, k % m].reshape_as(z0).clone()
             if residual < cfg.f_eps:
