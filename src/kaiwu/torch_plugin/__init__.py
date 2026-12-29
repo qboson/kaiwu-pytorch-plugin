@@ -10,11 +10,13 @@ from .bm import (
     equilibrium_propagation,
     full_boltzmann_machine,
     gbrbm,
+    hopfield,
     restricted_boltzmann_machine,
 )
 from .bm.dbn import UnsupervisedDBN
 from .bm.equilibrium_propagation import EPConv2d, EPLinear, EquilibriumPropagation
 from .bm.full_boltzmann_machine import BoltzmannMachine
+from .bm.hopfield import IsingHopfieldNetwork
 from .bm.restricted_boltzmann_machine import RestrictedBoltzmannMachine
 from .optimization import FeatureSelectionWrapper, QuadraticLinearSolver, plugin, qubo
 from .quantum_ai import _qdiffusion_sampling, qdeq, qdiffusion, qvae, qvae_dist_util
@@ -34,6 +36,7 @@ for _name, _module in {
     "restricted_boltzmann_machine": restricted_boltzmann_machine,
     "full_boltzmann_machine": full_boltzmann_machine,
     "gbrbm": gbrbm,
+    "hopfield": hopfield,
     "dbn": dbn,
     "equilibrium_propagation": equilibrium_propagation,
     "qdeq": qdeq,
@@ -66,6 +69,7 @@ __version__ = "0.4.0"
 __all__ = [
     "RestrictedBoltzmannMachine",
     "BoltzmannMachine",
+    "IsingHopfieldNetwork",
     "EnergyModel",
     "QVAE",
     "UnsupervisedDBN",
