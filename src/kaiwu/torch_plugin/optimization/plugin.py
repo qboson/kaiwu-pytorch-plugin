@@ -255,13 +255,21 @@ class FeatureSelectionWrapper(nn.Module):
         Args:
             data_loader: Iterable that yields ``(input_batch, target_batch)``.
             loss_fn: Loss function returning a scalar tensor.
-            optimizer: Optimizer for the wrapped model parameters.
+            optimizer: Optimizer for the wrapped model parameters. For
+                ``torch.optim.LBFGS``, use a deterministic full batch.
+                Only the first evaluation updates running statistics
+                in BatchNorm and InstanceNorm.
+                Only an automatic change of mask resets the built-in LBFGS
+                iteration count, restarting its history at the next step.
+                Use a fresh optimizer after changing the mask or objective
+                outside this method.
             train_epochs: Number of training epochs to run.
             hessian_mode: Curvature mode passed to ``update_mask``
                 (``"full"``, ``"diagonal"``, or ``"first_order"``).
 
         Returns:
-            Mean loss over all processed batches.
+            Mean pre-step loss over all processed batches. Repeated LBFGS
+            closure evaluations count only once per batch.
 
         Raises:
             ValueError: If ``data_loader`` yields no batches or ``loss_fn`` does
@@ -269,23 +277,25 @@ class FeatureSelectionWrapper(nn.Module):
         """
         train_epochs = int(train_epochs)
         self.train()
+        train_grad_enabled = torch.is_grad_enabled()
         total_loss = 0.0
         batch_count = 0
 
         for _ in range(train_epochs):
             epoch_batches = 0
-            for input_batch, target_batch in data_loader:
-                input_batch = input_batch.to(self.mask.device)
-                target_batch = target_batch.to(self.mask.device)
-                optimizer.zero_grad(set_to_none=True)
-                loss = loss_fn(self(input_batch), target_batch)
-                if loss.ndim != 0:
-                    raise ValueError("loss_fn must return a scalar tensor")
-                loss.backward()
-                optimizer.step()
-                total_loss += float(loss.detach())
-                batch_count += 1
-                epoch_batches += 1
+            # Restore the caller's mode even if a batch fails while the
+            # caller still holds a suspended generator.
+            with torch.set_grad_enabled(train_grad_enabled):
+                for input_batch, target_batch in data_loader:
+                    # A generator can suspend inside no_grad while yielding frozen
+                    # features. Restore its mode before requesting the next batch.
+                    with torch.set_grad_enabled(train_grad_enabled):
+                        input_batch = input_batch.to(self.mask.device)
+                        target_batch = target_batch.to(self.mask.device)
+                        loss = self._fit_batch(input_batch, target_batch, loss_fn, optimizer)
+                    total_loss += float(loss.detach())
+                    batch_count += 1
+                    epoch_batches += 1
             if epoch_batches == 0:
                 raise ValueError("data_loader produced no batches")
             self._trained_epochs += 1
@@ -294,11 +304,87 @@ class FeatureSelectionWrapper(nn.Module):
                 and self.mask_update_epochs > 0
                 and self._trained_epochs % self.mask_update_epochs == 0
             ):
+                previous = (
+                    self.mask.clone() if optimizer.__class__ is torch.optim.LBFGS else None
+                )
                 self.update_mask(data_loader, loss_fn, hessian_mode=hessian_mode)
+                if previous is not None and not torch.equal(previous, self.mask):
+                    # PyTorch LBFGS keeps global state on its first parameter.
+                    # Its first iteration rebuilds the direction and curvature
+                    # pairs without mixing gradients from different masks.
+                    first = optimizer.param_groups[0]["params"][0]
+                    optimizer.state[first]["n_iter"] = 0
 
         if batch_count == 0:
             raise ValueError("data_loader produced no batches")
         return total_loss / batch_count
+
+    def _fit_batch(
+        self,
+        inputs: torch.Tensor,
+        targets: torch.Tensor,
+        loss_fn: LossFunction,
+        optimizer: torch.optim.Optimizer,
+    ) -> torch.Tensor:
+        """Run one optimizer step and return its initial loss."""
+        def closure() -> torch.Tensor:
+            optimizer.zero_grad(set_to_none=True)
+            loss = loss_fn(self(inputs), targets)
+            if loss.ndim != 0:
+                raise ValueError("loss_fn must return a scalar tensor")
+            return loss
+
+        if isinstance(optimizer, torch.optim.LBFGS):
+            return self._lbfgs_step(optimizer, closure, inputs.device.type)
+        loss = closure()
+        loss.backward()
+        optimizer.step()
+        return loss
+
+    def _lbfgs_step(
+        self, optimizer: torch.optim.LBFGS, closure: Callable[[], torch.Tensor], device: str,
+    ) -> torch.Tensor:
+        """Evaluate trial weights without counting extra batches in normalization."""
+        tracked = None
+
+        def evaluate():
+            nonlocal tracked
+            initial_loss = None
+            if tracked is None:
+                initial_loss = closure()
+                # Discover modules after the first pass to include lazy BatchNorm.
+                kinds = (
+                    nn.BatchNorm1d, nn.BatchNorm2d, nn.BatchNorm3d, nn.SyncBatchNorm,
+                    nn.InstanceNorm1d, nn.InstanceNorm2d, nn.InstanceNorm3d,
+                )
+                tracked = [
+                    (module, name, buffer)
+                    for module in self.modules()
+                    if isinstance(module, kinds) and module.training and module.track_running_stats
+                    for name in ("running_mean", "running_var", "num_batches_tracked")
+                    if (buffer := getattr(module, name)) is not None
+                ]
+
+            # Even the first backward can replay normalization under activation
+            # checkpointing. Keep the same training graph with temporary buffers
+            # during recomputation and all subsequent line-search trials.
+            try:
+                for module, name, buffer in tracked:
+                    setattr(module, name, buffer.clone())
+                loss = closure() if initial_loss is None else initial_loss
+                loss.backward()
+                return loss
+            finally:
+                for module, name, buffer in tracked:
+                    setattr(module, name, buffer)
+
+        if torch.is_autocast_enabled(device) and torch.is_autocast_cache_enabled():
+            # Trial weights change within a single step. Discard any pre-step
+            # casts and keep autocast active without reusing trial weights.
+            torch.clear_autocast_cache()
+            with torch.autocast(device, cache_enabled=False):
+                return optimizer.step(evaluate)
+        return optimizer.step(evaluate)
 
     def compute_mask_derivatives(
         self,
