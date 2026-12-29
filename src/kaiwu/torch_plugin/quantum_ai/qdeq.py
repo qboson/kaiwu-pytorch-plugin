@@ -383,6 +383,10 @@ class QDEQ(nn.Module):
         Returns:
             torch.Tensor: ``layer(z*, x)``.
         """
+        # Release the preceding penalty graph before allocating solver history,
+        # even when this solve fails before producing a new set of statistics.
+        self.last_jac_loss = None
+        self._last_stats = {}
         z0 = torch.zeros_like(x) if z0 is None else z0
         cfg = self.config
         def func(z):
@@ -392,7 +396,6 @@ class QDEQ(nn.Module):
         with self.solve_context(), torch.no_grad():
             z_star, stats = self.solve_fixed_point(func, z0.detach())
         self._last_stats = {f"forward_{key}": value for key, value in stats.items()}
-        self.last_jac_loss = None
 
         # 2. One differentiable layer call at z* connects the output to the
         # layer's parameters and to x.
@@ -499,7 +502,7 @@ class QDEQ(nn.Module):
         return total / vecs / z_star.numel()
 
     def get_last_stats(self) -> dict[str, float]:
-        """Returns solver statistics from the last forward and backward pass.
+        """Returns solver statistics, cleared when a new forward pass begins.
 
         Returns:
             dict[str, float]: A copy with ``forward_nstep``, ``forward_residual``
