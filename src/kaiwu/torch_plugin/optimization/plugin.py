@@ -228,7 +228,19 @@ class FeatureSelectionWrapper(nn.Module):
         mask_view = self._mask_view(input_feature, resolved_mask)
         if self.replacement is None:
             return input_feature * mask_view
-        replacement_view = self._mask_view(input_feature, self.replacement)
+        if (
+            torch.is_grad_enabled()
+            and self.replacement.requires_grad
+            and input_feature.dtype in (torch.float16, torch.bfloat16)
+            and self.replacement.dtype in (torch.float32, torch.float64)
+        ):
+            # Expand before casting so backward converts each contribution
+            # to the parameter dtype before summing over batch/spatial axes.
+            replacement = self.replacement.to(input_feature.device)
+            expanded = replacement.reshape(mask_view.shape).expand_as(input_feature)
+            replacement_view = expanded.to(input_feature.dtype)
+        else:
+            replacement_view = self._mask_view(input_feature, self.replacement)
         return input_feature * mask_view + (1.0 - mask_view) * replacement_view
 
     def forward(self, input_feature: torch.Tensor) -> torch.Tensor:
