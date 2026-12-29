@@ -139,6 +139,19 @@ def wrapper_update(options):
     return selected
 
 
+def test_text_false_keeps_cim_records(tmp_path, offline_cim):
+    """A configuration string must not enable cleanup by being nonempty."""
+    public_solve({"save_dir": tmp_path, "cleanup_records": "false"})
+    assert offline_cim["jobs"][0]["record"].read_bytes() == b"current CIM result"
+
+
+def test_ambiguous_cleanup_rejected_before_cim_job(tmp_path, offline_cim):
+    """Report invalid configuration before creating a paid job."""
+    with pytest.raises(ValueError, match="cleanup_records"):
+        public_solve({"save_dir": tmp_path, "cleanup_records": "flase"})
+    assert not offline_cim["jobs"]
+
+
 @pytest.mark.parametrize("caller", ["solver", "wrapper"])
 @pytest.mark.parametrize("cleanup", [True, False])
 @pytest.mark.parametrize("mode", ["explicit", "existing", "default"])
