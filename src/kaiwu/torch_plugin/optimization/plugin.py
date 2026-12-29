@@ -359,14 +359,15 @@ class FeatureSelectionWrapper(nn.Module):
         for parameter in parameters:
             parameter.requires_grad_(False)
 
+        hard_mask = self.mask
         try:
             continuous_mask = (
                 self.mask.detach().clone().to(dtype=input_all.dtype).requires_grad_(True)
             )
-            loss = loss_fn(
-                self.model(self.apply_mask(input_all, continuous_mask)),
-                target_all,
-            )
+            # Activation checkpointing can replay forward during both derivative passes.
+            self.register_buffer("mask", continuous_mask)
+            prediction = self(input_all)
+            loss = loss_fn(prediction, target_all)
             if loss.ndim != 0:
                 raise ValueError("loss_fn must return a scalar tensor")
             gradient = torch.autograd.grad(
@@ -381,6 +382,7 @@ class FeatureSelectionWrapper(nn.Module):
                 int(hessian_chunk_size),
             )
         finally:
+            self.register_buffer("mask", hard_mask)
             for parameter, requires_grad in zip(
                 parameters,
                 original_requires_grad,

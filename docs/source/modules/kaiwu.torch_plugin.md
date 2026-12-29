@@ -30,6 +30,15 @@ variable splitting, so splitting penalties retain their intended sign.
 Precision settings still control quantization; the conversion does not make a
 heuristic solver exact.
 
+## AIFS mask derivatives
+
+`FeatureSelectionWrapper.compute_mask_derivatives` calls the wrapper in
+evaluation mode with a temporary differentiable mask. Forward pre-hooks,
+overrides of `forward` and forward hooks therefore contribute to the loss used
+for mask selection. For example, a hook that rescales predictions also changes
+the mask gradient. Hooks that collect training statistics can check
+`module.training` to skip this extra pass.
+
 ## AIFS CIM Checkpoint Records
 
 `FeatureSelectionWrapper` accepts CIM checkpoint options through
