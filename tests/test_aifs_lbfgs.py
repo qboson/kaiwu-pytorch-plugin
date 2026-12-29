@@ -191,3 +191,43 @@ def test_failed_batch_restores_caller_grad_mode():
         assert torch.is_grad_enabled()
     finally:
         stream.close()
+
+
+@pytest.mark.parametrize("lr", [0.5, 1.0])
+def test_line_search_updates_batch_norm_once_before_mask_selection(lr):
+    """Different trial counts for the same solution must give the same mask."""
+    norm = nn.BatchNorm1d(1, eps=1e-8, affine=False, momentum=0.5)
+    head = nn.Linear(1, 1, bias=False)
+    nn.init.zeros_(head.weight)
+    selector = FeatureSelectionWrapper(
+        nn.Sequential(norm, head), feature_dim=1, mask_update_epochs=1,
+        min_selected_features=0, lambda_reg=15 / 64,
+    )
+    optimizer = torch.optim.LBFGS(selector.parameters(), lr=lr, line_search_fn="strong_wolfe")
+    inputs = torch.tensor([[-1.0], [1.0]])
+
+    selector.fit_weights([(inputs, inputs / 2)], nn.MSELoss(), optimizer)
+
+    # The unbiased batch variance is 2. One update gives (1 + 2) / 2.
+    # Keeping costs (0.5 / sqrt(1.5) - 0.5)**2 + 15/64 < 1/4.
+    assert head.weight.item() == pytest.approx(0.5)
+    assert norm.num_batches_tracked.item() == 1
+    assert norm.running_var.item() == pytest.approx(1.5)
+    assert norm.track_running_stats
+    assert selector.mask.item() == 1
+
+
+def test_failed_lbfgs_trial_restores_batch_norm_tracking():
+    """The next batch must still be able to update the running statistics."""
+    norm = nn.BatchNorm1d(1)
+    selector = FeatureSelectionWrapper(norm, feature_dim=1)
+    optimizer = torch.optim.LBFGS(selector.parameters(), line_search_fn="strong_wolfe")
+    inputs = torch.tensor([[-1.0], [1.0]])
+    loss = Mock(side_effect=[norm.weight.sum(), ValueError("invalid trial")])
+
+    with pytest.raises(ValueError, match="invalid trial"):
+        selector.fit_weights([(inputs, inputs)], loss, optimizer)
+    assert norm.track_running_stats
+    assert norm.num_batches_tracked.item() == 1
+    selector(inputs)
+    assert norm.num_batches_tracked.item() == 2

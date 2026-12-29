@@ -257,6 +257,7 @@ class FeatureSelectionWrapper(nn.Module):
             loss_fn: Loss function returning a scalar tensor.
             optimizer: Optimizer for the wrapped model parameters. For
                 ``torch.optim.LBFGS``, use a deterministic full batch.
+                Only the first evaluation updates BatchNorm running statistics.
                 Only an automatic change of mask resets the built-in LBFGS
                 iteration count, restarting its history at the next step.
                 Use a fresh optimizer after changing the mask or objective
@@ -334,17 +335,45 @@ class FeatureSelectionWrapper(nn.Module):
             return loss
 
         if isinstance(optimizer, torch.optim.LBFGS):
-            device = inputs.device.type
-            if torch.is_autocast_enabled(device) and torch.is_autocast_cache_enabled():
-                # Trial weights change within a single step. Discard any pre-step
-                # casts and keep autocast active without reusing trial weights.
-                torch.clear_autocast_cache()
-                with torch.autocast(device, cache_enabled=False):
-                    return optimizer.step(closure)
-            return optimizer.step(closure)
+            return self._lbfgs_step(optimizer, closure, inputs.device.type)
         loss = closure()
         optimizer.step()
         return loss
+
+    def _lbfgs_step(
+        self, optimizer: torch.optim.LBFGS, closure: Callable[[], torch.Tensor], device: str,
+    ) -> torch.Tensor:
+        """Evaluate trial weights without counting extra batches in BatchNorm."""
+        tracked = None
+
+        def evaluate():
+            nonlocal tracked
+            if tracked is None:
+                loss = closure()
+                # Discover modules after the first pass to include lazy BatchNorm.
+                kinds = (nn.BatchNorm1d, nn.BatchNorm2d, nn.BatchNorm3d, nn.SyncBatchNorm)
+                tracked = [
+                    m for m in self.modules()
+                    if isinstance(m, kinds) and m.training and m.track_running_stats
+                ]
+                return loss
+
+            # Keep training-mode normalization even for rejected line-search trials.
+            try:
+                for module in tracked:
+                    module.track_running_stats = False
+                return closure()
+            finally:
+                for module in tracked:
+                    module.track_running_stats = True
+
+        if torch.is_autocast_enabled(device) and torch.is_autocast_cache_enabled():
+            # Trial weights change within a single step. Discard any pre-step
+            # casts and keep autocast active without reusing trial weights.
+            torch.clear_autocast_cache()
+            with torch.autocast(device, cache_enabled=False):
+                return optimizer.step(evaluate)
+        return optimizer.step(evaluate)
 
     def compute_mask_derivatives(
         self,
