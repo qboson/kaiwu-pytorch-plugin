@@ -343,7 +343,10 @@ class QVAE(AutoEncoderBase):
             raise ValueError(f"Unsupported loss type: {self.config.loss_type}")
 
         # KL gradient surrogate; its scalar value is not a normalized divergence.
-        kl_loss = self._kl_dist_from(posterior).mean()
+        if type(self)._kl_dist_from is QVAE._kl_dist_from and "_kl_dist_from" not in self.__dict__:
+            kl_loss = self._kl_dist_from(posterior, reduce=True)
+        else:
+            kl_loss = self._kl_dist_from(posterior).mean()
 
         # Weight decay
         wd_loss = self._weight_decay_loss()
@@ -404,7 +407,7 @@ class QVAE(AutoEncoderBase):
         zeta = posterior_dist.reparameterize(self.training)
         return posterior_dist, zeta
 
-    def _kl_dist_from(self, posterior):
+    def _kl_dist_from(self, posterior, *, reduce=False):
         """Compute the legacy KL gradient surrogate, which can be negative.
 
         Negative-phase energy supplies a training gradient, not log Z. This
@@ -414,23 +417,37 @@ class QVAE(AutoEncoderBase):
 
         Args:
             posterior (MixtureGeneric): Posterior distribution.
+            reduce (bool): Return the batch mean instead of individual terms.
 
         Returns:
-            torch.Tensor: Batch-mean energy difference minus each posterior entropy.
+            torch.Tensor: Batch-mean energy difference minus each posterior entropy,
+                averaged if requested.
         """
         logit_q = posterior.logit_mu
-        if (
+        builtin = (
             type(posterior) in (FactorialBernoulliUtil, MixtureGeneric)
+            and "entropy" not in posterior.__dict__
             and self._fp32_prior(logit_q)
-            and logit_q.dtype in (torch.float16, torch.bfloat16)
-        ):
-            # Use the same logits for both terms of the encoder gradient.
+            and logit_q.dtype in (torch.float16, torch.bfloat16, torch.float32)
+        )
+        if builtin:
+            # The target must remain differentiable. Fused BCE makes its
+            # direct logits derivative sigmoid(logit_q) - prob exactly zero.
+            # A rounded residual here can move an already matched posterior.
             logit_q = logit_q.float()
-            entropy = FactorialBernoulliUtil(logit_q).entropy().sum(dim=1)
+            prob = torch.sigmoid(logit_q)
+            entropy = F.binary_cross_entropy_with_logits(
+                logit_q, prob, reduction="none"
+            ).sum(dim=1)
         else:
             entropy = posterior.entropy().sum(dim=1)
         cross_entropy = self._cross_entropy(logit_q)
-        return cross_entropy - entropy
+        if reduce and builtin and getattr(cross_entropy, "ndim", None) == 0:
+            # Broadcasting the scalar and averaging it again can make its
+            # backward multiplier differ from one for uneven batch sizes.
+            return cross_entropy - entropy.mean()
+        values = cross_entropy - entropy
+        return values.mean() if reduce else values
 
     def _fp32_prior(self, logits):
         """Whether the built-in prior uses FP32 parameters on CPU or CUDA."""
