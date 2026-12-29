@@ -145,6 +145,11 @@ class EnergyModel(nn.Module):
                 "BM hidden-state sampling requires bm_num_visible, "
                 "bm_num_hidden, and sampler."
             )
+        if visible_state.ndim != 2 or visible_state.shape[-1] != self.bm_num_visible:
+            raise ValueError(
+                f"visible_state must have shape [batch, {self.bm_num_visible}], "
+                f"got {tuple(visible_state.shape)}"
+            )
         batched_states = []
         split_sizes = []
         for sample_index in range(visible_state.size(0)):
@@ -185,6 +190,11 @@ class EnergyModel(nn.Module):
         """Scores visible logits under the conditioned BM energy model."""
         if self.bm_num_visible is None:
             raise RuntimeError("BM visible-logit scoring requires bm_num_visible.")
+        if visible_logits.ndim != 2 or visible_logits.shape[-1] != self.bm_num_visible:
+            raise ValueError(
+                f"visible_logits must have shape [batch, {self.bm_num_visible}], "
+                f"got {tuple(visible_logits.shape)}"
+            )
         visible_state = self.discretize_visible_state(visible_logits)
         full_states, split_sizes = self.sample_hidden_state(visible_state)
         hidden_state = full_states[:, self.bm_num_visible :]
@@ -199,25 +209,10 @@ class EnergyModel(nn.Module):
 
 class QDiffusion(nn.Module):
     """Energy-guided discrete diffusion wrapper over generic sequence backbones.
-    Initializes a QDiffusion model.
 
-    The class combines two backbone roles:
-
-    - a proposal model that predicts token logits for the current noisy state
-    - an energy model that reranks candidate reconstructions
-
-    It exposes both training-oriented APIs such as ``objective`` and
-    decoding-oriented APIs such as ``initialize_state``, ``step``, and
-    ``generate``.
-
-    Args:
-        proposal_model: Backbone used to predict proposal logits.
-        energy_model: Energy-side model used to encode and score candidates.
-        token_spec: Special-token metadata required by the generator.
-        config: Optional generation/training configuration.
-        dtype: Floating point dtype tracked by the wrapper.
-        device: Optional target device. When omitted, infer from parameters.
-        freeze_proposal: Whether to freeze proposal model parameters.
+    Combines a proposal model (predicting token logits for the noisy state) and
+    an energy model (reranking candidate reconstructions), exposing training
+    (``objective``) and decoding (``initialize_state``, ``step``, ``generate``) APIs.
     """
 
     def __init__(
