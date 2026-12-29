@@ -31,6 +31,12 @@ from torch.nn import functional as F
 from ..usage_stats import kpp_caller_context
 
 
+def _sum_spins(values: torch.Tensor) -> torch.Tensor:
+    """Accumulate half-precision terms in float32 before phase subtraction or squaring."""
+    dtype = torch.float32 if values.dtype in (torch.float16, torch.bfloat16) else None
+    return values.sum(dim=-1, dtype=dtype)
+
+
 class EPLinear(nn.Module):
     """Fully connected layer: ``D(s) = s @ weight``.
 
@@ -230,17 +236,17 @@ class EquilibriumPropagation(nn.Module):
                 spins per layer, output last.
 
         Returns:
-            Energies of shape ``(B,)``.
+            Energies of shape ``(B,)``. Half-precision spin contributions and
+            output spins for the optional penalty are summed in float32.
         """
         total = inputs.new_zeros(inputs.shape[0])
         previous = inputs
         for layer, state in zip(self.layers, states):
-            total = total - (state * (layer.drive(previous) + layer.bias_vector())).sum(
-                -1
-            )
+            terms = state * (layer.drive(previous) + layer.bias_vector())
+            total = total - _sum_spins(terms)
             previous = state
         if self.output_penalty > 0.0:
-            residual = states[-1].sum(dim=-1) + (self.layer_sizes[-1] - 2)
+            residual = _sum_spins(states[-1]) + (self.layer_sizes[-1] - 2)
             total = total + self.output_penalty * residual.square()
         return total
 
