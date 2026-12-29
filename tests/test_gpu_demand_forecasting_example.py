@@ -4,8 +4,8 @@ All inputs are small deterministic fixtures generated inside temporary
 directories; external solvers (SA/CIM) are replaced by local test doubles and
 never contact a real SDK, license server, or remote task service. The suite
 covers configuration/data loading, DDA-H/Gray encoding and PMF helpers, QAC
-calibration boundaries, KPP-derived CRBM math/training, Gibbs/SA adapters and
-sampling paths, all four training/prediction backend combinations, CLI/error
+calibration boundaries, KPP-derived CRBM math/training, Gibbs/SA sampling
+paths, all four training/prediction backend combinations, CLI/error
 handling, and public README/import hygiene.
 """
 
@@ -337,21 +337,30 @@ class FakeSDKSimulatedAnnealingSampler:
         """Store recorder state and register the instance for assertions.
 
             Args:
-                **kwargs: Constructor keyword arguments passed by the SA adapter.
+                **kwargs: Constructor keyword arguments passed by sample_sa_once.
         """
         self.init_kwargs = dict(kwargs)
         self.solve_calls = []
         FakeSDKSimulatedAnnealingSampler.instances.append(self)
 
-    def solve(self, matrix, **kwargs):
-        """Record solve kwargs and return deterministic 32x37 spins.
+    def solve(self, ising_matrix=None, negtail_flip=True, sort_solutions=False):
+        """Record effective solve arguments and return deterministic 32x37 spins.
 
             The last spin column is fixed at +1 (auxiliary spin); the first 36 spins
             are drawn from the seed passed to the fake constructor. This double never
             instantiates or calls a real Kaiwu solver.
         """
-        matrix_array = np.asarray(matrix).copy()
-        self.solve_calls.append({"matrix": matrix_array, "kwargs": dict(kwargs)})
+        matrix_array = np.asarray(ising_matrix).copy()
+        self.solve_calls.append(
+            {
+                "matrix": matrix_array,
+                "matrix_dtype": str(matrix_array.dtype),
+                "kwargs": {
+                    "negtail_flip": bool(negtail_flip),
+                    "sort_solutions": bool(sort_solutions),
+                },
+            }
+        )
         seed = int(self.init_kwargs.get("rand_seed", 0))
         rng = np.random.default_rng(seed)
         n_spins = int(matrix_array.shape[0])
@@ -1340,7 +1349,7 @@ def test_kpp_ising_folding_fake_sampler_gauge_and_validation():
 
 
 # ---------------------------------------------------------------------------
-# SA seeds, official sampler adapter, SA training and prediction
+# SA seeds, direct official sampler contract, SA training and prediction
 # ---------------------------------------------------------------------------
 
 
@@ -1360,8 +1369,9 @@ def test_seed_derivation_matches_frozen_customer_rules():
     assert 0 <= sampling.fallback_sa_call_seed(1, 2) < 2**31 - 1
 
 
-def test_sa_adapter_uses_official_sampler_parameters_solve_kwargs_and_validation(monkeypatch):
-    """Check official SA adapter constructor/solve kwargs, output validation, and no-fallback error."""
+def test_sa_direct_official_sampler_parameters_contract_gauge_and_validation(monkeypatch):
+    """Check direct official SA sampler construction, KPP decode, order/gauge, and error contracts."""
+    assert not hasattr(sampling, "KaiwuSASamplerAdapter")
     FakeSDKSimulatedAnnealingSampler.instances.clear()
     monkeypatch.setattr(
         sampling, "SimulatedAnnealingSampler", FakeSDKSimulatedAnnealingSampler
@@ -1373,11 +1383,12 @@ def test_sa_adapter_uses_official_sampler_parameters_solve_kwargs_and_validation
     states, meta = sampling.sample_sa_once(
         model, condition, sa_config=cfg, seed=12345, call_index=1
     )
-    assert tuple(states.shape) == (32, 36)
+    assert tuple(states.shape) == (32, 36) and states.dtype == torch.float32
+    assert torch.isfinite(states).all()
+    assert torch.all((states == 0) | (states == 1))
     assert meta["seed"] == 12345 and meta["call_index"] == 1
     assert meta["calls"] == 1 and meta["samples"] == 32 and meta["failures"] == 0
     assert meta["samples_per_call"] == 32
-    assert meta["matrix_shape"] == [37, 37]
     assert meta["sdk_environment"]["sampler_class"] == "FakeSDKSimulatedAnnealingSampler"
     assert len(FakeSDKSimulatedAnnealingSampler.instances) == 1
     instance = FakeSDKSimulatedAnnealingSampler.instances[0]
@@ -1393,31 +1404,102 @@ def test_sa_adapter_uses_official_sampler_parameters_solve_kwargs_and_validation
         "process_num": 32,
     }
     assert len(instance.solve_calls) == 1
-    assert instance.solve_calls[0]["kwargs"] == {
-        "negtail_flip": False,
-        "sort_solutions": False,
-    }
-    assert instance.solve_calls[0]["matrix"].shape == (37, 37)
-    assert np.allclose(instance.solve_calls[0]["matrix"], instance.solve_calls[0]["matrix"].T)
+    call = instance.solve_calls[0]
+    # KPP's sample(sampler) calls solve(matrix) directly; the official SDK
+    # defaults negtail_flip=True and sort_solutions=False apply unchanged.
+    assert call["kwargs"] == {"negtail_flip": True, "sort_solutions": False}
+    assert call["matrix_dtype"] == "float32"
+    assert call["matrix"].shape == (37, 37)
+    assert np.array_equal(call["matrix"], call["matrix"].T)
+    np.testing.assert_array_equal(
+        call["matrix"], model.conditioned_rbm(condition).get_ising_matrix()
+    )
+    rng = np.random.default_rng(12345)
+    raw_bits = rng.integers(0, 2, size=(32, 36))
+    raw_spins = np.column_stack([2.0 * raw_bits - 1.0, np.ones(32)])
+    expected_bits = ((raw_spins[:, :-1] * raw_spins[:, [-1]] + 1.0) / 2.0).astype(
+        np.float32
+    )
+    torch.testing.assert_close(states, torch.tensor(expected_bits), atol=0, rtol=0)
+    # Each call constructs a fresh official sampler with its own seed.
+    states_second, _ = sampling.sample_sa_once(
+        model, condition, sa_config=cfg, seed=54321, call_index=0
+    )
+    assert tuple(states_second.shape) == (32, 36)
+    assert len(FakeSDKSimulatedAnnealingSampler.instances) == 2
+    assert (
+        FakeSDKSimulatedAnnealingSampler.instances[1].init_kwargs["rand_seed"] == 54321
+    )
+
+    # Fixed raw spins with duplicate rows, preserved order, and gauge-flipped rows
+    # (aux=-1) decode through KPP to the same binary sequence, keeping duplicates.
+    pattern = np.random.default_rng(77).integers(0, 2, size=(32, 36))
+    pattern[1] = pattern[0]
+    pattern[10] = pattern[0]
+    pattern[20] = pattern[10]
+    fixed_spins = np.column_stack([2.0 * pattern - 1.0, np.ones(32)])
+    gauge_rows = [5, 13, 29]
+    fixed_spins[gauge_rows] = -fixed_spins[gauge_rows]
+    expected_fixed_bits = pattern.astype(np.float32)
+
+    class DuplicateGaugeSampler(FakeSDKSimulatedAnnealingSampler):
+        def solve(self, ising_matrix=None, negtail_flip=True, sort_solutions=False):
+            return fixed_spins.copy()
+
+    monkeypatch.setattr(sampling, "SimulatedAnnealingSampler", DuplicateGaugeSampler)
+    gauge_states, gauge_meta = sampling.sample_sa_once(
+        model, condition, sa_config=cfg, seed=7, call_index=0
+    )
+    torch.testing.assert_close(
+        gauge_states, torch.tensor(expected_fixed_bits), atol=0, rtol=0
+    )
+    assert gauge_meta["samples"] == 32
+    assert len(np.unique(gauge_states.numpy(), axis=0)) < 32
 
     class BadShapeSampler(FakeSDKSimulatedAnnealingSampler):
-        def solve(self, matrix, **kwargs):
+        def solve(self, ising_matrix=None, negtail_flip=True, sort_solutions=False):
             return np.ones((31, 37), dtype=int)
 
     class BadValuesSampler(FakeSDKSimulatedAnnealingSampler):
-        def solve(self, matrix, **kwargs):
+        def solve(self, ising_matrix=None, negtail_flip=True, sort_solutions=False):
             out = np.ones((32, 37), dtype=float)
             out[0, 0] = 0.0
             return out
 
-    class BadAuxSampler(FakeSDKSimulatedAnnealingSampler):
-        def solve(self, matrix, **kwargs):
+    class GaugeAuxSampler(FakeSDKSimulatedAnnealingSampler):
+        def solve(self, ising_matrix=None, negtail_flip=True, sort_solutions=False):
             return -np.ones((32, 37), dtype=float)
 
-    for bad_class in (BadShapeSampler, BadValuesSampler, BadAuxSampler):
+    for bad_class in (BadShapeSampler, BadValuesSampler):
         monkeypatch.setattr(sampling, "SimulatedAnnealingSampler", bad_class)
         with pytest.raises(sampling.SamplingError):
             sampling.sample_sa_once(model, condition, seed=1)
+    monkeypatch.setattr(sampling, "SimulatedAnnealingSampler", GaugeAuxSampler)
+    gauge_aux_states, _ = sampling.sample_sa_once(model, condition, seed=1)
+    assert torch.all(gauge_aux_states == 1)
+
+    class RaisingInitSampler(FakeSDKSimulatedAnnealingSampler):
+        def __init__(self, **kwargs):
+            raise RuntimeError("init boom")
+
+    class RaisingSolveSampler(FakeSDKSimulatedAnnealingSampler):
+        def solve(self, ising_matrix=None, negtail_flip=True, sort_solutions=False):
+            raise RuntimeError("solve boom")
+
+    monkeypatch.setattr(sampling, "SimulatedAnnealingSampler", RaisingInitSampler)
+    with pytest.raises(sampling.SamplingError, match="Kaiwu SA call failed.*init boom"):
+        sampling.sample_sa_once(model, condition, seed=1)
+    monkeypatch.setattr(sampling, "SimulatedAnnealingSampler", RaisingSolveSampler)
+    with pytest.raises(sampling.SamplingError, match="Kaiwu SA call failed.*solve boom"):
+        sampling.sample_sa_once(model, condition, seed=1)
+    for invalid_kwargs in (
+        {"seed": -1},
+        {"seed": True},
+        {"seed": 1, "call_index": -1},
+        {"seed": 1, "call_index": True},
+    ):
+        with pytest.raises(sampling.SamplingError):
+            sampling.sample_sa_once(model, condition, **invalid_kwargs)
     monkeypatch.setattr(sampling, "SimulatedAnnealingSampler", None)
     with pytest.raises(sampling.SamplingError, match="No Gibbs fallback"):
         sampling.sample_sa_once(model, condition, seed=1)
@@ -1675,7 +1757,11 @@ def test_sa_prediction_calls_seeds_samples_and_metadata(monkeypatch):
     assert len(FakeSDKSimulatedAnnealingSampler.instances) == 3
     for instance, seed in zip(FakeSDKSimulatedAnnealingSampler.instances, meta["call_seeds"]):
         assert instance.init_kwargs["rand_seed"] == seed
-        assert instance.solve_calls[0]["kwargs"] == {"negtail_flip": False, "sort_solutions": False}
+        assert instance.solve_calls[0]["kwargs"] == {
+            "negtail_flip": True,
+            "sort_solutions": False,
+        }
+        assert instance.solve_calls[0]["matrix_dtype"] == "float32"
     # Reduced calls must keep all returned samples including duplicates.
     unique_rows = len(np.unique(prediction["bits"], axis=0))
     assert unique_rows <= prediction["bits"].shape[0]
@@ -1842,21 +1928,31 @@ def test_cli_defaults_seed_override_and_error_handling(tmp_path, capsys):
 
 
 def test_public_example_tree_and_readme_hygiene():
-    """Check public file tree, allowed files, docstrings/imports, README blocks/tokens, and forbidden text."""
-    allowed_suffixes = {".py", ".md", ".gitignore", ".gitkeep"}
-    files = sorted(
+    """Check public source tree, ignore rules, docstrings/imports, README blocks/tokens, and forbidden text."""
+    allowed_suffixes = {".py", ".md", ".gitignore"}
+    ignored_runtime_suffixes = {".pt", ".pth", ".pkl", ".npz", ".npy", ".log"}
+
+    def is_local_runtime_file(relative_path: str) -> bool:
+        """Classify user-created Git-ignored data/output files outside public source."""
+        parts = Path(relative_path).parts
+        if parts and parts[0] in {"data", "outputs"}:
+            return True
+        return Path(relative_path).suffix in ignored_runtime_suffixes
+
+    all_files = sorted(
         path
         for path in EXAMPLE_ROOT.rglob("*")
         if path.is_file() and "__pycache__" not in path.parts
     )
-    relative = {str(path.relative_to(EXAMPLE_ROOT)) for path in files}
-    assert relative == {
+    all_relative = {str(path.relative_to(EXAMPLE_ROOT)) for path in all_files}
+    public_relative = sorted(
+        rel for rel in all_relative if not is_local_runtime_file(rel)
+    )
+    expected_public = {
         ".gitignore",
         "README.md",
         "README_ZH.md",
         "run_demo.py",
-        "data/.gitignore",
-        "data/.gitkeep",
         "gpu_forecasting/__init__.py",
         "gpu_forecasting/config.py",
         "gpu_forecasting/data.py",
@@ -1867,10 +1963,16 @@ def test_public_example_tree_and_readme_hygiene():
         "gpu_forecasting/training.py",
         "gpu_forecasting/utils.py",
     }
+    assert public_relative == sorted(expected_public)
     assert len(list(EXAMPLE_ROOT.rglob("README*.md"))) == 2
-    assert (EXAMPLE_ROOT / "data" / ".gitkeep").is_file()
-    ignore_text = (EXAMPLE_ROOT / "data" / ".gitignore").read_text(encoding="utf-8")
-    assert "!.gitignore" in ignore_text and "!.gitkeep" in ignore_text
+    assert not (EXAMPLE_ROOT / "data" / ".gitignore").exists()
+    assert not (EXAMPLE_ROOT / "data" / ".gitkeep").exists()
+    ignore_text = (EXAMPLE_ROOT / ".gitignore").read_text(encoding="utf-8")
+    for pattern in ("data/*", "outputs/", "*.pt", "*.pth", "*.pkl", "*.npz", "*.npy", "*.log"):
+        assert pattern in ignore_text, pattern
+    assert "!data/.gitignore" not in ignore_text
+    assert "!data/.gitkeep" not in ignore_text
+    files = [EXAMPLE_ROOT / rel for rel in public_relative]
     for path in files:
         assert (path.suffix in allowed_suffixes) or (path.name in allowed_suffixes), path
         text = path.read_text(encoding="utf-8")
@@ -1917,13 +2019,34 @@ def test_public_example_tree_and_readme_hygiene():
                                 )
     for readme_name in ("README.md", "README_ZH.md"):
         text = (EXAMPLE_ROOT / readme_name).read_text(encoding="utf-8")
+        assert "data/.gitignore" not in text and "data/.gitkeep" not in text
         blocks = re.findall(r"```python\n(.*?)```", text, flags=re.S)
         assert blocks, f"no Python example block in {readme_name}"
+        parsed_run_demo = []
         for block in blocks:
             compile(block, readme_name, "exec")
+            block_tree = ast.parse(block)
+            for node in ast.walk(block_tree):
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id == "run_demo"
+                ):
+                    parsed_run_demo.append(
+                        {
+                            keyword.arg: ast.literal_eval(keyword.value)
+                            for keyword in node.keywords
+                        }
+                    )
+        assert len(parsed_run_demo) == 1, readme_name
+        assert parsed_run_demo[0]["max_updates"] == 1
+        assert parsed_run_demo[0]["train_limit"] == 32
+        assert parsed_run_demo[0]["test_limit"] == 1
         for phrase in (
             "job_info_df.csv",
             "china_2024_calendar.csv",
+            "data/raw/",
+            "mkdir -p data/raw",
             "--train-backend",
             "--predict-backend",
             "run_demo.py",
@@ -1935,6 +2058,7 @@ def test_public_example_tree_and_readme_hygiene():
             "250",
             "min_fit_pits",
             "assessment_start > fit_end + HORIZONS",
+            "train_limit=32",
             "README_ZH.md" if readme_name == "README.md" else "README.md",
         ):
             assert phrase in text, (readme_name, phrase)
@@ -1947,52 +2071,116 @@ def test_public_example_tree_and_readme_hygiene():
 
 
 @pytest.mark.skipif(CIMOptimizer is None, reason="Kaiwu CIMOptimizer is unavailable")
-def test_readme_sa_cim_contract_matches_installed_sdk_signature(monkeypatch):
-    """Check README CIM example arguments against SDK signature and fake solver path."""
+def test_readme_sa_cim_contract_matches_installed_sdk_signature(tmp_path, monkeypatch):
+    """Check both README CIM examples against SDK signature and offline fake solver path."""
     signature = inspect.signature(CIMOptimizer)
     assert signature.parameters["task_name"].default is inspect.Parameter.empty
     for option in ("wait", "interval", "project_no", "task_mode", "sample_number"):
         assert option in signature.parameters
-    text = (EXAMPLE_ROOT / "README.md").read_text(encoding="utf-8")
-    blocks = re.findall(r"```python\n(.*?)```", text, flags=re.S)
-    assert len(blocks) == 1
-    block = blocks[0]
-    tree = ast.parse(block)
-    calls = {}
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "build_cim_sampler"
+    reference_cim_kwargs = None
+    for readme_name in ("README.md", "README_ZH.md"):
+        text = (EXAMPLE_ROOT / readme_name).read_text(encoding="utf-8")
+        blocks = re.findall(r"```python\n(.*?)```", text, flags=re.S)
+        assert len(blocks) == 1, readme_name
+        block = blocks[0]
+        tree = ast.parse(block)
+        calls = {}
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id in {"build_cim_sampler", "run_demo"}
+            ):
+                kwargs = {
+                    keyword.arg: ast.literal_eval(keyword.value)
+                    for keyword in node.keywords
+                    if keyword.arg is not None
+                }
+                calls[node.func.id] = kwargs
+        assert set(calls) == {"build_cim_sampler", "run_demo"}, readme_name
+        run_kwargs = calls["run_demo"]
+        assert run_kwargs["jobs_csv"] == "data/raw/job_info_df.csv"
+        assert run_kwargs["calendar_csv"] == "data/china_2024_calendar.csv"
+        assert run_kwargs["max_updates"] == 1
+        assert run_kwargs["train_limit"] == 32
+        assert run_kwargs["test_limit"] == 1
+        assert run_kwargs["verbose"] is False
+        assert run_kwargs["train_limit"] >= DEFAULT_CONFIG.training.batch_size == 32
+        cim_kwargs = calls["build_cim_sampler"]
+        assert cim_kwargs["task_name"] == "gpu_demand_forecast"
+        assert cim_kwargs["wait"] is True
+        assert cim_kwargs["interval"] == 6
+        assert cim_kwargs["project_no"] == "<your-project-id>"
+        assert cim_kwargs["save_dir"] == "/path/to/kaiwu-cache"
+        assert cim_kwargs["precision"] == 8
+        forwarded = {
+            key: value for key, value in cim_kwargs.items() if key not in {"save_dir", "precision"}
+        }
+        bound = signature.bind(**forwarded)
+        assert bound.arguments["task_name"] == "gpu_demand_forecast"
+        for token in (
+            "sample_with_kpp_sampler(",
+            "decode_bits_to_demand(",
+            "prepared.preprocessor.transform(raw_condition)",
+            "model.conditioned_rbm",
         ):
-            kwargs = {
-                keyword.arg: ast.literal_eval(keyword.value)
-                for keyword in node.keywords
-            }
-            calls["cim"] = kwargs
-    assert "cim" in calls
-    cim_kwargs = calls["cim"]
-    assert cim_kwargs["task_name"] == "gpu_demand_forecast"
-    assert cim_kwargs["wait"] is True
-    assert cim_kwargs["interval"] == 6
-    assert cim_kwargs["project_no"] == "<your-project-id>"
-    assert cim_kwargs["save_dir"] == "/path/to/kaiwu-cache"
-    assert cim_kwargs["precision"] == 8
-    forwarded = {
-        key: value for key, value in cim_kwargs.items() if key not in {"save_dir", "precision"}
-    }
-    bound = signature.bind(**forwarded)
-    assert bound.arguments["task_name"] == "gpu_demand_forecast"
-    for token in (
-        "sample_with_kpp_sampler(",
-        "decode_bits_to_demand(",
-        "prepared.preprocessor.transform(raw_condition)",
-        "model.conditioned_rbm",
-    ):
-        assert token in block, token
+            assert token in block, (readme_name, token)
+        if reference_cim_kwargs is None:
+            reference_cim_kwargs = dict(cim_kwargs)
+        else:
+            assert cim_kwargs == reference_cim_kwargs
     # Missing CIM task_name fails before constructing a solver; no real call.
     with pytest.raises(sampling.SamplingError, match="task_name"):
         sampling.build_cim_sampler()
+    # Offline fixture check: README train_limit=32 yields one complete update
+    # (default batch_size=32) before handing the fitted model to the CIM path.
+    jobs_path, calendar_path, _ = _write_fixture_files(tmp_path)
+    fixture_cfg = Config(
+        gpu="A100-P00",
+        data=DataConfig(
+            bin_seconds=3600,
+            calendar_anchor="2024-03-01 00:00:00",
+            train_origins=(20, 55),
+            validation_origins=(60, 68),
+            qac_fit_origins=(60, 60),
+            qac_embargo_origins=(61, 61),
+            assessment_origins=(65, 68),
+            test_origins=(73, 75),
+        ),
+        training=TrainingConfig(
+            backend="gibbs",
+            k=1,
+            epochs=1,
+            batch_size=32,
+            learning_rate=0.05,
+            seed=7,
+        ),
+        sampling=SamplingConfig(
+            backend="gibbs",
+            seed=11,
+            gibbs=GibbsSamplingConfig(
+                n_chains=2,
+                samples_per_chain=2,
+                burn_in=1,
+                thinning=1,
+            ),
+            sa=SAConfig(calls_per_origin=1),
+        ),
+        calibration=CalibrationConfig(min_fit_pits=4),
+    )
+    result = run_demo(
+        fixture_cfg,
+        jobs_csv=jobs_path,
+        calendar_csv=calendar_path,
+        max_updates=1,
+        train_limit=32,
+        test_limit=1,
+        verbose=False,
+    )
+    assert result["split_sizes"]["train"] == 32
+    assert result["training"]["steps"] == 1
+    assert result["training"]["planned_steps"] == 1
+    assert math.isfinite(result["test_metrics"]["overall"]["crps"])
     # Execute the README CIM call path with a fake CIM solver only; KPP
     # construction/decoding remains real.
     class FakeCIMSampler:
@@ -2019,22 +2207,23 @@ def test_readme_sa_cim_contract_matches_installed_sdk_signature(monkeypatch):
         return FakePrecision(sampler, kwargs.get("precision"))
 
     monkeypatch.setattr(sampling, "build_cim_sampler", fake_builder)
-    arrays = _make_arrays(44, condition_dim=3)
-    model = _make_model(arrays, dtype=torch.float64)
-    condition = torch.zeros(model.condition_dim, dtype=torch.float64)
-    codec = utils.DDAHCodec.from_centres(
-        np.stack([np.arange(-64, 64, dtype=np.int64) for _ in range(4)])
+    model = result["model"]
+    prepared = result["prepared"]
+    origin = int(prepared.test.origins[0])
+    raw_condition = data.build_series_condition(
+        prepared.series, origin, prepared.profile.window
     )
-    sampler = sampling.build_cim_sampler(
-        task_name="gpu_demand_forecast",
-        wait=True,
-        interval=6,
-        project_no="<your-project-id>",
-        save_dir="/path/to/kaiwu-cache",
-        precision=8,
+    condition = prepared.preprocessor.transform(raw_condition)
+    anchor = float(
+        prepared.series.target[
+            origin, prepared.series.gpu_order.index(prepared.profile.name)
+        ]
     )
+    sampler = sampling.build_cim_sampler(**reference_cim_kwargs)
     states = sampling.sample_with_kpp_sampler(model, condition, sampler.sampler)
-    decoded = forecasting.decode_bits_to_demand(states[:, : model.num_visible], codec, 100.0)
+    decoded = forecasting.decode_bits_to_demand(
+        states[:, : model.num_visible], prepared.codec, anchor
+    )
     assert decoded["values"].shape == (4, 4)
     assert torch.isfinite(states).all()
     assert torch.all((states == 0) | (states == 1))

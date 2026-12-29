@@ -10,12 +10,13 @@ For external Ising solving, KPP's ``conditioned_rbm()`` folds and detaches a
 condition into a parent ``RestrictedBoltzmannMachine``; its inherited
 ``sample(sampler)`` method builds the Ising matrix, calls
 ``sampler.solve(matrix)``, and performs auxiliary-spin gauge decoding. The SA
-backend uses a thin per-call adapter around Kaiwu SDK 1.4.4's official
-``kaiwu.sampler.SimulatedAnnealingSampler``. The adapter only supplies the
-required constructor/solve arguments (including an explicit per-call seed)
-and validates raw SDK output; it does not implement an annealer, Ising
-conversion, or spin decoding. Missing optional solver dependencies raise an
-explicit error when SA/CIM is selected and never fall back to Gibbs.
+backend constructs Kaiwu SDK 1.4.4's official
+``kaiwu.sampler.SimulatedAnnealingSampler`` directly with the configured
+frozen single-call parameters and explicit per-call seed, then passes it to
+KPP's ``sample(sampler)`` path. KPP owns Ising construction, the solve call,
+and gauge decoding; this module only validates decoded output and sample
+counts. Missing optional solver dependencies raise an explicit error when
+SA/CIM is selected and never fall back to Gibbs.
 """
 
 from __future__ import annotations
@@ -427,14 +428,17 @@ def sample_with_kpp_sampler(model, condition, sampler) -> torch.Tensor:
     builds the 37x37 Ising matrix, calls ``sampler.solve(matrix)``, and decodes
     returned spins using KPP's auxiliary-spin (gauge-equivalent) convention.
     KPP's decoder accepts both ``aux=+1`` and globally flipped ``aux=-1`` spin
-    rows; the SA adapter separately enforces raw SDK output ``aux=+1``.
+    rows. Raw SDK output shape/value rules belong to the official sampler; this
+    wrapper validates the decoded KPP result and preserves row order and
+    duplicate rows.
 
     Args:
         model (ConditionalRBM): Conditional RBM.
         condition (torch.Tensor | array-like): One condition vector ``[C]`` or
             ``[1,C]``.
         sampler (object): Object implementing KPP's ``solve(matrix)`` contract
-            (for example the thin Kaiwu SA adapter or a CIM solver).
+            (for example the official Kaiwu ``SimulatedAnnealingSampler`` or a
+            CIM solver).
 
     Returns:
         torch.Tensor: Decoded binary states with shape ``[n_samples, V+H]``;
@@ -469,148 +473,6 @@ def sample_with_kpp_sampler(model, condition, sampler) -> torch.Tensor:
     return samples
 
 
-class KaiwuSASamplerAdapter:
-    """Thin per-call adapter for Kaiwu's official SimulatedAnnealingSampler.
-
-    KPP's ``model.sample(sampler)`` calls ``sampler.solve(ising_matrix)``
-    without keyword arguments, while the documented SA protocol requires
-    ``solve(J, negtail_flip=False, sort_solutions=False)`` and an explicit
-    per-call ``rand_seed``. This adapter is the minimal bridge: it constructs a
-    fresh official SDK sampler with the configured single-call parameters and
-    seed, forwards the KPP Ising matrix, and validates raw output shape/value
-    and auxiliary spin. It does not implement annealing, Ising conversion, or
-    spin decoding; those stay in the SDK and KPP respectively.
-
-    Args:
-        config (SAConfig, optional): Reference SA parameters and sample count;
-            defaults to ``SAConfig()``.
-        seed (int): Explicit non-negative SDK random seed for this call.
-        call_index (int): Zero-based call index recorded for metadata.
-
-    Raises:
-        SamplingError: If the seed or ``call_index`` is invalid.
-    """
-
-    def __init__(
-        self,
-        config: SAConfig | None,
-        *,
-        seed: int,
-        call_index: int = 0,
-    ) -> None:
-        """Initialize per-call settings, seed, counters, and matrix metadata.
-
-        Counters (``calls``, ``samples``, ``failures``) begin at zero and are
-        updated by :meth:`solve`. ``matrix_shape``/``matrix_dtype_in`` record
-        the most recent KPP Ising matrix before conversion to float64.
-
-        Args:
-            config (SAConfig, optional): SA settings; ``None`` uses defaults.
-            seed (int): Non-negative per-call SDK random seed.
-            call_index (int): Zero-based call index (non-negative).
-
-        Raises:
-            SamplingError: If ``seed`` or ``call_index`` is negative/boolean.
-        """
-        self.config = config or SAConfig()
-        if isinstance(seed, bool) or int(seed) < 0:
-            raise SamplingError("SA seed must be a non-negative integer")
-        if isinstance(call_index, bool) or int(call_index) < 0:
-            raise SamplingError("call_index must be a non-negative integer")
-        self.seed = int(seed)
-        self.call_index = int(call_index)
-        self.calls = 0
-        self.samples = 0
-        self.failures = 0
-        self.matrix_shape: tuple[int, ...] | None = None
-        self.matrix_dtype_in: str | None = None
-
-    def solve(self, ising_matrix: np.ndarray) -> np.ndarray:
-        """Call the official Kaiwu SA sampler once and return raw spins.
-
-        The incoming KPP matrix is converted to float64 for finiteness and
-        exact-symmetry checks before being passed to a fresh
-        ``SimulatedAnnealingSampler``. The call uses the configured temperature
-        schedule, worker count, sample count (32), and explicit seed, with
-        ``solve(J, negtail_flip=False, sort_solutions=False)``. Output must be
-        a ``[samples_per_call, n_spins]`` array of ``{-1,+1}`` spins with the
-        last auxiliary spin fixed at ``+1``; duplicate rows are preserved.
-
-        Args:
-            ising_matrix (np.ndarray): KPP Ising matrix with shape
-                ``[37,37]`` for the built-in geometry.
-
-        Returns:
-            np.ndarray: Raw spin samples with shape ``[32,37]``, dtype float64,
-            values in ``{-1,+1}`` with auxiliary spin fixed at ``+1``.
-
-        Raises:
-            SamplingError: If the SDK is unavailable, the matrix has wrong
-                shape/non-finite/asymmetric entries, the SDK call fails, or raw
-                output violates shape/value/auxiliary-spin requirements.
-        """
-        if SimulatedAnnealingSampler is None:
-            detail = f" ({_SA_IMPORT_ERROR})" if _SA_IMPORT_ERROR else ""
-            raise SamplingError(
-                "Kaiwu SimulatedAnnealingSampler is unavailable; install "
-                f"kaiwu=={KAIWU_EXPECTED_VERSION} to use the SA backend{detail}. "
-                "No Gibbs fallback is performed."
-            )
-        # Convert to float64 for exact finite/symmetry checks, while recording
-        # the caller's original KPP matrix dtype (normally float32).
-        matrix = np.asarray(ising_matrix, dtype=np.float64)
-        self.matrix_dtype_in = str(np.asarray(ising_matrix).dtype)
-        self.matrix_shape = tuple(matrix.shape)
-        n_spins = int(self.config.n_spins)
-        if matrix.shape != (n_spins, n_spins):
-            raise SamplingError(f"Ising matrix shape must be [{n_spins},{n_spins}]")
-        if not np.all(np.isfinite(matrix)):
-            raise SamplingError("Ising matrix contains non-finite values")
-        if not np.array_equal(matrix, matrix.T):
-            raise SamplingError("Ising matrix is not exactly symmetric")
-        self.calls += 1
-        try:
-            # Construct a fresh official SDK sampler per call so explicit
-            # rand_seed controls that solve and no state leaks across calls.
-            sampler = SimulatedAnnealingSampler(
-                initial_temperature=float(self.config.initial_temperature),
-                alpha=float(self.config.alpha),
-                cutoff_temperature=float(self.config.cutoff_temperature),
-                iterations_per_t=int(self.config.iterations_per_t),
-                size_limit=int(self.config.size_limit),
-                flag_evolution_history=bool(self.config.flag_evolution_history),
-                verbose=bool(self.config.verbose),
-                rand_seed=int(self.seed),
-                process_num=int(self.config.process_num),
-            )
-            # Request raw unsorted solution rows; no best-energy filtering.
-            output = sampler.solve(
-                matrix, negtail_flip=False, sort_solutions=False
-            )
-        except Exception as exc:  # noqa: BLE001 - preserve original SDK failure
-            self.failures += 1
-            raise SamplingError(f"Kaiwu SA call failed: {exc}") from exc
-        # Validate raw SDK output before KPP decodes the auxiliary spin; rows
-        # are returned in solver order with duplicates intact.
-        spins = np.asarray(output, dtype=np.float64)
-        expected = (int(self.config.samples_per_call), n_spins)
-        if spins.shape != expected:
-            self.failures += 1
-            raise SamplingError(
-                f"Kaiwu SA output shape {spins.shape}, expected {expected}"
-            )
-        if not np.all(np.isin(spins, [-1.0, 1.0])):
-            self.failures += 1
-            raise SamplingError("Kaiwu SA output is not +/-1 spins")
-        # Raw SDK contributions use the +1 auxiliary-spin convention; KPP's
-        # generic decoder later also accepts gauge-equivalent all-spin flips.
-        if not np.all(spins[:, -1] == 1.0):
-            self.failures += 1
-            raise SamplingError("Kaiwu SA auxiliary spin is not fixed at +1")
-        self.samples += int(spins.shape[0])
-        return spins
-
-
 def sample_sa_once(
     model,
     condition,
@@ -621,34 +483,81 @@ def sample_sa_once(
 ) -> tuple[torch.Tensor, dict]:
     """Run one KPP-mediated SA call for one condition.
 
+    Constructs a fresh official Kaiwu SDK 1.4.4
+    ``kaiwu.sampler.SimulatedAnnealingSampler`` with the frozen single-call
+    parameters and explicit per-call ``rand_seed``, then passes it to
+    :func:`sample_with_kpp_sampler`. KPP folds the condition, builds the
+    native Ising matrix, invokes ``sampler.solve(ising_matrix)`` (using the
+    SDK defaults ``negtail_flip=True`` and ``sort_solutions=False``), and
+    decodes returned spins. No Gibbs fallback or best-energy filtering occurs;
+    decoded row order and duplicate rows are preserved.
+
     Args:
         model (ConditionalRBM): Conditional RBM.
         condition (torch.Tensor | array-like): One condition vector ``[C]`` or
             ``[1,C]``.
         sa_config (SAConfig, optional): SA settings; defaults to ``SAConfig()``.
-        seed (int): Explicit per-call SDK seed.
+        seed (int): Explicit non-negative per-call SDK seed.
         call_index (int): Zero-based call index for metadata.
 
     Returns:
         tuple[torch.Tensor, dict]: Decoded binary states ``[32,V+H]`` (visible
-        bits first) and call metadata including actual SDK calls, returned
-        samples, failures, seed, matrix shape/dtype, and sampler environment.
+        bits first) and call metadata with ``seed``, ``call_index``, actual
+        SDK ``calls``, returned ``samples``, ``failures``,
+        ``samples_per_call``, and ``sdk_environment``.
 
     Raises:
-        SamplingError: If the SDK is unavailable or the call contract fails.
+        SamplingError: If the seed/call index is invalid, the SDK is
+            unavailable or construction/solve fails, or the decoded result
+            violates shape/value/sample-count requirements.
     """
+    if isinstance(seed, bool) or int(seed) < 0:
+        raise SamplingError("SA seed must be a non-negative integer")
+    if isinstance(call_index, bool) or int(call_index) < 0:
+        raise SamplingError("call_index must be a non-negative integer")
+    if SimulatedAnnealingSampler is None:
+        detail = f" ({_SA_IMPORT_ERROR})" if _SA_IMPORT_ERROR else ""
+        raise SamplingError(
+            "Kaiwu SimulatedAnnealingSampler is unavailable; install "
+            f"kaiwu=={KAIWU_EXPECTED_VERSION} to use the SA backend{detail}. "
+            "No Gibbs fallback is performed."
+        )
     cfg = sa_config or SAConfig()
-    adapter = KaiwuSASamplerAdapter(cfg, seed=seed, call_index=call_index)
-    states = sample_with_kpp_sampler(model, condition, adapter)
+    try:
+        # Construct a fresh official SDK sampler per call so explicit rand_seed
+        # controls that solve and no state leaks across calls.
+        sampler = SimulatedAnnealingSampler(
+            initial_temperature=float(cfg.initial_temperature),
+            alpha=float(cfg.alpha),
+            cutoff_temperature=float(cfg.cutoff_temperature),
+            iterations_per_t=int(cfg.iterations_per_t),
+            size_limit=int(cfg.size_limit),
+            flag_evolution_history=bool(cfg.flag_evolution_history),
+            verbose=bool(cfg.verbose),
+            rand_seed=int(seed),
+            process_num=int(cfg.process_num),
+        )
+    except Exception as exc:  # noqa: BLE001 - preserve explicit SDK failure
+        raise SamplingError(f"Kaiwu SA call failed: {exc}") from exc
+    try:
+        # KPP owns condition folding, Ising construction, solve invocation, and
+        # gauge decoding; the wrapper validates the decoded output.
+        states = sample_with_kpp_sampler(model, condition, sampler)
+    except SamplingError as exc:
+        raise SamplingError(f"Kaiwu SA call failed: {exc}") from exc
+    expected_samples = int(cfg.samples_per_call)
+    if int(states.shape[0]) != expected_samples:
+        raise SamplingError(
+            f"Kaiwu SA returned {int(states.shape[0])} samples, "
+            f"expected {expected_samples}"
+        )
     meta = {
         "seed": int(seed),
         "call_index": int(call_index),
-        "calls": int(adapter.calls),
-        "samples": int(adapter.samples),
-        "failures": int(adapter.failures),
-        "matrix_shape": list(adapter.matrix_shape or (cfg.n_spins, cfg.n_spins)),
-        "matrix_dtype_in": adapter.matrix_dtype_in,
-        "samples_per_call": int(cfg.samples_per_call),
+        "calls": 1,
+        "samples": int(states.shape[0]),
+        "failures": 0,
+        "samples_per_call": expected_samples,
         "sdk_environment": sa_environment(),
     }
     return states, meta

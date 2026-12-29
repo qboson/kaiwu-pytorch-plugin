@@ -13,7 +13,7 @@ python -m pip install .
 python -m pip install pandas pytest
 ```
 
-KPP 要求 Python `>=3.10,<3.15`，排除 `3.11.*` 与 `3.13.*`（即 3.10、3.12 或 3.14），并需要正常依赖（NumPy、PyTorch 与 `kaiwu` 包）。本地数据加载器直接使用 `pandas`，需在正常运行环境中安装（常随 Kaiwu SDK 1.4.4 环境一起解析，也可按上方命令单独安装）。SA 后端使用 Kaiwu SDK 1.4.4 的官方 `kaiwu.sampler.SimulatedAnnealingSampler` 及文档记录的参考参数；CIM 是显式可选预测路径，需要已授权的 SDK/账号配置与项目访问权限。导入示例或运行自动测试不会构造真实求解器、请求许可证或提交任务。选择 SA 或 CIM 但依赖不可用时不会回退到 Gibbs。
+KPP 要求 Python `>=3.10,<3.15`，排除 `3.11.*` 与 `3.13.*`（即 3.10、3.12 或 3.14），并需要正常依赖（NumPy、PyTorch 与 `kaiwu` 包）。本地数据加载器直接使用 `pandas`，需在正常运行环境中安装（常随 Kaiwu SDK 1.4.4 环境一起解析，也可按上方命令单独安装）。SA 后端使用 Kaiwu SDK 1.4.4 的官方 `kaiwu.sampler.SimulatedAnnealingSampler` 及文档记录的参考参数，并直接传入 KPP 的 `sample(sampler)` 路径；CIM 是显式可选预测路径，需要已授权的 SDK/账号配置与项目访问权限。导入示例或运行自动测试不会构造真实求解器、请求许可证或提交任务。选择 SA 或 CIM 但依赖不可用时不会回退到 Gibbs。
 
 ## 数据目录与输入格式
 
@@ -66,11 +66,11 @@ data/
 └── china_2024_calendar.csv
 ```
 
-`.gitignore` 和 `.gitkeep` 仅用于忽略本地数据并保留目录，不是数据输入。无需下载模型权重、预处理资产或历史预测结果；程序从 CSV 构建特征并训练模型。节点表不自动读取，如需校验，在运行命令中追加 `--node-info-csv data/raw/node_info_df.csv`。
+`data/` 目录及其子目录不随示例提供；请先自行创建 `data/raw/`（例如在应用目录运行 `mkdir -p data/raw`）再下载数据。应用根目录的 `.gitignore` 会忽略本地数据、日历与运行/模型输出，下载文件不会进入版本控制。无需下载模型权重、预处理资产或历史预测结果；程序从 CSV 构建特征并训练模型。节点表不自动读取，如需校验，在运行命令中追加 `--node-info-csv data/raw/node_info_df.csv`。
 
 ### 4. 输入字段与处理规则
 
-将本地业务文件放在 `example/gpu_demand_forecasting/data/`（该目录除占位文件外已由 Git 忽略），或显式传入路径：
+将本地业务文件放在 `example/gpu_demand_forecasting/data/`（如不存在请自行创建；本地数据与输出已由 Git 忽略），或显式传入路径：
 
 - `data/raw/job_info_df.csv`：原始作业表，需含 `job_type`、`gpu_model`、`gpu_request`、`worker_num`、`submit_time`（秒）与 `duration`（秒）。仅 `HP` 行进入需求曲线与条件特征。原始 GPU 标签 `A10`、`A100-SXM4-80GB`、`A800-SXM4-80GB`、`GPU-series-1`、`GPU-series-2`、`H800` 与短别名 `A10`、`A100`、`A800`、`GPU1`、`GPU2`、`H800` 采用显式映射；不支持或缺失的标签会明确报错，不再静默生成全零曲线。
 - `data/china_2024_calendar.csv`：需含 `date` 与 `is_workday`（可含其他日历列）。时间锚点为 `2024-03-01 00:00:00`，小时 `h` 对应 `anchor + (h+1)` 小时。
@@ -110,10 +110,10 @@ python -m pytest tests/test_gpu_demand_forecasting_example.py -v
 | 编解码与评价 | DDA-H 最小支撑及非法边界、Gray 往返、PMF 处理、基础指标 |
 | QAC | Fit/Assessment 目标小时隔离、单调映射、PIT 原子重合、概率质量及浮点舍入边界 |
 | CRBM 与 KPP | 继承及参数注册、能量与条件概率、广播、Visible-RB 梯度及 SGD 单步、Ising 转换及 gauge 解码 |
-| 采样与训练 | Gibbs 稳态及复现性、Exact 与穷举对照、SA 种子及官方参数合同、SA 负相与手工更新对照、缺 SDK 时不回退、CIM 接口合同 |
+| 采样与训练 | Gibbs 稳态及复现性、Exact 与穷举对照、SA 种子、官方采样器直接调用合同、KPP gauge 解码、样本顺序与重复样本保留、SA 负相与手工更新对照、缺 SDK 时不回退、CIM 接口合同 |
 | 预测与集成 | Gibbs/SA 预测形状、调用次数、样本与元数据、四种训练预测组合及 QAC 流程、CLI 默认值与种子、错误处理、公开目录与 README 卫生及 SDK 签名 |
 
-本地验证记录：专项测试 28 项通过；全仓库 CI 风格测试 359 项通过、29 项跳过、2 项排除、0 项失败。这不是远端 GitHub CI 的结果。专项测试使用小型确定性数据夹具及本地伪外部求解器，不需要本地业务数据或真实远程求解任务。另有有界本地验证调用官方 Kaiwu 1.4.4 SA 采样器（15 次调用、480 样本）；真实 CIM 尚未验证。独立源码包保留仓库相对路径（`example/gpu_demand_forecasting/` 与 `tests/test_gpu_demand_forecasting_example.py`），但不包含完整 KPP 框架，本身不是可独立运行的安装包。
+本地验证记录：专项测试 28 项通过；全仓库 CI 风格测试 359 项通过、29 项跳过、2 项排除、0 项失败。这不是远端 GitHub CI 的结果。专项测试使用小型确定性数据夹具及本地伪外部求解器，不需要本地业务数据或真实远程求解任务。另有有界本地验证调用官方 Kaiwu 1.4.4 SA 采样器：在 24 次调用预算内共尝试 17 次（16 次成功、1 次封装脚本失败，返回 512 个样本），包含原生 float32 与 float64 矩阵及 `negtail_flip=True` 与 `False` 的配对核对；真实 CIM 尚未验证。独立源码包保留仓库相对路径（`example/gpu_demand_forecasting/` 与 `tests/test_gpu_demand_forecasting_example.py`），但不包含完整 KPP 框架，本身不是可独立运行的安装包。
 
 ## 训练与预测后端
 
@@ -130,7 +130,7 @@ python -m pytest tests/test_gpu_demand_forecasting_example.py -v
 
 - 训练：`k=5`、`epochs=10`、`batch_size=32`、`learning_rate=0.01`、`seed=42`、策略 `SA256_N32_VISIBLE_RB`，使用普通 SGD（无动量、权重衰减或梯度裁剪）。
 - Gibbs 预测：32 链 × 64 样本 = 每 origin 2,048 个样本，burn-in 200，thinning 10。
-- SA 预测：64 次调用 × 32 样本 = 每 origin 2,048 个样本，使用 `SimulatedAnnealingSampler(initial_temperature=1.0, alpha=0.5, cutoff_temperature=0.50000000005, iterations_per_t=256, size_limit=32, process_num=32, flag_evolution_history=False, verbose=False, rand_seed=...)` 和 `solve(J, negtail_flip=False, sort_solutions=False)`。保留重复样本，不做筛选或去重。
+- SA 预测：64 次调用 × 32 样本 = 每 origin 2,048 个样本。每次调用均独立构造官方 `SimulatedAnnealingSampler(initial_temperature=1.0, alpha=0.5, cutoff_temperature=0.50000000005, iterations_per_t=256, size_limit=32, process_num=32, flag_evolution_history=False, verbose=False, rand_seed=...)`，并传入 KPP 的 `conditioned_rbm.sample(sampler)`，由 KPP 调用 `solve(J)`（使用 SDK 默认值 `negtail_flip=True`、`sort_solutions=False`）。保留重复样本，不做筛选或去重。
 
 显式缩减验证参数包括 `--max-updates`、`--max-train-origins`、`--max-validation-origins`、`--max-qac-fit-origins`、`--max-assessment-origins`、`--max-test-origins` 与 `--sa-prediction-calls`。它们只选择确定性的起报点子集或限制更新/调用次数；标准化器与编码器仍在完整 Train 范围上拟合。结果元数据会标记缩减配置。SA 训练种子使用文档记录的规则 `sha256(namespace|gpu|strategy|T|step|condition_index|SA256_N32)`；SA 预测种子使用 `C5DD|SDK|SA|gpu|T..|I..|O..|C..`。
 
@@ -143,15 +143,15 @@ python -m pytest tests/test_gpu_demand_forecasting_example.py -v
 ```text
 example/gpu_demand_forecasting/
 ├── README.md, README_ZH.md
+├── .gitignore                     # 忽略本地 data/ 与运行/模型输出
 ├── run_demo.py                    # 真实数据 CLI 与有界/完整流程编排
-├── data/.gitignore, data/.gitkeep # 本地数据占位与忽略规则
 └── gpu_forecasting/
     ├── __init__.py
     ├── config.py                  # profile、划分与训练/采样/QAC 配置
     ├── utils.py                   # DDA-H/Gray 编解码、PMF 通用处理、QAC
     ├── data.py                    # 原始 CSV 加载、Condition-R1、划分与锚点
     ├── model.py                   # ConditionalRBM(RestrictedBoltzmannMachine)
-    ├── sampling.py                # Gibbs、KPP sampler 解码、Kaiwu SA 适配与 CIM
+    ├── sampling.py                # Gibbs、KPP sampler 解码、官方 Kaiwu SA 与 CIM
     ├── training.py                # Gibbs CD-k 与 SA Visible-RB 训练
     ├── forecasting.py             # 样本解码、PMF 构造与预测评分
     └── metrics.py                 # CRPS、Pinball、区间与覆盖率指标
@@ -173,7 +173,7 @@ result = run_demo(
     jobs_csv="data/raw/job_info_df.csv",
     calendar_csv="data/china_2024_calendar.csv",
     max_updates=1,
-    train_limit=4,
+    train_limit=32,
     test_limit=1,
     verbose=False,
 )
@@ -205,4 +205,4 @@ print(decoded["values"].shape)
 
 SA/CIM 依赖与授权边界：真实 SA 执行需要已安装 Kaiwu SDK 1.4.4 与已授权的本地运行环境；真实 CIM 执行还需要已授权的 SDK 账号、项目与网络/checkpoint 配置。本示例默认不会提交真实 CIM 或付费远程任务；测试对 SA 合同使用本地确定性伪求解器，对文档中的 CIM 路径仅使用伪 CIM 求解器验证接口。求解器依赖与授权由用户环境负责；缺少可选依赖时明确报错，不回退到 Gibbs。
 
-边界说明：公开加载器所有划分均使用原始 `Y[origin,gpu]` 锚点，并在 Train 残差上拟合 DDA-H。固定参考 Train 重放路径可能保留历史 float32 逆变换锚点以维持固定检查点/码本身份，因此未使用该入口时，不宣称完整 Train 位串逐字节一致。六类 GPU 的原始目标与条件特征与文档记录的数据定义一致。KPP RBM 的 Ising 矩阵使用原生 float32 存储，且 `sample(sampler)` 接受 gauge 等价的 `aux=-1`，严格参考 decoder 要求 `aux=+1`；核心 SA 参数、种子、重复样本保留与解码语义一致，但不宣称随机轨迹完全相同。训练验证的是梯度与单步更新等价，不等同于完整训练结果一致。真实 SA 执行需要已安装 Kaiwu SDK 1.4.4 与本地合法运行环境。
+边界说明：公开加载器所有划分均使用原始 `Y[origin,gpu]` 锚点，并在 Train 残差上拟合 DDA-H。固定参考 Train 重放路径可能保留历史 float32 逆变换锚点以维持固定检查点/码本身份，因此未使用该入口时，不宣称完整 Train 位串逐字节一致。六类 GPU 的原始目标与条件特征与文档记录的数据定义一致。KPP RBM 的 Ising 矩阵使用原生 float32 存储，且 `sample(sampler)` 接受 gauge 等价的 `aux=-1`，严格参考 decoder 要求 `aux=+1`。SA 后端将官方采样器直接传入 KPP 的 `sample(sampler)`，因此 SDK 调用采用默认值 `negtail_flip=True`；在相同模型、条件、Ising 数值与种子下的本地配对核对显示，`negtail_flip=True` 与 `False` 以及 float32 与 float64 矩阵均产生相同的原始自旋与解码状态，同时 KPP 的 gauge 解码可保持全局翻转行所对应的状态。核心 SA 参数、种子、重复样本保留与解码语义一致，但不宣称其他配置下随机轨迹完全相同。训练验证的是梯度与单步更新等价，不等同于完整训练结果一致。真实 SA 执行需要已安装 Kaiwu SDK 1.4.4 与本地合法运行环境。

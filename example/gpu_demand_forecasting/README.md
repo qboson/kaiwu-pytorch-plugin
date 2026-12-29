@@ -26,7 +26,8 @@ KPP requires Python `>=3.10,<3.15` excluding `3.11.*` and `3.13.*` (Python
 normal environment (`pandas` is also commonly resolved alongside Kaiwu SDK
 1.4.4 or may be installed separately as shown above). The SA backend uses the
 official `kaiwu.sampler.SimulatedAnnealingSampler` from Kaiwu SDK 1.4.4 with
-the documented reference parameters. CIM is an optional,
+the documented reference parameters and passes it directly to KPP's
+`sample(sampler)` path. CIM is an optional,
 explicit prediction path that requires an authorized SDK/account configuration
 and project access. Importing the example or running its tests does not
 construct a real solver, request a license, or submit a task. No Gibbs fallback
@@ -85,12 +86,13 @@ data/
 └── china_2024_calendar.csv
 ```
 
-`.gitignore` and `.gitkeep` are repository housekeeping files, not inputs. No pretrained weights, preprocessing assets or historical forecasts are needed: the program builds features and trains from the CSV files. The optional node table is not loaded automatically; append `--node-info-csv data/raw/node_info_df.csv` to the run command to validate it.
+The `data/` directory and its subdirectories are not bundled; create `data/raw/` yourself before downloading (for example `mkdir -p data/raw` from the example directory). The example's `.gitignore` ignores local data, calendar files, and run/model outputs, so downloaded files remain untracked. No pretrained weights, preprocessing assets or historical forecasts are needed: the program builds features and trains from the CSV files. The optional node table is not loaded automatically; append `--node-info-csv data/raw/node_info_df.csv` to the run command to validate it.
 
 ### 4. Input schema and processing rules
 
-Place local business files under `example/gpu_demand_forecasting/data/` (the
-directory is git-ignored except for placeholders) or pass explicit paths:
+Place local business files under `example/gpu_demand_forecasting/data/`
+(create it if needed; local data and outputs are git-ignored) or pass explicit
+paths:
 
 - `data/raw/job_info_df.csv`: raw job table with columns `job_type`,
   `gpu_model`, `gpu_request`, `worker_num`, `submit_time` (seconds), and
@@ -158,15 +160,18 @@ functions covering:
 | Encoding and metrics | Minimum DDA-H support and invalid boundaries, Gray round trips, PMF helpers and basic metrics |
 | QAC | Fit/Assessment target-hour isolation, monotone maps, PIT atom coincidence, probability mass and roundoff boundaries |
 | CRBM and KPP | Inheritance, parameter registration, energy, conditional probabilities, broadcasting, Visible-RB gradients, one-step SGD, Ising conversion and gauge decoding |
-| Sampling and training | Gibbs stationarity and reproducibility, Exact versus brute force, SA seeds and official parameter contracts, SA negative-phase update versus manual reference, missing-SDK rejection without fallback, CIM interface contract |
+| Sampling and training | Gibbs stationarity and reproducibility, Exact versus brute force, SA seeds, direct official-sampler contract, KPP gauge decoding, sample order/duplicates, SA negative-phase update versus manual reference, missing-SDK rejection without fallback, CIM interface contract |
 | Forecasting and integration | Gibbs/SA prediction shapes, call counts, samples and metadata, all four backend combinations and QAC flow, CLI defaults and seeds, error handling, public tree and README hygiene, SDK signatures |
 
 Local validation records 28 dedicated tests passing and repository-wide
 CI-style tests at 359 passed, 29 skipped, 2 deselected and 0 failed. These are
 not remote GitHub CI results. Dedicated tests use small deterministic fixtures
 and local test doubles for external solvers; they do not require local business
-data or remote solver jobs. Bounded local validation also exercised the official
-Kaiwu 1.4.4 SA sampler (15 calls, 480 samples); real CIM remains unvalidated.
+data or remote solver jobs. Bounded local validation exercised the official
+Kaiwu 1.4.4 SA sampler in 17 attempted calls (16 successful, 1 harness-script
+failure; 512 returned samples) within a 24-call budget, including paired checks
+of native float32 versus float64 matrices and `negtail_flip=True` versus
+`False`; real CIM remains unvalidated.
 The standalone source archive preserves repository-relative paths
 (`example/gpu_demand_forecasting/` and `tests/test_gpu_demand_forecasting_example.py`)
 but omits the KPP framework and is not itself a runnable installation.
@@ -189,12 +194,15 @@ Reference defaults follow the documented research protocol:
   decay, or gradient clipping).
 - Gibbs prediction: 32 chains × 64 samples = 2,048 samples per origin, burn-in
   200, thinning 10.
-- SA prediction: 64 calls × 32 samples = 2,048 samples per origin, with
-  `SimulatedAnnealingSampler(initial_temperature=1.0, alpha=0.5,
-  cutoff_temperature=0.50000000005, iterations_per_t=256, size_limit=32,
-  process_num=32, flag_evolution_history=False, verbose=False,
-  rand_seed=...)` and `solve(J, negtail_flip=False, sort_solutions=False)`.
-  Duplicate samples are retained; no screening or deduplication occurs.
+- SA prediction: 64 calls × 32 samples = 2,048 samples per origin. Each call
+  constructs a fresh official `SimulatedAnnealingSampler` with
+  `initial_temperature=1.0`, `alpha=0.5`,
+  `cutoff_temperature=0.50000000005`, `iterations_per_t=256`, `size_limit=32`,
+  `process_num=32`, `flag_evolution_history=False`, `verbose=False`, and an
+  explicit `rand_seed=...`, then passes it to KPP's
+  `conditioned_rbm.sample(sampler)`, which calls `solve(J)` with the SDK
+  defaults (`negtail_flip=True`, `sort_solutions=False`). Duplicate samples are
+  retained; no screening or deduplication occurs.
 
 Explicit bounded validation options are `--max-updates`,
 `--max-train-origins`, `--max-validation-origins`, `--max-qac-fit-origins`,
@@ -224,15 +232,15 @@ scoring. The default partition satisfies this requirement unchanged.
 ```text
 example/gpu_demand_forecasting/
 ├── README.md, README_ZH.md
+├── .gitignore                     # ignores local data/ and run/model outputs
 ├── run_demo.py                    # real-data CLI and bounded/full orchestration
-├── data/.gitignore, data/.gitkeep # local data placeholder and ignore rules
 └── gpu_forecasting/
     ├── __init__.py
     ├── config.py                  # profiles, partitions, training/sampling/QAC configs
     ├── utils.py                   # DDA-H/Gray codec, PMF helpers, QAC calibration
     ├── data.py                    # raw CSV loader, Condition-R1, splits, anchors
     ├── model.py                   # ConditionalRBM(RestrictedBoltzmannMachine)
-    ├── sampling.py                # Gibbs, KPP sampler decode, Kaiwu SA adapter/CIM
+    ├── sampling.py                # Gibbs, KPP sampler decode, official Kaiwu SA/CIM
     ├── training.py                # Gibbs CD-k and SA Visible-RB training
     ├── forecasting.py             # decode samples, build PMFs, score forecasts
     └── metrics.py                 # CRPS, pinball, interval, coverage metrics
@@ -264,7 +272,7 @@ result = run_demo(
     jobs_csv="data/raw/job_info_df.csv",
     calendar_csv="data/china_2024_calendar.csv",
     max_updates=1,
-    train_limit=4,
+    train_limit=32,
     test_limit=1,
     verbose=False,
 )
@@ -310,9 +318,14 @@ identity, so full Train bitstrings are not expected to be byte-identical
 without using that entry. Condition features and raw targets for the six
 streams match the documented data definitions. KPP's RBM Ising matrix uses
 native float32 storage and `sample(sampler)` accepts gauge-equivalent
-`aux=-1`, whereas a strict reference decoder requires `aux=+1`; core SA
+`aux=-1`, whereas a strict reference decoder requires `aux=+1`. The SA backend
+passes the official sampler directly to KPP's `sample(sampler)`, so the SDK
+call uses its default `negtail_flip=True`; paired local checks on the same
+model, condition, Ising values, and seed showed identical raw spins and decoded
+states for `negtail_flip=True` versus `False` and for float32 versus float64
+matrices, while KPP's gauge decoder preserves globally flipped rows. Core SA
 parameters, seeds, sample retention, and decoding semantics are aligned, but
-random trajectories are not claimed to be identical. Training verifies
-gradient and single-step update equivalence, not full training-result equality.
-Real SA execution requires installed Kaiwu SDK 1.4.4 and authorized local
-execution.
+random trajectories are not claimed to be identical across other
+configurations. Training verifies gradient and single-step update equivalence,
+not full training-result equality. Real SA execution requires installed Kaiwu
+SDK 1.4.4 and authorized local execution.
