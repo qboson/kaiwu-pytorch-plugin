@@ -134,13 +134,17 @@ class UnsupervisedDBN(nn.Module):
         rbm = self.rbm_layers[layer_index]
         return self.reconstruct_with_rbm(rbm, data_in, self.device)
 
-    def mark_as_trained(self):
-        """Marks the model as trained.
+    def mark_as_trained(self, trained=True):
+        """Set whether the complete stack is ready for feature extraction.
+
+        Args:
+            trained (bool): Pass False when updating previously trained layers
+                in place. Mark the stack ready again after all layers finish.
 
         Returns:
             UnsupervisedDBN: The instance itself.
         """
-        self._is_trained = True
+        self._is_trained = trained
         return self
 
     def get_rbm_layer(self, index):
