@@ -90,7 +90,6 @@ class RBMRunner(TransformerMixin, BaseEstimator):
             拼接后的大图像，形状为 (8, 20 * size)
         """
 
-        plt.rcParams["image.cmap"] = "gray"
         # 先将每个数字的特征向量还原为8x8图像
         digits = X.reshape(20, size, size)  # 形状：(20, 8, 8)
         # 将20个8x8的图片横向拼接
@@ -167,13 +166,17 @@ class RBMRunner(TransformerMixin, BaseEstimator):
                             )
                             # 生成样本
                             plt.figure(figsize=(16, 2))
-                            plt.imshow(self.gen_digits_image(display_samples, 8))
+                            plt.imshow(
+                                self.gen_digits_image(display_samples, 8), cmap="gray"
+                            )
                             plt.title(f"Generated samples at iteration {iteration}")
                             plt.show()
                             _, axes = plt.subplots(1, 2)
-                            axes[0].imshow(rbm.quadratic_coef.detach().cpu().numpy())
+                            axes[0].imshow(
+                                rbm.quadratic_coef.detach().cpu().numpy(), cmap="gray"
+                            )
                             axes[1].imshow(
-                                rbm.quadratic_coef.grad.detach().cpu().numpy()
+                                rbm.quadratic_coef.grad.detach().cpu().numpy(), cmap="gray"
                             )
                             plt.tight_layout()
                             plt.show()
