@@ -160,11 +160,8 @@ class RBMRunner(TransformerMixin, BaseEstimator):
                         )
 
                         if self.plot_img:
-                            display_samples = (
-                                rbm.sample(self.sampler)
-                                .cpu()
-                                .numpy()[:20, : rbm.num_visible]
-                            )
+                            # Preview this batch's negative phase without another solve.
+                            display_samples = s[:20, : rbm.num_visible].detach().cpu().numpy()
                             # 生成样本
                             plt.figure(figsize=(16, 2))
                             plt.imshow(self.gen_digits_image(display_samples, 8))

@@ -181,7 +181,7 @@ class DBNTrainer:
             for i, (batch_x,) in enumerate(
                 loader
             ):  # Get batch data, batch_x: size=[batch, n_visible]
-                loss = self._train_batch(rbm, optimizer, batch_x)
+                loss, negative = self._train_batch(rbm, optimizer, batch_x)
 
                 # Accumulate objective value
                 total_loss += loss.item()
@@ -192,7 +192,7 @@ class DBNTrainer:
 
                     # Sample and weight visualization
                     if self.plot_img:
-                        self._visualize_training_progress(rbm, i, epoch, batch_x)
+                        self._visualize_training_progress(rbm, i, epoch, batch_x, negative)
 
                     # Record samples
                     if i % 50 == 0:  # Record every 50 batches
@@ -251,7 +251,7 @@ class DBNTrainer:
             batch_x (torch.Tensor): The input batch.
 
         Returns:
-            torch.Tensor: The loss value for the batch.
+            tuple: Batch loss and the negative samples used for this update.
         """
         h_prob = rbm.get_hidden(
             batch_x
@@ -269,7 +269,7 @@ class DBNTrainer:
         # Backpropagation and parameter update
         loss.backward()
         optimizer.step()
-        return loss
+        return loss, s.detach()
 
     def _print_layer_stats(self, rbm):
         """Prints statistical information about the RBM layer.
@@ -286,7 +286,7 @@ class DBNTrainer:
             f"hmax {torch.abs(rbm.linear_bias).max().item():.6f}"
         )
 
-    def _visualize_training_progress(self, rbm, batch_idx, epoch, current_batch):
+    def _visualize_training_progress(self, rbm, batch_idx, epoch, current_batch, negative):
         """Comprehensive visualization during training.
 
         Args:
@@ -294,9 +294,9 @@ class DBNTrainer:
             batch_idx (int): The current batch index.
             epoch (int): The current epoch.
             current_batch (torch.Tensor): The current batch data.
+            negative (torch.Tensor): Negative samples from the same update.
         """
-        # Generate new samples (what the model has learned)
-        self._visualize_generated_samples(rbm, batch_idx, epoch)
+        self._visualize_generated_samples(rbm, batch_idx, epoch, negative)
 
         # Weights and gradients visualization (how the model learns)
         self._visualize_weights_gradients(rbm, batch_idx, epoch)
@@ -304,19 +304,16 @@ class DBNTrainer:
         # Reconstruction of the current batch (real-time reconstruction ability)
         self._visualize_current_reconstruction(rbm, current_batch, batch_idx, epoch)
 
-    def _visualize_generated_samples(self, rbm, batch_idx, epoch):
+    def _visualize_generated_samples(self, rbm, batch_idx, epoch, negative):
         """Visualizes samples generated from the model.
 
         Args:
             rbm (RestrictedBoltzmannMachine): The RBM layer.
             batch_idx (int): The current batch index.
             epoch (int): The current epoch.
+            negative (torch.Tensor): Negative samples used for the update.
         """
-        with torch.no_grad():
-            # Generate new samples from the model's distribution
-            display_samples = (
-                rbm.sample(self.sampler).cpu().numpy()[:20, : rbm.num_visible]
-            )
+        display_samples = negative[:20, : rbm.num_visible].cpu().numpy()
 
         plt.figure(figsize=(16, 2))
         plt.imshow(self._gen_digits_image(display_samples, 8))
