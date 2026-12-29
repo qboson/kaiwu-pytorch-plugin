@@ -130,3 +130,27 @@ def test_conv_penalty_crop_normalize_adam_round_trip(entry, monkeypatch, tmp_pat
     entry.main()
     restored = json.loads((evaluation / "evaluation.json").read_text())
     assert restored["val_accuracy"] == summary["history"][-1]["val_accuracy"]
+
+
+@pytest.mark.parametrize("invalid", [float("nan"), float("inf")])
+def test_invalid_objective_stops_before_optimizer_step(entry, invalid):
+    """An invalid batch must not change weights or create Adam moments."""
+    class Model(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.weight = torch.nn.Parameter(torch.ones(()))
+
+        def equilibrate(self, *args):
+            return None
+
+        def objective(self, inputs, *args):
+            return self.weight * inputs.sum()
+
+    model = Model()
+    optimizer = torch.optim.Adam(model.parameters())
+    data = torch.utils.data.TensorDataset(torch.tensor([[invalid], [1.0]]), torch.tensor([0, 1]))
+    loader = torch.utils.data.DataLoader(data, batch_size=1)
+    with pytest.raises(RuntimeError, match="non-finite EP objective"):
+        entry._train_epoch(model, None, optimizer, loader, 1.0)
+    assert model.weight.item() == 1.0
+    assert not optimizer.state

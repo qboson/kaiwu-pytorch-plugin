@@ -229,6 +229,8 @@ def _train_epoch(model, sampler, optimizer, loader, beta):
         nudged = model.equilibrate(inputs, sampler, _spin_targets(labels), beta)
         optimizer.zero_grad()
         loss = model.objective(inputs, free, nudged, beta)
+        if not torch.isfinite(loss.detach()):
+            raise RuntimeError("non-finite EP objective")
         loss.backward()
         optimizer.step()
         total += loss.detach().to(torch.float64) * len(inputs)
