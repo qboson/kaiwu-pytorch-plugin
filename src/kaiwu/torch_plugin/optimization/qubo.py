@@ -800,8 +800,19 @@ def _solve_ising_kaiwu_cim(
     result = result.reshape(1, -1) if result.ndim == 1 else result
     if result.shape[0] == 0:
         raise RuntimeError("CIMOptimizer returned no solutions.")
-    restored = np.asarray(explorer.restore_solution(result[0])).reshape(1, -1)
-    _binary_from_solver_solution(restored, ising_matrix.shape[0] - 1)
+    num_variables = ising_matrix.shape[0] - 1
+    restored_candidates = []
+    for row in result:
+        candidate = np.asarray(explorer.restore_solution(row))
+        _binary_from_solver_solution(candidate, num_variables)
+        if candidate.ndim == 2:
+            candidate = candidate[0]
+        restored_candidates.append(candidate)
+    best = min(
+        restored_candidates,
+        key=lambda spins: float(spins @ ising_matrix @ spins),
+    )
+    restored = best.reshape(1, -1)
     if cleanup_records:
         shutil.rmtree(job_save_dir, ignore_errors=True)
     return restored
