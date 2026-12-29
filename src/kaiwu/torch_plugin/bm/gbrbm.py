@@ -153,6 +153,73 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             init.normal_(self.linear_bias, 0, std)
             self.linear_bias.data.clip_(-bound, bound)
 
+    def _use_phase_moments(self, positive, negative):
+        """Keep the per-row path when a caller can customize the energy."""
+        if self.__class__ is not GaussianBernoulliRestrictedBoltzmannMachine:
+            return False
+        if "forward" in self.__dict__ or "energy" in self.__dict__:
+            return False
+        # Calling self twice is observable even for hooks that return None.
+        for name in ("forward_pre_hooks", "forward_hooks", "backward_pre_hooks", "backward_hooks"):
+            global_hooks = getattr(nn.modules.module, "_global_" + name, None)
+            if global_hooks or getattr(self, "_" + name, None):
+                return False
+        device = self.mu.device
+        if device.type not in ("cpu", "cuda") or torch.is_autocast_enabled(device.type):
+            return False
+        return all(
+            isinstance(s, torch.Tensor) and s.ndim == 2 and s.shape[1] == self.num_nodes
+            and s.shape[0] > 0 and s.device == device and s.dtype == torch.float32
+            and s.layout == torch.strided and not s.requires_grad
+            for s in (positive, negative)
+        ) and all(p.dtype == torch.float32 for p in self.parameters())
+
+    def _phase_origin(self, positive, negative):
+        """Use one observed endpoint for columns far from zero, zero if they span it."""
+        pos_low, pos_high = torch.aminmax(positive[:, :self.num_gaussian], dim=0)
+        neg_low, neg_high = torch.aminmax(negative[:, :self.num_gaussian], dim=0)
+        low = torch.minimum(pos_low, neg_low)
+        high = torch.maximum(pos_high, neg_high)
+        return (low.clamp_min(0) + high.clamp_max(0)).double()
+
+    def _phase_moments(self, states, origin):
+        """Shift only Gaussian costs. Interactions use the original observations."""
+        values, bits = states.double().split((self.num_gaussian, self.num_bernoulli), dim=1)
+        shifted = values - origin
+        return (
+            shifted.mean(0), shifted.square().mean(0),
+            values.T @ bits / states.shape[0], bits.mean(0),
+        )
+
+    def objective(self, s_positive: torch.Tensor, s_negative: torch.Tensor) -> torch.Tensor:
+        """Subtract the negative-phase mean energy from the positive-phase mean.
+
+        For fixed FP32 states on CPU and CUDA outside autocast, subtract the
+        empirical moments in FP64 before contracting with the parameters.
+        This avoids rounding each row's backward weight separately. The loss
+        stays FP32. Custom energies and differentiable states use forward.
+
+        Args:
+            s_positive: Joint Gaussian and Bernoulli states from the data phase.
+            s_negative: Joint model states, possibly with a different row count.
+
+        Returns:
+            Scalar difference of the two mean energies.
+        """
+        if not self._use_phase_moments(s_positive, s_negative):
+            return super().objective(s_positive, s_negative)
+
+        # Centering each batch on its own rounded mean can make even a
+        # permutation change the variance gradient. With one common origin
+        # the constant part of (v - mu)^2 cancels between the two phases.
+        origin = self._phase_origin(s_positive, s_negative)
+        pos_mean, pos_sq, pos_cross, pos_bits = self._phase_moments(s_positive, origin)
+        neg_mean, neg_sq, neg_cross, neg_bits = self._phase_moments(s_negative, origin)
+        cost = (pos_sq - neg_sq) * 0.5 + (pos_mean - neg_mean) * (origin - self.mu)
+        coupling = ((pos_cross - neg_cross) * self.quadratic_coef).sum(1)
+        bias = ((pos_bits - neg_bits) * self.linear_bias).sum()
+        return (((cost - coupling) / self.var).sum() - bias).float()
+
     def forward(self, s_all: torch.Tensor) -> torch.Tensor:
         """Compute the Hamiltonian.
 
