@@ -185,6 +185,15 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             s_bernoulli = s_all[:, self.num_gaussian :]
             return self._joint_energy(s_gaussian, s_bernoulli)
 
+    @staticmethod
+    def _energy_sum_dtype(dtype, device):
+        """Keep energy terms and their difference in the same wider dtype."""
+        if dtype in (torch.float16, torch.bfloat16):
+            return torch.float32
+        if dtype == torch.float32 and device.type in ("cpu", "cuda"):
+            return torch.float64
+        return dtype
+
     def _joint_energy(self, s_gaussian, s_bernoulli):
         """Keep small energy differences through the final reductions."""
         # Apply the exp derivative separately to each branch. Sharing one
@@ -194,11 +203,7 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         # Accumulate all three terms before rounding the energy. Either
         # the bias or the Gaussian cost may cancel a large interaction.
         output_dtype = torch.promote_types(deviations.dtype, interactions.dtype)
-        dtype = output_dtype
-        if dtype in (torch.float16, torch.bfloat16):
-            dtype = torch.float32
-        elif dtype == torch.float32 and deviations.device.type in ("cpu", "cuda"):
-            dtype = torch.float64
+        dtype = self._energy_sum_dtype(output_dtype, deviations.device)
         gaussian = 0.5 * deviations.sum(dim=-1, dtype=dtype)
         coupling = (interactions * s_bernoulli).sum(dim=-1, dtype=dtype)
         bias = (self.linear_bias * s_bernoulli).sum(dim=-1, dtype=dtype)
@@ -217,14 +222,16 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             torch.tensor: Free Hamiltonian of Gaussian nodes.
         """
         with torch.no_grad():
-            return 0.5 * torch.sum(
-                (s_gaussian - self.mu).square() / self.var, dim=-1
-            ) - torch.sum(
-                F.softplus(
-                    (s_gaussian / self.var) @ self.quadratic_coef + self.linear_bias
-                ),
-                dim=-1,
-            )
+            difference = s_gaussian - self.mu
+            fields = (s_gaussian / self.var) @ self.quadratic_coef + self.linear_bias
+            output_dtype = torch.promote_types(difference.dtype, fields.dtype)
+            if output_dtype in (torch.float16, torch.bfloat16):
+                difference, fields = difference.float(), fields.float()
+            deviations = difference.square() / self.var
+            log_partition = F.softplus(fields)
+            dtype = self._energy_sum_dtype(output_dtype, deviations.device)
+            gaussian = 0.5 * deviations.sum(dim=-1, dtype=dtype)
+            return (gaussian - log_partition.sum(dim=-1, dtype=dtype)).to(output_dtype)
 
     def _to_ising_matrix(self):
         """Convert the Bernoulli part to Ising format.

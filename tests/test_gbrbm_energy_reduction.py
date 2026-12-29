@@ -96,3 +96,35 @@ def test_bernoulli_width_is_not_broadcast():
     model = GaussianBernoulliRestrictedBoltzmannMachine(1, 2, device="cpu")
     with pytest.raises(ValueError, match="joint state"):
         model(torch.ones(1, 2))
+
+
+@pytest.mark.parametrize("gaussian_visible", [True, False])
+@pytest.mark.parametrize(
+    "dtype,y1,y2",
+    [
+        (torch.float16, -0.125, 0.3125),
+        (torch.bfloat16, -0.125, 0.3125),
+        (torch.bfloat16, 0.78125, -0.5),  # Both round to the same BF16 value.
+    ],
+)
+def test_marginal_energy_ranks_two_observations(gaussian_visible, dtype, y1, y2):
+    """A shared cost of 32 cancels a field of 32 in both observations."""
+    weights = torch.diag(torch.tensor([4.0, 1.0]))
+    bias = torch.tensor([0.0, -2.0])
+    model = GaussianBernoulliRestrictedBoltzmannMachine(
+        2, 2, is_visible_gaussian=gaussian_visible, dtype=dtype, device="cpu",
+        quadratic_coef=weights, linear_bias=bias,
+    )
+    with torch.no_grad():
+        model.mu.zero_()
+        model.log_var.zero_()
+    samples = torch.tensor([[8.0, y1], [8.0, y2]], dtype=dtype)
+
+    # Enumerate the four binary states independently in double precision.
+    x = samples.double()
+    bits = torch.cartesian_prod(*[torch.arange(2, dtype=torch.float64)] * 2)
+    fields = x @ weights.double() + bias.double()
+    joint = 0.5 * x.square().sum(dim=1, keepdim=True) - fields @ bits.T
+    expected = -torch.logsumexp(-joint, dim=1)
+    actual = model.marginal_energy(samples)
+    torch.testing.assert_close(actual, expected.to(dtype), rtol=0, atol=0)
