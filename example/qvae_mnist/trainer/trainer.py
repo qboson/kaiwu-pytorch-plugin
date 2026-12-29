@@ -172,7 +172,10 @@ class Trainer:
     
         # 调试信息
         logger.info(f"Test labels - unique: {np.unique(y_test)}, count: {len(y_test)}")
-        logger.info(f"Test labels distribution: {np.bincount(y_test)}")
+        labels_unique, labels_counts = np.unique(y_test, return_counts=True)
+        logger.info(
+            f"Test labels distribution: {dict(zip(labels_unique.tolist(), labels_counts.tolist()))}"
+        )
 
         tsne_frames = []
 
