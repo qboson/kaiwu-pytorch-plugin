@@ -310,7 +310,10 @@ class MixtureGeneric(FactorialBernoulliUtil):
         Returns:
             torch.Tensor: log r(zeta|z=1) - log r(zeta|z=0).
         """
-        log_pdf_0 = self.smoothing_dist.log_pdf(zeta)
-        log_pdf_1 = self.smoothing_dist.log_pdf(1.0 - zeta)
-        log_ratio = log_pdf_1 - log_pdf_0
-        return log_ratio
+        dist = self.smoothing_dist
+        # Subclasses can redefine log_pdf, so only specialize the exact density.
+        if dist.__class__ is Exponential:
+            # Cancel the common normalizer and center the samples in the result dtype.
+            samples = torch.as_tensor(zeta, dtype=torch.result_type(zeta, dist.beta))
+            return dist.beta * (2.0 * samples - 1.0)
+        return dist.log_pdf(1.0 - zeta) - dist.log_pdf(zeta)
