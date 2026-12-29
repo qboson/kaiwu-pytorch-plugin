@@ -99,8 +99,10 @@ def _residual_norms(residual: torch.Tensor, f_value: torch.Tensor) -> tuple[floa
     Returns:
         tuple: ``||residual||`` and ``||residual|| / ||f_value||``.
     """
-    abs_res = residual.norm().item()
-    return abs_res, abs_res / (f_value.norm().item() + 1e-9)
+    res_f = residual.float() if residual.dtype in (torch.float16, torch.bfloat16) else residual
+    f_f = f_value.float() if f_value.dtype in (torch.float16, torch.bfloat16) else f_value
+    abs_res = res_f.norm().item()
+    return abs_res, abs_res / (f_f.norm().item() + 1e-9)
 
 
 def _anderson_solver(
@@ -254,7 +256,14 @@ def _search_directions(residual, history_r, history_dz, history_dr, num_basis) -
     directions = directions[:num_basis]
     while len(directions) < num_basis:
         directions.append(torch.randint_like(residual, 0, 2) * 2 - 1)
-    return torch.stack([v / (v.norm() + 1e-9) for v in directions])
+    normalized = []
+    for vec in directions:
+        if vec.dtype in (torch.float16, torch.bfloat16):
+            vec_f = vec.float()
+            normalized.append((vec_f / (vec_f.norm() + 1e-9)).to(dtype=vec.dtype))
+        else:
+            normalized.append(vec / (vec.norm() + 1e-9))
+    return torch.stack(normalized)
 
 
 def _sample_coefficients(g_mat, residual, residual_norm, sampler, config):
