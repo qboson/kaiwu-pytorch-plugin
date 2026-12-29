@@ -6,6 +6,7 @@ import torch
 
 from ..usage_stats import kpp_caller_context
 from .abstract_boltzmann_machine import AbstractBoltzmannMachine
+from ._validation import validate_parameter_tensor, validate_positive_size
 
 
 class BoltzmannMachine(AbstractBoltzmannMachine):
@@ -31,6 +32,13 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
         device=None,
     ):
         super().__init__(device=device)
+        num_nodes = validate_positive_size("num_nodes", num_nodes)
+        quadratic_coef = validate_parameter_tensor(
+            "quadratic_coef", quadratic_coef, (num_nodes, num_nodes)
+        )
+        linear_bias = validate_parameter_tensor(
+            "linear_bias", linear_bias, (num_nodes,)
+        )
         self.num_nodes = num_nodes
         self.quadratic_coef = torch.nn.Parameter(
             quadratic_coef
