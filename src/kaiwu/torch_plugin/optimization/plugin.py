@@ -474,7 +474,9 @@ class FeatureSelectionWrapper(nn.Module):
 
         Returns:
             The proposal if it is within the limit, otherwise the current
-            mask with up to ``max_changes`` improving flips toward the proposal.
+            mask with up to ``max_changes`` improving flips toward the proposal
+            (including cardinality-preserving two-bit swaps when no single flip
+            improves the objective).
         """
         accepted = np.asarray(current_mask, dtype=int).copy()
         proposed = np.asarray(proposed_mask, dtype=int)
@@ -484,17 +486,45 @@ class FeatureSelectionWrapper(nn.Module):
 
         quadratic = 0.5 * (quadratic_matrix + quadratic_matrix.T)
         diagonal = np.diag(quadratic)
-        for _ in range(max_changes):
+        budget = max_changes
+        while budget > 0 and remaining.size > 0:
             direction = (proposed[remaining] - accepted[remaining]).astype(float)
             deltas = direction * (
                 linear_vector[remaining] + (quadratic @ accepted)[remaining]
             ) + 0.5 * (direction**2) * diagonal[remaining]
             best_pos = int(np.argmin(deltas))
-            if float(deltas[best_pos]) >= 0.0:
+            if float(deltas[best_pos]) < 0.0:
+                best_index = int(remaining[best_pos])
+                accepted[best_index] = proposed[best_index]
+                remaining = np.delete(remaining, best_pos)
+                budget -= 1
+                continue
+
+            if budget < 2:
                 break
-            best_index = int(remaining[best_pos])
-            accepted[best_index] = proposed[best_index]
-            remaining = np.delete(remaining, best_pos)
+            drop_positions = np.flatnonzero(direction < 0.0)
+            add_positions = np.flatnonzero(direction > 0.0)
+            if drop_positions.size == 0 or add_positions.size == 0:
+                break
+            swap_deltas = (
+                deltas[drop_positions][:, None]
+                + deltas[add_positions][None, :]
+                - quadratic[
+                    np.ix_(remaining[drop_positions], remaining[add_positions])
+                ]
+            )
+            drop_slot, add_slot = divmod(
+                int(np.argmin(swap_deltas)),
+                add_positions.size,
+            )
+            if float(swap_deltas[drop_slot, add_slot]) >= 0.0:
+                break
+            drop_pos = int(drop_positions[drop_slot])
+            add_pos = int(add_positions[add_slot])
+            accepted[int(remaining[drop_pos])] = proposed[int(remaining[drop_pos])]
+            accepted[int(remaining[add_pos])] = proposed[int(remaining[add_pos])]
+            remaining = np.delete(remaining, [drop_pos, add_pos])
+            budget -= 2
         return accepted
 
     def _build_qubo(
