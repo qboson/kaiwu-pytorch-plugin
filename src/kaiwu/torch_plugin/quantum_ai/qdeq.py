@@ -289,7 +289,7 @@ def _sample_coefficients(g_mat, residual, residual_norm, sampler, config):
 
     Returns:
         np.ndarray: Coefficients of length ``num_basis``, or ``None`` if
-        ``G`` or ``r`` contains non-finite values.
+        intermediate quadratic, linear, or Ising coefficients are non-finite.
 
     Raises:
         RuntimeError: If ``sampler.solve`` does not return spin rows of the
@@ -312,7 +312,13 @@ def _sample_coefficients(g_mat, residual, residual_norm, sampler, config):
     qubo_mat = enc.T @ hess @ enc / 2 + np.diag(enc.T @ (hess @ offset + grad))
     # Minimising x^T Q x is maximising s^T J s, which is what Kaiwu optimizers do.
     ising_mat, _ = qubo_matrix_to_ising_matrix(qubo_mat)
-    ising_mat = ising_mat / max(float(np.abs(ising_mat).max()), 1e-12)
+    # Preserve the coefficient ordering and use the sampler's full range even
+    # when small residuals produce small but representable Ising coefficients.
+    peak = float(np.abs(ising_mat).max())
+    if not np.isfinite(peak):
+        return None
+    if peak > 0.0:
+        ising_mat = ising_mat / peak
 
     with kpp_caller_context():
         solution = sampler.solve(ising_mat)
