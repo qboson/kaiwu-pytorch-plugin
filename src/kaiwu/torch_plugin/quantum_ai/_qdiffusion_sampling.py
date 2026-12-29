@@ -8,6 +8,22 @@ from __future__ import annotations
 import torch
 
 
+def visible_probability(logits: torch.Tensor) -> torch.Tensor:
+    """Keep the sampler's sigmoid values and differentiate the smaller tail."""
+    probability = torch.sigmoid(logits)
+    if not logits.is_floating_point():
+        return probability
+    if not torch.jit.is_scripting() and not probability.requires_grad:
+        # no_grad still permits forward-mode derivatives.
+        if torch.autograd.forward_ad.unpack_dual(probability).tangent is None:
+            return probability
+    # For x > 0, d sigmoid(x) = -d sigmoid(-x). The latter still carries
+    # the derivative when the positive probability has rounded to one.
+    tail = torch.sigmoid(-logits)
+    positive = probability.detach() + (tail.detach() - tail)
+    return torch.where(logits > 0, positive, probability)
+
+
 def restore_candidate_context(
     noisy_tokens: torch.Tensor,
     candidate_tokens: torch.Tensor,

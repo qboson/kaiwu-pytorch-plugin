@@ -20,6 +20,7 @@ from ._qdiffusion_sampling import (
     stochastic_sample_from_categorical_n,
     top_k_top_p_filtering,
     topk_masking,
+    visible_probability,
 )
 
 __all__ = ["EnergyModel", "QDiffusion", "QDiffusionConfig"]
@@ -127,13 +128,11 @@ class EnergyModel(nn.Module):
     ) -> torch.Tensor | None:
         """Return one scalar energy per candidate, in the same batch order."""
         del noisy_tokens, candidate_tokens, attention_mask
-        raise NotImplementedError(
-            "EnergyModel subclasses must implement score_conditioned()."
-        )
+        raise NotImplementedError("EnergyModel subclasses must implement score_conditioned().")
 
     def discretize_visible_state(self, visible_logits: torch.Tensor) -> torch.Tensor:
-        """Converts visible logits into normalized BM visible conditions."""
-        return torch.sigmoid(visible_logits)
+        """Return sigmoid conditions with stable gradients for positive logits."""
+        return visible_probability(visible_logits)
 
     def sample_hidden_state(
         self,
