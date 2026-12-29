@@ -474,6 +474,7 @@ def evaluate_qvae_fid(trainer, fake_imgs, real_imgs, device, save_path=None, bat
         batch_size=batch_size
     )
     if save_path is not None:
+        os.makedirs(save_path, exist_ok=True)
         fid_result_path = os.path.join(save_path, "fid_results.txt")
         with open(fid_result_path, "w") as f:
             f.write(f"FID分数: {fid_score:.4f}\n")
