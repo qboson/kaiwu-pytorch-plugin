@@ -69,11 +69,18 @@ class UnsupervisedDBN(nn.Module):
         self._is_trained = False
         return self
 
+    @staticmethod
+    def _as_numpy_float32(data_in) -> np.ndarray:
+        """Normalize array-like or ``torch.Tensor`` input into a float32 NumPy array."""
+        if isinstance(data_in, torch.Tensor):
+            return data_in.detach().to(device="cpu", dtype=torch.float32).numpy()
+        return np.asarray(data_in, dtype=np.float32)
+
     def forward(self, data_in):
         """Performs a forward pass to transform the input data.
 
         Args:
-            data_in (numpy.ndarray): The input data.
+            data_in (numpy.ndarray | torch.Tensor | Sequence): The input data.
 
         Returns:
             numpy.ndarray: The transformed data after passing through all RBM layers.
@@ -88,11 +95,11 @@ class UnsupervisedDBN(nn.Module):
                 "Model not trained yet. Call mark_as_trained() after training."
             )
 
-        data_in = data_in.astype(np.float32)
+        data_in = self._as_numpy_float32(data_in)
         for rbm in self.rbm_layers:
             with torch.no_grad():
                 hidden_output = rbm.get_hidden(
-                    torch.FloatTensor(data_in).to(self.device)
+                    torch.as_tensor(data_in, dtype=torch.float32, device=self.device)
                 )
                 data_in = (
                     hidden_output[:, rbm.num_visible :].cpu().numpy()
@@ -103,7 +110,7 @@ class UnsupervisedDBN(nn.Module):
         """An sklearn-compatible transform method.
 
         Args:
-            data_in (numpy.ndarray): The input data.
+            data_in (numpy.ndarray | torch.Tensor | Sequence): The input data.
 
         Returns:
             numpy.ndarray: The transformed data.
@@ -114,13 +121,15 @@ class UnsupervisedDBN(nn.Module):
         """Reconstructs the input from a specified RBM layer.
 
         Args:
-            data_in (numpy.ndarray): The input data to be reconstructed.
+            data_in (numpy.ndarray | torch.Tensor | Sequence): The input data
+                to be reconstructed.
 
             layer_index (int, optional): The index of the RBM layer to use for reconstruction.
                 Defaults to 0.
 
         Returns:
-            numpy.ndarray: The reconstructed data.
+            tuple[numpy.ndarray, numpy.ndarray]: Reconstructed visible data and
+                per-sample reconstruction errors.
 
         Raises:
             ValueError: If the model has no RBM layers or the layer index is out of range.
@@ -163,7 +172,7 @@ class UnsupervisedDBN(nn.Module):
         Args:
             rbm (RestrictedBoltzmannMachine): The trained RBM model.
 
-            data_in (numpy.ndarray): The input data.
+            data_in (numpy.ndarray | torch.Tensor | Sequence): The input data.
 
             device (torch.device, optional): The device to perform computation on.
                 If None, uses the RBM's device. Defaults to None.
@@ -176,8 +185,11 @@ class UnsupervisedDBN(nn.Module):
         if device is None:
             device = rbm.device
 
-        # Convert to PyTorch tensor
-        data_in = torch.FloatTensor(data_in).to(device)
+        # Convert array-like or tensor input to float32 on the target device
+        if isinstance(data_in, torch.Tensor):
+            data_in = data_in.detach().to(device=device, dtype=torch.float32)
+        else:
+            data_in = torch.as_tensor(data_in, dtype=torch.float32, device=device)
 
         with torch.no_grad():
             # Get hidden representation using RBM's get_hidden
