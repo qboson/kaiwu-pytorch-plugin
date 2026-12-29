@@ -220,26 +220,31 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         Returns:
             numpy.ndarray: Ising matrix representation of the Bernoulli part.
         """
-        linear_term = self.quadratic_coef.t() @ (self.mu / self.var) + self.linear_bias
-        quadratic_term = (
-            self.quadratic_coef.t() @ self.diag_precision @ self.quadratic_coef
-        )
-        column_sums = torch.sum(quadratic_term, dim=0)
-        num_nodes = self.num_bernoulli
-        ising_mat = torch.zeros(
-            (num_nodes + 1, num_nodes + 1), device=self.device, dtype=self.dtype
-        )
-        ising_mat[:-1, :-1] = quadratic_term * 0.125
-        # s_i * s_i == 1, so diagonal couplings only shift the Hamiltonian by a
-        # constant. Kaiwu's single-flip energy still counts them, so zero the
-        # diagonal like the RBM and BM converters do.
-        ising_mat.fill_diagonal_(0)
-        ising_linear = linear_term * 0.25 + column_sums * 0.125
-        ising_mat[:num_nodes, -1] = ising_linear
-        ising_mat[-1, :num_nodes] = ising_linear
-        if ising_mat.dtype == torch.bfloat16:
-            ising_mat = ising_mat.float()
-        return ising_mat.detach().cpu().numpy()
+        with torch.no_grad():
+            inv_var = 1 / self.var
+            linear_term = (
+                self.quadratic_coef.t() @ (self.mu * inv_var) + self.linear_bias
+            )
+            quadratic_term = self.quadratic_coef.t() @ (
+                self.quadratic_coef * inv_var.unsqueeze(1)
+            )
+            quadratic_term = 0.5 * (quadratic_term + quadratic_term.t())
+            column_sums = torch.sum(quadratic_term, dim=0)
+            num_nodes = self.num_bernoulli
+            ising_mat = torch.zeros(
+                (num_nodes + 1, num_nodes + 1), device=self.device, dtype=self.dtype
+            )
+            ising_mat[:-1, :-1] = quadratic_term * 0.125
+            # s_i * s_i == 1, so diagonal couplings only shift the Hamiltonian by a
+            # constant. Kaiwu's single-flip energy still counts them, so zero the
+            # diagonal like the RBM and BM converters do.
+            ising_mat.fill_diagonal_(0)
+            ising_linear = linear_term * 0.25 + column_sums * 0.125
+            ising_mat[:num_nodes, -1] = ising_linear
+            ising_mat[-1, :num_nodes] = ising_linear
+            if ising_mat.dtype == torch.bfloat16:
+                ising_mat = ising_mat.float()
+            return ising_mat.cpu().numpy()
 
     def infer_from_gaussian(
         self,
