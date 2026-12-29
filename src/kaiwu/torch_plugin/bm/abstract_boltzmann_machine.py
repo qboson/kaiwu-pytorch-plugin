@@ -5,6 +5,9 @@
 
 
 """Abstract base class for Boltzmann Machines."""
+import math
+from numbers import Real
+
 import torch
 
 from ..usage_stats import kpp_caller_context
@@ -123,3 +126,50 @@ class AbstractBoltzmannMachine(torch.nn.Module):
         solution = solution.to(self.device)
 
         return solution
+
+    @staticmethod
+    def _validate_clip_range(name: str, bounds) -> tuple[float, float]:
+        """Validate a ``(low, high)`` parameter clipping interval.
+
+        Args:
+            name (str): Parameter name included in error messages.
+            bounds (Sequence[float]): Two-element ``(low, high)`` range with
+                ``low <= high`` (degenerate ``low == high`` intervals are allowed).
+
+        Returns:
+            tuple[float, float]: Validated ``(low, high)`` bounds as floats.
+
+        Raises:
+            ValueError: If ``bounds`` is not a two-element numeric interval,
+                contains booleans or NaN, or has ``low > high``.
+        """
+        if isinstance(bounds, (str, bytes)):
+            raise ValueError(f"{name} must be a 2-element (low, high) numeric range")
+        try:
+            items = list(bounds)
+        except TypeError as exc:
+            raise ValueError(
+                f"{name} must be a 2-element (low, high) numeric range"
+            ) from exc
+        if len(items) != 2:
+            raise ValueError(
+                f"{name} must have length 2 as (low, high), got length {len(items)}"
+            )
+        low_raw, high_raw = items
+        if (
+            isinstance(low_raw, bool)
+            or isinstance(high_raw, bool)
+            or not isinstance(low_raw, Real)
+            or not isinstance(high_raw, Real)
+        ):
+            raise ValueError(
+                f"{name} bounds must be real numbers (not bool), got {bounds!r}"
+            )
+        low, high = float(low_raw), float(high_raw)
+        if math.isnan(low) or math.isnan(high):
+            raise ValueError(f"{name} bounds must not be NaN, got {bounds!r}")
+        if low > high:
+            raise ValueError(
+                f"{name} must satisfy low <= high, got ({low}, {high})"
+            )
+        return low, high
