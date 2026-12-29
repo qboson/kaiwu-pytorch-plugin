@@ -33,6 +33,9 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
         self.hidden_dims = hidden_dims
         self.output_dim = output_dim
         self.weight_decay = weight_decay
+        self.lr_mlp = lr_mlp
+        self.batch_size_mlp = batch_size_mlp
+        self.epochs_mlp = epochs_mlp
         self.lr = lr_mlp
         self.batch_size = batch_size_mlp
         self.epochs = epochs_mlp
