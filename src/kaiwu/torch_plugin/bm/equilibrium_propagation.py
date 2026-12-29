@@ -235,9 +235,16 @@ class EquilibriumPropagation(nn.Module):
         Returns:
             Energies of shape ``(B,)``.
         """
+        return self._energy_terms(inputs, states, skip_input=False)
+
+    def _energy_terms(self, inputs, states, *, skip_input):
+        """Sum layer energies, optionally leaving the common projection to objective."""
         total = inputs.new_zeros(inputs.shape[0])
         previous = inputs
         for index, (layer, state) in enumerate(zip(self.layers, states)):
+            if index == 0 and skip_input:
+                previous = state
+                continue
             if index == 0:
                 field = self._input_drive(layer, previous, bias=layer.bias_vector())
             else:
@@ -552,6 +559,35 @@ class EquilibriumPropagation(nn.Module):
         )
         return list(torch.split(states, list(self.layer_sizes[1:]), dim=1))
 
+    def _input_phase_gap(self, inputs, free, nudged):
+        """Cancel unchanged first-layer spins before summing over sites."""
+        if (
+            type(self).energy is not EquilibriumPropagation.energy
+            or "energy" in self.__dict__
+            or self.layers[0].__class__ is not EPLinear
+            or len(free) != len(self.layers)
+            or len(nudged) != len(free)
+        ):
+            return None
+        if (
+            inputs.dtype != torch.float32
+            or inputs.device.type not in ("cpu", "cuda")
+            or torch.is_autocast_enabled(inputs.device.type)
+        ):
+            return None
+        for layer, left, right in zip(self.layers, free, nudged):
+            if (
+                type(layer) not in (EPLinear, EPConv2d)
+                or "drive" in layer.__dict__
+                or "bias_vector" in layer.__dict__
+                or any(t.dtype != torch.float32 for t in (layer.bias, layer.weight, left, right))
+            ):
+                return None
+
+        first = self.layers[0]
+        field = self._input_drive(first, inputs) + first.bias
+        return ((free[0] - nudged[0]) * field).sum(-1)
+
     def objective(
         self,
         inputs: torch.Tensor,
@@ -564,6 +600,11 @@ class EquilibriumPropagation(nn.Module):
         The solver states are constants. Differentiating the energies gives
         the free-minus-nudged correlation difference, so
         minimising it with any PyTorch optimizer applies the EP update.
+
+        For built-in FP32 networks starting with a linear layer on CPU
+        or CUDA outside autocast, subtract first-layer spins before the
+        energy reduction. This can preserve a gap smaller than the
+        spacing between two FP32 row energies.
 
         Args:
             inputs: Clamped inputs of shape ``(B, n_in)``.
@@ -581,6 +622,13 @@ class EquilibriumPropagation(nn.Module):
             raise ValueError("objective requires a strictly positive beta")
         free = [state.detach() for state in free_states]
         nudged = [state.detach() for state in nudged_states]
+        gap = self._input_phase_gap(inputs, free, nudged)
+        if gap is not None:
+            if len(self.layers) > 1 or self.output_penalty > 0.0:
+                rest = self._energy_terms(inputs, nudged, skip_input=True)
+                rest = rest - self._energy_terms(inputs, free, skip_input=True)
+                gap = gap + rest
+            return (gap / float(beta)).mean().float()
         return (
             (self.energy(inputs, nudged) - self.energy(inputs, free)) / float(beta)
         ).mean()

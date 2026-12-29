@@ -85,6 +85,74 @@ def test_energy_and_objective_use_the_solver_input_field(beta):
     torch.testing.assert_close(inputs.grad, expected_grad)
 
 
+@pytest.mark.parametrize("beta", [1.0, 2**-27])
+def test_unchanged_output_cannot_erase_a_first_field_flip(beta):
+    """An extra quarter-unit field contributes the same energy to both phases."""
+    model = EquilibriumPropagation(layer_sizes=[6, 2])
+    layer = model.layers[0]
+    with torch.no_grad():
+        layer.weight.zero_()
+        layer.weight[:, 0].copy_(torch.tensor([0.14, -0.06, 0.11, 0.27, 0.13, -0.34]))
+        layer.bias.copy_(torch.tensor([-0.25, 0.25]))
+
+    def solve(matrix):
+        # With no spin-spin coupling each field fixes its own optimal spin.
+        return np.r_[np.where(matrix[:-1, -1] > 0, 1, -1), 1]
+
+    sampler = SimpleNamespace(solve=solve)
+    inputs = torch.ones(3, 6)
+    targets = torch.tensor([[-1., 1.]]).expand(3, -1)
+    free = model.equilibrate(inputs, sampler)
+    nudged = model.equilibrate(inputs, sampler, targets, beta=beta)
+    torch.testing.assert_close(free[0], torch.ones_like(targets))
+    torch.testing.assert_close(nudged[0], targets)
+    loss = model.objective(inputs, free, nudged, beta)
+    assert loss.dtype == torch.float32
+    assert loss.item() == 2**-27 / beta
+    loss.square().backward()
+    expected = torch.tensor([4 * loss.item() / beta, 0.])
+    torch.testing.assert_close(layer.bias.grad, expected, rtol=1e-6, atol=0)
+
+
+def test_phase_gap_keeps_deeper_interactions_and_output_penalty():
+    """Check the sign and scale of terms after the clamped input."""
+    model = EquilibriumPropagation(layer_sizes=[1, 1, 2], output_penalty=0.125)
+    with torch.no_grad():
+        model.layers[0].weight.fill_(0.25)
+        model.layers[1].weight.copy_(torch.tensor([[0.5, -0.25]]))
+    inputs = torch.tensor([[0.5]], requires_grad=True)
+    free = [torch.ones(1, 1), torch.tensor([[1., -1.]])]
+    nudged = [-free[0], torch.ones(1, 2)]
+    # First layer contributes 0.25, the coupling contributes 1, the penalty 0.5.
+    loss = model.objective(inputs, free, nudged, beta=2)
+    assert loss.item() == 0.875
+    loss.backward()
+    torch.testing.assert_close(inputs.grad, torch.tensor([[0.25]]))
+    torch.testing.assert_close(model.layers[1].weight.grad, torch.tensor([[1., 0.]]))
+
+
+def test_overridden_energy_still_observes_both_phases():
+    """A custom energy can depend on more than the linear projection."""
+    model = EquilibriumPropagation(layer_sizes=[1, 1])
+    model.energy = lambda inputs, states: inputs[:, 0] * states[0][:, 0]
+    ones = torch.ones(1, 1)
+    assert model.objective(ones, [ones], [-ones], beta=2).item() == -1.
+
+
+def test_first_weight_gradient_can_fit_even_if_the_spin_gradient_would_overflow():
+    """Scale the first field in double until after the weight contraction."""
+    model = EquilibriumPropagation(layer_sizes=[1, 1])
+    layer = model.layers[0]
+    layer.bias.requires_grad_(False)
+    with torch.no_grad():
+        layer.weight.fill_(0.125)
+    inputs = torch.full((1, 1), 0.125)
+    spin = torch.ones_like(inputs)
+    loss = model.objective(inputs, [spin], [-spin], beta=2**-127)
+    loss.backward()
+    assert layer.weight.grad.item() == 2.0**125
+
+
 @pytest.mark.parametrize("custom", ["instance", "subclass"])
 def test_custom_drive_is_still_used_for_solver_fields(custom):
     """A user-supplied drive takes precedence over the default matrix product."""
