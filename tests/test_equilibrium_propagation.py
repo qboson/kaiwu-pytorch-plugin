@@ -252,6 +252,37 @@ class TestEquilibriumPropagation(unittest.TestCase):
             )
             previous_free, previous_nudged = free_state[0], nudged_state[0]
 
+    def test_objective_after_inference_relaxation(self):
+        """Solving outside autograd must still allow the subsequent EP update."""
+        model = linear_model()
+        inputs = torch.tensor([[0.3, -0.7, 0.5]], dtype=torch.float64, requires_grad=True)
+        target = torch.tensor([[-1.0, 1.0]], dtype=inputs.dtype)
+        beta = 4.0
+        with torch.inference_mode():
+            free = model.equilibrate(inputs, EnumerateSampler())
+            nudged = model.equilibrate(inputs, EnumerateSampler(), target, beta)
+        tensors = (inputs, *model.parameters())
+        reference = model.objective(
+            inputs, [s.clone() for s in free], [s.clone() for s in nudged], beta
+        )
+        expected = torch.autograd.grad(reference, tensors)
+        self.assertTrue(any(torch.count_nonzero(g) for g in expected))
+        loss = model.objective(inputs, free, nudged, beta)
+        torch.testing.assert_close(loss, reference)
+        torch.testing.assert_close(torch.autograd.grad(loss, tensors), expected)
+        self.assertTrue(all(s.is_inference() for s in free + nudged))
+
+    def test_energy_with_inference_features_keeps_ordinary_state_gradients(self):
+        """A frozen upstream feature extractor can supply inference inputs."""
+        model = linear_model()
+        with torch.inference_mode():
+            inputs = torch.ones(1, 3, dtype=torch.float64)
+        states = [torch.ones(1, n, dtype=inputs.dtype, requires_grad=True) for n in (3, 2)]
+        tensors = (*states, *model.parameters())
+        expected = torch.autograd.grad(model.energy(inputs.clone(), states).sum(), tensors)
+        actual = torch.autograd.grad(model.energy(inputs, states).sum(), tensors)
+        torch.testing.assert_close(actual, expected)
+
     def test_training_step_updates_parameters(self):
         """One SGD step on the EP objective changes the parameters."""
         model = linear_model()
