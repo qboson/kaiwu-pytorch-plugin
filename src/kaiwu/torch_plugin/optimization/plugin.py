@@ -363,10 +363,11 @@ class FeatureSelectionWrapper(nn.Module):
             continuous_mask = (
                 self.mask.detach().clone().to(dtype=input_all.dtype).requires_grad_(True)
             )
-            loss = loss_fn(
-                self.model(self.apply_mask(input_all, continuous_mask)),
-                target_all,
+            # Run the same wrapper hooks and forward overrides as fit_weights.
+            prediction = torch.func.functional_call(
+                self, {"mask": continuous_mask}, (input_all,)
             )
+            loss = loss_fn(prediction, target_all)
             if loss.ndim != 0:
                 raise ValueError("loss_fn must return a scalar tensor")
             gradient = torch.autograd.grad(
