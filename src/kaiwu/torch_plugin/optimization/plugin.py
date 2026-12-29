@@ -283,6 +283,7 @@ class FeatureSelectionWrapper(nn.Module):
                     raise ValueError("loss_fn must return a scalar tensor")
                 loss.backward()
                 optimizer.step()
+                torch.clear_autocast_cache()
                 total_loss += float(loss.detach())
                 batch_count += 1
                 epoch_batches += 1
