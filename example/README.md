@@ -4,6 +4,14 @@
 
 From the repository root, run `python -m pip install .` to use the KPP version that ships with these examples. If you already have a compatible KPP version, keep it and follow the individual example’s instructions for any extra dependencies.
 
+### AIFS selection stability on CPU
+
+Run `python example/feature_selection/selection_stability.py` from the repository root.
+Two probes measure the same room. Does a change of probe mean the model lost
+the room signal? Compare the selected pairs and their held-out errors on
+[synthetic readings](feature_selection/README.md#selection-stability-on-cpu).
+Only the base installation is needed.
+
 ### Examples of BoltzmannMachine and RestrictedBoltzmannMachine
 
 * `run_bm.py`: Demonstrates how to use the `BoltzmannMachine` class for model instantiation, sampling, objective function calculation, and parameter optimization. This is suitable for understanding the basic training workflow of a Boltzmann Machine, including sampling and gradient backpropagation.

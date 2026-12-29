@@ -8,7 +8,34 @@ Alternating Ising Feature Selection (AIFS) uses the gradient and Hessian of the 
 
 ![Training and QUBO mask-update sequence for FeatureSelectionWrapper](feature-selection-sequence.svg)
 
-## Run the examples
+## Selection stability on CPU
+
+Run `python example/feature_selection/selection_stability.py` after installing KPP.
+This example uses `local_search` and synthetic observations. It needs no license
+activation, hardware quota or additional packages.
+
+Four channels compete for two slots. Probes 0 and 1 measure the same room
+with independent noise. Channel 2 measures the outside temperature and
+channel 3 is unrelated noise. The target depends on both temperatures.
+
+Each of 32 bootstrap draws resamples the same 256 training rows. The script
+fits a ridge readout on that draw. AIFS selects a pair on 64 fixed calibration rows.
+The six-pair check scores every pair with the same frozen weights. The
+correlation baseline ranks individual columns on the training draw alone.
+It can spend both slots on the room. Count how often the pair covers both
+signals, even if the room probe changes.
+
+Only after selection, each distinct pair is refitted on the full training set.
+The report averages its mean squared error on 512 new rows by selection
+frequency. Keeping all four channels gives an unconstrained reference.
+
+The last two lines replay a deliberately difficult case (seed 4056). Only
+the calibration set changes, from all 64 rows to the first four. The script
+counts exact matches with the six-pair check and reports signal coverage
+separately. Two methods can disagree on the pair and both miss the outside
+signal. Try another seed in `calibration_check` to see how the outcome varies.
+
+## Run the CIM examples
 
 From the repository root, install the dependencies with `python -m pip install . -r requirements/requirements_example.txt`. Both scripts submit jobs to a coherent Ising machine (CIM). Set `KAIWU_PROJECT_NO` in the script to a project number with available quota. To initialize the SDK license from the environment, set both `LICENSE_USER_ID` and `LICENSE_SDK_CODE`.
 
