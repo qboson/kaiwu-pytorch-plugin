@@ -147,9 +147,12 @@ def _anderson_solver(
         g_mat = f_hist[:, :n] - x_hist[:, :n]
         eye = torch.eye(n, dtype=z0.dtype, device=z0.device)[None]
         h_mat[:, 1 : n + 1, 1 : n + 1] = g_mat @ g_mat.transpose(1, 2) + config.anderson_lam * eye
-        alpha = torch.linalg.solve(h_mat[:, : n + 1, : n + 1], rhs[:, : n + 1])[:, 1 : n + 1, 0]
-        # The next iterate mixes the stored images and overwrites the oldest slot.
-        x_hist[:, k % m] = (alpha[:, None] @ f_hist[:, :n])[:, 0]
+        sol, info = torch.linalg.solve_ex(h_mat[:, : n + 1, : n + 1], rhs[:, : n + 1])
+        alpha = sol[:, 1 : n + 1, 0]
+        mixed = (alpha[:, None] @ f_hist[:, :n])[:, 0]
+        fallback = f_hist[:, (k - 1) % m]
+        # The next iterate mixes the stored images, falling back on singular rows.
+        x_hist[:, k % m] = torch.where((info == 0)[:, None], mixed, fallback)
         f_hist[:, k % m] = func(x_hist[:, k % m].reshape_as(z0)).reshape(bsz, -1)
 
         nstep = k - 1
