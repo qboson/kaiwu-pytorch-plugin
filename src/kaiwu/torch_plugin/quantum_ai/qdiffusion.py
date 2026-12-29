@@ -199,25 +199,10 @@ class EnergyModel(nn.Module):
 
 class QDiffusion(nn.Module):
     """Energy-guided discrete diffusion wrapper over generic sequence backbones.
-    Initializes a QDiffusion model.
 
-    The class combines two backbone roles:
-
-    - a proposal model that predicts token logits for the current noisy state
-    - an energy model that reranks candidate reconstructions
-
-    It exposes both training-oriented APIs such as ``objective`` and
-    decoding-oriented APIs such as ``initialize_state``, ``step``, and
-    ``generate``.
-
-    Args:
-        proposal_model: Backbone used to predict proposal logits.
-        energy_model: Energy-side model used to encode and score candidates.
-        token_spec: Special-token metadata required by the generator.
-        config: Optional generation/training configuration.
-        dtype: Floating point dtype tracked by the wrapper.
-        device: Optional target device. When omitted, infer from parameters.
-        freeze_proposal: Whether to freeze proposal model parameters.
+    Combines a proposal model (predicting token logits for the noisy state) and
+    an energy model (reranking candidate reconstructions), exposing training
+    (``objective``) and decoding (``initialize_state``, ``step``, ``generate``) APIs.
     """
 
     def __init__(
@@ -545,6 +530,8 @@ class QDiffusion(nn.Module):
             & output_tokens.ne(self.bos_id)
             & output_tokens.ne(self.eos_id)
         )
+        if self.x_id is not None:
+            editable_token_mask &= output_tokens.ne(self.x_id)
         if partial_masks is not None:
             editable_token_mask &= ~partial_masks
         return editable_token_mask
