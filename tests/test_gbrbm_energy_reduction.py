@@ -1,0 +1,74 @@
+"""Cancellation between a Bernoulli interaction and its bias in GBRBM energies."""
+
+import pytest
+import torch
+
+from kaiwu.torch_plugin.bm.gbrbm import GaussianBernoulliRestrictedBoltzmannMachine
+
+
+@pytest.mark.parametrize("gaussian_visible", [True, False])
+@pytest.mark.parametrize("dtype,scale", [(torch.bfloat16, 16.0), (torch.float32, 4096.0)])
+def test_cancelling_field_preserves_other_units(gaussian_visible, dtype, scale):
+    """The three Bernoulli fields at the Gaussian mean are 0, 1 and 1/2."""
+    model = GaussianBernoulliRestrictedBoltzmannMachine(
+        1 if gaussian_visible else 3,
+        3 if gaussian_visible else 1,
+        is_visible_gaussian=gaussian_visible,
+        quadratic_coef=torch.tensor([[scale, 1.0 / scale, 0.0]], dtype=dtype),
+        linear_bias=torch.tensor([-scale * scale, 0.0, 0.5], dtype=dtype),
+        device="cpu",
+        dtype=dtype,
+    )
+    with torch.no_grad():
+        model.mu.fill_(scale)
+
+    states = torch.tensor([[scale, 1, 1, 0], [scale, 0, 0, 1]], dtype=dtype)
+    expected = torch.tensor([-1.0, -0.5], dtype=dtype)
+    torch.testing.assert_close(model(states), expected)
+
+    # Enumerate all eight binary states to check the positive phase independently.
+    bits = torch.cartesian_prod(*[torch.arange(2, dtype=torch.float64)] * 3)
+    energies = -bits[:, 1] - 0.5 * bits[:, 2]
+    mean_energy = energies @ (-energies).softmax(0)
+    actual = model.positive_phase_energy_expectation(states[:1, :1])
+    torch.testing.assert_close(actual, mean_energy.reshape(1).to(dtype))
+
+    # A squared energy-gap loss should move the second bias down.
+    gap = model.objective(states[:1], states[1:])
+    assert gap.item() == -0.5
+    (0.5 * gap.square()).backward()
+    assert model.linear_bias.grad[1].item() == 0.5
+
+
+@pytest.mark.parametrize(
+    "dtype,x,w,bias,expected",
+    [(torch.float16, 200, 200, 40000, -60000), (torch.float32, 4096, 2048, 0.5, -0.5)],
+)
+def test_gaussian_cost_cancels_a_large_interaction(dtype, x, w, bias, expected):
+    """Adding the two fields before subtracting the cost would lose this result."""
+    model = GaussianBernoulliRestrictedBoltzmannMachine(
+        1, 1, dtype=dtype, device="cpu",
+        quadratic_coef=torch.tensor([[w]], dtype=dtype),
+        linear_bias=torch.tensor([bias], dtype=dtype),
+    )
+    with torch.no_grad():
+        model.mu.zero_()
+    state = torch.tensor([[x, 1.0]], dtype=dtype)
+    reference = torch.tensor([expected], dtype=dtype)
+    torch.testing.assert_close(model(state), reference)
+    torch.testing.assert_close(model.positive_phase_energy_expectation(state[:, :1]), reference)
+
+
+def test_second_gaussian_contribution_survives_cancellation():
+    """The first coordinate cancels exactly, leaving 1/2 minus the bias."""
+    model = GaussianBernoulliRestrictedBoltzmannMachine(
+        2, 1, device="cpu", quadratic_coef=torch.tensor([[2048.0], [0.0]]),
+        linear_bias=torch.tensor([0.25]),
+    )
+    with torch.no_grad():
+        model.mu.zero_()
+    state = torch.tensor([[4096.0, 1.0, 1.0]])
+    torch.testing.assert_close(model(state), torch.tensor([0.25]))
+    torch.testing.assert_close(
+        model.positive_phase_energy_expectation(state[:, :2]), torch.tensor([0.25])
+    )
