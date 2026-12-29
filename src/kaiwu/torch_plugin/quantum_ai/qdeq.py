@@ -488,13 +488,31 @@ class QDEQ(nn.Module):
             vecs: Number of random probe vectors.
 
         Returns:
-            torch.Tensor: Differentiable scalar to add to the training loss.
+            torch.Tensor: Differentiable scalar to add to the training loss,
+            or a zero scalar tensor when ``new_z`` does not depend on
+            ``z_star`` or ``z_star`` is empty.
+
+        Raises:
+            ValueError: If ``vecs`` is not a positive integer.
         """
+        if isinstance(vecs, bool) or vecs < 1:
+            raise ValueError("vecs must be a positive integer")
+        if z_star.numel() == 0 or not new_z.requires_grad or not z_star.requires_grad:
+            return new_z.new_zeros(())
         # E_p ||J^T p||^2 = ||J||_F^2 for standard normal probes p.
-        total = 0
+        total = new_z.new_zeros(())
         for _ in range(vecs):
             probe = torch.randn_like(z_star)
-            vjp = torch.autograd.grad(new_z, z_star, probe, retain_graph=True, create_graph=True)[0]
+            vjp = torch.autograd.grad(
+                new_z,
+                z_star,
+                probe,
+                retain_graph=True,
+                create_graph=True,
+                allow_unused=True,
+            )[0]
+            if vjp is None:
+                return new_z.new_zeros(())
             total = total + vjp.norm() ** 2
         return total / vecs / z_star.numel()
 
