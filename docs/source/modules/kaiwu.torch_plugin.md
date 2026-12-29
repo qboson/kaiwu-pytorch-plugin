@@ -62,3 +62,14 @@ invalid spins, the job's records remain available for inspection under either
 setting. The prior SDK `CheckpointManager.save_dir` setting is restored after
 success or failure. AIFS CIM calls in the same process serialize SDK optimizer
 execution to keep this process-wide directory setting scoped to the current job.
+
+## Kaiwu SDK Task-Mode Normalization
+
+CIM entry points (including AIFS `solver="kaiwu_cim"` and example sampler
+builders) normalize `task_mode` through `kaiwu.torch_plugin._kaiwu_compat.normalize_task_mode`
+to bridge Kaiwu SDK 1.3.1 (`"quota"` / `"sample"`) and 1.4.x (`TaskMode.OPTIMIZATION` /
+`TaskMode.SAMPLING`). Normalization accepts `None` (preserving the SDK default),
+case-insensitive mode strings with optional surrounding whitespace, string-valued
+`Enum` members, and instances of the installed SDK's `TaskMode` enum. Non-string
+invalid types raise `TypeError`, while unrecognized or blank mode strings raise
+`ValueError` before any cloud task is created.
