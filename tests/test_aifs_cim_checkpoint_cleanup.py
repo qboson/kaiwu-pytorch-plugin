@@ -191,6 +191,28 @@ def test_failed_jobs_restore_sdk_setting_and_keep_diagnostic_records(
 
 
 @pytest.mark.parametrize("cleanup", [True, False])
+def test_complex_restored_spins_keep_diagnostic_records(
+    tmp_path, monkeypatch, offline_cim, cleanup
+):
+    """Discarding the imaginary part would turn a failed job into a valid spin."""
+    checkpoint_base, previous, user_file, prior_record, options = prepare_directories(
+        tmp_path, monkeypatch, "explicit"
+    )
+    options["cleanup_records"] = cleanup
+    offline_cim["invalid_spin"] = 1 + 2j
+
+    with pytest.raises(RuntimeError, match="spin solution must contain only -1/1 values"):
+        public_solve(options)
+
+    assert kaiwu.common.CheckpointManager.save_dir == previous
+    assert user_file.read_bytes() == b"Unrelated user notes"
+    assert prior_record.read_bytes() == b"Unrelated earlier job"
+    job = offline_cim["jobs"][0]
+    assert job["directory"].parent == checkpoint_base.resolve()
+    assert job["record"].read_bytes() == b"current CIM result"
+
+
+@pytest.mark.parametrize("cleanup", [True, False])
 @pytest.mark.parametrize("invalid_spin", [0.0, np.nan], ids=["zero", "nan"])
 def test_invalid_restored_spins_keep_diagnostic_records(
     tmp_path, monkeypatch, offline_cim, cleanup, invalid_spin
