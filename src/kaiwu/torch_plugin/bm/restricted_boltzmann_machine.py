@@ -125,6 +125,15 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         Returns:
             torch.tensor: Hamiltonian of shape (B,).
         """
+        if s_all.dtype in (torch.float16, torch.bfloat16) or self.linear_bias.dtype in (
+            torch.float16,
+            torch.bfloat16,
+        ):
+            s_fp32 = s_all.float()
+            tmp = s_fp32[:, : self.num_visible].matmul(self.quadratic_coef.float())
+            return -s_fp32 @ self.linear_bias.float() - torch.sum(
+                tmp * s_fp32[:, self.num_visible :], dim=-1
+            )
         tmp = s_all[:, : self.num_visible].matmul(self.quadratic_coef)
         return -s_all @ self.linear_bias - torch.sum(
             tmp * s_all[:, self.num_visible :], dim=-1

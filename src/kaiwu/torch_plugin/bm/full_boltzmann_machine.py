@@ -85,6 +85,16 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
         Returns:
             torch.tensor: Hamiltonian of shape (B,).
         """
+        if s_all.dtype in (torch.float16, torch.bfloat16) or self.linear_bias.dtype in (
+            torch.float16,
+            torch.bfloat16,
+        ):
+            s_fp32 = s_all.float()
+            lin_fp32 = self.linear_bias.float()
+            quad_fp32 = self.symmetrized_quadratic_coef().float()
+            return -s_fp32 @ lin_fp32 - 0.5 * torch.sum(
+                s_fp32.matmul(quad_fp32) * s_fp32, dim=-1
+            )
         return -s_all @ self.linear_bias - 0.5 * torch.sum(
             s_all.matmul(self.symmetrized_quadratic_coef()) * s_all, dim=-1
         )
