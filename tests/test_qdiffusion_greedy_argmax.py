@@ -1,4 +1,4 @@
-"""Regression tests for greedy QDiffusion decisions at small logit margins."""
+"""Regression tests for QDiffusion decisions at small logit and score margins."""
 
 import pytest
 import torch
@@ -99,3 +99,43 @@ def test_gumbel_winner_survives_common_logit_shift(monkeypatch, dtype, offset, m
     torch.testing.assert_close(tokens, torch.ones_like(tokens))
     torch.testing.assert_close(shifted, tokens)
     torch.testing.assert_close(shifted_scores, scores, rtol=0, atol=0)
+
+
+def test_shifted_categorical_scores_and_gradients():
+    """An equal two-way choice has log probability -log(2) at any offset."""
+    logits = torch.tensor([[16.0, 16.0, -torch.inf]], requires_grad=True)
+    with torch.random.fork_rng(devices=[]):
+        tokens, scores = sample_from_categorical(logits, temperature=1 / 32)
+    scores.sum().backward()
+    expected = nn.functional.one_hot(tokens, 3).float() - torch.tensor([[0.5, 0.5, 0.0]])
+    torch.testing.assert_close(logits.grad, expected * 32)
+    torch.testing.assert_close(scores, -torch.tensor([2.0]).log())
+
+
+class TwoPatches(nn.Module):
+    """The second patch has an additional, unlikely color."""
+
+    def forward(self, tokens):
+        """Assign exactly half the mass to each legal color at position zero."""
+        logits = torch.zeros(*tokens.shape, 7, device=tokens.device)
+        logits[:, 0, 4:] = logits.new_tensor([16.0, 16.0, -torch.inf])
+        logits[:, 1, 6] = -11 / 32
+        return logits
+
+
+def test_score_rounding_does_not_reverse_the_remasking_order():
+    """No color in the second patch can be as likely as one in the first."""
+    model = QDiffusion(
+        TwoPatches(),
+        PaletteEnergy(),
+        SequenceTokenSpec(mask_id=0, pad_id=1, bos_id=2, eos_id=3),
+        QDiffusionConfig(
+            proposal_temperature=1 / 32, proposal_noise_scale=0, disable_resample=True
+        ),
+    )
+    with torch.random.fork_rng(devices=[]):
+        state = model.initialize_state(torch.tensor([[4, 5]]), max_steps=2)
+        step = model.step(state)
+    # The maximum probability at position one is 1 / (2 + exp(-11)).
+    torch.testing.assert_close(step["output_masks"], torch.tensor([[False, True]]))
+    torch.testing.assert_close(step["output_scores"][0, 0], -torch.tensor(2.0).log())

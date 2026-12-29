@@ -80,13 +80,14 @@ def sample_from_categorical(
         the associated log-probability-style scores.
     """
     if temperature:
-        dist = torch.distributions.Categorical(logits=logits.div(temperature))
-        tokens = dist.sample()
-        scores = dist.log_prob(tokens)
+        logits = logits.div(temperature)
+        tokens = torch.distributions.Categorical(logits=logits).sample()
     else:
         # Normalization can round distinct logits to equal log probabilities.
         tokens = logits.argmax(dim=-1)
-        scores = logits.log_softmax(dim=-1).gather(-1, tokens.unsqueeze(-1)).squeeze(-1)
+    # A rounded log normalizer can distort confidence and change which
+    # positions get remasked. Score the actual draw with stable log-softmax.
+    scores = logits.log_softmax(dim=-1).gather(-1, tokens.unsqueeze(-1)).squeeze(-1)
     return tokens, scores
 
 
