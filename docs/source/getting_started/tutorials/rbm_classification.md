@@ -123,6 +123,11 @@ Key training details:
 - Weight decay: 0.02 for weights, 0.05 for biases
 - Verbose mode prints objective loss and weight statistics every 20 iterations
 
+When using autocast, you can run the default `get_hidden()` and
+`objective()` in the same autocast region. The positive-phase states stay
+detached while the objective retains gradients for the RBM weights.
+Run backward and the optimizer step outside that region.
+
 ### 3. Feature Extraction and Classification
 
 After training, `RBMRunner.transform()` extracts hidden-layer features, which are then fed to a downstream classifier:
