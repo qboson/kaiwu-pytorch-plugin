@@ -154,6 +154,12 @@ The wrapper exposes both training and decoding APIs:
 
 The Quick Start passes `num_candidates=4`, overriding the default of 1. The remaining defaults are kept.
 
+At step `t` of `T` (starting at 1), the default linear strategy requests
+`floor(N * (T - t) / T)` masked positions for a row with `N` editable tokens.
+For example, at step 9 of 22 the cutoff is 13 for a fully editable row of
+22 tokens and 9 for a row with 16 editable tokens. Equal scores at the
+cutoff can reduce the actual count.
+
 ### 3. The EnergyModel Interface
 
 The energy side is the `kaiwu.torch_plugin.EnergyModel` interface. Its scoring chain turns token candidates into BM-space energies:
