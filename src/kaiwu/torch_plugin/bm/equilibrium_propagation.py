@@ -235,12 +235,12 @@ class EquilibriumPropagation(nn.Module):
         return self._row_energies(inputs, states)
 
     @staticmethod
-    def _count_correlations(layer):
+    def _count_correlations(layer, previous):
         """Use native FP32 contractions outside mixed precision."""
         return (
             (isinstance(layer, EPLinear) or layer.weight.device.type in ("cpu", "cuda"))
             and "drive" not in layer.__dict__
-            and layer.weight.requires_grad
+            and (layer.weight.requires_grad or previous.requires_grad)
             and layer.weight.device.type != "meta"
             and not torch.is_autocast_enabled(layer.weight.device.type)
         )
@@ -258,13 +258,29 @@ class EquilibriumPropagation(nn.Module):
             padding=layer.padding,
         )
 
+    @staticmethod
+    def _input_shift(layer, inputs, changes):
+        """Contract spin differences before scaling a trainable input's derivative."""
+        weight = layer.weight.detach()
+        if isinstance(layer, EPLinear):
+            slope = changes @ weight.T
+        else:
+            slope = torch.nn.grad.conv2d_input(
+                (inputs.shape[0], *layer.in_shape),
+                weight,
+                changes.reshape(-1, *layer.out_shape),
+                stride=layer.stride,
+                padding=layer.padding,
+            ).reshape_as(inputs)
+        return ((inputs - inputs.detach()) * slope).sum()
+
     def _row_energies(self, inputs, states, *, promoted=None, fixed_bias=False):
         """Evaluate both phases with the same optional FP32 parameter copies."""
         total = inputs.new_zeros(inputs.shape[0])
         previous = inputs
         for layer, state in zip(self.layers, states):
             if promoted is None:
-                if fixed_bias and self._count_correlations(layer):
+                if fixed_bias and self._count_correlations(layer, previous):
                     # The drive derivative is attached separately from the
                     # correlation difference in the objective.
                     drive = layer.drive(previous).detach()
@@ -607,7 +623,8 @@ class EquilibriumPropagation(nn.Module):
         For built-in FP32 layers and spins, the bias gradient uses spin
         counts before scaling so balanced changes cancel exactly. Outside
         autocast, linear layers and CPU/CUDA convolutions accumulate
-        correlations before applying the batch and nudging factors.
+        correlations before applying the batch and nudging factors. This
+        also applies to input gradients through a frozen first layer.
 
         Args:
             inputs: Clamped inputs of shape ``(B, n_in)``.
@@ -667,7 +684,7 @@ class EquilibriumPropagation(nn.Module):
                 counts = changes.sum(dim=(0, 2))
                 # Keep the forward energy unchanged and attach its exact bias derivative.
                 shift = ((bias - bias.detach()) * counts).sum()
-                if self._count_correlations(layer):
+                if self._count_correlations(layer, free[index - 1] if index else inputs):
                     weight = layer.weight
                     if index:
                         delta = self._spin_products(layer, free[index - 1], left)
@@ -678,16 +695,24 @@ class EquilibriumPropagation(nn.Module):
                         # two keeps the reduction in range without rounding
                         # each spin change to a reciprocal batch size.
                         sites = left.numel() // bias.numel()
+                        if inputs.requires_grad:
+                            # A single input also receives up to one term
+                            # from every output in its row.
+                            sites += layer.out_features
                         # Cap by the loss divisor so tiny beta values do not
                         # introduce a large multiplier in the backward pass.
                         divisor = left.new_full((), inputs.shape[0]) * float(beta)
                         bound = divisor.clamp(min=1, max=2 * sites)
                         scale = bound.log2().ceil().exp2()
-                        delta = self._spin_products(layer, inputs, (left - right) / scale)
+                        flips = (left - right) / scale
+                        delta = self._spin_products(layer, inputs, flips)
                         # Retain both weight and input derivatives, including
                         # their mixed derivative, without changing the loss.
                         term = ((weight - weight.detach()) * delta).sum()
-                        term = term + (weight.detach() * (delta - delta.detach())).sum()
+                        if inputs.requires_grad:
+                            term = term + self._input_shift(layer, inputs, flips)
+                        else:
+                            term = term + (weight.detach() * (delta - delta.detach())).sum()
                         shift = shift + scale * term
                 loss = loss + shift / float(beta) / inputs.shape[0]
             return loss

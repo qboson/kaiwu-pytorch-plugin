@@ -181,3 +181,44 @@ def test_first_layer_correlation_scale_handles_large_and_small_divisors():
 
     zero = model.objective(torch.zeros_like(spins), [spins], [spins], beta=1e-34)
     assert torch.autograd.grad(65536 * zero, layer.weight)[0].item() == 0
+
+    # The input gradient sums over output units even for a single row.
+    wide = EquilibriumPropagation(layer_sizes=(1, 8))
+    with torch.no_grad():
+        wide.layers[0].weight.fill_(2.0**126)
+    features = torch.zeros(1, 1, requires_grad=True)
+    state = torch.ones(1, 8)
+    loss = wide.objective(features, [state], [-state], beta=16)
+    assert loss.item() == 0
+    assert torch.autograd.grad(loss, features)[0].item() == 2.0**126
+
+
+@pytest.mark.parametrize("conv", [False, True])
+@pytest.mark.parametrize("frozen", [False, True])
+def test_balanced_output_flips_do_not_move_upstream_features(conv, frozen):
+    """Three flipped spins sum to a zero derivative for the feature encoder."""
+    layer = EPConv2d((1, 1, 1), 4, 1) if conv else EPLinear(1, 4)
+    model = EquilibriumPropagation([layer]).requires_grad_(not frozen)
+    encoder = torch.nn.Linear(1, 1, bias=False)
+    with torch.no_grad():
+        encoder.weight.zero_()
+        layer.weight.flatten().copy_(torch.tensor([1 / 8, 3 / 4, 7 / 8, -1 / 4]))
+        layer.bias.copy_(torch.tensor([1 / 4, 1 / 4, -1 / 4, 1 / 1024]))
+
+    rows = torch.ones(3, 1)
+    inputs = encoder(rows)
+    targets = torch.tensor([[-1.0, -1.0, 1.0, 1.0]]).repeat(3, 1)
+    sampler = SimpleNamespace(solve=lambda _: list(product((-1, 1), repeat=5)))
+    free = model.equilibrate(inputs, sampler)
+    nudged = model.equilibrate(inputs, sampler, targets, beta=1)
+    torch.testing.assert_close(free[0], torch.tensor([[1.0, 1.0, -1.0, 1.0]]).repeat(3, 1))
+    torch.testing.assert_close(nudged[0], targets)
+
+    # Each row contributes 2 * (1/8 + 3/4 - 7/8) before division by three.
+    optimizer = torch.optim.Adam(encoder.parameters(), lr=0.01)
+    loss = model.objective(inputs, free, nudged, beta=1)
+    assert loss.item() == 1.5
+    loss.backward()
+    assert encoder.weight.grad.item() == 0
+    optimizer.step()
+    torch.testing.assert_close(model.equilibrate(encoder(rows), sampler), free)
