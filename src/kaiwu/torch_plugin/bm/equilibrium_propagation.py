@@ -232,18 +232,29 @@ class EquilibriumPropagation(nn.Module):
         Returns:
             Energies of shape ``(B,)``.
         """
-        return self._row_energies(inputs, states, fixed_bias=False)
+        return self._row_energies(inputs, states)
 
-    def _row_energies(
-        self, inputs: torch.Tensor, states: Sequence[torch.Tensor], *, fixed_bias: bool
-    ) -> torch.Tensor:
-        """Evaluate each row, optionally reserving bias gradients for the batch."""
+    def _row_energies(self, inputs, states, *, promoted=None, fixed_bias=False):
+        """Evaluate both phases with the same optional FP32 parameter copies."""
         total = inputs.new_zeros(inputs.shape[0])
         previous = inputs
         for layer, state in zip(self.layers, states):
-            drive = layer.drive(previous)
-            bias = layer.bias_vector()
-            total = total - (state * (drive + (bias.detach() if fixed_bias else bias))).sum(-1)
+            if promoted is None:
+                drive = layer.drive(previous)
+                bias = layer.bias_vector()
+                if fixed_bias:
+                    bias = bias.detach()
+            else:
+                weight, bias = promoted[layer.weight], promoted[layer.bias]
+                if isinstance(layer, EPConv2d):
+                    images = previous.reshape(-1, *layer.in_shape)
+                    drive = F.conv2d(
+                        images, weight, stride=layer.stride, padding=layer.padding
+                    ).reshape(images.shape[0], layer.out_features)
+                    bias = bias.repeat_interleave(layer.out_shape[1] * layer.out_shape[2])
+                else:
+                    drive = previous @ weight
+            total = total - (state * (drive + bias)).sum(-1)
             previous = state
         if self.output_penalty > 0.0:
             residual = states[-1].sum(dim=-1) + (self.layer_sizes[-1] - 2)
@@ -570,7 +581,9 @@ class EquilibriumPropagation(nn.Module):
             beta: Strictly positive nudging coefficient.
 
         Returns:
-            Scalar loss.
+            Scalar loss. Built-in FP16 networks with FP16 inputs and states
+            use FP32 for both phases, including their shared parameter gradients.
+            The combined gradients are cast back to the parameter dtype.
 
         Raises:
             ValueError: If ``beta`` is not strictly positive.
@@ -579,6 +592,31 @@ class EquilibriumPropagation(nn.Module):
             raise ValueError("objective requires a strictly positive beta")
         free = [state.detach() for state in free_states]
         nudged = [state.detach() for state in nudged_states]
+        if (
+            inputs.dtype == torch.float16
+            and inputs.device.type != "meta"
+            and getattr(self.energy, "__func__", None) is EquilibriumPropagation.energy
+            and all(state.dtype == torch.float16 for state in free + nudged)
+            and all(
+                type(layer) in (EPLinear, EPConv2d)
+                and "drive" not in vars(layer)
+                and "bias_vector" not in vars(layer)
+                and layer.weight.dtype == layer.bias.dtype == torch.float16
+                for layer in self.layers
+            )
+        ):
+            # Share the casts: separate FP16 phase gradients can both overflow
+            # before their small, representable difference reaches the optimizer.
+            with torch.autocast(inputs.device.type, enabled=False):
+                promoted = {p: p.float() for p in self.layers.parameters()}
+                inputs = inputs.float()
+                nudged_energy = self._row_energies(
+                    inputs, [s.float() for s in nudged], promoted=promoted
+                )
+                free_energy = self._row_energies(
+                    inputs, [s.float() for s in free], promoted=promoted
+                )
+                return ((nudged_energy - free_energy) / float(beta)).mean()
         if float(beta) >= torch.finfo(torch.float32).tiny and self._use_spin_counts(
             inputs, free, nudged
         ):
