@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Restricted Boltzmann Machine"""
 import torch
+import torch.nn.functional as F
 from .abstract_boltzmann_machine import AbstractBoltzmannMachine
 
 
@@ -86,12 +87,23 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
                 device=self.device,
             )
             s_all[:, : self.num_visible] = s_visible
-            prob = torch.sigmoid(
+            logits = (
                 s_visible @ self.quadratic_coef + self.linear_bias[self.num_visible :]
             )
+            prob = torch.sigmoid(logits)
             if bernoulli:
                 s_all[:, self.num_visible :] = (prob > torch.rand_like(prob)).float()
             else:
+                if requires_grad and logits.is_floating_point():
+                    # sigmoid backward uses the rounded output, which can be 1
+                    # even when the slope is representable. Keep the exact
+                    # forward values and differentiate exp(-softplus(-x)).
+                    work = logits
+                    if logits.dtype in (torch.float16, torch.bfloat16):
+                        work = logits.float()
+                    # Delay the linear approximation until it is exact in FP64.
+                    stable = torch.exp(-F.softplus(-work, threshold=40.0))
+                    prob = prob.detach() + (stable - stable.detach()).to(prob.dtype)
                 s_all[:, self.num_visible :] = prob
             return s_all
 
