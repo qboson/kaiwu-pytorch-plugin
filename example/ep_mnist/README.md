@@ -58,6 +58,9 @@ Use `--validation-only` for tuning without loading or evaluating the test set.
 The split reserves 5000 of the 60000 official training images for validation;
 the 10000 official test images are evaluated after the final epoch.
 `--split-seed` controls the split separately from `--seed`.
+To reproduce the training split from a run summary, use `validation_split_size`
+for `--n-val`. The summary's `n_val` counts only the validation images evaluated
+after applying `--limit-eval`.
 
 ## Model and outputs
 

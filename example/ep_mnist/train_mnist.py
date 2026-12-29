@@ -342,6 +342,7 @@ def _train(args, output_dir):
                       "tf32": False},
         "layer_sizes": list(model.layer_sizes),
         "n_train": len(train.dataset),
+        "validation_split_size": args.n_val,
         "n_val": len(val.dataset),
         "n_test": 0 if test is None else len(test.dataset),
         "train_sampler": settings,

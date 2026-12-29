@@ -130,3 +130,25 @@ def test_conv_penalty_crop_normalize_adam_round_trip(entry, monkeypatch, tmp_pat
     entry.main()
     restored = json.loads((evaluation / "evaluation.json").read_text())
     assert restored["val_accuracy"] == summary["history"][-1]["val_accuracy"]
+
+
+def test_summary_preserves_validation_split_with_eval_limit(entry, monkeypatch, tmp_path):
+    """A short evaluation must not move the training boundary on replay."""
+    output = tmp_path / "limited"
+    monkeypatch.setattr(sys, "argv", [
+        "train_mnist", "--output-dir", str(output), "--validation-only",
+        "--n-val", "4", "--limit-train", "3", "--limit-eval", "2",
+        "--split-seed", "3", "--hidden", "2",
+    ])
+    entry.main()
+
+    summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+    assert summary["n_val"] == 2
+    # Older summaries had only n_val, so replay would hold out just two rows.
+    held_out = summary.get("validation_split_size", summary["n_val"])
+    train, val, _ = entry._load_splits(None, held_out, summary["split_seed"], include_test=False)
+    # SyntheticMNIST labels are unique row IDs, including the two unevaluated holdouts.
+    order = np.random.default_rng(3).permutation(8)
+    np.testing.assert_array_equal(val[1][:summary["limit_eval"]], order[:2])
+    np.testing.assert_array_equal(train[1][:summary["limit_train"]], order[4:7])
+    assert summary["validation_split_size"] == 4
