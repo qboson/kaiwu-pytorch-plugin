@@ -1,0 +1,70 @@
+"""Regression tests for greedy QDiffusion decisions at small logit margins."""
+
+import pytest
+import torch
+from torch import nn
+
+from kaiwu.torch_plugin.quantum_ai._qdiffusion_sampling import sample_from_categorical
+from kaiwu.torch_plugin.quantum_ai.qdiffusion import (
+    EnergyModel,
+    QDiffusion,
+    QDiffusionConfig,
+    SequenceTokenSpec,
+)
+
+
+@pytest.mark.parametrize(
+    "dtype,margin",
+    [
+        (torch.bfloat16, 2**-10),
+        (torch.float16, 2**-13),
+        (torch.float32, 2**-27),
+        (torch.float64, 2**-56),
+    ],
+)
+def test_greedy_scores_follow_the_winning_logit(dtype, margin):
+    """A strict winner and a true tie require different decisions."""
+    logits = torch.tensor(
+        [[0.0, margin, -torch.inf], [0.0, 0.0, -torch.inf]],
+        dtype=dtype,
+        requires_grad=True,
+    )
+    tokens, scores = sample_from_categorical(logits, temperature=0.0)
+    expected = torch.tensor([1, 0])
+    torch.testing.assert_close(tokens, expected)
+    torch.testing.assert_close(scores, logits.log_softmax(-1)[[0, 1], expected])
+    scores.sum().backward()
+    gradient = nn.functional.one_hot(expected, num_classes=3) - logits.detach().double().softmax(-1)
+    torch.testing.assert_close(logits.grad, gradient.to(dtype))
+
+
+class PaletteEnergy(EnergyModel):
+    """Give two colors opposite slopes and the target zero energy."""
+
+    def __init__(self):
+        super().__init__()
+        self.weight = nn.Parameter(torch.zeros(()))
+
+    def score_conditioned(self, noisy_tokens, candidate_tokens, attention_mask):
+        """Return one energy per synthetic image."""
+        del noisy_tokens, attention_mask
+        slopes = candidate_tokens.eq(5).float() - candidate_tokens.eq(4).float()
+        return self.weight * slopes.mean(dim=1)
+
+
+def test_greedy_decode_and_negative_phase_agree_with_raw_logits():
+    """The wrong negative color reverses the energy update at zero weight."""
+    row = torch.tensor([0.0] * 5 + [2**-27, -1.0], dtype=torch.float32)
+    model = QDiffusion(
+        nn.Embedding.from_pretrained(row.repeat(7, 1)),
+        PaletteEnergy(),
+        SequenceTokenSpec(mask_id=0, pad_id=1, bos_id=2, eos_id=3),
+        QDiffusionConfig(
+            num_diffusion_timesteps=1, proposal_noise_scale=0.0, disable_resample=True
+        ),
+    )
+    targets = torch.full((1, 4), 6)
+    outputs = model.objective({"targets": targets})
+    outputs["energy_objective"].mean().backward()
+    assert model.energy_model.weight.grad.item() == -0.5
+    torch.testing.assert_close(model.generate(targets, max_steps=1), torch.full_like(targets, 5))

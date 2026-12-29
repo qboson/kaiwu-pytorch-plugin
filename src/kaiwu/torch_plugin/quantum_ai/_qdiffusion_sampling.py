@@ -84,7 +84,9 @@ def sample_from_categorical(
         tokens = dist.sample()
         scores = dist.log_prob(tokens)
     else:
-        scores, tokens = logits.log_softmax(dim=-1).max(dim=-1)
+        # Normalization can round distinct logits to equal log probabilities.
+        tokens = logits.argmax(dim=-1)
+        scores = logits.log_softmax(dim=-1).gather(-1, tokens.unsqueeze(-1)).squeeze(-1)
     return tokens, scores
 
 
