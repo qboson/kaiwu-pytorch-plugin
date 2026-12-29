@@ -242,6 +242,11 @@ class FeatureSelectionWrapper(nn.Module):
         """
         return self.model(self.apply_mask(input_feature))
 
+    def _live_device(self) -> torch.device:
+        """Return the live device of the wrapped model's parameters, or mask device."""
+        param = next(self.model.parameters(), None)
+        return param.device if param is not None else self.mask.device
+
     def fit_weights(
         self,
         data_loader: Iterable[Batch],
@@ -272,11 +277,12 @@ class FeatureSelectionWrapper(nn.Module):
         total_loss = 0.0
         batch_count = 0
 
+        target_device = self._live_device()
         for _ in range(train_epochs):
             epoch_batches = 0
             for input_batch, target_batch in data_loader:
-                input_batch = input_batch.to(self.mask.device)
-                target_batch = target_batch.to(self.mask.device)
+                input_batch = input_batch.to(target_device)
+                target_batch = target_batch.to(target_device)
                 optimizer.zero_grad(set_to_none=True)
                 loss = loss_fn(self(input_batch), target_batch)
                 if loss.ndim != 0:
@@ -350,8 +356,9 @@ class FeatureSelectionWrapper(nn.Module):
         if max_samples is not None:
             input_all = input_all[:max_samples]
             target_all = target_all[:max_samples]
-        input_all = input_all.to(self.mask.device)
-        target_all = target_all.to(self.mask.device)
+        target_device = self._live_device()
+        input_all = input_all.to(target_device)
+        target_all = target_all.to(target_device)
         was_training = self.training
         parameters = list(self.parameters())
         original_requires_grad = [p.requires_grad for p in parameters]
