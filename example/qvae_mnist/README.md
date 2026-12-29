@@ -15,13 +15,23 @@ To install KPP from this checkout with the example dependencies, run this comman
 python -m pip install . -r requirements/requirements_example.txt
 ```
 
-If you already have a compatible KPP installation, include your installed PyTorch version in the command to keep pip from upgrading it. This example keeps PyTorch 2.7.0.
+If KPP is already installed, pin your installed PyTorch version to keep pip from upgrading it. Choose the example that matches your environment and run it from the repository root.
+
+**Python 3.10 or 3.12 with PyTorch 2.7.0**
 
 ```bash
 python -m pip install -r requirements/requirements_example.txt "torch==2.7.0"
 ```
 
-For a custom CPU or CUDA build, install the matching TorchVision build from the same PyTorch index first. PyTorch 2.6.0 pairs with TorchVision 0.21.0.
+**Python 3.14 with PyTorch 2.10.0**
+
+KPP requires PyTorch 2.9 or later on Python 3.14.
+
+```bash
+python -m pip install -r requirements/requirements_example.txt "torch==2.10.0"
+```
+
+For a custom CPU or CUDA build, first install the [matching TorchVision build](https://pytorch.org/get-started/previous-versions/) from the same PyTorch index. PyTorch 2.7.0 pairs with TorchVision 0.22.0 and PyTorch 2.10.0 with TorchVision 0.25.0.
 
 The notebooks additionally use `pandas`, `tqdm`, `pillow`, `imageio`, and
 `gif` (the latter only for the training-evolution animation). Install them
