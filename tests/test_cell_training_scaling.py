@@ -126,3 +126,31 @@ def test_existing_input_domains_and_source_arrays_are_preserved(trainer_class, l
     original = values.copy()
     assert_loaders(prepare(make_trainer(trainer_class, loss_type), values), original)
     np.testing.assert_array_equal(values, original)
+
+
+def test_bernoulli_checkpoint_reuses_training_range(trainer_class, tmp_path):
+    """A different validation split must not change the input to saved weights."""
+    values = np.arange(20, dtype=np.float32).reshape(10, 2)
+    values[1] = 1000  # held out by seed 42, in training with seed 0
+
+    def build(seed, state=None):
+        trainer = make_trainer(trainer_class)
+        vars(trainer.args).update(seed=seed, latent_dim=2, num_visible=1, num_hidden=1,
+                                  hidden_dim=4, normalization_method="layer", dist_beta=1.,
+                                  kl_beta=1., representation="q")
+        train, _, full = trainer.make_loaders(values, np.zeros(10), checkpoint=state)
+        model, _, _ = trainer.create_model(2, train, inference=True)
+        if state is not None:
+            model.load_state_dict(state)
+        return model, full.dataset.tensors[0], trainer.extract_representation(model, full)
+
+    original, expected, reference = build(42)
+    path = tmp_path / "cell.pth"
+    torch.save(original.state_dict(), path)
+    state = torch.load(path, map_location="cpu", weights_only=True)
+    _, actual, restored = build(0, state)
+    torch.testing.assert_close(actual, expected)
+    np.testing.assert_allclose(restored, reference)
+    del state["input_range"]
+    _, legacy, _ = build(42, state)
+    torch.testing.assert_close(legacy, expected)

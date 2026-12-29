@@ -15,7 +15,8 @@ pytest.importorskip("scanpy")
 pytest.importorskip("seaborn")
 
 
-def test_load_weights_cli_works_offline_with_cim_selected(tmp_path, monkeypatch):
+@pytest.mark.parametrize("loss_type", ["mse", "bernoulli"])
+def test_load_weights_cli_works_offline_with_cim_selected(tmp_path, monkeypatch, loss_type):
     root = Path(__file__).resolve().parents[1] / "example" / "qvae_cell"
     monkeypatch.syspath_prepend(str(root))
     for module in ("train_qvae_cell", "trainer", "models", "visualization"):
@@ -28,13 +29,16 @@ def test_load_weights_cli_works_offline_with_cim_selected(tmp_path, monkeypatch)
     obs = pd.DataFrame({"batch": labels, "final_annotation": labels},
                        index=np.arange(len(labels)).astype(str))
     data = anndata.AnnData(np.linspace(0, 1, 24, dtype=np.float32).reshape(8, 3), obs=obs)
+    if loss_type == "bernoulli":
+        # Seed 42 holds out row 1. Seed 0 would include it when refitting.
+        data.X[1] = 1000
     data_path = tmp_path / "cells.h5ad"
     data.write_h5ad(data_path)
     monkeypatch.setattr(sys, "argv", [
         "train_qvae_cell.py", "--data-path", str(data_path), "--output-dir", str(tmp_path),
         "--device", "cpu", "--batch-size", "4", "--latent-dim", "2", "--hidden-dim", "4",
         "--num-visible", "1", "--num-hidden", "1",
-        "--sampler-type", "cim", "--load-weights",
+        "--loss-type", loss_type, "--sampler-type", "cim", "--load-weights",
     ])
     args = cli.parse_args()
     trainer = cli.Trainer(args, torch.device("cpu"))
@@ -60,6 +64,8 @@ def test_load_weights_cli_works_offline_with_cim_selected(tmp_path, monkeypatch)
     monkeypatch.setattr(cli.sc.pp, "neighbors", lambda *args, **kwargs: None)
     monkeypatch.setattr(cli.sc.tl, "umap", lambda *args, **kwargs: None)
 
+    if loss_type == "bernoulli":
+        sys.argv.extend(["--seed", "0"])
     cli.main()
 
     output = anndata.read_h5ad(tmp_path / "immune_kpp_qvae.h5ad")

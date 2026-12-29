@@ -35,6 +35,7 @@ class Trainer:
         self.args = args
         self.device = device
         self.n_batches = 0
+        self.input_range = None
 
     def adata_to_array(self, adata):
         """把 AnnData.X 转为原始 float32 矩阵；范围转换在 make_loaders 划分后完成。"""
@@ -47,7 +48,7 @@ class Trainer:
         self.n_batches = len(batch_categories.cat.categories)
         return batch_categories.cat.codes.to_numpy()
 
-    def make_loaders(self, x, batch_indices):
+    def make_loaders(self, x, batch_indices, *, checkpoint=None):
         """划分原始矩阵，只用训练集拟合 Bernoulli 范围，并构造三个 DataLoader。"""
         # 训练/验证只划分细胞索引，保证表达矩阵和 batch 索引保持同步。
         train_idx, val_idx = train_test_split(
@@ -55,10 +56,18 @@ class Trainer:
             test_size=self.args.val_percentage,
             random_state=self.args.seed,
         )
+        self.input_range = None
         if self.args.loss_type != "mse":
             # 验证集不能影响训练输入或 train_bias；三个 loader 共享训练集拟合的范围。
-            x_min = float(np.nanmin(x[train_idx]))
-            x_max = float(np.nanmax(x[train_idx]))
+            if checkpoint is not None and "input_range" in checkpoint:
+                self.input_range = checkpoint["input_range"]
+                x_min, x_max = self.input_range.tolist()
+            else:
+                x_min = float(np.nanmin(x[train_idx]))
+                x_max = float(np.nanmax(x[train_idx]))
+                # Legacy weights have no range buffer and must still load strictly.
+                if checkpoint is None:
+                    self.input_range = torch.tensor([x_min, x_max], dtype=torch.float32)
             if x_min < 0.0 or x_max > 1.0:
                 x = (x - x_min) / (x_max - x_min + 1e-8)
             x = np.clip(x, 0.0, 1.0).astype(np.float32, copy=False)
@@ -161,6 +170,8 @@ class Trainer:
             sampler=None if inference else self.create_sampler(),
             n_batches=self.n_batches,
         ).to(self.device)
+        if self.input_range is not None:
+            model.register_buffer("input_range", self.input_range.to(self.device))
         mean_x = self.compute_mean_x(train_loader)
         model.set_dataset_mean(mean_x)
         model.set_train_bias(mean_x)
