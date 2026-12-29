@@ -1,4 +1,7 @@
+from copy import deepcopy
 import os
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from tqdm import tqdm
 import logging
 import numpy as np
@@ -14,6 +17,20 @@ from utils.helpers import plot_training_curves
 # 设置日志配置
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+
+def _publish_checkpoint(state, directory):
+    """Replace the last successful fit only after serialization and close."""
+    destination = Path(directory) / "best_mlp_classifier.pth"
+    temporary = NamedTemporaryFile(dir=directory, delete=False)
+    try:
+        with temporary:
+            torch.save(state, temporary)
+        os.replace(temporary.name, destination)
+    except BaseException:
+        Path(temporary.name).unlink(missing_ok=True)
+        raise
+
 
 class MLPClassifier(BaseEstimator, ClassifierMixin):
     def __init__(
@@ -47,10 +64,10 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
         self.model = None
         self.classes_ = None
 
-    def _create_model(self):
+    def _create_model(self, input_dim=None):
         """创建 MLP PyTorch 模型"""
         layers = []
-        prev_dim = self.input_dim
+        prev_dim = self.input_dim if input_dim is None else input_dim
         for h in self.hidden_dims:
             layers.append(nn.Linear(prev_dim, h))
             layers.append(nn.ReLU())
@@ -129,9 +146,10 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
 
     def fit(self, X, y, validation_split=0.2):
         """训练MLP模型"""
-        if self.input_dim is None:
-            self.input_dim = X.shape[1]
-            logger.info(f"Auto-detected input_dim: {self.input_dim}")
+        input_dim = self.input_dim
+        if input_dim is None:
+            input_dim = X.shape[1]
+            logger.info(f"Auto-detected input_dim: {input_dim}")
         # 数据划分
         X_train, X_val, y_train, y_val = train_test_split(
             X, y, 
@@ -145,7 +163,7 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
         X_val = torch.FloatTensor(X_val).to(self.device)
         y_val = torch.LongTensor(y_val).to(self.device)
 
-        self.classes_ = np.unique(y)
+        classes = np.unique(y)
 
         # 创建数据加载器
         train_dataset = TensorDataset(X_train, y_train)
@@ -154,8 +172,8 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
         val_loader = DataLoader(val_dataset, batch_size=self.batch_size, shuffle=False)
 
         # 创建模型
-        self.model = self._create_model()
-        optimizer = torch.optim.Adam(self.model.parameters(), lr=self.lr, weight_decay=self.weight_decay)
+        candidate = self._create_model(input_dim)
+        optimizer = torch.optim.Adam(candidate.parameters(), lr=self.lr, weight_decay=self.weight_decay)
         criterion = nn.CrossEntropyLoss()
 
         # 记录训练历史
@@ -170,7 +188,7 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
         for epoch in epoch_pbar:
             # 训练
             train_acc, avg_train_loss = self._train_mlp_epoch(
-                model=self.model,
+                model=candidate,
                 data_loader=train_loader,
                 optimizer=optimizer,
                 criterion=criterion,
@@ -179,7 +197,7 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
 
             # 验证
             val_acc, avg_val_loss = self._eval_mlp_epoch(
-                model=self.model,
+                model=candidate,
                 data_loader=val_loader,
                 criterion=criterion,
                 device=self.device
@@ -201,15 +219,13 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
                 )
 
             # 选择最佳模型
-            if val_acc > best_val_acc:
+            if best_state is None or val_acc > best_val_acc:
                 best_val_acc = val_acc
-                best_state = self.model.state_dict()
-                if self.save_path is not None:
-                    model_save_path = os.path.join(self.save_path, "best_mlp_classifier.pth")
-                    torch.save(best_state, model_save_path)
+                best_state = deepcopy(candidate.state_dict())
 
-        # 加载最佳模型
-        self.model.load_state_dict(best_state)
+        if best_state is None:
+            raise ValueError("Fitting the classifier requires at least one epoch")
+        candidate.load_state_dict(best_state)
         logger.info(f"Best Validation Accuracy: {best_val_acc:.2f}%")
 
         # 绘制训练曲线
@@ -227,6 +243,12 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
             save_path=curves_save_path,
             show=True,
         )
+        # A failed refit must leave both the checkpoint and predictions intact.
+        if self.save_path is not None:
+            _publish_checkpoint(best_state, self.save_path)
+        self.model = candidate
+        self.classes_ = classes
+        self.input_dim = input_dim
         return self
 
     def predict(self, X):
