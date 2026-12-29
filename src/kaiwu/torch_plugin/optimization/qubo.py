@@ -455,7 +455,7 @@ class QuadraticLinearSolver:
             diagonal = float(qubo_matrix[row, row])
             ising_matrix[row, auxiliary_index] += 0.5 * diagonal
             for col in range(row + 1, num_variables):
-                coefficient = float(qubo_matrix[row, col])
+                coefficient = float(qubo_matrix[row, col] + qubo_matrix[col, row])
                 pair_weight = 0.25 * coefficient
                 ising_matrix[row, col] += pair_weight
                 ising_matrix[row, auxiliary_index] += pair_weight
