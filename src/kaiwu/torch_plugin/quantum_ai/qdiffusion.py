@@ -16,6 +16,7 @@ from torch import nn
 from ..bm.full_boltzmann_machine import BoltzmannMachine
 from ._qdiffusion_sampling import (
     restore_candidate_context,
+    sample_candidate_indices,
     stochastic_sample_from_categorical,
     stochastic_sample_from_categorical_n,
     top_k_top_p_filtering,
@@ -64,8 +65,8 @@ class QDiffusionConfig:
 
         proposal_noise_scale: Gumbel noise scale used during proposal sampling.
 
-        energy_temperature: Temperature used when converting energies into
-            reranking weights.
+        energy_temperature: Non-negative temperature for energy reranking
+            (``0.0`` selects the lowest-energy candidate deterministically).
 
         disable_resample: Whether to disable repetition-collapse resampling.
 
@@ -788,10 +789,9 @@ class QDiffusion(nn.Module):
             for the selected candidate per sample.
         """
         energies = self._score_candidates(noisy_tokens, candidate_tokens)
-        neg_energies = -energies
-        neg_energies = neg_energies - neg_energies.max(dim=-1, keepdim=True)[0]
-        weights = torch.softmax(neg_energies / self.config.energy_temperature, dim=-1)
-        selected_idx = torch.multinomial(weights, 1).squeeze(-1)
+        selected_idx = sample_candidate_indices(
+            energies, temperature=self.config.energy_temperature
+        )
         batch_idx = torch.arange(noisy_tokens.size(0), device=noisy_tokens.device)
         return (
             candidate_tokens[batch_idx, selected_idx],
