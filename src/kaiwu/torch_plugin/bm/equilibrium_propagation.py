@@ -236,14 +236,27 @@ class EquilibriumPropagation(nn.Module):
 
     @staticmethod
     def _count_correlations(index, layer):
-        """Only deeper linear layers have a dense spin-to-spin weight matrix."""
+        """Only deeper layers have spins on both sides of the weights."""
         return (
             index > 0
-            and isinstance(layer, EPLinear)
+            and (isinstance(layer, EPLinear) or layer.weight.device.type in ("cpu", "cuda"))
             and "drive" not in layer.__dict__
             and layer.weight.requires_grad
             and layer.weight.device.type != "meta"
             and not torch.is_autocast_enabled(layer.weight.device.type)
+        )
+
+    @staticmethod
+    def _spin_products(layer, previous, state):
+        """Sum spin products over rows and all sites sharing each weight."""
+        if isinstance(layer, EPLinear):
+            return previous.T @ state
+        return torch.nn.grad.conv2d_weight(
+            previous.reshape(-1, *layer.in_shape),
+            layer.weight.shape,
+            state.reshape(-1, *layer.out_shape),
+            stride=layer.stride,
+            padding=layer.padding,
         )
 
     def _row_energies(self, inputs, states, *, promoted=None, fixed_bias=False):
@@ -253,7 +266,9 @@ class EquilibriumPropagation(nn.Module):
         for index, (layer, state) in enumerate(zip(self.layers, states)):
             if promoted is None:
                 if fixed_bias and self._count_correlations(index, layer):
-                    drive = previous @ layer.weight.detach()
+                    # These inputs are solver states. Their weight gradient
+                    # is attached separately from the unscaled correlations.
+                    drive = layer.drive(previous).detach()
                 else:
                     drive = layer.drive(previous)
                 bias = layer.bias_vector()
@@ -592,7 +607,8 @@ class EquilibriumPropagation(nn.Module):
         minimising it with any PyTorch optimizer applies the EP update.
         For built-in FP32 layers and spins, the bias gradient uses spin
         counts before scaling so balanced changes cancel exactly. Deeper
-        linear layers also count spin products before scaling outside autocast.
+        linear layers and CPU/CUDA convolutions also count spin products
+        before scaling outside autocast.
 
         Args:
             inputs: Clamped inputs of shape ``(B, n_in)``.
@@ -654,7 +670,8 @@ class EquilibriumPropagation(nn.Module):
                 shift = ((bias - bias.detach()) * counts).sum()
                 if self._count_correlations(index, layer):
                     # Count spin products before scaling so equal correlations cancel.
-                    delta = free[index - 1].T @ left - nudged[index - 1].T @ right
+                    delta = self._spin_products(layer, free[index - 1], left)
+                    delta = delta - self._spin_products(layer, nudged[index - 1], right)
                     weight = layer.weight
                     shift = shift + ((weight - weight.detach()) * delta).sum()
                 loss = loss + shift / float(beta) / inputs.shape[0]

@@ -112,3 +112,30 @@ def test_balanced_spin_products_do_not_move_hidden_weights():
     # After the bias update, a negative hidden spin should give a negative output.
     prediction = model.equilibrate(inputs[:1].neg(), sampler)
     assert prediction[-1].item() == -1
+
+
+def test_balanced_spin_products_do_not_move_a_shared_kernel():
+    """Two output flips in different images and positions should cancel."""
+    hidden = EPConv2d((1, 2, 2), 1, 1)
+    output = EPConv2d((1, 2, 2), 1, 1)
+    model = EquilibriumPropagation([hidden, output])
+    with torch.no_grad():
+        hidden.weight.fill_(2)
+        output.weight.fill_(0.25)
+        output.bias.fill_(33 / 128)
+    inputs = -torch.ones(5, 4)
+    inputs[0, :3] = 1
+    targets = torch.ones_like(inputs)
+    targets[0, 0] = targets[-1, -1] = -1
+
+    # Each site is an independent pair of spins. The first field dominates
+    # the coupling, and nudging dominates the second field.
+    free = [inputs, torch.ones_like(inputs)]
+    nudged = [inputs, targets]
+    optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
+    model.objective(inputs, free, nudged, beta=2).backward()
+    assert output.bias.grad.item() == pytest.approx(0.4)
+    assert output.weight.grad.item() == 0
+    optimizer.step()
+    assert output.weight.item() == 0.25
+    assert (output.drive(inputs[-1:]) + output.bias_vector() < 0).all()
