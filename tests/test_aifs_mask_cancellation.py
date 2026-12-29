@@ -139,3 +139,27 @@ def test_small_replacement_survives_opposite_readings(dtype, scale):
     np.testing.assert_array_equal(hessian, np.zeros((2, 2)))
     assert tuple(selector.update_mask(data, loss)) == (1, 1)
     assert loss(selector(inputs), target).item() == 1
+
+
+@pytest.mark.parametrize("learnable", [False, True])
+def test_zero_sum_channel_does_not_displace_the_signal(learnable):
+    """A signed channel with exactly zero total should have no influence."""
+    selector = FeatureSelectionWrapper(
+        ChannelTotal(0), 2, input_feature_axis=1, max_selected_features=1,
+        learnable_replacement=learnable,
+    )
+    inputs = torch.zeros(1, 2, 1024)
+    inputs[0, 0, :341] = 16384
+    inputs[0, 0, 341:682] = -5000
+    inputs[0, 0, 682:1023] = -11384
+    inputs[0, 1, 0] = 0.04
+    target = torch.tensor([0.05])
+    data = [(inputs, target)]
+    loss = nn.MSELoss()
+
+    # Loss depends only on the second channel: (0.04 m1 - 0.05)^2.
+    gradient, hessian = selector.compute_mask_derivatives(data, loss)
+    np.testing.assert_allclose(gradient, [0, -0.0008], rtol=1e-6)
+    np.testing.assert_allclose(hessian, [[0, 0], [0, 0.0032]], rtol=1e-6)
+    assert tuple(selector.update_mask(data, loss)) == (0, 1)
+    assert loss(selector(inputs), target).item() == pytest.approx(0.0001)
