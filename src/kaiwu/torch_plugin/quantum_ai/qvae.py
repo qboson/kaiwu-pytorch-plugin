@@ -10,12 +10,15 @@ a QVAE with a Boltzmann machine prior.
 """
 
 import abc
+from contextlib import nullcontext
 import logging
 
 import torch
 from torch import nn
 import torch.nn.functional as F
 
+from ..bm.full_boltzmann_machine import BoltzmannMachine
+from ..bm.restricted_boltzmann_machine import RestrictedBoltzmannMachine
 from .qvae_dist_util import MixtureGeneric, FactorialBernoulliUtil
 
 logger = logging.getLogger(__name__)
@@ -340,7 +343,10 @@ class QVAE(AutoEncoderBase):
             raise ValueError(f"Unsupported loss type: {self.config.loss_type}")
 
         # KL gradient surrogate; its scalar value is not a normalized divergence.
-        kl_loss = self._kl_dist_from(posterior).mean()
+        if type(self)._kl_dist_from is QVAE._kl_dist_from and "_kl_dist_from" not in self.__dict__:
+            kl_loss = self._kl_dist_from(posterior, reduce=True)
+        else:
+            kl_loss = self._kl_dist_from(posterior).mean()
 
         # Weight decay
         wd_loss = self._weight_decay_loss()
@@ -354,22 +360,32 @@ class QVAE(AutoEncoderBase):
     def bm_loss(self, q, bm_weight_decay=0.0):
         """Compute BM loss for updating BM parameters separately.
 
+        With the built-in FP32 BM and RBM on CPU or CUDA, use FP32 for
+        the soft states and objective given FP16, BF16 or FP32 logits.
+
         Args:
             q (torch.Tensor): Encoder output logits (batch_size, latent_dim).
-                Must be detached to prevent gradients flowing to encoder.
+                Detached here to prevent gradients flowing to the encoder.
 
             bm_weight_decay (float, optional): L2 regularization coefficient for BM parameters.
 
         Returns:
             torch.Tensor: BM loss scalar.
         """
-        # Use hard binary samples from q (threshold 0) or sampling from sigmoid(q)
-        # positive_state = (q.detach() > 0).float()
-        # loss = self.bm.objective(positive_state, self.bm.sample(self.sampler))
-        # Alternatively, use the probabilities from sigmoid(q) for a softer loss signal to BM
-        loss = self.bm.objective(
-            torch.sigmoid(q.detach()), self.bm.sample(self.sampler)
-        )
+        logits = q.detach()
+        precision = nullcontext()
+        if self._fp32_prior(logits) and logits.dtype in (
+            torch.float16, torch.bfloat16, torch.float32
+        ):
+            # Rounding either the probabilities or the phase products can
+            # reverse a small difference between the two phase means.
+            logits = logits.float()
+            precision = torch.autocast(logits.device.type, enabled=False)
+
+        positive = torch.sigmoid(logits)
+        negative = self.bm.sample(self.sampler)
+        with precision:
+            loss = self.bm.objective(positive, negative)
         if bm_weight_decay > 0:
             if hasattr(self.bm, "quadratic_coef"):
                 loss += bm_weight_decay * torch.sum(self.bm.quadratic_coef**2)
@@ -391,22 +407,66 @@ class QVAE(AutoEncoderBase):
         zeta = posterior_dist.reparameterize(self.training)
         return posterior_dist, zeta
 
-    def _kl_dist_from(self, posterior):
+    def _kl_dist_from(self, posterior, *, reduce=False):
         """Compute the legacy KL gradient surrogate, which can be negative.
 
         Negative-phase energy supplies a training gradient, not log Z. This
         value must not be interpreted as a normalized KL divergence.
+        For the built-in posterior and FP32 prior on CPU or CUDA, evaluate
+        both terms with FP32 logits even for a half-precision encoder output.
 
         Args:
             posterior (MixtureGeneric): Posterior distribution.
+            reduce (bool): Return the batch mean instead of individual terms.
 
         Returns:
-            torch.Tensor: Batch-mean energy difference minus each posterior entropy.
+            torch.Tensor: Batch-mean energy difference minus each posterior entropy,
+                averaged if requested.
         """
-        entropy = torch.sum(posterior.entropy(), dim=1)
         logit_q = posterior.logit_mu
+        builtin = (
+            type(posterior) in (FactorialBernoulliUtil, MixtureGeneric)
+            and "entropy" not in posterior.__dict__
+            and self._fp32_prior(logit_q)
+            and logit_q.dtype in (torch.float16, torch.bfloat16, torch.float32)
+        )
+        if builtin:
+            logit_q = logit_q.float()
+            # Use the less likely outcome in both terms. At logit 17 the
+            # probability of one rounds to 1 in FP32, losing its derivative.
+            tail = torch.where(logit_q > 0, -logit_q, logit_q)
+            prob = torch.sigmoid(tail)
+            # BCE has the right derivative through its target, with exactly
+            # zero direct logit derivative at this probability. Its value can
+            # lose the entire entropy on negative logits, so evaluate the
+            # same expression without subtracting two large terms.
+            bce = F.binary_cross_entropy_with_logits(tail, prob, reduction="none")
+            value = F.softplus(tail.detach()) - tail.detach() * prob.detach()
+            entropy = (value + (bce - bce.detach())).sum(dim=1)
+        else:
+            entropy = posterior.entropy().sum(dim=1)
         cross_entropy = self._cross_entropy(logit_q)
-        return cross_entropy - entropy
+        if reduce and builtin and getattr(cross_entropy, "ndim", None) == 0:
+            # Broadcasting the scalar and averaging it again can make its
+            # backward multiplier differ from one for uneven batch sizes.
+            return cross_entropy - entropy.mean()
+        values = cross_entropy - entropy
+        return values.mean() if reduce else values
+
+    def _fp32_prior(self, logits):
+        """Whether the built-in prior uses FP32 parameters on CPU or CUDA."""
+        return (
+            type(self.bm) in (BoltzmannMachine, RestrictedBoltzmannMachine)
+            and self.bm.linear_bias.dtype == self.bm.quadratic_coef.dtype == torch.float32
+            and logits.device.type in ("cpu", "cuda")
+        )
+
+    def _kl_phase_energy(self, states):
+        """Keep a rounded prior field from reversing the encoder gradient."""
+        if states.dtype == torch.float32 and self._fp32_prior(states):
+            with torch.autocast(states.device.type, enabled=False):
+                return self.bm(states).mean()
+        return self.bm(states).mean()
 
     def _cross_entropy(self, logit_q):
         """Compute the positive-minus-negative energy training surrogate.
@@ -417,10 +477,17 @@ class QVAE(AutoEncoderBase):
         Returns:
             torch.Tensor: Scalar batch-mean energy difference, without log Z.
         """
-        q_prob = torch.sigmoid(logit_q)
-        positive = self.bm(q_prob).mean()
+        if logit_q.dtype == torch.float32 and self._fp32_prior(logit_q):
+            # Even if 1 - prob rounds to one, its derivative still flows
+            # through the small complementary probability.
+            positive_logit = logit_q > 0
+            prob = torch.sigmoid(torch.where(positive_logit, -logit_q, logit_q))
+            q_prob = torch.where(positive_logit, 1 - prob, prob)
+        else:
+            q_prob = torch.sigmoid(logit_q)
+        positive = self._kl_phase_energy(q_prob)
         neg_samples = self.bm.sample(self.sampler)
-        negative = self.bm(neg_samples).mean()
+        negative = self._kl_phase_energy(neg_samples)
         return positive - negative
 
     def _weight_decay_loss(self):
