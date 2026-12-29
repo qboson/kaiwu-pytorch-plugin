@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 import torch
 from torch import nn
@@ -216,3 +217,163 @@ def test_loading_checkpoint_mean_follows_receiving_precision(initial_mean, neste
     assert receiving._dataset_mean.dtype == expected_dtype
     assert receiving._dataset_mean.device == receiving.encoder.weight.device
     torch.testing.assert_close(receiving._dataset_mean, expected_mean, rtol=0.0, atol=0.0)
+
+
+class FrozenInt8Projection(nn.Module):
+    """Store weights as integers and project in the input precision."""
+
+    def __init__(self):
+        super().__init__()
+        self.weight = nn.Parameter(torch.eye(2, dtype=torch.int8), requires_grad=False)
+
+    def forward(self, inputs):
+        return inputs @ self.weight.to(inputs).T
+
+
+@pytest.mark.parametrize("nested", [False, True])
+@pytest.mark.parametrize("assign", [False, True])
+def test_checkpoint_with_frozen_integer_first_parameter(nested, assign):
+    """Integer storage must not quantize the centering mean during a strict load."""
+    original, restored = make_model([0.8, 0.5]), make_model()
+    original.encoder = FrozenInt8Projection()
+    restored.encoder = FrozenInt8Projection()
+    restored.double()
+    source = nn.Sequential(original) if nested else original
+    target = nn.Sequential(restored) if nested else restored
+
+    target.load_state_dict(serialize_state(source), strict=True, assign=assign)
+
+    dtype = torch.float32 if assign else torch.float64
+    inputs = INPUTS.to(dtype).clone().requires_grad_()
+    expected = inputs.detach() - original._dataset_mean.to(dtype)
+    logits = restored(inputs)[2]
+    assert restored.encoder.weight.dtype == torch.int8
+    torch.testing.assert_close(logits, expected)
+    torch.testing.assert_close(restored.energy(inputs), original.energy(INPUTS).to(dtype))
+    logits.square().sum().backward()
+    torch.testing.assert_close(inputs.grad, 2 * expected)
+    torch.testing.assert_close(restored._dataset_mean, original._dataset_mean.to(dtype))
+
+
+def test_legacy_checkpoint_keeps_fractional_mean_with_integer_first_parameter():
+    """A legacy state has no mean, so preserve the receiving model's mean."""
+    model = make_model([0.8, 0.5])
+    model.encoder = FrozenInt8Projection()
+    legacy = serialize_state(model)
+    del legacy["_extra_state"]
+    expected = model._dataset_mean.clone()
+
+    model.load_state_dict(legacy, strict=True)
+
+    torch.testing.assert_close(model._dataset_mean, expected)
+
+
+def test_complex_first_parameter_retains_checkpoint_conversion():
+    """Check load semantics only, without invoking complex-valued inference."""
+    source, restored = make_model([0.8, 0.5]), make_model()
+    restored.encoder.weight = nn.Parameter(restored.encoder.weight.to(torch.complex128))
+
+    restored.load_state_dict(serialize_state(source), strict=True)
+
+    torch.testing.assert_close(restored._dataset_mean, source._dataset_mean.to(torch.complex128))
+
+
+class Shift(nn.Module):
+    """Accept binary or floating input and add a trainable offset."""
+
+    def __init__(self):
+        super().__init__()
+        self.bias = nn.Parameter(torch.full((2,), -0.5))
+
+    def forward(self, inputs):
+        """Shift each centered feature by its own bias."""
+        return inputs + self.bias
+
+
+@pytest.mark.parametrize("dtype", [torch.uint8, torch.int64, torch.bool, torch.float32])
+def test_binary_observations_keep_fractional_mean_in_encoder_gradients(dtype):
+    """Check KL gradients with no checkpoint and no integer parameters."""
+    model = make_model([0.75, 0.25]).train()
+    model.encoder = Shift()
+    model.kl_beta = 1.0
+    model.sampler = SimpleNamespace(solve=lambda _: np.array([[-1, -1, 1]], dtype=np.float32))
+    with torch.no_grad():
+        model.decoder.weight.zero_()
+        model.bm.linear_bias.copy_(torch.tensor([0.125, 0.0]))
+
+    rows = torch.tensor([[1, 0]], dtype=dtype)
+    reconstruction, posterior, logits, _ = model(rows)
+    model.loss(rows, reconstruction, posterior).backward()
+
+    # The constant decoder leaves only d(-b*p - H(p))/dq = (q-b)*p*(1-p).
+    expected = torch.tensor([[-0.25, -0.75]])
+    prob = expected.sigmoid()
+    gradient = (expected - torch.tensor([0.125, 0.0])) * prob * (1 - prob)
+    torch.testing.assert_close(model.encoder.bias.grad, gradient[0])
+    torch.testing.assert_close(logits, expected)
+    torch.testing.assert_close(model.energy(rows), torch.zeros(1))
+
+
+def test_binary_observations_after_frozen_integer_checkpoint_load():
+    """A frozen projection has no floating weights to determine the input dtype."""
+    source, target = make_model([0.75, 0.25]), make_model()
+    source.encoder = FrozenInt8Projection()
+    target.encoder = FrozenInt8Projection()
+    target.double().load_state_dict(serialize_state(source), strict=True)
+    rows = torch.tensor([[True, False]])
+    expected = torch.tensor([[0.25, -0.25]], dtype=torch.float64)
+    torch.testing.assert_close(target(rows)[2], expected)
+    torch.testing.assert_close(target.energy(rows), torch.tensor([-1.0], dtype=torch.float64))
+
+
+@pytest.mark.parametrize("dtype, count", [(torch.bfloat16, 512), (torch.float16, 4096)])
+def test_low_precision_observations_keep_small_residual_after_load(dtype, count):
+    """A mean one half spacing below one must be subtracted before rounding."""
+    source, target = make_model(1 - 1 / count), make_model()
+    source.encoder = nn.Sequential(FrozenInt8Projection(), Shift())
+    target.encoder = nn.Sequential(FrozenInt8Projection(), Shift())
+    expected = 32 / count
+    with torch.no_grad():
+        source.encoder[0].weight.mul_(64)
+        source.encoder[1].bias.fill_(-expected)
+        source.decoder.weight.zero_()
+        source.bm.linear_bias.fill_(expected / 2)
+    target.load_state_dict(serialize_state(source), strict=True)
+    target.train()
+    target.kl_beta = 1.0
+    target.sampler = SimpleNamespace(solve=lambda _: np.array([[-1, -1, 1]], dtype=np.float32))
+
+    rows = torch.ones(1, 2, dtype=dtype)
+    seen = []
+    target.encoder.register_forward_pre_hook(lambda _, args: seen.append(args[0].dtype))
+    reconstruction, posterior, logits, _ = target(rows)
+    target.loss(rows, reconstruction, posterior).backward()
+
+    # Each logit is 64 / count - 32 / count, with dL/dq = (q-b)*p*(1-p).
+    prob = torch.tensor(expected).sigmoid()
+    gradient = (expected / 2) * prob * (1 - prob)
+    torch.testing.assert_close(logits, torch.full((1, 2), expected))
+    torch.testing.assert_close(target.encoder[1].bias.grad, gradient.expand(2))
+    torch.testing.assert_close(target.energy(rows), torch.tensor([-expected]))
+    assert seen == [dtype, dtype]
+
+
+@pytest.mark.parametrize("dtype, count", [(torch.bfloat16, 1024), (torch.float16, 8192)])
+def test_checkpoint_keeps_wider_statistics_for_low_precision_encoder(dtype, count):
+    """Restoring the same encoder must preserve the gap between two feature means."""
+    source, target = make_model(), make_model()
+    for model in (source, target):
+        model.encoder = nn.Sequential(nn.Linear(2, 2, bias=False, dtype=dtype), Shift())
+    source.set_dataset_mean(torch.tensor([0.75, 0.75 + 1 / count]))
+    with torch.no_grad():
+        source.encoder[0].weight.copy_(torch.tensor([[1, -1], [1, -1]]))
+        source.encoder[1].bias.fill_(-0.5 / count)
+    rows = torch.ones(1, 2, dtype=dtype)
+    target.load_state_dict(serialize_state(source), strict=True)
+
+    # The projected difference of the centered features is exactly 1 / count.
+    expected = torch.full((1, 2), 0.5 / count)
+    torch.testing.assert_close(source(rows)[2], expected)
+    torch.testing.assert_close(target(rows)[2], expected)
+    torch.testing.assert_close(target.energy(rows), torch.tensor([-3.0]))
+    assert target.encoder[0].weight.dtype == dtype

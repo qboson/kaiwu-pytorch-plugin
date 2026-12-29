@@ -89,6 +89,14 @@ class AutoEncoderBase(nn.Module):
         Args:
             mean (torch.Tensor or scalar): Mean of the training data. ``None``
                 disables centering. The mean is included in model checkpoints.
+
+        When a QVAE's first parameter is stored as an integer, ordinary
+        checkpoint loads use the reconstruction bias as a reference. For
+        FP16 or BF16 destinations, retain wider floating-point statistics
+        so the encoder can subtract the mean before rounding.
+        When centering integer or boolean Bernoulli observations, QVAE uses
+        the first floating-point encoder parameter's dtype or, if there is
+        none, the reconstruction bias dtype.
         """
         self.register_buffer(
             "_dataset_mean",
@@ -124,7 +132,19 @@ class AutoEncoderBase(nn.Module):
         ):
             parameter = next(self.parameters(), None)
             if parameter is not None:
-                state_dict[extra_key] = mean_state.to(parameter)
+                if not (parameter.is_floating_point() or parameter.is_complex()):
+                    # Integer storage would truncate fractional centering means.
+                    parameter = getattr(self, "_train_bias", mean_state)
+                dtype = parameter.dtype
+                if dtype in (torch.float16, torch.bfloat16) and mean_state.dtype in (
+                    torch.float16, torch.bfloat16, torch.float32, torch.float64
+                ):
+                    # A half-precision encoder can use wider statistics. Keep
+                    # their precision across a save/load of the same model.
+                    dtype = torch.promote_types(dtype, mean_state.dtype)
+                    if dtype == torch.float64 and parameter.device.type not in ("cpu", "cuda"):
+                        dtype = torch.float32
+                state_dict[extra_key] = mean_state.to(device=parameter.device, dtype=dtype)
         super()._load_from_state_dict(
             state_dict, prefix, local_metadata, strict,
             missing_keys, unexpected_keys, error_msgs,
@@ -214,6 +234,29 @@ class QVAE(AutoEncoderBase):
     def _create_bm(self):
         pass
 
+    def _center_bernoulli(self, x):
+        """Subtract the dataset mean without rounding it to a binary input dtype."""
+        if self._dataset_mean is None:
+            return x
+        if not (x.is_floating_point() or x.is_complex()):
+            dtype = next(
+                (p.dtype for p in self.encoder.parameters() if p.is_floating_point()),
+                self._train_bias.dtype,
+            )
+            x = x.to(dtype=dtype)
+        if (
+            x.dtype in (torch.float16, torch.bfloat16)
+            and self._dataset_mean.is_floating_point()
+            and self._dataset_mean.dtype != x.dtype
+        ):
+            # Rounding a near-one mean first can erase a representable residual.
+            dtype = torch.float32
+            if self._dataset_mean.dtype == torch.float64 and x.device.type in ("cpu", "cuda"):
+                dtype = torch.float64
+            centered = x.to(dtype) - self._dataset_mean.to(device=x.device, dtype=dtype)
+            return centered.to(x.dtype)
+        return x - self._dataset_mean.to(x)
+
     def energy(self, x, loss_type=None):
         """Compute the Boltzmann-machine energy for each input sample.
 
@@ -231,10 +274,7 @@ class QVAE(AutoEncoderBase):
 
         x = x.view(-1, self._input_dimension)
         if configured_loss_type == "bernoulli":
-            if self._dataset_mean is not None:
-                x = x - torch.as_tensor(
-                    self._dataset_mean, dtype=x.dtype, device=x.device
-                )
+            x = self._center_bernoulli(x)
         elif configured_loss_type != "mse":
             raise ValueError(f"Unsupported loss type: {configured_loss_type}")
 
@@ -277,13 +317,7 @@ class QVAE(AutoEncoderBase):
 
         # For Bernoulli data, we optionally subtract dataset mean
         if self.config.loss_type == "bernoulli":
-            encoder_x = x
-            if self._dataset_mean is not None:
-                encoder_x = encoder_x - torch.as_tensor(
-                    self._dataset_mean,
-                    dtype=x.dtype,
-                    device=x.device,
-                )
+            encoder_x = self._center_bernoulli(x)
         elif self.config.loss_type == "mse":
             encoder_x = x
         else:
