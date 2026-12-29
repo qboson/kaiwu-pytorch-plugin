@@ -233,3 +233,32 @@ def test_invalid_aifs_options_raise_value_error() -> None:
         FeatureSelectionWrapper(nn.Identity(), feature_dim=3, ema_decay=1.0)
     with pytest.raises(ValueError, match="max_support_changes"):
         FeatureSelectionWrapper(nn.Identity(), feature_dim=3, max_support_changes=-1)
+
+
+def test_hard_mask_excludes_nonfinite_features_and_keeps_replacement_gradients() -> None:
+    """Discarded columns must not contaminate forward values or weight gradients."""
+    x = torch.tensor([[2., float("nan")], [4., float("inf")], [6., -float("inf")]])
+    for learnable in (False, True):
+        selector = FeatureSelectionWrapper(
+            nn.Linear(2, 1, bias=False), feature_dim=2, learnable_replacement=learnable
+        )
+        with torch.no_grad():
+            selector.mask.copy_(torch.tensor([1., 0.]))
+            selector.model.weight.fill_(1.)
+            if learnable:
+                selector.replacement.copy_(torch.tensor([9., 3.]))
+        result = selector(x)
+        torch.testing.assert_close(result[:, 0], x[:, 0] + (3. if learnable else 0.))
+        result.sum().backward()
+        assert torch.isfinite(selector.model.weight.grad).all()
+        if learnable:
+            torch.testing.assert_close(selector.replacement.grad, torch.tensor([0., 3.]))
+        assert torch.isnan(selector(x.flip(1))[0, 0])
+
+
+def test_explicit_soft_mask_keeps_gradients_at_zero() -> None:
+    selector = FeatureSelectionWrapper(nn.Identity(), feature_dim=2)
+    mask = torch.tensor([0., 0.5], requires_grad=True)
+    x = torch.tensor([[2., 4.]])
+    selector.apply_mask(x, mask).sum().backward()
+    torch.testing.assert_close(mask.grad, x[0])
