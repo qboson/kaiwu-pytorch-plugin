@@ -179,3 +179,23 @@ def test_autocast_validation_uses_each_checkpoint(training_loop, tmp_path, cast_
         assert torch.is_autocast_cache_enabled()
 
     assert losses == [1.0, 0.0, 4.0]
+
+
+@pytest.mark.parametrize("cast, cache", [(False, True), (True, False)])
+def test_outer_validation_sees_training_updates(training_loop, cast, cache):
+    """Training in an inner scope must invalidate the outer validation weights."""
+    tuner, _ = training_loop
+    decoder, _ = _register_bias_model(tuner)
+    batch = [(torch.ones(1, 1), torch.zeros(1))]
+    tuner.register_dataLoaders(batch, batch)
+    tuner.register_optimiser(torch.optim.SGD([decoder.bias], lr=0.25))
+
+    with torch.autocast("cpu", dtype=torch.bfloat16, cache_enabled=True):
+        losses = [tuner.test()[0]]
+        for epoch in (1, 2):
+            with torch.autocast("cpu", enabled=cast, cache_enabled=cache):
+                tuner.train(epoch)
+            losses.append(tuner.test()[0])
+
+    assert decoder.bias.item() == 0.75
+    assert losses == [1.0, 0.25, 0.0625]

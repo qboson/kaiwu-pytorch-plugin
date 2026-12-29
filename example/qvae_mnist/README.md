@@ -97,6 +97,11 @@ When using `ModelTuner.train()` directly, INFO progress reports the number
 of samples processed. If the loader provides a batch count, it also shows
 completed batches and a percentage. A length is optional for this loop.
 
+If you validate and train inside one autocast scope, the tuner clears cached
+weight casts before each training epoch and checkpoint load. This lets the next
+validation use the updated weights even when training runs in full precision.
+Other models in that scope may need to cast their weights again.
+
 ### Option A: Notebook
 
 1. **Train the Q-VAE** — open `train_qvae.ipynb` and run the cells. This
