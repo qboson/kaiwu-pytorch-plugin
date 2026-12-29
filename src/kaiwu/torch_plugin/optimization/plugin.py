@@ -16,6 +16,17 @@ LossFunction = Callable[[torch.Tensor, torch.Tensor], torch.Tensor]
 _CARDINALITY_PENALTY = 10.0
 
 
+def _to_autograd_tensor(tensor: torch.Tensor) -> torch.Tensor:
+    """Return an autograd-safe tensor when grad recording is active outside inference mode."""
+    if (
+        torch.is_grad_enabled()
+        and not torch.is_inference_mode_enabled()
+        and tensor.is_inference()
+    ):
+        return tensor.clone()
+    return tensor
+
+
 def _tensor_to_numpy(
     tensor: torch.Tensor,
     dtype: type | np.dtype | None = None,
@@ -224,7 +235,8 @@ class FeatureSelectionWrapper(nn.Module):
         Returns:
             The masked input tensor.
         """
-        resolved_mask = self.mask if mask is None else mask
+        resolved_mask = _to_autograd_tensor(self.mask if mask is None else mask)
+        input_feature = _to_autograd_tensor(input_feature)
         mask_view = self._mask_view(input_feature, resolved_mask)
         if self.replacement is None:
             return input_feature * mask_view
@@ -275,8 +287,8 @@ class FeatureSelectionWrapper(nn.Module):
         for _ in range(train_epochs):
             epoch_batches = 0
             for input_batch, target_batch in data_loader:
-                input_batch = input_batch.to(self.mask.device)
-                target_batch = target_batch.to(self.mask.device)
+                input_batch = _to_autograd_tensor(input_batch.to(self.mask.device))
+                target_batch = _to_autograd_tensor(target_batch.to(self.mask.device))
                 optimizer.zero_grad(set_to_none=True)
                 loss = loss_fn(self(input_batch), target_batch)
                 if loss.ndim != 0:
@@ -350,8 +362,8 @@ class FeatureSelectionWrapper(nn.Module):
         if max_samples is not None:
             input_all = input_all[:max_samples]
             target_all = target_all[:max_samples]
-        input_all = input_all.to(self.mask.device)
-        target_all = target_all.to(self.mask.device)
+        input_all = _to_autograd_tensor(input_all.to(self.mask.device))
+        target_all = _to_autograd_tensor(target_all.to(self.mask.device))
         was_training = self.training
         parameters = list(self.parameters())
         original_requires_grad = [p.requires_grad for p in parameters]
