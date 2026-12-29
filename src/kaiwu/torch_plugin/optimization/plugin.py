@@ -608,8 +608,9 @@ class FeatureSelectionWrapper(nn.Module):
         Args:
             data_loader: Iterable that yields ``(input_batch, target_batch)``.
             loss_fn: Loss function returning a scalar tensor.
-            hessian_mode: ``"full"`` for the full Hessian or ``"diagonal"`` for
-                diagonal-only Hessian rows.
+            hessian_mode: ``"full"`` for the full Hessian, ``"diagonal"`` for
+                diagonal entries only or ``"first_order"`` for zero curvature.
+                This also constrains curvature carried over by the EMA.
             max_samples: Optional maximum number of samples used for derivatives.
 
         Returns:
@@ -627,6 +628,12 @@ class FeatureSelectionWrapper(nn.Module):
         )
         if self.ema_decay is not None:
             gradient, hessian = self._apply_derivative_ema(gradient, hessian)
+            # Earlier updates may have used a fuller Hessian. Project only
+            # this step's copy, before forming both terms of the QUBO.
+            if hessian_mode == "first_order":
+                hessian.fill(0.0)
+            elif hessian_mode == "diagonal":
+                hessian = np.diag(np.diag(hessian))
         quadratic_matrix, linear_vector = self._build_qubo(gradient, hessian)
         current_mask = _tensor_to_numpy(self.mask, dtype=int)
         selected = solve_qubo(

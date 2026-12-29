@@ -223,6 +223,39 @@ def test_ema_cardinality_penalty_and_support_change_cap(monkeypatch) -> None:
     assert int(np.sum(selector.get_support().astype(int) != mask1)) <= 1
 
 
+def test_first_order_mask_update_ignores_previous_ema_curvature() -> None:
+    """An earlier full Hessian must not prevent a first-order feature drop."""
+    model = nn.Linear(2, 1, bias=False)
+    nn.init.ones_(model.weight)
+    selector = FeatureSelectionWrapper(model, feature_dim=2, ema_decay=0.5)
+    warmup = [(torch.ones(1, 2), torch.tensor([[2.0]]))]
+    np.testing.assert_array_equal(selector.update_mask(warmup, nn.MSELoss()), [1, 1])
+
+    # The smoothed gradient is [+0.25, -0.25]. Only dropping bit 0 helps.
+    batch = [(torch.tensor([[1.0, -1.0]]), torch.tensor([[-0.25]]))]
+    selected = selector.update_mask(batch, nn.MSELoss(), hessian_mode="first_order")
+    np.testing.assert_array_equal(selected, [0, 1])
+
+
+def test_diagonal_mask_update_excludes_old_ema_cross_terms(monkeypatch) -> None:
+    """The projected curvature must be used in both QUBO terms."""
+    model = nn.Linear(2, 1, bias=False)
+    nn.init.ones_(model.weight)
+    selector = FeatureSelectionWrapper(model, feature_dim=2, ema_decay=0.5)
+    warmup = [(torch.ones(1, 2), torch.tensor([[2.0]]))]
+    selector.update_mask(warmup, nn.MSELoss())
+
+    def check_qubo(quadratic_matrix, linear_vector, initial_state, solver):
+        assert solver == "local_search"
+        np.testing.assert_allclose(quadratic_matrix, np.diag([2.0, 5.0]))
+        np.testing.assert_allclose(linear_vector, [-2.0, -5.0])
+        return initial_state
+
+    monkeypatch.setattr(plugin, "solve_qubo", check_qubo)
+    batch = [(torch.tensor([[1.0, 2.0]]), torch.tensor([[3.0]]))]
+    selector.update_mask(batch, nn.MSELoss(), hessian_mode="diagonal")
+
+
 def test_invalid_aifs_options_raise_value_error() -> None:
     """测试非法 AIFS 扩展参数会抛出 ValueError。"""
     import pytest
