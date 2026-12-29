@@ -31,13 +31,20 @@ class ETTh1Windows(Dataset):
     """Sliding windows over one split of ETTh1, scaled with training statistics.
 
     Args:
-        values: Scaled series of shape (time, variables).
+        values: Scaled series of shape (time, variables). NumPy views retain their logical order.
         seq_len: Look-back length.
         pred_len: Forecast horizon.
         stride: Step between consecutive window starts.
     """
 
     def __init__(self, values: np.ndarray, seq_len: int, pred_len: int, stride: int = 1):
+        # PyTorch needs native byte order and nonnegative element strides.
+        # A singleton reversed axis can be C-contiguous despite a negative stride.
+        if isinstance(values, np.ndarray) and (
+            not values.dtype.isnative
+            or any(step < 0 or step % values.itemsize for step in values.strides)
+        ):
+            values = values.astype(np.float32, order="C", copy=True)
         self.values = torch.as_tensor(values, dtype=torch.float32)
         self.seq_len = seq_len
         self.pred_len = pred_len
