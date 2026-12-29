@@ -64,6 +64,12 @@ python example/qdeq/simple/simple_forecast_example.py --sampler sa
 层，层内为一个权重共享的变量间注意力块。为了几分钟内跑完，训练窗口按步长 4 抽样，
 每个 epoch 只训练 60 个 batch。
 
+评估时，Anderson 对照组为每个窗口单独选择残差最小的迭代结果，并分别判断是否收敛。
+同一批次里，靠后窗口的历史数据可能包含早先窗口预测期结束后的读数。
+如果全批统一决定何时停止，这些读数就可能影响早先的预测。
+报告的步数是该批次实际执行的混合迭代次数，残差取各窗口所选结果中的最大值。
+训练时仍按整批判断，SA 和 CIM 求解器也沿用原有的整批求解方式。
+
 ```python
 from kaiwu.classical import SimulatedAnnealingOptimizer
 from kaiwu.torch_plugin import QDEQ, QDEQConfig
