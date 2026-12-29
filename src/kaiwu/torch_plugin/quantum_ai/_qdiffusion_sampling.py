@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import math
+
 import torch
 
 
@@ -86,6 +88,33 @@ def sample_from_categorical(
     else:
         scores, tokens = logits.log_softmax(dim=-1).max(dim=-1)
     return tokens, scores
+
+
+def sample_candidate_indices(
+    energies: torch.Tensor,
+    temperature: float = 1.0,
+) -> torch.Tensor:
+    """Selects one candidate index per row from Boltzmann reranking energies.
+
+    Args:
+        energies: Candidate energy tensor shaped as ``[batch, num_candidates]``.
+        temperature: Non-negative Boltzmann temperature. ``0.0`` selects the
+            lowest-energy candidate deterministically.
+
+    Returns:
+        torch.Tensor: Selected candidate indices shaped as ``[batch]``.
+
+    Raises:
+        ValueError: If ``temperature`` is negative or NaN.
+    """
+    if math.isnan(temperature) or temperature < 0.0:
+        raise ValueError("energy_temperature must be non-negative.")
+    if temperature == 0.0:
+        return energies.argmin(dim=-1)
+    neg_energies = -energies
+    neg_energies = neg_energies - neg_energies.max(dim=-1, keepdim=True)[0]
+    weights = torch.softmax(neg_energies / temperature, dim=-1)
+    return torch.multinomial(weights, 1).squeeze(-1)
 
 
 def stochastic_sample_from_categorical(
