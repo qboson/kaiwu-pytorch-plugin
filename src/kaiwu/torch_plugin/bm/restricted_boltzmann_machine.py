@@ -136,12 +136,18 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         with torch.no_grad():
             ising_mat = torch.zeros((num_nodes + 1, num_nodes + 1), device=self.device)
             # Restricted Boltzmann Machine: only connections between visible and hidden layers
-            ising_mat[: self.num_visible, self.num_visible : -1] = (
-                self.quadratic_coef / 8
-            )
-            ising_mat[self.num_visible : -1, : self.num_visible] = (
-                self.quadratic_coef.t() / 8
-            )
+            # Normal FP16 parameters can lose bits when scaled into the
+            # subnormal range. Widen them before either division.
+            weight = self.quadratic_coef
+            bias = self.linear_bias
+            if bias.dtype in (torch.float16, torch.bfloat16):
+                bias = bias.float()
+            if weight.dtype in (torch.float16, torch.bfloat16):
+                coupling = weight.float().div_(8)
+            else:
+                coupling = weight / 8
+            ising_mat[: self.num_visible, self.num_visible : -1] = coupling
+            ising_mat[self.num_visible : -1, : self.num_visible] = coupling.T
             # Keep the field sum and the bias together until the final cast.
             # Sum the rectangular block to avoid widening the full square matrix.
             block = ising_mat[: self.num_visible, self.num_visible : -1]
@@ -149,7 +155,7 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             if dtype == torch.float32 and block.device.type in ("cpu", "cuda"):
                 dtype = torch.float64
             fields = torch.cat((block.sum(1, dtype=dtype), block.sum(0, dtype=dtype)))
-            ising_bias = self.linear_bias / 4 + fields
+            ising_bias = bias / 4 + fields
             ising_mat[:num_nodes, -1] = ising_bias
             ising_mat[-1, :num_nodes] = ising_bias
             return ising_mat.detach().cpu().numpy()
