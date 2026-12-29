@@ -180,12 +180,14 @@ class FeatureSelectionWrapper(nn.Module):
         self,
         input_feature: torch.Tensor,
         mask: torch.Tensor,
+        dtype: torch.dtype | None = None,
     ) -> torch.Tensor:
         """Reshape a one-dimensional mask for broadcasting over an input tensor.
 
         Args:
             input_feature: Input tensor that will be multiplied by the mask.
             mask: One-dimensional feature mask.
+            dtype: Optional computation dtype, defaulting to the input dtype.
 
         Returns:
             The mask reshaped and typed for broadcasting with ``input_feature``.
@@ -207,7 +209,7 @@ class FeatureSelectionWrapper(nn.Module):
         shape[axis] = self.feature_dim
         return mask.reshape(tuple(shape)).to(
             device=input_feature.device,
-            dtype=input_feature.dtype,
+            dtype=input_feature.dtype if dtype is None else dtype,
         )
 
     def apply_mask(
@@ -225,11 +227,20 @@ class FeatureSelectionWrapper(nn.Module):
             The masked input tensor.
         """
         resolved_mask = self.mask if mask is None else mask
-        mask_view = self._mask_view(input_feature, resolved_mask)
-        if self.replacement is None:
-            return input_feature * mask_view
-        replacement_view = self._mask_view(input_feature, self.replacement)
-        return input_feature * mask_view + (1.0 - mask_view) * replacement_view
+        return self._blend_mask(input_feature, resolved_mask, input_feature.dtype)
+
+    def _blend_mask(
+        self, input_feature: torch.Tensor, mask: torch.Tensor, dtype: torch.dtype
+    ) -> torch.Tensor:
+        """Use the requested mask precision while retaining the model's input dtype."""
+        mask_view = self._mask_view(input_feature, mask, dtype)
+        masked = input_feature * mask_view
+        if self.replacement is not None:
+            replacement_view = self._mask_view(input_feature, self.replacement)
+            masked = masked + (1.0 - mask_view) * replacement_view
+        if dtype != input_feature.dtype:
+            return masked.to(input_feature.dtype)
+        return masked
 
     def forward(self, input_feature: torch.Tensor) -> torch.Tensor:
         """Run a forward pass with the feature-selection mask applied.
@@ -360,13 +371,23 @@ class FeatureSelectionWrapper(nn.Module):
             parameter.requires_grad_(False)
 
         try:
+            # Widen before the broadcast reductions in both backward passes.
+            # Converting an already reduced gradient cannot recover lost bits.
+            mask_dtype = input_all.dtype
+            if (
+                mask_dtype in (torch.float16, torch.bfloat16)
+                and getattr(self.apply_mask, "__func__", None)
+                is FeatureSelectionWrapper.apply_mask
+            ):
+                mask_dtype = torch.float32
             continuous_mask = (
-                self.mask.detach().clone().to(dtype=input_all.dtype).requires_grad_(True)
+                self.mask.detach().clone().to(dtype=mask_dtype).requires_grad_(True)
             )
-            loss = loss_fn(
-                self.model(self.apply_mask(input_all, continuous_mask)),
-                target_all,
-            )
+            if mask_dtype != input_all.dtype:
+                masked = self._blend_mask(input_all, continuous_mask, mask_dtype)
+            else:
+                masked = self.apply_mask(input_all, continuous_mask)
+            loss = loss_fn(self.model(masked), target_all)
             if loss.ndim != 0:
                 raise ValueError("loss_fn must return a scalar tensor")
             gradient = torch.autograd.grad(
