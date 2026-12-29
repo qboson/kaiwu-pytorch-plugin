@@ -18,6 +18,7 @@ import numpy as np
 import kaiwu as kw
 
 from .._kaiwu_compat import normalize_task_mode
+from ..usage_stats import kpp_caller_context
 
 AVAILABLE_SOLVERS = (
     "local_search",
@@ -631,7 +632,8 @@ def _solve_ising_sa(
     rng_state = np.random.get_state()
     try:
         np.random.seed(int(random_state))
-        result = optimizer.solve(_to_kaiwu_ising_matrix(matrix))
+        with kpp_caller_context():
+            result = optimizer.solve(_to_kaiwu_ising_matrix(matrix))
     finally:
         np.random.set_state(rng_state)
 
@@ -688,7 +690,8 @@ def _solve_ising_split_sa(
     optimizer = kw.classical.SimulatedAnnealingOptimizer(**resolved_kwargs)
 
     np.random.seed(int(random_state))
-    result = optimizer.solve(submit_matrix)
+    with kpp_caller_context():
+        result = optimizer.solve(submit_matrix)
     if result is None:
         raise RuntimeError("SimulatedAnnealingOptimizer did not return a solution.")
     solutions = np.asarray(result, dtype=int)
@@ -790,7 +793,8 @@ def _solve_ising_kaiwu_cim(
         try:
             checkpoint_manager.save_dir = str(job_save_dir)
             optimizer = kw.cim.CIMOptimizer(**cim_kwargs)
-            result = optimizer.solve(submit_matrix)
+            with kpp_caller_context():
+                result = optimizer.solve(submit_matrix)
         finally:
             checkpoint_manager.save_dir = previous_save_dir
 
