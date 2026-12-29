@@ -199,25 +199,10 @@ class EnergyModel(nn.Module):
 
 class QDiffusion(nn.Module):
     """Energy-guided discrete diffusion wrapper over generic sequence backbones.
-    Initializes a QDiffusion model.
 
-    The class combines two backbone roles:
-
-    - a proposal model that predicts token logits for the current noisy state
-    - an energy model that reranks candidate reconstructions
-
-    It exposes both training-oriented APIs such as ``objective`` and
-    decoding-oriented APIs such as ``initialize_state``, ``step``, and
-    ``generate``.
-
-    Args:
-        proposal_model: Backbone used to predict proposal logits.
-        energy_model: Energy-side model used to encode and score candidates.
-        token_spec: Special-token metadata required by the generator.
-        config: Optional generation/training configuration.
-        dtype: Floating point dtype tracked by the wrapper.
-        device: Optional target device. When omitted, infer from parameters.
-        freeze_proposal: Whether to freeze proposal model parameters.
+    Combines a proposal model (predicting token logits for the noisy state) and
+    an energy model (reranking candidate reconstructions), exposing training
+    (``objective``) and decoding (``initialize_state``, ``step``, ``generate``) APIs.
     """
 
     def __init__(
@@ -512,14 +497,15 @@ class QDiffusion(nn.Module):
         Returns:
             torch.Tensor | dict[str, Any]: Either the final token tensor or the full decode state.
         """
-        state = self.initialize_state(
-            input_tokens=input_tokens,
-            partial_masks=partial_masks,
-            max_steps=max_steps,
-            temperature=temperature,
-        )
-        for _ in range(max_steps):
-            state = self.step(state, partial_masks=partial_masks)
+        with torch.no_grad():
+            state = self.initialize_state(
+                input_tokens=input_tokens,
+                partial_masks=partial_masks,
+                max_steps=max_steps,
+                temperature=temperature,
+            )
+            for _ in range(max_steps):
+                state = self.step(state, partial_masks=partial_masks)
 
         if return_state:
             return state
