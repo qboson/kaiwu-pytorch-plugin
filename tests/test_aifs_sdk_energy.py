@@ -1,4 +1,5 @@
 """AIFS SDK submissions must minimize the original binary QUBO objective."""
+from dataclasses import replace
 from itertools import product
 import inspect
 
@@ -103,6 +104,43 @@ def offline_cim(monkeypatch):
     monkeypatch.setattr(qubo.PrecisionSplitExplorer, "restore_solution", restore)
     monkeypatch.setattr(kw.common.CheckpointManager, "save_dir", None)
     return state
+
+
+@pytest.mark.parametrize("failure", ["shape", "size", "infeasible", "preprocessing"])
+def test_failed_search_cannot_restore_through_an_earlier_plan(monkeypatch, failure):
+    """Only a successful search may publish a variable mapping for restoration."""
+    explorer = qubo.PrecisionSplitExplorer(target_precision=4, max_precision=4, max_bits=4)
+    matrix = np.array([[0., 1.], [1., 0.]])
+    original = explorer.search(matrix)
+    spins = np.ones(original.split_size, dtype=int)
+    expected = explorer.restore_solution(spins)
+
+    with monkeypatch.context() as patch:
+        if failure in ("shape", "size"):
+            invalid = np.zeros((2, 3)) if failure == "shape" else np.zeros((5, 5))
+            with pytest.raises(ValueError):
+                explorer.search(invalid)
+        else:
+            def build_plan(*_args):
+                if failure == "preprocessing":
+                    raise RuntimeError("preprocessing failed")
+                return replace(original, split_size=5)
+
+            patch.setattr(explorer, "_build_plan", build_plan)
+            with pytest.raises(RuntimeError):
+                explorer.search(matrix)
+
+    with pytest.raises(ValueError, match="before restoring"):
+        explorer.restore_solution(spins)
+    assert explorer.plan is None
+    assert [item["split_size"] for item in explorer.history] == (
+        [5] if failure == "infeasible" else []
+    )
+    assert original.history[0]["split_size"] == original.split_size
+
+    # Retrying the same instance publishes a fresh mapping.
+    assert explorer.search(matrix) is not original
+    np.testing.assert_array_equal(explorer.restore_solution(spins), expected)
 
 
 def cim_options(path, target=4, precision=4):

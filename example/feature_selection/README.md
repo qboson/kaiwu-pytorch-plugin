@@ -19,6 +19,8 @@ From the repository root, install the dependencies with `python -m pip install .
 
 Compare `selected_features` with the known `signal_features` to see which inputs the mask recovered. Both scripts compute the reported metrics on the training data.
 
+When reusing a `PrecisionSplitExplorer` for multiple problems, restore each solution before starting the next `search()`. Every search clears the previous variable mapping. If a search fails, inspect `history` for completed attempts and retry successfully before calling `restore_solution()`.
+
 ## AIFS results on single-cell omics
 
 The AAAI-accepted paper *Large-Scale Feature Selection with a Coherent Ising Machine: Methods and Applications to Single-Cell Omics Data* introduces Alternating Ising Feature Selection (AIFS). AIFS fits the predictor with the mask fixed, then holds the weights fixed and updates the mask using SA or CIM. The benchmarks below come from the paper’s single-cell datasets, while the KPP scripts above use synthetic data. Full benchmark code and prepared data are available in the [AIFS repository](https://github.com/bingozhyr/AIFS) and on [Zenodo](https://doi.org/10.5281/zenodo.25151160).

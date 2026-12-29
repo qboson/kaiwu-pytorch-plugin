@@ -19,6 +19,8 @@
 
 对照输出中的 `selected_features` 和合成数据预设的 `signal_features`，可检查掩码找回了哪些信号特征。脚本输出的损失和准确率在训练数据上计算。
 
+复用同一个 `PrecisionSplitExplorer` 时，请先还原当前问题的解，再开始下一次 `search()`。每次搜索都会清除上一次的变量映射。搜索失败时可通过 `history` 查看本次已完成的尝试，重新搜索成功后才能调用 `restore_solution()`。
+
 ## AIFS 单细胞组学实验结果
 
 AAAI 已录用论文 *Large-Scale Feature Selection with a Coherent Ising Machine: Methods and Applications to Single-Cell Omics Data* 提出交替伊辛特征选择（AIFS）：固定掩码时训练预测模型，固定模型权重时构建 QUBO，并用模拟退火（SA）或相干伊辛机（CIM）更新掩码。以下为论文在真实单细胞数据上的结果，本目录的两个脚本使用合成数据；完整实验代码与预处理数据见 [AIFS 代码仓库](https://github.com/bingozhyr/AIFS) 和 [Zenodo 数据集](https://doi.org/10.5281/zenodo.25151160)。
