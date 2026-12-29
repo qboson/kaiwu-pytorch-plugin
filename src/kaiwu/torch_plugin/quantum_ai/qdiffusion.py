@@ -639,13 +639,9 @@ class QDiffusion(nn.Module):
         second_timestep_mask = first_timestep_mask & (
             noise > ((first_timestep - second_timestep) / first_timestep)[:, None]
         )
-        noise = torch.rand_like(clean_tokens[same_timestep_mask], dtype=torch.float)
-        second_timestep_mask[same_timestep_mask] = (
-            noise
-            < (
-                first_timestep[same_timestep_mask] / self.config.num_diffusion_timesteps
-            )[:, None]
-        ) & maskable_mask[same_timestep_mask]
+        second_timestep_mask[same_timestep_mask] = first_timestep_mask[
+            same_timestep_mask
+        ]
         second_noisy_tokens = clean_tokens.masked_fill(
             second_timestep_mask, self.mask_id
         )
