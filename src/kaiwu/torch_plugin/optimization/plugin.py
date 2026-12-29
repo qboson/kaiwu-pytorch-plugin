@@ -156,6 +156,39 @@ class FeatureSelectionWrapper(nn.Module):
             else None
         )
 
+    def _save_to_state_dict(self, destination, prefix, keep_vars):
+        """Include derivative history only after an EMA update has run."""
+        super()._save_to_state_dict(destination, prefix, keep_vars)
+        if self._gradient_ema is not None and self._hessian_ema is not None:
+            for name in ("_gradient_ema", "_hessian_ema"):
+                array = getattr(self, name)
+                # Store independent CPU tensors compatible with weights_only=True.
+                data = bytearray(array.astype(np.float64, copy=False).tobytes())
+                destination[prefix + name] = torch.frombuffer(data, dtype=torch.float64).reshape(
+                    array.shape
+                )
+
+    def _load_from_state_dict(
+        self, state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs
+    ):
+        """Restore smoothing state or reset it for legacy weight-only checkpoints."""
+        gradient = state_dict.pop(prefix + "_gradient_ema", None)
+        hessian = state_dict.pop(prefix + "_hessian_ema", None)
+        size = self.feature_dim
+        if gradient is None and hessian is None:
+            self._gradient_ema = self._hessian_ema = None
+        elif (
+            not isinstance(gradient, torch.Tensor) or gradient.shape != (size,)
+            or not isinstance(hessian, torch.Tensor) or hessian.shape != (size, size)
+        ):
+            error_msgs.append(f"Invalid derivative EMA tensors for {prefix}mask")
+        else:
+            self._gradient_ema = _tensor_to_numpy(gradient, dtype=float)
+            self._hessian_ema = _tensor_to_numpy(hessian, dtype=float)
+        super()._load_from_state_dict(
+            state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs
+        )
+
     @staticmethod
     def _validate_update_options(
         cardinality_penalty: float,
