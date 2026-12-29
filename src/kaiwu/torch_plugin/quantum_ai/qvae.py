@@ -431,14 +431,18 @@ class QVAE(AutoEncoderBase):
             and logit_q.dtype in (torch.float16, torch.bfloat16, torch.float32)
         )
         if builtin:
-            # The target must remain differentiable. Fused BCE makes its
-            # direct logits derivative sigmoid(logit_q) - prob exactly zero.
-            # A rounded residual here can move an already matched posterior.
             logit_q = logit_q.float()
-            prob = torch.sigmoid(logit_q)
-            entropy = F.binary_cross_entropy_with_logits(
-                logit_q, prob, reduction="none"
-            ).sum(dim=1)
+            # Use the less likely outcome in both terms. At logit 17 the
+            # probability of one rounds to 1 in FP32, losing its derivative.
+            tail = torch.where(logit_q > 0, -logit_q, logit_q)
+            prob = torch.sigmoid(tail)
+            # BCE has the right derivative through its target, with exactly
+            # zero direct logit derivative at this probability. Its value can
+            # lose the entire entropy on negative logits, so evaluate the
+            # same expression without subtracting two large terms.
+            bce = F.binary_cross_entropy_with_logits(tail, prob, reduction="none")
+            value = F.softplus(tail.detach()) - tail.detach() * prob.detach()
+            entropy = (value + (bce - bce.detach())).sum(dim=1)
         else:
             entropy = posterior.entropy().sum(dim=1)
         cross_entropy = self._cross_entropy(logit_q)
@@ -473,7 +477,14 @@ class QVAE(AutoEncoderBase):
         Returns:
             torch.Tensor: Scalar batch-mean energy difference, without log Z.
         """
-        q_prob = torch.sigmoid(logit_q)
+        if logit_q.dtype == torch.float32 and self._fp32_prior(logit_q):
+            # Even if 1 - prob rounds to one, its derivative still flows
+            # through the small complementary probability.
+            positive_logit = logit_q > 0
+            prob = torch.sigmoid(torch.where(positive_logit, -logit_q, logit_q))
+            q_prob = torch.where(positive_logit, 1 - prob, prob)
+        else:
+            q_prob = torch.sigmoid(logit_q)
         positive = self._kl_phase_energy(q_prob)
         neg_samples = self.bm.sample(self.sampler)
         negative = self._kl_phase_energy(neg_samples)

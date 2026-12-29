@@ -8,6 +8,7 @@ import torch
 from torch import nn
 
 from kaiwu.torch_plugin import BoltzmannMachine, RestrictedBoltzmannMachine, QVAE
+from kaiwu.torch_plugin.quantum_ai.qvae_dist_util import FactorialBernoulliUtil
 
 
 @pytest.mark.parametrize("restricted", [False, True])
@@ -97,3 +98,59 @@ def test_matching_prior_does_not_move_encoder(restricted, batch):
     optimizer.step()
     assert torch.equal(encoder.bias, fields)
     assert model.energy(probe).item() == -0.5
+
+
+def _fixed_prior_model(restricted, field, coupling):
+    """Isolate the encoder derivative from reconstruction and prior updates."""
+    fields = torch.tensor([field, 0.0])
+    if restricted:
+        prior = RestrictedBoltzmannMachine(1, 1, torch.tensor([[coupling]]), fields, device="cpu")
+    else:
+        weights = torch.tensor([[0.0, coupling], [0.0, 0.0]])
+        prior = BoltzmannMachine(2, weights, fields, device="cpu")
+    config = SimpleNamespace(
+        num_latent_units=2, loss_type="mse", dist_beta=1.0, kl_beta=1.0, weight_decay=0.0
+    )
+    return QVAE(
+        2, None, config, encoder=nn.Identity(), decoder=nn.Identity(),
+        bm=prior.requires_grad_(False),
+        sampler=SimpleNamespace(solve=lambda _: np.array([[-1, -1, 1]], dtype=np.float32)),
+    )
+
+
+@pytest.mark.parametrize("restricted", [False, True])
+def test_confident_encoder_bias_keeps_both_energy_derivatives(restricted):
+    """Mirrored logits cancel the entropy gradient but not the interaction."""
+    model = _fixed_prior_model(restricted, field=-3.0, coupling=4.0)
+    bias = torch.zeros(2, requires_grad=True)
+    logits = torch.tensor([[17.0, -2.0], [-17.0, 2.0]]) + bias
+    inputs = torch.zeros_like(logits)
+    loss = model.loss(inputs, inputs, FactorialBernoulliUtil(logits))
+    (gradient,) = torch.autograd.grad(loss, bias, create_graph=True)
+    (curvature,) = torch.autograd.grad(gradient[0], bias)
+
+    # dL/dl = (l + 3 - 4p2) * sigmoid'(l). The two p2 values sum to 1.
+    values = torch.tensor([17.0, 2.0], dtype=torch.float64)
+    first, second = values.sigmoid() * (-values).sigmoid()
+    torch.testing.assert_close(gradient[0], first.float(), atol=0, rtol=2e-6)
+    torch.testing.assert_close(curvature[1], (-4 * first * second).float(), atol=0, rtol=2e-6)
+
+
+@pytest.mark.parametrize("magnitude", [0.0, 17.0, 30.0])
+def test_confident_kl_value_gradient_and_curvature(magnitude):
+    """The zero prior energy leaves only negative entropy in the surrogate."""
+    model = _fixed_prior_model(False, field=0.0, coupling=0.0)
+    logits = torch.tensor([[magnitude, -magnitude]], requires_grad=True)
+    inputs = torch.zeros_like(logits)
+    loss = model.loss(inputs, inputs, FactorialBernoulliUtil(logits))
+    (gradient,) = torch.autograd.grad(loss, logits, create_graph=True)
+    (curvature,) = torch.autograd.grad(gradient.sum(), logits)
+
+    values = logits.detach().double()
+    tail = (-values.abs()).sigmoid()
+    entropy = torch.log1p((-values.abs()).exp()) + values.abs() * tail
+    slope = tail * (1 - tail)
+    second = slope * (1 + values * (1 - 2 * values.sigmoid()))
+    torch.testing.assert_close(loss, -entropy.sum().float(), atol=0, rtol=2e-6)
+    torch.testing.assert_close(gradient, (values * slope).float(), atol=0, rtol=2e-6)
+    torch.testing.assert_close(curvature, second.float(), atol=0, rtol=2e-6)
