@@ -99,7 +99,7 @@ class RBMRunner(TransformerMixin, BaseEstimator):
 
     def fit(self, X, y=None):  # 修改接口以符合scikit-learn约定
         """
-        训练RBM模型
+        训练RBM模型。训练成功后才替换已有模型，失败时保留原来的特征提取器。
         Args:
             X: 训练数据，形状为 (n_samples, n_features)
             y: 忽略，为兼容scikit-learn接口
@@ -110,7 +110,6 @@ class RBMRunner(TransformerMixin, BaseEstimator):
             self.n_components,  # 隐层单元数
         )
         rbm.to(self.device)  # 将模型移动到指定设备（CPU/GPU）
-        self.rbm = rbm
 
         # 初始化优化器
         opt_rbm = SGD(rbm.parameters(), lr=self.learning_rate)
@@ -178,6 +177,7 @@ class RBMRunner(TransformerMixin, BaseEstimator):
                             plt.tight_layout()
                             plt.show()
 
+        self.rbm = rbm
         return self
 
     def translate_image(self, image, direction):
