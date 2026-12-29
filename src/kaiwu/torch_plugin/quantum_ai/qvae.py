@@ -10,12 +10,15 @@ a QVAE with a Boltzmann machine prior.
 """
 
 import abc
+from contextlib import nullcontext
 import logging
 
 import torch
 from torch import nn
 import torch.nn.functional as F
 
+from ..bm.full_boltzmann_machine import BoltzmannMachine
+from ..bm.restricted_boltzmann_machine import RestrictedBoltzmannMachine
 from .qvae_dist_util import MixtureGeneric, FactorialBernoulliUtil
 
 logger = logging.getLogger(__name__)
@@ -354,22 +357,35 @@ class QVAE(AutoEncoderBase):
     def bm_loss(self, q, bm_weight_decay=0.0):
         """Compute BM loss for updating BM parameters separately.
 
+        With the built-in FP32 BM and RBM on CPU or CUDA, use FP32 for
+        the soft states and objective given FP16, BF16 or FP32 logits.
+
         Args:
             q (torch.Tensor): Encoder output logits (batch_size, latent_dim).
-                Must be detached to prevent gradients flowing to encoder.
+                Detached here to prevent gradients flowing to the encoder.
 
             bm_weight_decay (float, optional): L2 regularization coefficient for BM parameters.
 
         Returns:
             torch.Tensor: BM loss scalar.
         """
-        # Use hard binary samples from q (threshold 0) or sampling from sigmoid(q)
-        # positive_state = (q.detach() > 0).float()
-        # loss = self.bm.objective(positive_state, self.bm.sample(self.sampler))
-        # Alternatively, use the probabilities from sigmoid(q) for a softer loss signal to BM
-        loss = self.bm.objective(
-            torch.sigmoid(q.detach()), self.bm.sample(self.sampler)
-        )
+        logits = q.detach()
+        precision = nullcontext()
+        if (
+            type(self.bm) in (BoltzmannMachine, RestrictedBoltzmannMachine)
+            and self.bm.linear_bias.dtype == self.bm.quadratic_coef.dtype == torch.float32
+            and logits.device.type in ("cpu", "cuda")
+            and logits.dtype in (torch.float16, torch.bfloat16, torch.float32)
+        ):
+            # Rounding either the probabilities or the phase products can
+            # reverse a small difference between the two phase means.
+            logits = logits.float()
+            precision = torch.autocast(logits.device.type, enabled=False)
+
+        positive = torch.sigmoid(logits)
+        negative = self.bm.sample(self.sampler)
+        with precision:
+            loss = self.bm.objective(positive, negative)
         if bm_weight_decay > 0:
             if hasattr(self.bm, "quadratic_coef"):
                 loss += bm_weight_decay * torch.sum(self.bm.quadratic_coef**2)
