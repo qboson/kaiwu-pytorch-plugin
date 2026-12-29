@@ -125,14 +125,12 @@ class AutoEncoderBase(nn.Module):
             and isinstance(mean_state, torch.Tensor)
             and mean_state.numel() > 0
         ):
-            reference = next(self.parameters(), None)
-            if reference is not None and not (
-                reference.is_floating_point() or reference.is_complex()
-            ):
-                # Frozen integer weights cannot represent fractional centering means.
-                reference = getattr(self, "_train_bias", None)
-            if reference is not None:
-                state_dict[extra_key] = mean_state.to(reference)
+            parameter = next(self.parameters(), None)
+            if parameter is not None:
+                if not (parameter.is_floating_point() or parameter.is_complex()):
+                    # Integer storage would truncate fractional centering means.
+                    parameter = getattr(self, "_train_bias", mean_state)
+                state_dict[extra_key] = mean_state.to(parameter)
         super()._load_from_state_dict(
             state_dict, prefix, local_metadata, strict,
             missing_keys, unexpected_keys, error_msgs,
