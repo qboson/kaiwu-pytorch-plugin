@@ -218,11 +218,16 @@ class DEQForecaster(nn.Module):
         """Maps a (batch, seq_len, variables) history to a (batch, pred_len, variables) forecast."""
         # Normalise each window per variable, embed each variable's series as
         # one token, solve the equilibrium over tokens and project to the horizon.
-        mean = history.mean(dim=1, keepdim=True)
-        std = history.std(dim=1, keepdim=True) + 1e-5
-        tokens = self.embed(((history - mean) / std).transpose(1, 2))
+        # The mean of adjacent readings can round to either endpoint. Keep
+        # its small correction separate until after normalisation and prediction.
+        # std_mean also avoids summing a large constant channel in FP32.
+        _, offset = torch.std_mean(history, dim=1, keepdim=True)
+        centered = history - offset
+        std, correction = torch.std_mean(centered, dim=1, keepdim=True)
+        std = std + 1e-5
+        tokens = self.embed(((centered - correction) / std).transpose(1, 2))
         forecast = self.head(self.deq(tokens)).transpose(1, 2)
-        return forecast * std + mean
+        return (forecast * std + correction) + offset
 
 
 # Samplers.
