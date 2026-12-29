@@ -89,6 +89,9 @@ class AutoEncoderBase(nn.Module):
         Args:
             mean (torch.Tensor or scalar): Mean of the training data. ``None``
                 disables centering. The mean is included in model checkpoints.
+
+        When a QVAE's first parameter is stored as an integer, ordinary
+        checkpoint loads restore the mean in the reconstruction bias precision.
         """
         self.register_buffer(
             "_dataset_mean",
@@ -122,9 +125,14 @@ class AutoEncoderBase(nn.Module):
             and isinstance(mean_state, torch.Tensor)
             and mean_state.numel() > 0
         ):
-            parameter = next(self.parameters(), None)
-            if parameter is not None:
-                state_dict[extra_key] = mean_state.to(parameter)
+            reference = next(self.parameters(), None)
+            if reference is not None and not (
+                reference.is_floating_point() or reference.is_complex()
+            ):
+                # Frozen integer weights cannot represent fractional centering means.
+                reference = getattr(self, "_train_bias", None)
+            if reference is not None:
+                state_dict[extra_key] = mean_state.to(reference)
         super()._load_from_state_dict(
             state_dict, prefix, local_metadata, strict,
             missing_keys, unexpected_keys, error_msgs,

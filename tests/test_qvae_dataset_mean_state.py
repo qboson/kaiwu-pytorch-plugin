@@ -216,3 +216,62 @@ def test_loading_checkpoint_mean_follows_receiving_precision(initial_mean, neste
     assert receiving._dataset_mean.dtype == expected_dtype
     assert receiving._dataset_mean.device == receiving.encoder.weight.device
     torch.testing.assert_close(receiving._dataset_mean, expected_mean, rtol=0.0, atol=0.0)
+
+
+class FrozenInt8Projection(nn.Module):
+    """Store weights as integers and project in the input precision."""
+
+    def __init__(self):
+        super().__init__()
+        self.weight = nn.Parameter(torch.eye(2, dtype=torch.int8), requires_grad=False)
+
+    def forward(self, inputs):
+        return inputs @ self.weight.to(inputs).T
+
+
+@pytest.mark.parametrize("nested", [False, True])
+@pytest.mark.parametrize("assign", [False, True])
+def test_checkpoint_with_frozen_integer_first_parameter(nested, assign):
+    """Integer storage must not quantize the centering mean during a strict load."""
+    original, restored = make_model([0.8, 0.5]), make_model()
+    original.encoder = FrozenInt8Projection()
+    restored.encoder = FrozenInt8Projection()
+    restored.double()
+    source = nn.Sequential(original) if nested else original
+    target = nn.Sequential(restored) if nested else restored
+
+    target.load_state_dict(serialize_state(source), strict=True, assign=assign)
+
+    dtype = torch.float32 if assign else torch.float64
+    inputs = INPUTS.to(dtype).clone().requires_grad_()
+    expected = inputs.detach() - original._dataset_mean.to(dtype)
+    logits = restored(inputs)[2]
+    assert restored.encoder.weight.dtype == torch.int8
+    torch.testing.assert_close(logits, expected)
+    torch.testing.assert_close(restored.energy(inputs), original.energy(INPUTS).to(dtype))
+    logits.square().sum().backward()
+    torch.testing.assert_close(inputs.grad, 2 * expected)
+    torch.testing.assert_close(restored._dataset_mean, original._dataset_mean.to(dtype))
+
+
+def test_legacy_checkpoint_keeps_fractional_mean_with_integer_first_parameter():
+    """A legacy state has no mean, so preserve the receiving model's mean."""
+    model = make_model([0.8, 0.5])
+    model.encoder = FrozenInt8Projection()
+    legacy = serialize_state(model)
+    del legacy["_extra_state"]
+    expected = model._dataset_mean.clone()
+
+    model.load_state_dict(legacy, strict=True)
+
+    torch.testing.assert_close(model._dataset_mean, expected)
+
+
+def test_complex_first_parameter_retains_checkpoint_conversion():
+    """Check load semantics only, without invoking complex-valued inference."""
+    source, restored = make_model([0.8, 0.5]), make_model()
+    restored.encoder.weight = nn.Parameter(restored.encoder.weight.to(torch.complex128))
+
+    restored.load_state_dict(serialize_state(source), strict=True)
+
+    torch.testing.assert_close(restored._dataset_mean, source._dataset_mean.to(torch.complex128))
