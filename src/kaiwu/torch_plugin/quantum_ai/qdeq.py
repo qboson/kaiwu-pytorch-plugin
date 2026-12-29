@@ -326,7 +326,37 @@ def _sample_coefficients(g_mat, residual, residual_norm, sampler, config):
     # to flipping every spin. Every returned row is decoded and the best kept.
     coeffs = offset + ((spins[:, :-1] * spins[:, -1:] + 1) / 2) @ enc.T
     objective = 0.5 * np.einsum("bi,ij,bj->b", coeffs, hess, coeffs) + coeffs @ grad
-    return coeffs[int(np.argmin(objective))]
+    best = int(np.argmin(objective))
+    if len(coeffs) == 1:
+        return coeffs[best]
+
+    # Dropping ||r||^2/2 can hide differences between near-perfect steps.
+    # Bound ||G^T a|| by scale * sum_i ||G_i||. Allow for roundoff in the
+    # state-length dot products and the quadratic and linear sums in each score.
+    size = residual.numel() + hess.size + grad.size + 4
+    bound = scale * np.sqrt(np.diag(hess)).sum()
+    margin = math.ulp(1.0) * size * bound * (bound + 2 * residual_norm)
+    close = np.flatnonzero(objective <= objective[best] + margin)
+    if len(close) < 2:
+        return coeffs[best]
+    return _resolve_close_candidates(coeffs[close], g_mat, residual)
+
+
+def _resolve_close_candidates(coeffs, g_mat, residual):
+    """Compare actual linearised residuals, keeping the first genuine tie."""
+    # Repeated solutions and global spin flips decode to identical coefficients.
+    if np.all(coeffs == coeffs[0]):
+        return coeffs[0]
+    _, first = np.unique(coeffs, axis=0, return_index=True)
+    candidates = coeffs[np.sort(first)]
+    rows = torch.as_tensor(candidates, dtype=g_mat.dtype, device=g_mat.device)
+    # Limit the temporary residual matrix to 8 MiB of float64 or one row.
+    block = max(1, (1 << 20) // max(1, residual.numel()))
+    norms = [
+        torch.addmm(residual, chunk, g_mat).norm(dim=1)
+        for chunk in rows.split(block)
+    ]
+    return candidates[int(torch.cat(norms).argmin().item())]
 
 
 class QDEQ(nn.Module):
