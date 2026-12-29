@@ -340,7 +340,10 @@ class QVAE(AutoEncoderBase):
             raise ValueError(f"Unsupported loss type: {self.config.loss_type}")
 
         # KL gradient surrogate; its scalar value is not a normalized divergence.
-        kl_loss = self._kl_dist_from(posterior).mean()
+        if self.kl_beta == 0:
+            kl_loss = torch.zeros_like(recon_loss)
+        else:
+            kl_loss = self._kl_dist_from(posterior).mean()
 
         # Weight decay
         wd_loss = self._weight_decay_loss()
