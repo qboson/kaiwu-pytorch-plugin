@@ -170,3 +170,24 @@ def test_marginal_energy_keeps_small_partition_correction():
     score = model.marginal_energy(torch.tensor([[8.0]]))
     expected = -torch.tensor([-32.0]).exp().log1p()
     torch.testing.assert_close(score, expected, rtol=1e-6, atol=0)
+
+
+@pytest.mark.parametrize(
+    "dtype,weight", [(torch.bfloat16, 2.0), (torch.float16, 2.25),
+                     (torch.float32, 3.0), (torch.float32, 0.0)]
+)
+def test_positive_phase_retains_rare_empty_state(dtype, weight):
+    """The occupied state costs zero, but the empty state still contributes."""
+    model = GaussianBernoulliRestrictedBoltzmannMachine(
+        1, 1, device="cpu", dtype=dtype, quadratic_coef=torch.tensor([[weight]]),
+        linear_bias=torch.zeros(1),
+    )
+    with torch.no_grad():
+        model.mu.zero_()
+    sample = torch.tensor([[2 * weight]], dtype=dtype)
+    energies = torch.tensor([2 * weight**2, 0.0], dtype=torch.float64)
+    expected = energies @ (-energies).softmax(0)
+    score = model.positive_phase_energy_expectation(sample)
+    torch.testing.assert_close(score, expected.reshape(1).to(dtype), atol=0, rtol=1e-6)
+    score.sum().backward()
+    torch.testing.assert_close(model.linear_bias.grad, -(-energies).softmax(0)[1:].to(dtype))

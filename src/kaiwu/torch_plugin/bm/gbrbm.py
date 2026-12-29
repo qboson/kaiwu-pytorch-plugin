@@ -195,7 +195,7 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         return dtype
 
     def _joint_energy(self, s_gaussian, s_bernoulli):
-        """Keep small energy differences through the final reductions."""
+        """Use the conditional mean energy if no Bernoulli state is supplied."""
         # Apply the exp derivative separately to each branch. Sharing one
         # variance can overflow its FP16 gradient before the chain rule scales it.
         deviations = (s_gaussian - self.mu).square() / self.var
@@ -205,6 +205,16 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         output_dtype = torch.promote_types(deviations.dtype, interactions.dtype)
         dtype = self._energy_sum_dtype(output_dtype, deviations.device)
         gaussian = 0.5 * deviations.sum(dim=-1, dtype=dtype)
+        if s_bernoulli is None:
+            # Split off the lower-energy state before weighting the other
+            # one. The smaller probability survives even when 1 - p rounds
+            # to zero. Keep the posterior detached for phase gradients.
+            fields = interactions.to(dtype) + self.linear_bias
+            occupied = fields >= 0
+            gap = torch.where(occupied, fields, -fields)
+            tail = gap * torch.sigmoid(-gap.detach())
+            minimum = gaussian - torch.where(occupied, fields, 0.0).sum(dim=-1)
+            return (minimum + tail.sum(dim=-1)).to(output_dtype)
         coupling = (interactions * s_bernoulli).sum(dim=-1, dtype=dtype)
         bias = (self.linear_bias * s_bernoulli).sum(dim=-1, dtype=dtype)
         return (gaussian - coupling - bias).to(output_dtype)
@@ -442,8 +452,15 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         Returns:
             torch.tensor: Expected Hamiltonian values.
         """
-        prob_bernoulli = self.infer_from_gaussian(s_gaussian, binarize=False)[
-            :, self.num_gaussian :
-        ]
+        posterior = None
+        base = GaussianBernoulliRestrictedBoltzmannMachine
+        if (
+            type(self).infer_from_gaussian is not base.infer_from_gaussian
+            or "infer_from_gaussian" in self.__dict__
+        ):
+            # Respect custom conditional probabilities supplied by the caller.
+            posterior = self.infer_from_gaussian(s_gaussian, binarize=False)[
+                :, self.num_gaussian :
+            ]
         with torch.set_grad_enabled(enable_grad):
-            return self._joint_energy(s_gaussian, prob_bernoulli)
+            return self._joint_energy(s_gaussian, posterior)
