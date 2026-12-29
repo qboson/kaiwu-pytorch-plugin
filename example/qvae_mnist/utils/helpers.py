@@ -18,7 +18,7 @@ from torch.distributions import Exponential
 from sklearn.manifold import TSNE
 from torchvision import transforms
 from torchmetrics.image.fid import FrechetInceptionDistance
-from typing import Union, Optional
+from typing import Iterable, Union, Optional
 
 import kaiwu as kw
 from kaiwu.classical import SimulatedAnnealingOptimizer
@@ -394,6 +394,27 @@ class FIDCalculator:
     def reset(self):
         self.fid.reset()
 
+@torch.no_grad()
+def compute_fid_from_batches(
+    fake_batches: Iterable[torch.Tensor],
+    real_batches: Iterable[torch.Tensor],
+    device: torch.device,
+) -> float:
+    """Update FID one image batch at a time, including from one-shot iterators."""
+    calculator = FIDCalculator(device)
+    for batches, real, label in ((real_batches, True, "real"), (fake_batches, False, "fake")):
+        count = 0
+        for images in batches:
+            if images.ndim < 2:
+                raise ValueError(f"{label} FID input requires a batch dimension")
+            if len(images):
+                calculator.update_batch(images, real=real)
+                count += len(images)
+        if count < 2:
+            raise ValueError(f"FID requires at least two {label} images")
+    return calculator.compute()
+
+
 def compute_fid_in_batches(
     fake_imgs: Union[torch.Tensor, list, tuple],
     real_imgs: Union[torch.Tensor, list, tuple],
@@ -407,20 +428,11 @@ def compute_fid_in_batches(
     if not isinstance(real_imgs, torch.Tensor):
         real_imgs = torch.tensor(real_imgs, dtype=torch.float32)
     
-    # 创建计算器
-    calculator = FIDCalculator(device)
-    
-    # 更新真实图像批次
-    for i in range(0, len(real_imgs), batch_size):
-        batch = real_imgs[i:i+batch_size]
-        calculator.update_batch(batch, real=True)
-    
-    # 更新生成图像批次
-    for i in range(0, len(fake_imgs), batch_size):
-        batch = fake_imgs[i:i+batch_size]
-        calculator.update_batch(batch, real=False)
-    
-    return calculator.compute()
+    if batch_size < 1:
+        raise ValueError("batch_size must be positive")
+    return compute_fid_from_batches(
+        fake_imgs.split(batch_size), real_imgs.split(batch_size), device,
+    )
 
 # def compute_fid_in_batches(fake_imgs, real_imgs, device, batch_size=64):
 #     fid = FrechetInceptionDistance(feature=64).to(device)
