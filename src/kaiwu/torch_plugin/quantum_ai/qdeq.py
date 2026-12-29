@@ -438,6 +438,10 @@ class QDEQ(nn.Module):
                 backward_map, torch.zeros_like(grad), cfg, cfg.b_thres, cfg.b_eps
             )
             self._last_stats.update({f"backward_{key}": value for key, value in stats.items()})
+            # Even a finite FP32 seed can overflow a lower-precision VJP.
+            # Without a finite residual, the returned zero is only the initial guess.
+            if not math.isfinite(stats["residual"]):
+                return torch.full_like(grad, math.nan)
             # Autograd continues from new_z with the solved gradient.
             return solution
 
@@ -515,6 +519,8 @@ class QDEQ(nn.Module):
             A non-finite incoming gradient skips the implicit solve for the
             whole batch (zero steps, infinite residual). The hook returns NaNs for
             the whole batch to signal the failed solve to loss scaling.
+            The same signal applies when no finite residual was found,
+            even if the incoming gradient was finite.
             Discard this update even if the layer masks those NaNs.
         """
         return dict(self._last_stats)

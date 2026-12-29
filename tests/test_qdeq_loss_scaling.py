@@ -93,3 +93,47 @@ def test_gate_cannot_turn_a_failed_solve_into_a_partial_update():
             assert model.layer.bias.item() == 0.0
 
     assert model.layer.bias.item() == pytest.approx(-0.25)
+
+
+class MixedLayer(nn.Module):
+    """The recurrent projection uses FP16, but its output is added to FP32 inputs."""
+
+    def __init__(self):
+        super().__init__()
+        self.hidden = nn.Linear(1, 1, bias=False)
+        self.bias = nn.Parameter(torch.zeros(()))
+        with torch.no_grad():
+            self.hidden.weight.fill_(0.5)
+
+    def forward(self, z, x):
+        """Leave the residual and hence the incoming gradient in FP32."""
+        return self.hidden(z) + x + self.bias
+
+
+def test_finite_seed_with_overflowing_internal_vjp_skips_update():
+    """No finite backward iterate must not turn into a zero gradient."""
+    model = QDEQ(MixedLayer(), sampler=object())
+    side = nn.Parameter(torch.ones(()))
+    optimizer = torch.optim.SGD([*model.parameters(), side], lr=0.125)
+    scaler = torch.amp.GradScaler("cpu", init_scale=65536.0)
+
+    for scale in (65536.0, 32768.0, 16384.0):
+        optimizer.zero_grad()
+        with torch.autocast("cpu", dtype=torch.float16):
+            output = model(torch.zeros(1, 1))
+            loss = output.sum() + side
+        assert output.dtype == torch.float32
+        scaler.scale(loss).backward()
+        scaler.step(optimizer)
+        scaler.update()
+        # The exact adjoint is 2 * scale. The FP16 projection can only
+        # represent the incoming and solved gradients on the third attempt.
+        if scale > 16384.0:
+            assert model.get_last_stats()["backward_residual"] == math.inf
+            assert scaler.get_scale() == scale / 2
+            assert model.layer.bias.item() == 0.0
+            assert side.item() == 1.0
+
+    assert model.layer.bias.item() == pytest.approx(-0.25)
+    assert side.item() == 0.875
+    assert math.isfinite(model.get_last_stats()["backward_residual"])
