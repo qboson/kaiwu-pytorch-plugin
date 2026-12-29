@@ -551,47 +551,37 @@ class FeatureSelectionWrapper(nn.Module):
         if not np.all((projected == 0) | (projected == 1)):
             raise ValueError("candidate_mask must contain only binary 0/1 values")
 
-        def objective_after_change(index: int, value: int) -> float:
-            """Evaluate the QUBO objective after flipping one projected bit.
-
-            Args:
-                index: Candidate mask index to change.
-                value: Binary value to assign at ``index``.
-
-            Returns:
-                Objective value after the candidate change.
-            """
-            changed = projected.copy()
-            changed[index] = value
-            return float(
-                0.5 * changed @ quadratic_matrix @ changed
-                + linear_vector @ changed
-            )
-
         selected_count = int(projected.sum())
+        needs_drop = selected_count > self.max_selected_features
+        enforce_minimum = self._min_selected_features_explicit or selected_count == 0
+        needs_add = enforce_minimum and selected_count < self.min_selected_features
+        if not (needs_drop or needs_add):
+            return projected
+
+        # Objective is 0.5 * x^T H x + l^T x with H = 0.5 * (Q + Q^T).
+        # Maintain field = H @ x + l so flipping bit i by d in {-1, +1}
+        # changes the objective by d * field[i] + 0.5 * H[i, i], reducing
+        # k projection steps from O(k * d^3) to O(d^2 + k * d).
+        q_arr = np.asarray(quadratic_matrix, dtype=float)
+        quadratic = 0.5 * (q_arr + q_arr.T)
+        half_diag = 0.5 * np.diag(quadratic)
+        field = np.asarray(linear_vector, dtype=float) + quadratic @ projected
+
         while selected_count > self.max_selected_features:
             selected_indices = np.flatnonzero(projected)
-            drop_index = min(
-                selected_indices,
-                key=lambda index: (
-                    objective_after_change(int(index), 0),
-                    int(index),
-                ),
-            )
-            projected[int(drop_index)] = 0
+            deltas = half_diag[selected_indices] - field[selected_indices]
+            drop_index = int(selected_indices[int(np.argmin(deltas))])
+            projected[drop_index] = 0
+            field -= quadratic[drop_index]
             selected_count -= 1
 
         enforce_minimum = self._min_selected_features_explicit or selected_count == 0
         while enforce_minimum and selected_count < self.min_selected_features:
             unselected_indices = np.flatnonzero(projected == 0)
-            add_index = min(
-                unselected_indices,
-                key=lambda index: (
-                    objective_after_change(int(index), 1),
-                    int(index),
-                ),
-            )
-            projected[int(add_index)] = 1
+            deltas = field[unselected_indices] + half_diag[unselected_indices]
+            add_index = int(unselected_indices[int(np.argmin(deltas))])
+            projected[add_index] = 1
+            field += quadratic[add_index]
             selected_count += 1
 
         return projected
