@@ -220,11 +220,9 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         Returns:
             numpy.ndarray: Ising matrix representation of the Bernoulli part.
         """
-        linear_term = self.quadratic_coef.t() @ (self.mu / self.var) + self.linear_bias
         quadratic_term = (
             self.quadratic_coef.t() @ self.diag_precision @ self.quadratic_coef
         )
-        column_sums = torch.sum(quadratic_term, dim=0)
         num_nodes = self.num_bernoulli
         ising_mat = torch.zeros(
             (num_nodes + 1, num_nodes + 1), device=self.device, dtype=self.dtype
@@ -234,12 +232,25 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         # constant. Kaiwu's single-flip energy still counts them, so zero the
         # diagonal like the RBM and BM converters do.
         ising_mat.fill_diagonal_(0)
-        ising_linear = linear_term * 0.25 + column_sums * 0.125
+        ising_linear = self._ising_fields(quadratic_term)
         ising_mat[:num_nodes, -1] = ising_linear
         ising_mat[-1, :num_nodes] = ising_linear
         if ising_mat.dtype == torch.bfloat16:
             ising_mat = ising_mat.float()
         return ising_mat.detach().cpu().numpy()
+
+    def _ising_fields(self, quadratic_term):
+        """Compute couplings to the auxiliary spin before the final cast."""
+        weight = self.quadratic_coef
+        if quadratic_term.dtype == torch.float32 and weight.device.type in ("cpu", "cuda"):
+            # W.T D mu + (W.T D W) 1 / 2 = W.T D (mu + W 1 / 2).
+            # Keep cancelling terms in FP64 without widening the Gram matrix.
+            wide = weight.double()
+            center = self.mu + 0.5 * wide.sum(dim=1)
+            return (wide.T @ (center / self.var) + self.linear_bias) * 0.25
+
+        linear_term = weight.t() @ (self.mu / self.var) + self.linear_bias
+        return linear_term * 0.25 + quadratic_term.sum(dim=0) * 0.125
 
     def infer_from_gaussian(
         self,
