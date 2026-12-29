@@ -6,7 +6,10 @@ This module provides a sklearn Pipeline that trains a QVAE, extracts features,
 and trains an MLPClassifier on the extracted features.
 """
 
+from copy import copy
 from datetime import datetime
+from pathlib import Path
+from tempfile import mkdtemp
 import numpy as np
 import torch
 from torch.utils.data import DataLoader, TensorDataset
@@ -29,10 +32,14 @@ def get_full_pipeline(config):
     Returns:
         Pipeline: Scikit-learn pipeline with QVAE transformer and classifier.
     """
-    # Create output directory if not set
+    # Keep an automatically chosen destination local to this pipeline.
+    # Reserve it atomically even if several runs start in the same second.
     if config.output_dir is None:
+        config = copy(config)
+        root = Path("output")
+        root.mkdir(exist_ok=True)
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        config.output_dir = f"./output/pipeline_{timestamp}"
+        config.output_dir = mkdtemp(prefix=f"pipeline_{timestamp}_", dir=str(root))
 
     # Create the transformer
     qvae_transformer = PipelineTransformer(config)
