@@ -21,6 +21,7 @@ MNIST_CASES = {
         "test_invalid_arguments_create_no_output[--input-scale-0]",
         "test_invalid_arguments_create_no_output[--split-seed--1]",
         "test_training_refuses_existing_output",
+        "test_conv_penalty_crop_normalize_adam_round_trip",
     )
 }
 
