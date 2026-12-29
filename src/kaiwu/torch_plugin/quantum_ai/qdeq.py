@@ -383,6 +383,12 @@ class QDEQ(nn.Module):
         Returns:
             torch.Tensor: ``layer(z*, x)``.
         """
+        layer_param = next(self.layer.parameters(), None)
+        if layer_param is not None:
+            if x.device != layer_param.device:
+                x = x.to(device=layer_param.device)
+            if z0 is not None and z0.device != layer_param.device:
+                z0 = z0.to(device=layer_param.device)
         z0 = torch.zeros_like(x) if z0 is None else z0
         cfg = self.config
         def func(z):
