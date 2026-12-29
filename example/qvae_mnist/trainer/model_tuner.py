@@ -104,9 +104,11 @@ class ModelTuner(object):
 		#attention: model must be defined already
 		parameter = next(self._model.parameters(), None)
 		map_location = parameter.device if parameter is not None else "cpu"
-		self._model.load_state_dict(
-			torch.load(self.infile, map_location=map_location)
-		)
+		state = torch.load(self.infile, map_location=map_location)
+		# Loading copies weights in place, even on some strict-load errors.
+		# An enclosing autocast scope may still hold the previous casts.
+		torch.clear_autocast_cache()
+		self._model.load_state_dict(state)
 		#training of model
 		if set_eval:
 			self._model.eval()

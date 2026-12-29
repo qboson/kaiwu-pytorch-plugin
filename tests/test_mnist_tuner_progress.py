@@ -105,11 +105,8 @@ def test_sized_progress_counts_a_short_final_batch(training_loop, caplog):
     assert "201 samples, 101/101 batches (100%)" in caplog.text
 
 
-@pytest.mark.parametrize("two_optimisers", [False, True])
-@pytest.mark.parametrize("validate_first", [False, True])
-def test_autocast_uses_current_weights(training_loop, two_optimisers, validate_first):
-    """Eight steps on (bias - 1)**2 should halve the error eight times."""
-    tuner, _ = training_loop
+def _register_bias_model(tuner):
+    """Use an actual QVAE whose reconstruction is the decoder bias."""
     config = SimpleNamespace(
         num_latent_units=2, loss_type="mse", dist_beta=1.0, kl_beta=0.0, weight_decay=0.0
     )
@@ -130,6 +127,15 @@ def test_autocast_uses_current_weights(training_loop, two_optimisers, validate_f
         bm=prior, sampler=SimpleNamespace(solve=solve),
     )
     tuner.register_model(model)
+    return decoder, prior
+
+
+@pytest.mark.parametrize("two_optimisers", [False, True])
+@pytest.mark.parametrize("validate_first", [False, True])
+def test_autocast_uses_current_weights(training_loop, two_optimisers, validate_first):
+    """Eight steps on (bias - 1)**2 should halve the error eight times."""
+    tuner, _ = training_loop
+    decoder, prior = _register_bias_model(tuner)
     stream = IterableWrapper([(torch.ones(1), 0)] * 8)
     loader = DataLoader(stream, batch_size=1, generator=torch.Generator())
     tuner.register_dataLoaders(loader, [(torch.ones(1, 1), torch.zeros(1))])
@@ -149,3 +155,27 @@ def test_autocast_uses_current_weights(training_loop, two_optimisers, validate_f
     assert decoder.bias.item() == 1 - 2**-8
     assert mean == sum(4**-step for step in range(8)) / 8
     assert validation == tuner.test()[0] == 4**-8
+
+
+@pytest.mark.parametrize("cast_during_load", [False, True])
+def test_autocast_validation_uses_each_checkpoint(training_loop, tmp_path, cast_during_load):
+    """Scoring several checkpoints in one autocast block must reflect each load."""
+    tuner, _ = training_loop
+    decoder, _ = _register_bias_model(tuner)
+    tuner.register_dataLoaders(None, [(torch.ones(1, 1), torch.zeros(1))])
+    tuner.outpath = tmp_path
+    for bias in (0, 1, 3):
+        nn.init.constant_(decoder.bias, bias)
+        tuner.save_model(str(bias))
+
+    losses = []
+    with torch.autocast("cpu", dtype=torch.bfloat16, cache_enabled=True):
+        for bias in (0, 1, 3):
+            tuner.infile = tmp_path / f"model_{bias}.pt"
+            with torch.autocast("cpu", enabled=cast_during_load):
+                tuner.load_model()
+            assert decoder.bias.item() == bias
+            losses.append(tuner.test()[0])
+        assert torch.is_autocast_cache_enabled()
+
+    assert losses == [1.0, 0.0, 4.0]
