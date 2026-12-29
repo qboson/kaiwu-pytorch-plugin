@@ -57,14 +57,25 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         return self.linear_bias[: self.num_visible]
 
     def clip_parameters(self, h_range, j_range) -> None:
-        """Clip linear and quadratic bias weights in-place.
+        """Clip linear biases and quadratic couplings in-place.
+
+        Both ranges are validated before any parameter is modified, so an
+        invalid range leaves all parameters untouched.
 
         Args:
-            h_range (tuple[float, float]): Range for quadratic weights. for example, [-1, 1]
-            j_range (tuple[float, float]): Range for linear weights. for example, [-1, 1]
+            h_range (tuple[float, float]): ``(low, high)`` range for linear
+                biases (``linear_bias``, local field ``h``), e.g. ``(-1, 1)``.
+            j_range (tuple[float, float]): ``(low, high)`` range for quadratic
+                weights (``quadratic_coef``, coupling ``J``), e.g. ``(-1, 1)``.
+
+        Raises:
+            ValueError: If ``h_range`` or ``j_range`` is not a valid 2-element
+                numeric interval with ``low <= high``.
         """
-        self.get_parameter("linear_bias").data.clamp_(*h_range)
-        self.get_parameter("quadratic_coef").data.clamp_(*j_range)
+        h_low, h_high = self._validate_clip_range("h_range", h_range)
+        j_low, j_high = self._validate_clip_range("j_range", j_range)
+        self.get_parameter("linear_bias").data.clamp_(h_low, h_high)
+        self.get_parameter("quadratic_coef").data.clamp_(j_low, j_high)
 
     def get_hidden(
         self,
