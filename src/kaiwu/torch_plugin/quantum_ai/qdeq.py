@@ -386,7 +386,17 @@ class QDEQ(nn.Module):
         z0 = torch.zeros_like(x) if z0 is None else z0
         cfg = self.config
         def func(z):
-            return self.layer(z, x)
+            out = self.layer(z, x)
+            if not isinstance(out, torch.Tensor):
+                raise ValueError(
+                    f"QDEQ layer must return a torch.Tensor, got {type(out).__name__}"
+                )
+            if out.shape != z.shape:
+                raise ValueError(
+                    f"QDEQ layer output shape {tuple(out.shape)} must match "
+                    f"state shape {tuple(z.shape)}"
+                )
+            return out
 
         # 1. Solve for z* without building an autograd graph.
         with self.solve_context(), torch.no_grad():
@@ -398,9 +408,9 @@ class QDEQ(nn.Module):
         # layer's parameters and to x.
         with self.reattach_context():
             if not torch.is_grad_enabled() or torch.is_inference_mode_enabled():
-                return self.layer(z_star, x)
+                return func(z_star)
             z_star = z_star.detach().requires_grad_()
-            new_z = self.layer(z_star, x)
+            new_z = func(z_star)
         if self.training and cfg.jac_loss_vecs > 0:
             self.last_jac_loss = self.jacobian_loss(new_z, z_star, cfg.jac_loss_vecs)
         # 3. Replace the one-step gradient with the implicit-function gradient.
