@@ -810,22 +810,28 @@ def _solve_ising_kaiwu_cim(
 def _binary_from_solver_solution(
     spin_solutions: np.ndarray,
     num_variables: int,
+    ising_matrix: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Convert the first auxiliary-spin solver solution to a binary QUBO state."""
+    """Select the lowest-energy valid auxiliary-spin solution and decode to binary."""
     spin_array = np.asarray(spin_solutions, dtype=float)
-    if spin_array.ndim == 2:
+    if spin_array.ndim == 1:
+        rows = spin_array.reshape(1, -1)
+    elif spin_array.ndim == 2:
         if spin_array.shape[0] == 0:
             raise RuntimeError("solver must return at least one spin solution")
-        spin_solution = spin_array[0]
-    elif spin_array.ndim == 1:
-        spin_solution = spin_array
+        rows = spin_array
     else:
         raise RuntimeError("solver must return a one- or two-dimensional array")
 
-    if spin_solution.shape != (num_variables + 1,):
+    if rows.shape[1] != num_variables + 1:
         raise RuntimeError("spin solution must contain one auxiliary spin")
-    if not np.all((spin_solution == -1) | (spin_solution == 1)):
+    if not np.all((rows == -1) | (rows == 1)):
         raise RuntimeError("spin solution must contain only -1/1 values")
+
+    if ising_matrix is not None and rows.shape[0] > 1:
+        spin_solution = min(rows, key=lambda spins: float(spins @ ising_matrix @ spins))
+    else:
+        spin_solution = rows[0]
 
     binary = np.rint((spin_solution[:-1] * spin_solution[-1] + 1.0) / 2.0)
     return binary.astype(int)
@@ -947,4 +953,5 @@ def solve_qubo(
     return _binary_from_solver_solution(
         spin_solutions,
         initial_state.shape[0],
+        ising_matrix=ising_matrix,
     )
