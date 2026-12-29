@@ -153,6 +153,62 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             init.normal_(self.linear_bias, 0, std)
             self.linear_bias.data.clip_(-bound, bound)
 
+    def _use_phase_moments(self, positive, negative):
+        """Keep the per-row path when a caller can customize the energy."""
+        if self.__class__ is not GaussianBernoulliRestrictedBoltzmannMachine:
+            return False
+        if "forward" in self.__dict__ or "energy" in self.__dict__:
+            return False
+        # Calling self twice is observable even for hooks that return None.
+        for name in ("forward_pre_hooks", "forward_hooks", "backward_pre_hooks", "backward_hooks"):
+            global_hooks = getattr(nn.modules.module, "_global_" + name, None)
+            if global_hooks or getattr(self, "_" + name, None):
+                return False
+        device = self.mu.device
+        if device.type not in ("cpu", "cuda") or torch.is_autocast_enabled(device.type):
+            return False
+        return all(
+            isinstance(s, torch.Tensor) and s.ndim == 2 and s.shape[1] == self.num_nodes
+            and s.shape[0] > 0 and s.device == device and s.dtype == torch.float32
+            and s.layout == torch.strided and not s.requires_grad
+            for s in (positive, negative)
+        ) and all(p.dtype == torch.float32 for p in self.parameters())
+
+    def _phase_moments(self, states):
+        """Return Gaussian mean and variance, cross moments and bit frequencies."""
+        values, bits = states.double().split((self.num_gaussian, self.num_bernoulli), dim=1)
+        mean = values.mean(0)
+        variance = (values - mean).square().mean(0)
+        return mean, variance, values.T @ bits / states.shape[0], bits.mean(0)
+
+    def objective(self, s_positive: torch.Tensor, s_negative: torch.Tensor) -> torch.Tensor:
+        """Subtract the negative-phase mean energy from the positive-phase mean.
+
+        For fixed FP32 states on CPU and CUDA outside autocast, subtract the
+        empirical moments in FP64 before contracting with the parameters.
+        This avoids rounding each row's backward weight separately. The loss
+        stays FP32. Custom energies and differentiable states use forward.
+
+        Args:
+            s_positive: Joint Gaussian and Bernoulli states from the data phase.
+            s_negative: Joint model states, possibly with a different row count.
+
+        Returns:
+            Scalar difference of the two mean energies.
+        """
+        if not self._use_phase_moments(s_positive, s_negative):
+            return super().objective(s_positive, s_negative)
+
+        pos_mean, pos_var, pos_cross, pos_bits = self._phase_moments(s_positive)
+        neg_mean, neg_var, neg_cross, neg_bits = self._phase_moments(s_negative)
+        # E[(v - mu)^2] = Var(v) + (E[v] - mu)^2. Factor the difference
+        # of the two squared offsets before differentiating with respect to mu.
+        center = (pos_mean + neg_mean) * 0.5 - self.mu
+        cost = (pos_var - neg_var) * 0.5 + (pos_mean - neg_mean) * center
+        coupling = ((pos_cross - neg_cross) * self.quadratic_coef).sum(1)
+        bias = ((pos_bits - neg_bits) * self.linear_bias).sum()
+        return (((cost - coupling) / self.var).sum() - bias).float()
+
     def forward(self, s_all: torch.Tensor) -> torch.Tensor:
         """Compute the Hamiltonian.
 
