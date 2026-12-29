@@ -15,7 +15,10 @@ When FP32 or FP64 inputs share a large baseline with learned replacements, their
 difference can be small. For a differentiable mask, AIFS combines the two
 contributions to the mask gradient at each observation before summing across
 the batch and spatial dimensions. This avoids subtracting two large totals.
-The extra intermediate tensors can be as large as the input. Ordinary
+When replacements are frozen for mask updates, same-sign values are
+interpolated so the difference is taken before it is multiplied by the loss
+gradient. Opposite-sign values are combined separately to avoid an overflowing
+difference. The extra intermediate tensors can be as large as the input. Ordinary
 prediction with the stored binary mask keeps the compact broadcast.
 
 ## AIFS QUBO and SDK energy conventions

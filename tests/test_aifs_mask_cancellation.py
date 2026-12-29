@@ -85,3 +85,36 @@ def test_fractional_half_mask_preserves_small_replacement_gradient():
     result.backward(torch.full_like(result, 2.0**-23))
     expected = (1.0 - mask.detach().float()) * 2.0**-16
     torch.testing.assert_close(selector.replacement.grad, expected, rtol=0, atol=0)
+
+
+def test_mask_update_preserves_a_small_calibrated_signal():
+    """Rounding two products separately can reverse the decision to drop a feature."""
+    selector = FeatureSelectionWrapper(nn.Identity(), 2, learnable_replacement=True)
+    with torch.no_grad():
+        selector.replacement[0] = 3.0
+    inputs = torch.tensor([[3.0 + 2**-21, 1.0]])
+    targets = torch.tensor([[63 / 64, 1.0]])
+
+    def loss(values, expected):
+        calibrated = (values[:, 0] - 3.0) * (9 * 2**19)
+        return ((calibrated - expected[:, 0]).square() + (values[:, 1] - 1).square()).sum()
+
+    # The loss is (9/4 m0 - 63/64)^2 + (m1 - 1)^2.
+    data = [(inputs, targets)]
+    gradient, hessian = selector.compute_mask_derivatives(data, loss)
+    np.testing.assert_array_equal(gradient, [729 / 128, 0])
+    np.testing.assert_array_equal(hessian, [[81 / 8, 0], [0, 2]])
+    assert tuple(selector.update_mask(data, loss)) == (0, 1)
+
+
+def test_opposite_signs_keep_finite_endpoints_and_derivatives():
+    """The difference overflows, but both products and their sum fit."""
+    selector = FeatureSelectionWrapper(nn.Identity(), 2, learnable_replacement=True)
+    limit = torch.finfo(torch.float32).max
+    selector.replacement.requires_grad_(False).fill_(-limit)
+    inputs = torch.full((1, 2), limit)
+    mask = torch.tensor([0.0, 1.0], requires_grad=True)
+    output = selector.apply_mask(inputs, mask)
+    torch.testing.assert_close(output, torch.tensor([[-limit, limit]]))
+    (output * 0.25).sum().backward()
+    torch.testing.assert_close(mask.grad, torch.full_like(mask, 0.5 * limit))
