@@ -33,14 +33,16 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
         super().__init__(device=device)
         self.num_nodes = num_nodes
         self.quadratic_coef = torch.nn.Parameter(
-            quadratic_coef
-            if quadratic_coef is not None
-            else torch.randn((self.num_nodes, self.num_nodes)).to(self.device) * 0.01
+            (
+                quadratic_coef
+                if quadratic_coef is not None
+                else torch.randn((self.num_nodes, self.num_nodes)) * 0.01
+            ).to(self.device)
         )
         self.linear_bias = torch.nn.Parameter(
-            linear_bias
-            if linear_bias is not None
-            else torch.zeros(self.num_nodes).to(self.device)
+            (linear_bias if linear_bias is not None else torch.zeros(self.num_nodes)).to(
+                self.device
+            )
         )
 
     def symmetrized_quadratic_coef(self):

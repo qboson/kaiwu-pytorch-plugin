@@ -22,7 +22,7 @@ class AbstractBoltzmannMachine(torch.nn.Module):
         if device is None:
             self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         else:
-            self.device = device
+            self.device = torch.device(device)
 
     def _apply(self, fn, recurse=True):
         """Applies ``fn`` to parameters and keeps ``self.device`` in sync.
