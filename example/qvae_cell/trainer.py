@@ -190,7 +190,12 @@ class Trainer:
                 output, posterior, q, _ = model(x, batch_idx)
                 loss = model.loss(x, output, posterior)
                 if train:
-                    loss.backward()
+                    # Keep the BM gradient hooks for the second optimizer only.
+                    vae_params = [
+                        param for group in vae_optimizer.param_groups
+                        for param in group["params"] if param.requires_grad
+                    ]
+                    loss.backward(inputs=vae_params)
                     vae_optimizer.step()
 
             bm_loss_value = 0.0
