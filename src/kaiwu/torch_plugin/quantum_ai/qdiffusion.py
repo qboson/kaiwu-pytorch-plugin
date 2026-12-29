@@ -236,8 +236,9 @@ class QDiffusion(nn.Module):
         self.token_spec = token_spec
         self.config = config or QDiffusionConfig()
         self.dtype = dtype
+        self.freeze_proposal = bool(freeze_proposal)
 
-        if freeze_proposal:
+        if self.freeze_proposal:
             self.proposal_model.eval()
             for parameter in self.proposal_model.parameters():
                 parameter.requires_grad = False
@@ -348,40 +349,35 @@ class QDiffusion(nn.Module):
         """
         target = batch["targets"]
         first_timestep, second_timestep = torch.randint(
-            1,
-            self.config.num_diffusion_timesteps + 1,
-            (2 * target.size(0),),
-            device=target.device,
+            1, self.config.num_diffusion_timesteps + 1, (2 * target.size(0),), device=target.device
         ).chunk(2)
 
+        non_special_mask = self.get_non_special_symbol_mask(target)
         if self.config.use_coupled_sampling:
             sample_outputs = self._sample_coupled(
-                target,
-                first_timestep,
-                second_timestep,
-                self.get_non_special_symbol_mask(target),
+                target, first_timestep, second_timestep, non_special_mask
             )
             target = target.repeat(2, 1)
         else:
-            sample_outputs = self._sample(
-                target,
-                first_timestep,
-                self.get_non_special_symbol_mask(target),
-            )
+            sample_outputs = self._sample(target, first_timestep, non_special_mask)
 
-        noisy_tokens = sample_outputs["x_t"]
-        timesteps = sample_outputs["t"]
-        loss_mask = sample_outputs["loss_mask"]
+        noisy_tokens, timesteps, loss_mask = (
+            sample_outputs["x_t"], sample_outputs["t"], sample_outputs["loss_mask"]
+        )
+        proposal_trainable = any(p.requires_grad for p in self.proposal_model.parameters())
+        if self.freeze_proposal and not proposal_trainable:
+            with torch.no_grad():
+                logits = self.forward(noisy_tokens).detach()
+        else:
+            logits = self.forward(noisy_tokens)
 
         with torch.no_grad():
-            logits = self.forward(noisy_tokens).detach()
-
-        negative_tokens, _ = self._sample_candidates(
-            self._mask_logits(logits), self.config.num_candidates
-        )
-        negative_tokens = restore_candidate_context(
-            noisy_tokens, negative_tokens, self.get_non_special_symbol_mask(noisy_tokens)
-        )
+            negative_tokens, _ = self._sample_candidates(
+                self._mask_logits(logits.detach()), self.config.num_candidates
+            )
+            negative_tokens = restore_candidate_context(
+                noisy_tokens, negative_tokens, self.get_non_special_symbol_mask(noisy_tokens)
+            )
         positive_energy = self.energy(noisy_tokens, target, target.ne(self.pad_id))
         positive_stats = self._collect_energy_model_stats()
         negative_energy = self._score_candidates(noisy_tokens, negative_tokens).mean(
@@ -389,10 +385,7 @@ class QDiffusion(nn.Module):
         )
         negative_stats = self._collect_energy_model_stats()
 
-        energy_objective = (
-            self.softplus(positive_energy)
-            + self.softplus(-negative_energy)
-        )
+        energy_objective = self.softplus(positive_energy) + self.softplus(-negative_energy)
         weight = self._compute_loss_weight(timesteps, weighting)
         outputs = {
             "logits": logits,
@@ -403,10 +396,7 @@ class QDiffusion(nn.Module):
             "positive_energy_mean": positive_energy.mean().detach(),
             "negative_energy_mean": negative_energy.mean().detach(),
         }
-        for prefix, stats in (
-            ("positive", positive_stats),
-            ("negative", negative_stats),
-        ):
+        for prefix, stats in (("positive", positive_stats), ("negative", negative_stats)):
             for key, value in stats.items():
                 outputs[f"{prefix}_{key}"] = value.detach()
         return outputs
