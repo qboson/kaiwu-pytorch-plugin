@@ -192,13 +192,20 @@ def _ising_fixed_point_solver(
         tuple: The iterate with the lowest tracked residual, and a dict with
         ``"nstep"``, ``"residual"`` and ``"sampler_time"`` (seconds).
     """
-    z, residual = z0, func(z0) - z0
+    def evaluate(state):
+        # Adding state back to a rounded residual can lose the entire image.
+        image = func(state)
+        difference = image - state
+        return difference, _residual_norms(difference, image)
+
+    z = z0
+    residual, norms = evaluate(z)
     history_r, history_dz, history_dr = [], [], []
     best_z, best_res, nstep, sampler_time = z, float("inf"), 0, 0.0
 
     for step in range(threshold + 1):
         # Check the current iterate before deciding whether to take another step.
-        abs_res, rel_res = _residual_norms(residual, residual + z)
+        abs_res, rel_res = norms
         if not math.isfinite(abs_res):
             break
         tracked = rel_res if config.stop_mode == "rel" else abs_res
@@ -221,11 +228,12 @@ def _ising_fixed_point_solver(
         # z <- z + sum_i a_i v_i, then record the step for the next search directions.
         coeff = torch.as_tensor(coeff, dtype=z.dtype, device=z.device)
         delta = (coeff.view(-1, *[1] * z.ndim) * basis).sum(0)
-        next_residual = func(z + delta) - (z + delta)
+        next_z = z + delta
+        next_residual, norms = evaluate(next_z)
         history_r = (history_r + [residual])[-config.history_size :]
         history_dz = (history_dz + [delta])[-config.history_size :]
         history_dr = (history_dr + [next_residual - residual])[-config.history_size :]
-        z, residual, nstep = z + delta, next_residual, step + 1
+        z, residual, nstep = next_z, next_residual, step + 1
 
     return best_z, {"nstep": nstep, "residual": best_res, "sampler_time": sampler_time}
 
