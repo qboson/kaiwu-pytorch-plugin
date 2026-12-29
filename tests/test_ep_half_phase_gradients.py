@@ -1,4 +1,4 @@
-"""Check FP16 phase gradients that overflow before they can cancel."""
+"""Keep small EP updates when each phase has a large gradient."""
 
 import numpy as np
 import pytest
@@ -112,3 +112,55 @@ def test_half_objective_does_not_publish_a_temporary_module():
     assert loss.item() == 1
     loss.backward()
     assert model.layers[0].weight.grad.item() == 4
+
+
+@pytest.mark.parametrize("conv", [False, True])
+def test_bfloat16_single_output_flip_keeps_both_updates(conv):
+    """The 1,024 and 1,022 spin sums round to the same BF16 value."""
+    if conv:
+        layers = [EPConv2d((1, 32, 32), 1, 1, dtype=torch.bfloat16) for _ in range(2)]
+        model = EquilibriumPropagation(layers)
+        inputs = torch.ones(1, 1024, dtype=torch.bfloat16)
+    else:
+        model = EquilibriumPropagation(layer_sizes=(1, 1, 1), dtype=torch.bfloat16)
+        inputs = torch.ones(1024, 1, dtype=torch.bfloat16)
+    hidden, output = model.layers
+    with torch.no_grad():
+        hidden.weight.fill_(2)
+        output.weight.fill_(1)
+
+    # Each hidden field is 2, so the hidden spin stays positive even with
+    # a negative neighbor. Nudging with beta 2 flips only the first output.
+    target = inputs.clone()
+    target[0, 0] = -1
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.25)
+    loss = model.objective(inputs, [inputs, inputs], [inputs, target], beta=2)
+    loss.backward()
+    expected = 1 / inputs.shape[0]
+    assert output.weight.grad.item() == expected
+    assert output.bias.grad.item() == expected
+    assert hidden.weight.grad.item() == hidden.bias.grad.item() == 0
+    assert loss.item() == expected
+    optimizer.step()
+    assert output.bias.item() == -0.25 * expected
+
+
+def test_balanced_bfloat16_correlations_stay_zero_after_promotion():
+    """Two opposite hidden spins flip their outputs in a batch of twenty."""
+    model = EquilibriumPropagation(layer_sizes=(1, 1, 1), dtype=torch.bfloat16)
+    hidden, output = model.layers
+    with torch.no_grad():
+        hidden.weight.fill_(1)
+        output.weight.fill_(0.5)
+        output.bias.fill_(0.75)
+    inputs = torch.tensor([[1.0]] * 3 + [[-1.0]] * 17, dtype=torch.bfloat16)
+    inputs.requires_grad_()
+    free = torch.ones_like(inputs)
+    nudged = free.clone()
+    nudged[[0, -1]] = -1
+    loss = model.objective(inputs, [inputs, free], [inputs, nudged], beta=2)
+    loss.backward()
+    # Dividing before summing introduces a spurious update even in FP32.
+    assert torch.count_nonzero(inputs.grad) == 0
+    assert output.weight.grad.item() == 0
+    assert output.bias.grad.item() == torch.tensor(0.1, dtype=torch.bfloat16).item()

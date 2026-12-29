@@ -259,9 +259,9 @@ class EquilibriumPropagation(nn.Module):
         )
 
     @staticmethod
-    def _input_shift(layer, inputs, changes):
+    def _input_shift(layer, inputs, changes, weight):
         """Contract spin differences before scaling a trainable input's derivative."""
-        weight = layer.weight.detach()
+        weight = weight.detach()
         if isinstance(layer, EPLinear):
             slope = changes @ weight.T
         else:
@@ -280,15 +280,8 @@ class EquilibriumPropagation(nn.Module):
         previous = inputs
         for layer, state in zip(self.layers, states):
             if promoted is None:
-                if fixed_bias and self._count_correlations(layer, previous):
-                    # The drive derivative is attached separately from the
-                    # correlation difference in the objective.
-                    drive = layer.drive(previous).detach()
-                else:
-                    drive = layer.drive(previous)
+                drive = layer.drive(previous)
                 bias = layer.bias_vector()
-                if fixed_bias:
-                    bias = bias.detach()
             else:
                 weight, bias = promoted[layer.weight], promoted[layer.bias]
                 if isinstance(layer, EPConv2d):
@@ -299,6 +292,11 @@ class EquilibriumPropagation(nn.Module):
                     bias = bias.repeat_interleave(layer.out_shape[1] * layer.out_shape[2])
                 else:
                     drive = previous @ weight
+            if fixed_bias:
+                bias = bias.detach()
+                if self._count_correlations(layer, previous):
+                    # The objective attaches this derivative from spin counts.
+                    drive = drive.detach()
             total = total - (state * (drive + bias)).sum(-1)
             previous = state
         if self.output_penalty > 0.0:
@@ -590,7 +588,7 @@ class EquilibriumPropagation(nn.Module):
         """Preserve both class and instance overrides under graph capture."""
         return type(self).energy is EquilibriumPropagation.energy and "energy" not in self.__dict__
 
-    def _use_spin_counts(self, inputs, free, nudged):
+    def _use_spin_counts(self, inputs, free, nudged, promoted):
         """Only the standard FP32 energies have the per-channel bias formula below."""
         if not self._uses_default_energy():
             return False
@@ -600,7 +598,9 @@ class EquilibriumPropagation(nn.Module):
         for layer, left, right in zip(self.layers, free, nudged):
             if type(layer) not in (EPLinear, EPConv2d) or "bias_vector" in layer.__dict__:
                 return False
-            tensors = (layer.bias, layer.weight, left, right)
+            tensors = (left, right)
+            if promoted is None:
+                tensors += (layer.bias, layer.weight)
             if not layer.bias.numel() or any(t.dtype != torch.float32 for t in tensors):
                 return False
             shape = (batch, layer.out_features)
@@ -633,8 +633,8 @@ class EquilibriumPropagation(nn.Module):
             beta: Strictly positive nudging coefficient.
 
         Returns:
-            Scalar loss. Built-in FP16 networks with FP16 inputs and states
-            use FP32 for both phases, including their shared parameter gradients.
+            Scalar loss. Built-in networks using FP16 or BF16 throughout use
+            FP32 for both phases, including their shared parameter gradients.
             The combined gradients are cast back to the parameter dtype.
 
         Raises:
@@ -645,47 +645,47 @@ class EquilibriumPropagation(nn.Module):
         free = [state.detach() for state in free_states]
         nudged = [state.detach() for state in nudged_states]
         if (
-            inputs.dtype == torch.float16
+            inputs.dtype in (torch.float16, torch.bfloat16)
             and inputs.device.type != "meta"
             and self._uses_default_energy()
-            and all(state.dtype == torch.float16 for state in free + nudged)
+            and all(state.dtype == inputs.dtype for state in free + nudged)
             and all(
                 type(layer) in (EPLinear, EPConv2d)
                 and "drive" not in layer.__dict__
                 and "bias_vector" not in layer.__dict__
-                and layer.weight.dtype == layer.bias.dtype == torch.float16
+                and layer.weight.dtype == layer.bias.dtype == inputs.dtype
                 for layer in self.layers
             )
         ):
-            # Share the casts: separate FP16 phase gradients can both overflow
-            # before their small, representable difference reaches the optimizer.
+            # Share casts so large phase gradients do not overflow in FP16 or
+            # round to the same BF16 value before their difference is taken.
             with torch.autocast(inputs.device.type, enabled=False):
                 promoted = {p: p.float() for p in self.layers.parameters()}
-                inputs = inputs.float()
-                nudged_energy = self._row_energies(
-                    inputs, [s.float() for s in nudged], promoted=promoted
+                return self._phase_loss(
+                    inputs.float(), [s.float() for s in free], [s.float() for s in nudged],
+                    beta, promoted,
                 )
-                free_energy = self._row_energies(
-                    inputs, [s.float() for s in free], promoted=promoted
-                )
-                return ((nudged_energy - free_energy) / float(beta)).mean()
+        return self._phase_loss(inputs, free, nudged, beta)
+
+    def _phase_loss(self, inputs, free, nudged, beta, promoted=None):
+        """Reduce correlations before scaling, including for promoted layers."""
         if float(beta) >= torch.finfo(torch.float32).tiny and self._use_spin_counts(
-            inputs, free, nudged
+            inputs, free, nudged, promoted
         ):
-            difference = self._row_energies(inputs, nudged, fixed_bias=True) - self._row_energies(
-                inputs, free, fixed_bias=True
-            )
+            difference = self._row_energies(
+                inputs, nudged, promoted=promoted, fixed_bias=True
+            ) - self._row_energies(inputs, free, promoted=promoted, fixed_bias=True)
             loss = (difference / float(beta)).mean()
             # Sum the integer spin differences before scaling. Even tiny rounding
             # errors in a balanced batch can cause a near-full Adam step.
             for index, (layer, left, right) in enumerate(zip(self.layers, free, nudged)):
-                bias = layer.bias
+                bias = layer.bias if promoted is None else promoted[layer.bias]
                 changes = (left - right).reshape(inputs.shape[0], bias.numel(), -1)
                 counts = changes.sum(dim=(0, 2))
                 # Keep the forward energy unchanged and attach its exact bias derivative.
                 shift = ((bias - bias.detach()) * counts).sum()
                 if self._count_correlations(layer, free[index - 1] if index else inputs):
-                    weight = layer.weight
+                    weight = layer.weight if promoted is None else promoted[layer.weight]
                     if index:
                         delta = self._spin_products(layer, free[index - 1], left)
                         delta = delta - self._spin_products(layer, nudged[index - 1], right)
@@ -710,12 +710,17 @@ class EquilibriumPropagation(nn.Module):
                         # their mixed derivative, without changing the loss.
                         term = ((weight - weight.detach()) * delta).sum()
                         if inputs.requires_grad:
-                            term = term + self._input_shift(layer, inputs, flips)
+                            term = term + self._input_shift(layer, inputs, flips, weight)
                         else:
                             term = term + (weight.detach() * (delta - delta.detach())).sum()
                         shift = shift + scale * term
                 loss = loss + shift / float(beta) / inputs.shape[0]
             return loss
+        if promoted is not None:
+            difference = self._row_energies(
+                inputs, nudged, promoted=promoted
+            ) - self._row_energies(inputs, free, promoted=promoted)
+            return (difference / float(beta)).mean()
         return (
             (self.energy(inputs, nudged) - self.energy(inputs, free)) / float(beta)
         ).mean()
