@@ -205,9 +205,10 @@ class FactorialBernoulliUtil(DistUtil):
         Returns:
             torch.Tensor: Entropy value.
         """
-        mu = torch.sigmoid(self.logit_mu)
-        ent = sigmoid_cross_entropy_with_logits(logits=self.logit_mu, labels=mu)
-        return ent
+        logits = self.logit_mu
+        prob_pos = torch.sigmoid(logits)
+        prob_neg = torch.sigmoid(-logits)
+        return prob_pos * F.softplus(-logits) + prob_neg * F.softplus(logits)
 
     def log_prob_per_var(self, samples):
         """Compute log probability of samples under the distribution.
