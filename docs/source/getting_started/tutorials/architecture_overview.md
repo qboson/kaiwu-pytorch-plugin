@@ -29,6 +29,8 @@ Right now, KPP provides four main model families, each building on the previous 
 
 **Main classes**: `BoltzmannMachine`, `RestrictedBoltzmannMachine`, `GaussianBernoulliRestrictedBoltzmannMachine`
 
+When you omit weights or biases, `BoltzmannMachine` and `RestrictedBoltzmannMachine` create them directly on the model device. Random weights use that device's generator. If the model device differs from PyTorch's default device, the same seed can produce different weights and subsequent random draws than in earlier versions.
+
 **Typical use**: unsupervised feature learning, generative modeling.
 
 → Hands-on: [RBM Classification](rbm_classification.md), [BM Generation](bm_generation.md), GBRBM (Coming Soon)
