@@ -4,7 +4,11 @@ import pytest
 import torch
 from torch import nn
 
-from kaiwu.torch_plugin.quantum_ai._qdiffusion_sampling import sample_from_categorical
+from kaiwu.torch_plugin.quantum_ai._qdiffusion_sampling import (
+    sample_from_categorical,
+    stochastic_sample_from_categorical,
+    stochastic_sample_from_categorical_n,
+)
 from kaiwu.torch_plugin.quantum_ai.qdiffusion import (
     EnergyModel,
     QDiffusion,
@@ -68,3 +72,23 @@ def test_greedy_decode_and_negative_phase_agree_with_raw_logits():
     outputs["energy_objective"].mean().backward()
     assert model.energy_model.weight.grad.item() == -0.5
     torch.testing.assert_close(model.generate(targets, max_steps=1), torch.full_like(targets, 5))
+
+
+@pytest.mark.parametrize("dtype,offset", [(torch.bfloat16, 16.0), (torch.float32, 2.0**20)])
+@pytest.mark.parametrize("multiple", [False, True])
+def test_gumbel_winner_survives_common_logit_shift(monkeypatch, dtype, offset, multiple):
+    """The larger uniform draw wins a tie both before and after a shift."""
+    def uniforms(reference):
+        return reference.new_tensor([0.5, 0.875, 0.5]).expand_as(reference)
+
+    monkeypatch.setattr(torch, "rand_like", uniforms)
+    sampler = (
+        stochastic_sample_from_categorical_n if multiple else stochastic_sample_from_categorical
+    )
+    options = {"n": 3} if multiple else {}
+    row = torch.tensor([[0.0, 0.0, -torch.inf]], dtype=dtype)
+    tokens, scores = sampler(row, temperature=0.0, noise_scale=0.01, **options)
+    shifted, shifted_scores = sampler(row + offset, temperature=0.0, noise_scale=0.01, **options)
+    torch.testing.assert_close(tokens, torch.ones_like(tokens))
+    torch.testing.assert_close(shifted, tokens)
+    torch.testing.assert_close(shifted_scores, scores, rtol=0, atol=0)

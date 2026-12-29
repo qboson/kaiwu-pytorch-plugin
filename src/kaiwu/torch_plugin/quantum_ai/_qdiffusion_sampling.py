@@ -90,6 +90,15 @@ def sample_from_categorical(
     return tokens, scores
 
 
+def _center_for_greedy_noise(
+    logits: torch.Tensor, temperature: float, noise_scale: float
+) -> torch.Tensor:
+    """Remove the common offset before it can round away Gumbel noise."""
+    if temperature or not noise_scale or not logits.numel():
+        return logits
+    return logits - logits.detach().amax(dim=-1, keepdim=True)
+
+
 def stochastic_sample_from_categorical(
     logits: torch.Tensor,
     temperature: float = 1.0,
@@ -108,6 +117,7 @@ def stochastic_sample_from_categorical(
         sampled from the perturbed categorical distribution.
     """
     gumbel_noise = -torch.log(-torch.log(torch.rand_like(logits) + 1e-8) + 1e-8)
+    logits = _center_for_greedy_noise(logits, temperature, noise_scale)
     noisy_logits = logits + noise_scale * gumbel_noise
     return sample_from_categorical(noisy_logits, temperature)
 
@@ -136,7 +146,8 @@ def stochastic_sample_from_categorical_n(
     gumbel_noise = -torch.log(
         -torch.log(torch.rand_like(expanded_logits) + 1e-8) + 1e-8
     )
-    noisy_logits = expanded_logits + noise_scale * gumbel_noise
+    logits = _center_for_greedy_noise(logits, temperature, noise_scale)
+    noisy_logits = logits.unsqueeze(0) + noise_scale * gumbel_noise
     return sample_from_categorical(noisy_logits, temperature)
 
 
