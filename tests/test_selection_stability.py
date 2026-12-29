@@ -97,3 +97,17 @@ def test_pair_check_uses_frozen_weights():
             mask[[first, second]] = 1
             scores[first, second] = torch.mean(((inputs * mask) @ weights - target) ** 2)
     assert reference == min(scores, key=scores.get)
+
+
+def test_calibration_uses_every_row_for_both_methods():
+    """An informative tail beyond the default 1,000-row derivative limit counts."""
+    demo = load_example()
+    basis = torch.eye(4, dtype=torch.float64)
+    training = basis, basis.sum(dim=1)
+    prefix = basis[:2].repeat(500, 1)
+    tail = 2 * basis[2:].repeat(500, 1)
+    # Equal fitted weights and disjoint signals make the top two columns exact.
+    for inputs in (torch.cat((prefix, tail)), torch.cat((tail, prefix))):
+        pair, reference = demo.calibrate(training, (inputs, inputs.sum(dim=1)))
+        assert reference == (2, 3)
+        assert pair == reference

@@ -51,7 +51,7 @@ def calibrate(sample, calibration):
         readout, feature_dim=inputs.shape[1], solver="local_search",
         cardinality_k=2, min_selected_features=2, max_selected_features=2,
     ).double()
-    selector.update_mask([calibration], nn.MSELoss())
+    selector.update_mask([calibration], nn.MSELoss(), max_samples=None)
     pair = tuple(selector.selected_indices().tolist())
 
     def error(columns):
