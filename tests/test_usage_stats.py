@@ -151,5 +151,52 @@ class TestStatsSwitch(unittest.TestCase):
             self.assertFalse(us.is_usage_stats_enabled(), f"Failed for value: {val}")
 
 
+class TestRuntimeEnvSwitch(unittest.TestCase):
+    """Runtime KPP_STATS_ENABLED changes and reset, via the public API only."""
+
+    def setUp(self):
+        us = _get_us()
+        us.reset_usage_stats()
+        os.environ.pop("KPP_STATS_ENABLED", None)
+
+    def tearDown(self):
+        us = _get_us()
+        us.reset_usage_stats()
+        os.environ.pop("KPP_STATS_ENABLED", None)
+
+    def test_env_opt_out_after_first_read(self):
+        """Setting the env var to false at runtime disables stats."""
+        us = _get_us()
+        self.assertTrue(us.is_usage_stats_enabled())
+        os.environ["KPP_STATS_ENABLED"] = "false"
+        self.assertFalse(us.is_usage_stats_enabled())
+        os.environ["KPP_STATS_ENABLED"] = "true"
+        self.assertTrue(us.is_usage_stats_enabled())
+        del os.environ["KPP_STATS_ENABLED"]
+        self.assertTrue(us.is_usage_stats_enabled())
+
+    def test_env_value_whitespace_and_case(self):
+        """Surrounding whitespace and case do not flip the parsed value."""
+        us = _get_us()
+        os.environ["KPP_STATS_ENABLED"] = " TRUE "
+        self.assertTrue(us.is_usage_stats_enabled())
+        os.environ["KPP_STATS_ENABLED"] = " False "
+        self.assertFalse(us.is_usage_stats_enabled())
+
+    def test_reset_returns_to_env_control(self):
+        """reset_usage_stats() undoes a code-level enable/disable."""
+        us = _get_us()
+        os.environ["KPP_STATS_ENABLED"] = "false"
+        us.enable_usage_stats()
+        self.assertTrue(us.is_usage_stats_enabled())
+        us.reset_usage_stats()
+        self.assertFalse(us.is_usage_stats_enabled())
+        us.disable_usage_stats()
+        os.environ["KPP_STATS_ENABLED"] = "true"
+        self.assertFalse(us.is_usage_stats_enabled())
+        us.reset_usage_stats()
+        self.assertTrue(us.is_usage_stats_enabled())
+
+
 if __name__ == "__main__":
     unittest.main()

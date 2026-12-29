@@ -22,8 +22,11 @@ task payloads carry the ``task_source_detail`` field.
 Global switch
 -------------
 Controlled by the environment variable ``KPP_STATS_ENABLED``
-(default ``"true"``).  The switch can also be toggled at runtime via
-``enable_usage_stats()`` / ``disable_usage_stats()``.
+(default ``"true"``); changes to the variable take effect on the next
+check, so opting out at runtime is honored.  The switch can also be
+toggled at runtime via ``enable_usage_stats()`` /
+``disable_usage_stats()``, which take precedence over the variable
+until ``reset_usage_stats()`` returns control to it.
 
 Kaiwu 1.4.3 does not expose ``_caller_context``. In that release this
 module leaves SDK calls unchanged; its switch does not control SDK telemetry.
@@ -52,8 +55,10 @@ except ImportError:
 # the environment variable.
 # ---------------------------------------------------------------------------
 _STATS_ENABLED: Optional[bool] = None  # None means follow env var
-# Cached env-var parse result to avoid os.environ.get() on every call
-_ENV_STATS_CACHE: Optional[bool] = None
+# Cached env-var parse result, keyed by the raw value it was parsed from
+# so a runtime change to KPP_STATS_ENABLED is picked up on the next call
+# instead of being masked by the first value ever read.
+_ENV_STATS_CACHE: Optional[tuple] = None
 
 
 def _is_stats_enabled() -> bool:
@@ -64,11 +69,13 @@ def _is_stats_enabled() -> bool:
     global _ENV_STATS_CACHE  # pylint: disable=global-statement
     if _STATS_ENABLED is not None:
         return _STATS_ENABLED
-    if _ENV_STATS_CACHE is not None:
-        return _ENV_STATS_CACHE
-    env_val = os.environ.get("KPP_STATS_ENABLED", "true").lower()
-    _ENV_STATS_CACHE = env_val in ("true", "1", "yes", "on")
-    return _ENV_STATS_CACHE
+    env_val = os.environ.get("KPP_STATS_ENABLED")
+    if _ENV_STATS_CACHE is not None and _ENV_STATS_CACHE[0] == env_val:
+        return _ENV_STATS_CACHE[1]
+    raw = "true" if env_val is None else env_val
+    enabled = raw.strip().lower() in ("true", "1", "yes", "on")
+    _ENV_STATS_CACHE = (env_val, enabled)
+    return enabled
 
 
 def enable_usage_stats() -> None:
@@ -84,6 +91,19 @@ def disable_usage_stats() -> None:
     global _STATS_ENABLED  # pylint: disable=global-statement
     _STATS_ENABLED = False
     logger.info("kpp usage stats disabled")
+
+
+def reset_usage_stats() -> None:
+    """Drop any code-level setting and follow ``KPP_STATS_ENABLED`` again.
+
+    ``enable_usage_stats()`` / ``disable_usage_stats()`` otherwise pin the
+    switch for the rest of the process, leaving no public way back to
+    environment control.
+    """
+    global _STATS_ENABLED, _ENV_STATS_CACHE  # pylint: disable=global-statement
+    _STATS_ENABLED = None
+    _ENV_STATS_CACHE = None
+    logger.info("kpp usage stats reset to environment control")
 
 
 def is_usage_stats_enabled() -> bool:
