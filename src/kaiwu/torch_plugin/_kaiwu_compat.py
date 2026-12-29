@@ -1,16 +1,32 @@
 """Bridge Kaiwu SDK 1.3.1 and 1.4.x interface changes."""
 
+import importlib
+
 import kaiwu as kw
 
-try:
-    from kaiwu.preprocess import PrecisionReducer
-except ImportError:
-    from kaiwu.cim import PrecisionReducer
 
-try:
-    from kaiwu.core import qubo_matrix_to_ising_matrix
-except ImportError:
-    from kaiwu.conversion import qubo_matrix_to_ising_matrix
+def _optional_sdk_module(name: str):
+    """Allow absent version-specific namespaces, not broken installations."""
+    try:
+        return importlib.import_module(name)
+    except ModuleNotFoundError as error:
+        if error.name != name:
+            raise
+        return None
+
+
+def _sdk_symbol(preferred: str, fallback: str, name: str):
+    """Resolve a moved symbol across supported SDK releases."""
+    symbol = getattr(_optional_sdk_module(preferred), name, None)
+    if symbol is None:
+        symbol = getattr(importlib.import_module(fallback), name)
+    return symbol
+
+
+PrecisionReducer = _sdk_symbol("kaiwu.preprocess", "kaiwu.cim", "PrecisionReducer")
+qubo_matrix_to_ising_matrix = _sdk_symbol(
+    "kaiwu.core", "kaiwu.conversion", "qubo_matrix_to_ising_matrix"
+)
 
 __all__ = ["PrecisionReducer", "normalize_task_mode", "qubo_matrix_to_ising_matrix"]
 
