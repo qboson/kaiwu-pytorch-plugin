@@ -199,25 +199,10 @@ class EnergyModel(nn.Module):
 
 class QDiffusion(nn.Module):
     """Energy-guided discrete diffusion wrapper over generic sequence backbones.
-    Initializes a QDiffusion model.
 
-    The class combines two backbone roles:
-
-    - a proposal model that predicts token logits for the current noisy state
-    - an energy model that reranks candidate reconstructions
-
-    It exposes both training-oriented APIs such as ``objective`` and
-    decoding-oriented APIs such as ``initialize_state``, ``step``, and
-    ``generate``.
-
-    Args:
-        proposal_model: Backbone used to predict proposal logits.
-        energy_model: Energy-side model used to encode and score candidates.
-        token_spec: Special-token metadata required by the generator.
-        config: Optional generation/training configuration.
-        dtype: Floating point dtype tracked by the wrapper.
-        device: Optional target device. When omitted, infer from parameters.
-        freeze_proposal: Whether to freeze proposal model parameters.
+    Combines a proposal model (predicting token logits for the noisy state) and
+    an energy model (reranking candidate reconstructions), exposing training
+    (``objective``) and decoding (``initialize_state``, ``step``, ``generate``) APIs.
     """
 
     def __init__(
@@ -236,8 +221,9 @@ class QDiffusion(nn.Module):
         self.token_spec = token_spec
         self.config = config or QDiffusionConfig()
         self.dtype = dtype
+        self._freeze_proposal = bool(freeze_proposal)
 
-        if freeze_proposal:
+        if self._freeze_proposal:
             self.proposal_model.eval()
             for parameter in self.proposal_model.parameters():
                 parameter.requires_grad = False
@@ -273,6 +259,13 @@ class QDiffusion(nn.Module):
         except StopIteration:
             self.device = torch.device("cpu")
         return module
+
+    def train(self, mode: bool = True) -> QDiffusion:
+        """Keep the proposal model in eval mode when frozen."""
+        super().train(mode)
+        if getattr(self, "_freeze_proposal", False):
+            self.proposal_model.eval()
+        return self
 
     def forward(self, noisy_tokens: torch.Tensor, **kwargs: Any) -> torch.Tensor:
         """Runs the proposal model on the current noisy state.
