@@ -231,3 +231,45 @@ def test_failed_lbfgs_trial_restores_batch_norm_tracking():
     assert norm.num_batches_tracked.item() == 1
     selector(inputs)
     assert norm.num_batches_tracked.item() == 2
+
+
+@pytest.mark.parametrize("lr", [0.5, 1.0])
+def test_instance_norm_trials_keep_the_informative_signal(lr):
+    """The two signals have opposite offsets and the same within-row variance."""
+    inputs = torch.tensor([[[-0.75, -0.25]], [[0.25, 0.75]]])
+    targets = torch.tensor([[[-0.5, 0.5]], [[-0.5, 0.5]]])
+    norm = nn.InstanceNorm1d(1, momentum=0.5, eps=1e-8, track_running_stats=True)
+    head = nn.Conv1d(1, 1, 1, bias=False)
+    nn.init.zeros_(head.weight)
+    selector = FeatureSelectionWrapper(
+        nn.Sequential(norm, head), feature_dim=1, input_feature_axis=1,
+        min_selected_features=0, mask_update_epochs=1,
+    )
+    optimizer = torch.optim.LBFGS(selector.parameters(), lr=lr, line_search_fn="strong_wolfe")
+    selector.fit_weights([(inputs, targets)], nn.MSELoss(), optimizer)
+
+    # One update gives variance (1 + 1/8) / 2. Keeping costs 2/9, dropping 1/4.
+    assert head.weight.item() == pytest.approx(0.5)
+    assert norm.momentum == 0.5
+    assert norm.running_var.item() == pytest.approx(9 / 16)
+    assert selector.mask.item() == 1
+    selector.eval()
+    torch.testing.assert_close(selector(targets / 2), targets / 3)
+
+
+
+def test_failed_trial_restores_instance_norm_buffers():
+    """Discard changes to InstanceNorm's trial buffers even when the loss raises."""
+    norm = nn.InstanceNorm1d(1, affine=True, track_running_stats=True, momentum=0.5)
+    selector = FeatureSelectionWrapper(norm, feature_dim=1, input_feature_axis=1)
+    optimizer = torch.optim.LBFGS(selector.parameters(), line_search_fn="strong_wolfe")
+    inputs = torch.tensor([[[-1.0, 1.0]]])
+    mean, variance = norm.running_mean, norm.running_var
+    loss = Mock(side_effect=[norm.weight.sum(), ValueError("invalid trial")])
+
+    with pytest.raises(ValueError, match="invalid trial"):
+        selector.fit_weights([(inputs, inputs)], loss, optimizer)
+    assert norm.track_running_stats
+    assert norm.running_mean is mean
+    assert norm.running_var is variance
+    assert variance.item() == pytest.approx(1.5)
