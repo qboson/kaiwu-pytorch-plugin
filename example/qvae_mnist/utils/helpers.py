@@ -735,10 +735,8 @@ def plot_calo_images(x_true, x_recon, layer=0, n_samples=5, output="./output/tes
     if not do_gif:
         plt.tight_layout()
         fig = plt.gcf()
-    #  plt.show()
         fig.savefig(output)
-        import sys
-        sys.exit()
+        plt.close(fig)
     #     im = plt.imshow(image,
     #            aspect=float(sizes[layer*2 + 1])/sizes[layer*2],
     #            interpolation='nearest',
