@@ -235,7 +235,12 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             # part first so a cancelling Gaussian cost leaves the softplus tail.
             fields = projection.to(dtype) + self.linear_bias
             residual = gaussian - fields.clamp_min(0).sum(dim=-1)
-            tail = F.softplus(-fields.abs()).sum(dim=-1)
+            if fields.device.type == "cpu" and output_dtype == torch.float32:
+                # Reuse the local field buffer for the nonpositive softplus
+                # argument. log1p retains the small tails after cancellation.
+                tail = fields.abs_().neg_().exp_().log1p_().sum(dim=-1)
+            else:
+                tail = F.softplus(-fields.abs()).sum(dim=-1)
             return (residual - tail).to(output_dtype)
 
     def _to_ising_matrix(self):
