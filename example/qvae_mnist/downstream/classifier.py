@@ -52,11 +52,11 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
         layers = []
         prev_dim = self.input_dim
         for h in self.hidden_dims:
-            layers.append(nn.Linear(prev_dim, h))
+            layers.append(nn.Linear(prev_dim, h, dtype=torch.float32))
             layers.append(nn.ReLU())
             layers.append(nn.Dropout(0.2))
             prev_dim = h
-        layers.append(nn.Linear(prev_dim, self.output_dim))
+        layers.append(nn.Linear(prev_dim, self.output_dim, dtype=torch.float32))
         return nn.Sequential(*layers).to(self.device)
 
     def _train_mlp_epoch(self, model, data_loader, optimizer, criterion, device):
