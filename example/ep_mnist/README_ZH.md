@@ -48,6 +48,8 @@ python example/ep_mnist/train_mnist.py --device cuda --conv --channels 12 --outp
 
 官方 60000 张训练图划出 5000 张验证图，10000 张官方测试图仅在最后一轮完成后评估。
 `--split-seed` 与训练用的 `--seed` 分开控制。
+按训练摘要复现数据划分时，将 `validation_split_size` 传给 `--n-val`。
+摘要中的 `n_val` 只记录应用 `--limit-eval` 后实际评估的验证集图片数。
 
 ## 模型与输出
 
