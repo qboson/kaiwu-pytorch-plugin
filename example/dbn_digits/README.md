@@ -46,6 +46,13 @@ Run from inside `example/dbn_digits/`. The notebook (`supervised_dbn_digits.ipyn
 
 The DBN pretraining uses `UnsupervisedDBN` from `kaiwu.torch_plugin.dbn` with a `SimulatedAnnealingOptimizer` (or `CIMOptimizer` when `use_cim=True`, requiring real-machine access).
 
+With `shuffle=True` and a fixed `random_state`, each pretraining layer shuffles
+from its own PyTorch generator, seeded with `random_state` plus the zero-based
+layer index. Each epoch advances that generator. Two samplers can consume
+different numbers of random draws and still train on the same minibatches,
+including the same dropped rows when `drop_last=True`. This changes the order
+from earlier releases. The sampler itself can still be stochastic.
+
 ## Outputs
 
 - **Console**: per-layer pre-training stats, fine-tuning loss/accuracy, and final test accuracy per mode.

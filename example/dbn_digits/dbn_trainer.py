@@ -54,6 +54,8 @@ class DBNTrainer:
             plot_img (bool, optional): If True, plots training progress images.
                 Defaults to False.
             random_state (int, optional): Seed for random number generators.
+                When shuffle is enabled, each layer uses this seed plus its
+                zero-based layer index. Sampling may still be stochastic.
                 Defaults to None.
             dbn_ref (UnsupervisedDBN, optional): A reference to the DBN model.
                 Defaults to None.
@@ -162,11 +164,16 @@ class DBNTrainer:
         data_in = torch.FloatTensor(data_in).to(rbm.device)
 
         dataset = TensorDataset(data_in)
+        # Keep solver RNG draws from changing the next epoch or layer.
+        generator = None
+        if self.shuffle and self.random_state is not None:
+            generator = torch.Generator().manual_seed(int(self.random_state) + layer_idx)
         loader = DataLoader(
             dataset,
             batch_size=self.batch_size,
             shuffle=self.shuffle,
             drop_last=self.drop_last,
+            generator=generator,
         )
 
         if self.verbose:
