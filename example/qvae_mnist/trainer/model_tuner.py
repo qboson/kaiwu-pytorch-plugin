@@ -1,12 +1,25 @@
+import logging
 import os
 import torch
 import numpy as np
 
 from utils.logging import get_logger
-from utils.exception import ValueError, TypeError
 
 logger = get_logger(__name__)
 logger.setLevel("WARNING")
+
+
+def _training_progress(loader, batches_seen, samples_seen):
+    """Report completed work even when the dataset or batch sampler has no length."""
+    try:
+        total_batches = len(loader)
+    except TypeError:
+        total_batches = None
+
+    progress = f"{samples_seen} samples"
+    if total_batches:
+        progress += f", {batches_seen}/{total_batches} batches ({batches_seen / total_batches:.0%})"
+    return progress
 
 
 class ModelTuner(object):
@@ -91,19 +104,30 @@ class ModelTuner(object):
 		#attention: model must be defined already
 		parameter = next(self._model.parameters(), None)
 		map_location = parameter.device if parameter is not None else "cpu"
-		self._model.load_state_dict(
-			torch.load(self.infile, map_location=map_location)
-		)
+		state = torch.load(self.infile, map_location=map_location)
+		# Loading copies weights in place, even on some strict-load errors.
+		# An enclosing autocast scope may still hold the previous casts.
+		torch.clear_autocast_cache()
+		self._model.load_state_dict(state)
 		#training of model
 		if set_eval:
 			self._model.eval()
 		return
 
 	def train(self, epoch):
+		device = next(self._model.parameters()).device
+		# An outer validation scope can retain old weights even if training
+		# temporarily disables autocast or its cache.
+		torch.clear_autocast_cache()
+		if torch.is_autocast_enabled(device.type) and torch.is_autocast_cache_enabled():
+			with torch.autocast(device.type, cache_enabled=False):
+				return self._train_epoch(epoch, device)
+		return self._train_epoch(epoch, device)
+
+	def _train_epoch(self, epoch, device):
 		logger.info("Training Model")
 		# set pytorch train mode
 		self._model.train()
-		device = next(self._model.parameters()).device
 
 		total_train_loss = 0.0
 		total_samples = 0
@@ -151,15 +175,12 @@ class ModelTuner(object):
 			total_samples += batch_size
 
 			# Output logging
-			if batch_idx % 100 == 0:
+			if batch_idx % 100 == 0 and logger.isEnabledFor(logging.INFO):
 				logger.info(
-					"Train Epoch: {} [{}/{} ({:.0f}%)]\tLoss: {:.6f}".format(
-						epoch,
-						batch_idx * batch_size,
-						len(self.train_loader.dataset),
-						100.0 * batch_idx / len(self.train_loader),
-						train_loss.item(),
-					)
+					"Train Epoch: %s [%s]\tLoss: %.6f",
+					epoch,
+					_training_progress(self.train_loader, batch_idx + 1, total_samples),
+					train_loss.item(),
 				)
 
 		if total_samples > 0:
