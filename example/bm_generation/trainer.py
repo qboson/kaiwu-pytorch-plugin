@@ -271,5 +271,9 @@ class Trainer:
                     t_now = time.time()
                     self.saver.save_info(self.bm_net, save_path, step, t_now - t_start)
 
+        if step > 0 and step % 10 != 0:
+            t_now = time.time()
+            self.saver.save_info(self.bm_net, save_path, step, t_now - t_start)
+
         pool.close()
         pool.join()
