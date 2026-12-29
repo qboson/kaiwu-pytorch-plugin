@@ -97,6 +97,14 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
 
         self.eps = eps
 
+    def _apply(self, fn, recurse=True):
+        """Synchronize cached ``dtype`` metadata after recursive parameter conversions."""
+        module = super()._apply(fn, recurse)
+        parameter = next(self.parameters(), None)
+        if parameter is not None:
+            self.dtype = parameter.dtype
+        return module
+
     @property
     def var(self):
         """torch.tensor: Variance of Gaussian units, clipped to avoid numerical issues."""
@@ -222,9 +230,15 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             (num_nodes + 1, num_nodes + 1), device=self.device, dtype=self.dtype
         )
         ising_mat[:-1, :-1] = quadratic_term * 0.125
+        # s_i * s_i == 1, so diagonal couplings only shift the Hamiltonian by a
+        # constant. Kaiwu's single-flip energy still counts them, so zero the
+        # diagonal like the RBM and BM converters do.
+        ising_mat.fill_diagonal_(0)
         ising_linear = linear_term * 0.25 + column_sums * 0.125
         ising_mat[:num_nodes, -1] = ising_linear
         ising_mat[-1, :num_nodes] = ising_linear
+        if ising_mat.dtype == torch.bfloat16:
+            ising_mat = ising_mat.float()
         return ising_mat.detach().cpu().numpy()
 
     def infer_from_gaussian(

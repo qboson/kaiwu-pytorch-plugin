@@ -230,13 +230,16 @@ class QVAE(AutoEncoderBase):
             raise ValueError("loss_type must match model.config.loss_type")
 
         x = x.view(-1, self._input_dimension)
-        if configured_loss_type == "bernoulli" and self._dataset_mean is not None:
-            x = x - torch.as_tensor(self._dataset_mean, dtype=x.dtype, device=x.device)
+        if configured_loss_type == "bernoulli":
+            if self._dataset_mean is not None:
+                x = x - torch.as_tensor(
+                    self._dataset_mean, dtype=x.dtype, device=x.device
+                )
         elif configured_loss_type != "mse":
             raise ValueError(f"Unsupported loss type: {configured_loss_type}")
 
         q = self.encoder(x)
-        return self.bm((q > 0).float())
+        return self.bm((q > 0).to(dtype=q.dtype))
 
     @abc.abstractmethod
     def _create_sampler(self, sampler_type):
@@ -298,7 +301,10 @@ class QVAE(AutoEncoderBase):
         return recon_x, posterior, q, zeta
 
     def loss(self, x, recon_x, posterior):
-        """Compute total loss (reconstruction + KL + weight decay).
+        """Compute reconstruction + weighted KL gradient surrogate + weight decay.
+
+        The surrogate value is not a normalized KL divergence or negative ELBO.
+        It can be negative; compare reconstruction metrics separately.
 
         Store the current batch's unweighted reconstruction and KL terms in
         ``last_recon_loss`` and ``last_kl_loss`` as detached scalar tensors for
@@ -317,10 +323,11 @@ class QVAE(AutoEncoderBase):
         Raises:
             ValueError: If loss_type is not supported.
         """
+        x_flat = x.reshape(-1, self._input_dimension)
         if self.config.loss_type == "mse":
             recon_loss = F.mse_loss(
-                recon_x, x.view(-1, self._input_dimension), reduction="sum"
-            ) / x.size(0)
+                recon_x, x_flat, reduction="sum"
+            ) / x_flat.size(0)
         elif self.config.loss_type == "bernoulli":  # bernoulli
             # recon_loss = F.binary_cross_entropy_with_logits(
             #     recon_x,
@@ -328,11 +335,11 @@ class QVAE(AutoEncoderBase):
             #     reduction='sum'
             # ) / x.size(0)
             output_dist = FactorialBernoulliUtil(recon_x)
-            recon_loss = -output_dist.log_prob_per_var(x).sum(dim=1).mean()
+            recon_loss = -output_dist.log_prob_per_var(x_flat).sum(dim=1).mean()
         else:
             raise ValueError(f"Unsupported loss type: {self.config.loss_type}")
 
-        # KL divergence
+        # KL gradient surrogate; its scalar value is not a normalized divergence.
         kl_loss = self._kl_dist_from(posterior).mean()
 
         # Weight decay
@@ -385,13 +392,16 @@ class QVAE(AutoEncoderBase):
         return posterior_dist, zeta
 
     def _kl_dist_from(self, posterior):
-        """Compute KL divergence: cross_entropy - entropy.
+        """Compute the legacy KL gradient surrogate, which can be negative.
+
+        Negative-phase energy supplies a training gradient, not log Z. This
+        value must not be interpreted as a normalized KL divergence.
 
         Args:
             posterior (MixtureGeneric): Posterior distribution.
 
         Returns:
-            torch.Tensor: KL divergence per sample (batch_size,).
+            torch.Tensor: Batch-mean energy difference minus each posterior entropy.
         """
         entropy = torch.sum(posterior.entropy(), dim=1)
         logit_q = posterior.logit_mu
@@ -399,13 +409,13 @@ class QVAE(AutoEncoderBase):
         return cross_entropy - entropy
 
     def _cross_entropy(self, logit_q):
-        """Compute cross-entropy term for KL divergence.
+        """Compute the positive-minus-negative energy training surrogate.
 
         Args:
             logit_q (torch.Tensor): Logits from encoder (batch_size, latent_dim).
 
         Returns:
-            torch.Tensor: Cross-entropy per sample (batch_size,).
+            torch.Tensor: Scalar batch-mean energy difference, without log Z.
         """
         q_prob = torch.sigmoid(logit_q)
         positive = self.bm(q_prob).mean()

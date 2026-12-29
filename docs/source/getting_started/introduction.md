@@ -247,15 +247,18 @@ from kaiwu.classical import SimulatedAnnealingOptimizer
 sampler = SimulatedAnnealingOptimizer()
 
 # Quantum CIM (real QPU)
+import kaiwu as kw
 from kaiwu.cim import CIMOptimizer
 from kaiwu.torch_plugin._kaiwu_compat import PrecisionReducer
+# the SDK requires a save directory before the sampler is constructed
+kw.common.CheckpointManager.save_dir = './tmp'
 sampler = CIMOptimizer(task_name="test_rbm", wait=True)
 sampler = PrecisionReducer(
-    sampler,
-    precision=8,
-    truncated_precision=10,
-    target_bits=550,
-    only_feasible_solution=False,
+    sampler,
+    precision=8,
+    truncated_precision=10,
+    target_bits=550,
+    only_feasible_solution=False,
 )
 ```
 - **Extension mechanisms:** Decoupled energy function, swappable samplers, custom energy terms.
@@ -326,7 +329,7 @@ for epoch in range(num_epochs):
     s = rbm.sample(sampler)                  # Negative phase: model sampling
 
     optimizer.zero_grad()
-    objective = rbm.objective(h, s)          # Yields gradient of negative log-likelihood
+    objective = rbm.objective(h, s)          # Estimates the NLL gradient for the two fixed-phase states
     objective.backward()                     # Backpropagation
     optimizer.step()                         # Update parameters
 ```

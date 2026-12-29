@@ -186,9 +186,9 @@ $$F_\theta(\mathbf{v}) = \mathbb{E}_\theta[E_\theta(\mathbf{v}, \mathbf{H}) \mid
 The difference is precisely the **entropy** of the hidden layer given the visible layer. This aligns with the thermodynamic relation $F = U - TS$: free energy equals the expected energy minus the temperature-weighted entropy. In the RBM, this entropy term accounts for uncertainty in the hidden unit activations.
 
 ## RBMs as Product of Experts
-An RBM can be interpreted as a **product of experts** (PoE). Each hidden unit $h_j$ acts as an "expert" that assigns a probability to a visible vector $\mathbf{v}$ based on how well $\mathbf{v}$ matches its preferred pattern (encoded in the weight vector $\mathbf{w}_{:j}$). The joint distribution is the product of these expert opinions, renormalized:
+An RBM can be interpreted as a **product of experts** (PoE). Each hidden unit $h_j$ acts as an "expert" that assigns a weight to a visible vector $\mathbf{v}$ based on how well $\mathbf{v}$ matches its preferred pattern (encoded in the weight vector $\mathbf{w}_{:j}$). After summing out the hidden units, the visible marginal is proportional to the product of these expert factors and the visible-bias factor:
 
-$$P(\mathbf{v}) \propto \prod_{j=1}^{N_h} \exp\left( c_j h_j + \sum_i v_i w_{ij} h_j \right) \bigg|_{h_j \text{ summed out}}$$
+$$P(\mathbf{v}) \propto \exp(\mathbf{b}^\top \mathbf{v}) \prod_{j=1}^{N_h} \left( 1 + \exp\left( c_j + \sum_i v_i w_{ij} \right) \right)$$
 
 The product-of-experts view highlights the RBM's representational power: each hidden unit contributes a soft constraint, and the combination of many such constraints can model complex, high-dimensional distributions. The bipartite restriction prevents experts from directly interacting, forcing them to coordinate only through the visible layer.
 

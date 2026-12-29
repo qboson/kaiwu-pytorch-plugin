@@ -27,8 +27,8 @@ from .usage_stats import (
     is_usage_stats_enabled,
 )
 
-# Preserve existing import paths and names stored in model files.
-maifs = optimization
+# Register public import paths and names stored in model files.
+aifs = optimization
 for _name, _module in {
     "abstract_boltzmann_machine": abstract_boltzmann_machine,
     "restricted_boltzmann_machine": restricted_boltzmann_machine,
@@ -41,23 +41,23 @@ for _name, _module in {
     "_qdiffusion_sampling": _qdiffusion_sampling,
     "qvae": qvae,
     "qvae_dist_util": qvae_dist_util,
-    "maifs": maifs,
-    "maifs.plugin": plugin,
-    "maifs.qubo": qubo,
+    "aifs": aifs,
+    "aifs.plugin": plugin,
+    "aifs.qubo": qubo,
 }.items():
-    _legacy_name = f"{__name__}.{_name}"
-    sys.modules[_legacy_name] = _module
+    _public_name = f"{__name__}.{_name}"
+    sys.modules[_public_name] = _module
     for _value in vars(_module).values():
         if getattr(_value, "__module__", None) == _module.__name__:
-            _value.__module__ = _legacy_name
+            _value.__module__ = _public_name
 
-# Keep the paths used by earlier revisions of the grouped layout.
-optimization.maifs = maifs
+# Register aliases within the grouped layout.
+optimization.aifs = aifs
 quantum_ai.equilibrium_propagation = equilibrium_propagation
 sys.modules.update({
-    f"{__name__}.optimization.maifs": maifs,
-    f"{__name__}.optimization.maifs.plugin": plugin,
-    f"{__name__}.optimization.maifs.qubo": qubo,
+    f"{__name__}.optimization.aifs": aifs,
+    f"{__name__}.optimization.aifs.plugin": plugin,
+    f"{__name__}.optimization.aifs.qubo": qubo,
     f"{__name__}.quantum_ai.equilibrium_propagation": equilibrium_propagation,
 })
 

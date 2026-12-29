@@ -81,10 +81,17 @@ qvae_mnist/
 `name` supports `mnist` (default), `fashion-mnist`, and `kmnist`; the data
 is downloaded automatically to `data_path` on first use.
 
+For Bernoulli training, the trainer computes one mean per input feature (per
+pixel for MNIST) from the selected training examples. The Q-VAE uses these
+means to center encoder inputs and initialize the reconstruction bias.
+
 ## Training
 
 Run the notebooks from inside `example/qvae_mnist/` (they import the local
 `model`, `trainer`, `utils`, and `downstream` packages).
+
+This pipeline trains `MnistQVAE` with `--model-type QVAE`. Use the
+[`qvae_cell` example](../qvae_cell/) for CellQVAE training.
 
 ### Option A: Notebook
 

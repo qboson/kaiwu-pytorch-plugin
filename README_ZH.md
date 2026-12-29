@@ -172,6 +172,7 @@ CI 运行的具体组合见[兼容性矩阵](.github/compatibility-matrix.json)�
 Docker 配置会构建一个预先配置好的 Jupyter Notebook 环境，所有依赖（包括 Kaiwu SDK）均已安装。
 
 **所需项目结构**：
+
 ```text
 requirements/
 ├── docker-compose.yml
@@ -181,21 +182,25 @@ requirements/
 ```
 
 1. **克隆仓库**  
+
    ```bash
    git clone https://github.com/qboson/kaiwu-pytorch-plugin.git
    cd kaiwu-pytorch-plugin/requirements
    ```
 
 2. **进入 requirements 目录并构建镜像**
+
    ```bash
    cd kaiwu-pytorch-plugin/requirements
    docker compose build
    ```
 
 3. **启动 Jupyter Notebook 服务器**  
+
    ```bash
    docker compose up
    ```  
+
    Notebook 将在 `http://localhost:8888` 可用（无需 token）。
 
 4. **直接访问插件源码**  
@@ -203,6 +208,7 @@ requirements/
 
 5. **停止服务器**  
    按下 `Ctrl+C`，然后运行：  
+
    ```bash
    docker compose down
    ```
@@ -220,7 +226,7 @@ pip 会随 KPP 安装兼容的 Kaiwu SDK。KPP 0.4.0 在 Python 3.12 和 3.14 �
 - 访问 [Kaiwu SDK 下载页面](https://platform.qboson.com/sdkDownload)（需注册）
 - 参考 [Kaiwu SDK 安装说明](https://kaiwu-sdk-docs.qboson.com/zh/latest/source/getting_started/sdk_installation_instructions.html)
 
-2. **配置授权信息**
+1. **配置授权信息**
 
 获取你的 SDK 授权信息：
 
@@ -464,14 +470,7 @@ enable_usage_stats()
 
 1. 玻色量子开发者社区，获取更多学习资源
 2. 玻色量子官方助手，真机申请及合作咨询
-3. 邮箱联系方式：developer@boseq.com
+3. 邮箱联系方式：<developer@boseq.com>
 
  ![](imgs/qrcode.png) ![](imgs/qrcode3.png)  
 ![communication group](https://github.com/user-attachments/assets/fa03e122-df41-41ae-8497-7052470792f8)
-
-
-## MNIST 均衡传播训练结果
-
-完整 MNIST 的三轮单种子训练已完成，测试准确率为 **90.30%**（BP 对照：**96.20%**）。配置、复现命令、训练曲线及局限见 [EP 示例](example/ep_mnist/README_ZH.md)。
-
-![EP 与 BP 训练曲线](docs/_static/ep-mnist/training_curves.png)

@@ -54,7 +54,7 @@ The enthusiasm was short-lived. In 1969, Marvin Minsky and Seymour Papert publis
 
 Consider two binary inputs $x_1, x_2 \in \{0,1\}$ and the desired outputs:
 
-|$$x_1$$|$$x_2$$|**XOR Output**|
+|$x_1$|$x_2$|**XOR Output**|
 |---|---|---|
 |0|0|0|
 |0|1|1|

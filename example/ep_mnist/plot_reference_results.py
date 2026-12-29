@@ -1,4 +1,4 @@
-"""Plot CPU EP/BP reference errors without training or parameter searches."""
+"""Plot convolutional EP-SA MNIST reference curves from recorded summaries."""
 import argparse
 import csv
 import json
@@ -11,31 +11,51 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 
 def main():
-    """Write the two published assets from the adjacent reference summaries."""
+    """Write training_curves.png and training_curves.csv from reference results."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    source = Path(__file__).resolve().parent / "reference_results"
+    source = Path(__file__).resolve().parent / "reference_results" / "ep-conv-sa" / "summary.json"
+    data = json.loads(source.read_text(encoding="utf-8"))
+
     rows = []
-    figure, axis = plt.subplots(figsize=(7.2, 4.2), layout="constrained")
-    for name, label in (("ep-full-cpu", "CPU EP"), ("bp-full-cpu", "CPU BP")):
-        summary = json.loads((source / name / "summary.json").read_text(encoding="utf-8"))
-        history = summary["history"]
-        for epoch in history:
-            rows.append({"model": label, "epoch": epoch["epoch"],
-                         "train_error": 1 - epoch["train_accuracy"],
-                         "val_error": 1 - epoch["val_accuracy"]})
-        for split, style in (("train", "-"), ("val", "--")):
-            axis.plot([row["epoch"] for row in history],
-                      [100 * (1 - row[split + "_accuracy"]) for row in history],
-                      linestyle=style, marker="o", label=f"{label} {split}")
-    axis.set(xlabel="Epoch", ylabel="Classification error (%)",
-             title="MNIST: CPU EP and BP (seed 0)", xticks=[1, 2, 3])
+    figure, axis = plt.subplots(figsize=(7.6, 4.4), layout="constrained")
+    markers = ("o", "s", "^")
+    for run, marker in zip(data["runs"], markers):
+        name = run["name"]
+        history = run["history"]
+        epochs = [row["epoch"] for row in history]
+        test_acc = [100.0 * row["test_accuracy"] for row in history]
+        for row in history:
+            rows.append({
+                "model": name,
+                "epoch": row["epoch"],
+                "train_accuracy": row["train_accuracy"],
+                "test_accuracy": row["test_accuracy"],
+            })
+        best = 100.0 * run["best_test_accuracy"]
+        axis.plot(
+            epochs,
+            test_acc,
+            marker=marker,
+            linewidth=2.0,
+            markersize=5,
+            label=f"{name} (best {best:.2f}%)",
+        )
+
+    axis.set(
+        xlabel="Epoch",
+        ylabel="MNIST test accuracy (%)",
+        title="Convolutional EP on MNIST with Kaiwu SA",
+        xticks=range(1, 21),
+        ylim=(70.0, 92.0),
+    )
     axis.grid(alpha=0.25)
-    axis.legend()
+    axis.legend(loc="lower right", fontsize=9)
     figure.savefig(args.output_dir / "training_curves.png", dpi=180)
     plt.close(figure)
+
     with (args.output_dir / "training_curves.csv").open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
         writer.writeheader()

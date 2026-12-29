@@ -161,7 +161,7 @@ msgid ""
 "the [Tutorials index](tutorials/index.md)."
 msgstr ""
 "[教程](tutorials/index.md)板块面向已安装 KPP 并阅读过[快速入门](quickstart.md)的用户，提供 KPP "
-"实际应用的端到端动手示例。下面的路径建议学习顺序，**每条路径都是[教程索引](tutorials/index.md)完整大纲的一个子集**。"
+"实际应用的端到端实操示例。下面的路径建议学习顺序，**每条路径都是[教程索引](tutorials/index.md)完整大纲的一个子集**。"
 
 #: ../../source/getting_started/index.md:74
 msgid ""
@@ -194,7 +194,7 @@ msgstr "学习[为何需要量子？重审采样瓶颈](tutorials/quantum_sampli
 msgid ""
 "Explore [Simulated Annealing for Ising "
 "Models](tutorials/simulated_annealing.md) to establish the sampling baseline"
-msgstr "实践[Ising 模型的模拟退火](tutorials/simulated_annealing.md)，建立采样基线"
+msgstr "实践[伊辛模型的模拟退火](tutorials/simulated_annealing.md)，建立采样基线"
 
 #: ../../source/getting_started/index.md:81
 msgid ""
@@ -235,7 +235,7 @@ msgstr "[Q-VAE（MNIST）](tutorials/qvae_mnist.md)：用于图像生成与表�
 msgid ""
 "**Research-grade Case Studies**, extending the hands-on tutorials into full "
 "end-to-end pipelines:"
-msgstr "**案例研究**，将实践教程扩展为完整的端到端流水线："
+msgstr "**案例研究**，将实操教程扩展为完整的端到端流水线："
 
 #: ../../source/getting_started/index.md:92
 msgid ""
@@ -266,66 +266,4 @@ msgid ""
 "on to the case studies for research-grade pipelines. See the [Tutorials "
 "index](tutorials/index.md) for the full syllabus."
 msgstr ""
-"**完整路径**：按顺序完成实践教程，然后继续学习案例研究以掌握研究级流水线。完整大纲请参阅[教程索引](tutorials/index.md)。"
-
-#~ msgid ""
-#~ "The [Tutorials](tutorials/index.md) section is designed for users who have "
-#~ "already installed KPP and read the [Quick Start](quickstart.md) guide."
-#~ msgstr ""
-#~ "[新手教程](tutorials/index.md)一节面向已经安装 KPP 并阅读过[快速开始](quickstart.md)指南的用户。"
-
-#~ msgid "Tutorials are organized into two tracks:"
-#~ msgstr "教程分为两条路径："
-
-#~ msgid ""
-#~ "**Beginner Track**: Start from the [sampling "
-#~ "bottleneck](tutorials/quantum_sampling_bottleneck.md) and build up to your "
-#~ "first hands‑on application: [RBM "
-#~ "classification](tutorials/rbm_classification.md) on handwritten digits."
-#~ msgstr ""
-#~ "**初学者路径**：从[采样瓶颈](tutorials/quantum_sampling_bottleneck.md)开始，逐步完成您的第一个实践教程：[RBM"
-#~ " 分类](tutorials/rbm_classification.md)。"
-
-#~ msgid "**Generative Model Track**, explore more powerful models:"
-#~ msgstr "**生成模型路径**，探索更强大的模型："
-
-#~ msgid ""
-#~ "**BM Generation**: Use a fully connected Boltzmann Machine for fast, "
-#~ "small‑scale data generation."
-#~ msgstr "**BM 生成**：使用全连接玻尔兹曼机进行数据生成，适合快速生成小规模样本的场景。"
-
-#~ msgid ""
-#~ "**Q-VAE (MNIST)**: Quantum‑enhanced variational autoencoder combining a "
-#~ "variational autoencoder with a quantum Boltzmann machine for image "
-#~ "generation and representation learning."
-#~ msgstr "**Q-VAE（MNIST）**：量子增强变分自编码器，将变分自编码器与量子玻尔兹曼机相结合，用于图像生成与表征学习。"
-
-#~ msgid "The [Tutorials for Beginners](tutorials/index.md) section covers:"
-#~ msgstr "[新手教程](tutorials/index.md)一节涵盖："
-
-#~ msgid ""
-#~ "**BM/RBM Training Walkthrough** – train your first Restricted Boltzmann "
-#~ "Machine and ull Boltzmann Machine end‑to‑end."
-#~ msgstr "**BM/RBM 训练演练** – 端到端训练您的第一个受限玻尔兹曼机和全连接玻尔兹曼机。"
-
-#~ msgid ""
-#~ "**Switching Samplers (SA / CIM)** – understand how to swap classical and "
-#~ "quantum samplers."
-#~ msgstr "**切换采样器（SA / CIM）** – 了解如何在经典采样器与量子采样器之间切换。"
-
-#~ msgid ""
-#~ "**Next Learning Paths** – pointers to advanced applications and deeper "
-#~ "theory."
-#~ msgstr "**后续学习路径** – 指向更深入的应用与理论学习指引。"
-
-#~ msgid ""
-#~ "**Complete Path**: work through all tutorials in order for comprehensive "
-#~ "mastery of KPP. See the [Tutorials index](tutorials/index.md) for the full "
-#~ "syllabus, including upcoming tutorials (Q-VAE for single-cell "
-#~ "transcriptomics, Q-Diffusion for protein sequence generation)."
-#~ msgstr ""
-#~ "**完整路径**：按顺序完成全部教程，全面掌握 KPP。完整课程大纲（含即将推出的教程——单细胞转录组学 Q-VAE、蛋白质序列生成 "
-#~ "Q-Diffusion）请参见[教程索引](tutorials/index.md)。"
-
-#~ msgid "Tutorials"
-#~ msgstr "教程"
+"**完整路径**：按顺序完成实操教程，然后继续学习案例研究以掌握研究级流水线。完整大纲请参阅[教程索引](tutorials/index.md)。"

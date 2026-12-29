@@ -176,11 +176,11 @@ def test_cell_cim_sampler(monkeypatch, tmp_path, task_mode, modern_mode, legacy_
     [
         ("full_boltzmann_machine", "BoltzmannMachine"),
         ("equilibrium_propagation", "EquilibriumPropagation"),
-        ("maifs.plugin", "FeatureSelectionWrapper"),
+        ("aifs.plugin", "FeatureSelectionWrapper"),
     ],
 )
-def test_legacy_checkpoint_allowlist(module_name, class_name, monkeypatch, tmp_path):
-    """Old model files remain loadable with the same explicit allowlist."""
+def test_checkpoint_allowlist(module_name, class_name, monkeypatch, tmp_path):
+    """Model files use their public import paths with an explicit allowlist."""
     legacy_name = f"kaiwu.torch_plugin.{module_name}"
     model_class = getattr(importlib.import_module(legacy_name), class_name)
     checkpoint = tmp_path / "legacy.pt"
@@ -193,8 +193,8 @@ def test_legacy_checkpoint_allowlist(module_name, class_name, monkeypatch, tmp_p
 
 @pytest.mark.parametrize("suffix", ["", ".plugin", ".qubo"])
 def test_feature_selection_module_aliases(suffix):
-    """Old feature-selection imports resolve to the same optimization modules."""
+    """AIFS imports resolve to the same optimization modules."""
     package = "kaiwu.torch_plugin"
     current = importlib.import_module(f"{package}.optimization{suffix}")
-    assert importlib.import_module(f"{package}.maifs{suffix}") is current
-    assert importlib.import_module(f"{package}.optimization.maifs{suffix}") is current
+    assert importlib.import_module(f"{package}.aifs{suffix}") is current
+    assert importlib.import_module(f"{package}.optimization.aifs{suffix}") is current
