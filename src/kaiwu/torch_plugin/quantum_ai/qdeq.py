@@ -316,17 +316,29 @@ def _sample_coefficients(g_mat, residual, residual_norm, sampler, config):
 
     with kpp_caller_context():
         solution = sampler.solve(ising_mat)
-    spins = np.atleast_2d(np.asarray(solution, dtype=np.float64))
-    if spins.shape[0] == 0 or spins.shape[1] != enc.shape[1] + 1:
+    spins = np.atleast_2d(np.asarray(solution))
+    if spins.ndim != 2 or spins.shape[0] == 0 or spins.shape[1] != enc.shape[1] + 1:
         raise RuntimeError(
             f"sampler must return spin rows of length {enc.shape[1] + 1}, "
             f"got shape {spins.shape}"
         )
     # The last spin is the auxiliary spin; x_i = (s_i s_aux + 1) / 2 is invariant
     # to flipping every spin. Every returned row is decoded and the best kept.
-    coeffs = offset + ((spins[:, :-1] * spins[:, -1:] + 1) / 2) @ enc.T
-    objective = 0.5 * np.einsum("bi,ij,bj->b", coeffs, hess, coeffs) + coeffs @ grad
-    return coeffs[int(np.argmin(objective))]
+    return _best_coefficients(spins, enc, offset, hess, grad)
+
+
+def _best_coefficients(spins, enc, offset, hess, grad):
+    """Bound decoding workspace and preserve the earliest minimum across blocks."""
+    best, score = None, None
+    block_size = 1024
+    for start in range(0, len(spins), block_size):
+        rows = spins[start : start + block_size].astype(np.float64, copy=False)
+        coeffs = offset + ((rows[:, :-1] * rows[:, -1:] + 1) / 2) @ enc.T
+        objective = 0.5 * np.einsum("bi,ij,bj->b", coeffs, hess, coeffs) + coeffs @ grad
+        index = int(np.argmin(objective))
+        if best is None or objective[index] < score:
+            best, score = coeffs[index].copy(), objective[index]
+    return best
 
 
 class QDEQ(nn.Module):
