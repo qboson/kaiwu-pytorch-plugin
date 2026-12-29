@@ -350,11 +350,26 @@ def _sample_coefficients(g_mat, residual, residual_norm, sampler, config):
     # without subtracting the common term. Keep unresolved ties in order.
     diff, total = tied - tied[0], tied + tied[0]
     gaps = np.einsum("ij,ij->i", diff, total @ hess + 2 * grad)
-    errors = precision * (np.abs(diff) @ row_norms) * (
-        np.abs(total) @ row_norms + 2 * residual_norm
-    )
+    errors = precision * _gap_magnitudes(diff, total, g_mat, residual)
     winners = np.flatnonzero(gaps - errors <= np.min(gaps + errors))
     return tied[winners[0] if len(winners) else 0]
+
+
+def _gap_magnitudes(diff, total, g_mat, residual):
+    """Bound roundoff using only coordinates that contribute to the gap."""
+    # Products of row norms can swamp a strict gap when the directions
+    # overlap on only a small part of the state. Accumulate |G| |G|^T
+    # and |G| |r| in blocks to avoid a full extra copy of G.
+    count = g_mat.shape[0]
+    gram = g_mat.new_zeros(count, count)
+    linear = g_mat.new_zeros(count)
+    block = max(1, (1 << 20) // (count + 1))
+    for cols, rhs in zip(g_mat.split(block, dim=1), residual.split(block)):
+        magnitudes = cols.abs()
+        gram.addmm_(magnitudes, magnitudes.T)
+        linear.addmv_(magnitudes, rhs.abs())
+    terms = np.abs(total) @ gram.cpu().numpy() + 2 * linear.cpu().numpy()
+    return np.einsum("ij,ij->i", np.abs(diff), terms)
 
 
 def _minimum_residual_candidates(coeffs, g_mat, residual, precision):

@@ -126,3 +126,33 @@ def test_common_residual_does_not_hide_smaller_step(reverse):
         output = QDEQ(SharedResidual(), sampler, config)(x)
     torch.testing.assert_close(output, x.new_tensor([[0.875, 2.875]]), rtol=0, atol=1e-12)
     sampler.assert_called_once()
+
+
+class SparseCoupling(torch.nn.Module):
+    """Contraction whose two residual directions overlap in one coordinate."""
+
+    def forward(self, z, x):
+        """Couple the third coordinate weakly to the first two."""
+        shift = (-z[:, 0] + z[:, 1] + z[:, 2] + z[:, 3]) / 4
+        third = (1 - 2.0**-23) * shift + 2.0**-33 * (z[:, 0] + z[:, 1])
+        return x + torch.stack((-shift, shift, third, z[:, 3] * 0), dim=1)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_sparse_overlap_selects_the_same_training_step(reverse):
+    """A strict difference in one coordinate determines the update sign."""
+    rows = [[-1, -1, 1], [-1, 1, 1]]
+    sampler = Pool(rows[::-1] if reverse else rows)
+    config = QDEQConfig(
+        num_basis=2, coeff_bits=1, coeff_range=0.5, fd_eps=1.0, f_thres=1, stop_mode="abs"
+    )
+    scale = torch.tensor(1.0, requires_grad=True)
+    x = scale * torch.tensor([[1.0, 1.0, 0.0, 0.0]])
+    # Only G[0, 2] and G[1, 2] overlap. Both are negative, so opposite
+    # coefficient signs reduce the squared residual, even when norms tie.
+    with patch.object(torch, "randint_like", return_value=x.new_tensor([[0, 1, 1, 1]])):
+        output = QDEQ(SparseCoupling(), sampler, config)(x)
+    (output[0, 0] - 0.875).square().backward()
+    torch.testing.assert_close(output[0, 0], x.new_tensor(0.75))
+    assert scale.grad < 0
+    sampler.assert_called_once()
