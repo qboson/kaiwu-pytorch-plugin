@@ -91,6 +91,30 @@ class TestIsingForward(unittest.TestCase):
         eye = torch.eye(6, dtype=torch.float64)
         self.exact = torch.linalg.solve(eye - self.layer.weight.detach(), self.x.T).T
 
+    def test_relative_residual_uses_the_layer_output_before_rounding(self):
+        """Reconstructing the layer output from its residual can reverse the ranking."""
+        class Affine(torch.nn.Module):
+            def forward(self, z, x):
+                return 1.5 * (z / 2**26) + x
+
+        # The step halves z, but f(z) falls from 1 to 1/4. Only the absolute
+        # residual improves. In FP32 both (f(z) - z) + z computations give zero.
+        z0 = torch.tensor([[2.0**26]], dtype=torch.float32)
+        x = torch.tensor([[-0.5]], dtype=torch.float32)
+        for mode, expected, residual in (("rel", 1.0, 2.0**26), ("abs", 0.25, 2.0**25)):
+            with self.subTest(mode=mode):
+                config = QDEQConfig(
+                    stop_mode=mode, f_thres=1, num_basis=1, coeff_bits=1,
+                    coeff_range=0.5, fd_eps=16.0,
+                )
+                deq = QDEQ(Affine(), LocalSearchSampler(), config).eval()
+                with torch.no_grad():
+                    result = deq(x, z0)
+                self.assertEqual(result.item(), expected)
+                stats = deq.get_last_stats()
+                self.assertEqual(stats["forward_nstep"], 1)
+                self.assertAlmostEqual(stats["forward_residual"] / residual, 1.0)
+
     def test_converges_to_fixed_point(self):
         """Ising steps reach (I - W)^-1 x."""
         deq = QDEQ(self.layer, LocalSearchSampler(), solve_config()).eval()
