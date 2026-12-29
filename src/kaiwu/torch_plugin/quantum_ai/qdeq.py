@@ -422,6 +422,13 @@ class QDEQ(nn.Module):
         cfg = self.config
 
         def backward_hook(grad):
+            # No valid batch solve exists for a non-finite right-hand side.
+            # Returning the zero initial iterate would hide overflow from GradScaler.
+            if not torch.isfinite(grad).all():
+                self._last_stats.update(backward_nstep=0, backward_residual=math.inf)
+                # A gate could mask the bad entry and pass unsolved finite entries.
+                return torch.full_like(grad, math.nan)
+
             # y -> J^T y + g, evaluated with one vector-Jacobian product per call.
             def backward_map(y):
                 vjp = torch.autograd.grad(new_z, z_star, y, retain_graph=True, allow_unused=True)[0]
@@ -505,5 +512,9 @@ class QDEQ(nn.Module):
             dict[str, float]: A copy with ``forward_nstep``, ``forward_residual``
             and ``forward_sampler_time`` (seconds); after
             ``backward()`` also ``backward_nstep`` and ``backward_residual``.
+            A non-finite incoming gradient skips the implicit solve for the
+            whole batch (zero steps, infinite residual). The hook returns NaNs for
+            the whole batch to signal the failed solve to loss scaling.
+            Discard this update even if the layer masks those NaNs.
         """
         return dict(self._last_stats)

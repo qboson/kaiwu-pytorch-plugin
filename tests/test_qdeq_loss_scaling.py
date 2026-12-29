@@ -1,0 +1,95 @@
+"""Loss scaling at the implicit gradient boundary."""
+
+import math
+
+import pytest
+import torch
+from torch import nn
+
+from kaiwu.torch_plugin import QDEQ
+
+
+class AffineLayer(nn.Module):
+    """The equilibrium is 2 * (x + bias)."""
+
+    def __init__(self):
+        super().__init__()
+        self.bias = nn.Parameter(torch.zeros(()))
+
+    def forward(self, z, x):
+        """Start at the exact equilibrium for zero inputs and bias."""
+        return z * 0.5 + x + self.bias
+
+
+def test_overflow_skips_whole_step_and_retry_uses_implicit_gradient():
+    """A loss scaled beyond FP16 range must not update just the other branch."""
+    model = QDEQ(AffineLayer(), sampler=object())
+    side = nn.Parameter(torch.ones(()))
+    optimizer = torch.optim.SGD([model.layer.bias, side], lr=0.125)
+    scaler = torch.amp.GradScaler("cpu", init_scale=65536.0)
+
+    def step():
+        optimizer.zero_grad()
+        output = model(torch.zeros(1, 1))
+        # Only the gradient crossing the FP16 boundary overflows on step one.
+        loss = output.half().float().sum() + side
+        scaler.scale(loss).backward()
+        scaler.step(optimizer)
+        scaler.update()
+
+    step()
+    assert scaler.get_scale() == 32768.0
+    assert side.item() == 1.0
+    assert model.layer.bias.item() == 0.0
+    assert model.get_last_stats()["backward_nstep"] == 0
+    assert model.get_last_stats()["backward_residual"] == math.inf
+
+    step()
+    assert side.item() == 0.875
+    assert model.layer.bias.item() == pytest.approx(-0.25)
+    assert math.isfinite(model.get_last_stats()["backward_residual"])
+
+
+@pytest.mark.parametrize("bad", [math.inf, -math.inf, math.nan])
+def test_nonfinite_seed_is_visible_and_does_not_poison_retained_graph(bad):
+    """Reject an invalid batch, then solve a valid request normally."""
+    model = QDEQ(AffineLayer(), sampler=object())
+    x = torch.zeros(2, 1, requires_grad=True)
+    output = model(x)
+    seed = torch.tensor([[bad], [1.0]])
+    (invalid,) = torch.autograd.grad(output, x, seed, retain_graph=True)
+    assert torch.isnan(invalid).all()
+    assert model.get_last_stats()["backward_nstep"] == 0
+
+    (valid,) = torch.autograd.grad(output, x, torch.ones_like(x))
+    torch.testing.assert_close(valid, torch.full_like(x, 2.0), atol=1e-3, rtol=0)
+    assert model.get_last_stats()["backward_nstep"] > 0
+
+
+class GatedLayer(AffineLayer):
+    """The first row blocks the local bias gradient when x is negative."""
+
+    def forward(self, z, x):
+        """Both rows start at equilibrium with bias zero."""
+        return 0.5 * z + torch.relu(x + self.bias) - torch.relu(x)
+
+
+def test_gate_cannot_turn_a_failed_solve_into_a_partial_update():
+    """The only overflow is behind a closed gate. The other row is trainable."""
+    model = QDEQ(GatedLayer(), sampler=object())
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.125)
+    scaler = torch.amp.GradScaler("cpu", init_scale=65536.0)
+    x = torch.tensor([[-1.0], [1.0]])
+
+    for attempt in range(2):
+        optimizer.zero_grad()
+        output = model(x)
+        loss = output[0].half().float() + output[1]
+        scaler.scale(loss).backward()
+        scaler.step(optimizer)
+        scaler.update()
+        if attempt == 0:
+            assert scaler.get_scale() == 32768.0
+            assert model.layer.bias.item() == 0.0
+
+    assert model.layer.bias.item() == pytest.approx(-0.25)
