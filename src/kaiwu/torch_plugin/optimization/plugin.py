@@ -483,12 +483,21 @@ class FeatureSelectionWrapper(nn.Module):
             return proposed.copy()
 
         quadratic = 0.5 * (quadratic_matrix + quadratic_matrix.T)
-        diagonal = np.diag(quadratic)
+        # For binary masks the diagonal is linear. Keep the rounding error
+        # of this sum in case its leading part cancels with the interactions.
+        diagonal = 0.5 * np.diag(quadratic)
+        linear = linear_vector + diagonal
+        residual = np.where(
+            np.abs(linear_vector) >= np.abs(diagonal),
+            (linear_vector - linear) + diagonal,
+            (diagonal - linear) + linear_vector,
+        )
+        np.fill_diagonal(quadratic, 0.0)
         for _ in range(max_changes):
             direction = (proposed[remaining] - accepted[remaining]).astype(float)
             deltas = direction * (
-                linear_vector[remaining] + (quadratic @ accepted)[remaining]
-            ) + 0.5 * (direction**2) * diagonal[remaining]
+                linear[remaining] + (quadratic @ accepted)[remaining] + residual[remaining]
+            )
             best_pos = int(np.argmin(deltas))
             if float(deltas[best_pos]) >= 0.0:
                 break

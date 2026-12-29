@@ -223,6 +223,46 @@ def test_ema_cardinality_penalty_and_support_change_cap(monkeypatch) -> None:
     assert int(np.sum(selector.get_support().astype(int) != mask1)) <= 1
 
 
+def test_support_cap_ignores_terms_that_vanish_on_binary_masks() -> None:
+    """A binary-equivalent diagonal must not change which feature is dropped."""
+    loader = [(torch.ones(1, 3, dtype=torch.float64), torch.zeros(1))]
+
+    def update(scale: float, cap: int | None) -> np.ndarray:
+        selector = FeatureSelectionWrapper(
+            nn.Identity(), feature_dim=3, max_support_changes=cap
+        ).double()
+
+        def loss(features: torch.Tensor, _target: torch.Tensor) -> torch.Tensor:
+            first, second, third = features[0].unbind()
+            return (
+                2 * first * third + second - 10 * third
+                + scale * first * (first - 1)
+            )
+
+        return selector.update_mask(loader, loss)
+
+    # Both objectives propose dropping features 0 and 1. With one flip,
+    # removing feature 0 saves two units, whereas removing feature 1 saves one.
+    for scale in (0.0, 2.0**55):
+        np.testing.assert_array_equal(update(scale, None), [0, 0, 1])
+        np.testing.assert_array_equal(update(scale, 1), [0, 1, 1])
+
+
+def test_support_cap_keeps_small_gain_when_interactions_cancel_diagonal() -> None:
+    """Folding the diagonal alone would round away the two-unit gain."""
+    scale = 2.0**54
+    quadratic = np.array([[scale, 0, -scale], [0, 0, 0], [-scale, 0, 0]])
+    linear = np.array([scale / 2 + 2, 1.0, 0.0])
+
+    # With feature 2 held on, the cost of feature 0 is
+    # (scale / 2 + 2) + scale / 2 - scale = 2, versus 1 for feature 1.
+    selected = FeatureSelectionWrapper._limit_support_changes(
+        np.ones(3, dtype=int), np.array([0, 0, 1]), quadratic, linear, 1
+    )
+    np.testing.assert_array_equal(selected, [0, 1, 1])
+    assert quadratic[0, 0] == scale
+
+
 def test_invalid_aifs_options_raise_value_error() -> None:
     """测试非法 AIFS 扩展参数会抛出 ValueError。"""
     import pytest
