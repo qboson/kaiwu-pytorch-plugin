@@ -388,10 +388,11 @@ class FeatureSelectionWrapper(nn.Module):
                 parameter.requires_grad_(requires_grad)
             self.train(was_training)
 
-        hessian = 0.5 * (hessian + hessian.T)
+        hessian_np = _tensor_to_numpy(hessian, dtype=float)
+        hessian_np = 0.5 * hessian_np + 0.5 * hessian_np.T
         return (
             _tensor_to_numpy(gradient, dtype=float),
-            _tensor_to_numpy(hessian, dtype=float),
+            hessian_np,
         )
 
     @staticmethod
