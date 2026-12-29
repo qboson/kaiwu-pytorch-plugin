@@ -234,17 +234,16 @@ class FeatureSelectionWrapper(nn.Module):
             and mask_view.requires_grad
             and input_feature.dtype in (torch.float32, torch.float64)
         ):
-            # Combine both contributions at each reading before reducing.
-            mask_view = mask_view.expand_as(input_feature)
             if not replacement_view.requires_grad:
-                # Lerp differentiates using the difference before multiplying
-                # by the upstream gradient. Opposite signs can overflow that
-                # difference, so interpolate from zero for those entries.
-                same_sign = input_feature.signbit() == replacement_view.signbit()
-                start = torch.where(same_sign, replacement_view, 0.0)
-                return torch.lerp(start, input_feature, mask_view) + (
-                    (1.0 - mask_view) * (replacement_view - start)
-                )
+                # For nearby values, subtract before multiplying by the loss
+                # gradient. For large opposing readings keep the compact
+                # replacement branch separate until after the reduction.
+                close = (input_feature - replacement_view).abs() <= replacement_view.abs()
+                end = torch.where(close, input_feature, replacement_view)
+                nearby = torch.lerp(replacement_view, end, mask_view)
+                other = input_feature * mask_view + (1.0 - mask_view) * replacement_view
+                return torch.where(close, nearby, other)
+            mask_view = mask_view.expand_as(input_feature)
         return input_feature * mask_view + (1.0 - mask_view) * replacement_view
 
     def forward(self, input_feature: torch.Tensor) -> torch.Tensor:

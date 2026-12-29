@@ -118,3 +118,24 @@ def test_opposite_signs_keep_finite_endpoints_and_derivatives():
     torch.testing.assert_close(output, torch.tensor([[-limit, limit]]))
     (output * 0.25).sum().backward()
     torch.testing.assert_close(mask.grad, torch.full_like(mask, 0.5 * limit))
+
+
+@pytest.mark.parametrize("dtype,scale", [(torch.float32, 2.0**20), (torch.float64, 2.0**50)])
+def test_small_replacement_survives_opposite_readings(dtype, scale):
+    """Two cancelling readings still differ from two replacements by 1/32."""
+    selector = FeatureSelectionWrapper(
+        ChannelTotal(0), 2, input_feature_axis=1, learnable_replacement=True, lambda_reg=1 / 64
+    ).to(dtype)
+    with torch.no_grad():
+        selector.replacement[0] = 1 / 64
+    inputs = torch.tensor([[[scale, -scale], [-1.0, -1.0]]], dtype=dtype)
+    target = inputs.new_tensor([-3.0])
+    data = [(inputs, target)]
+    loss = nn.L1Loss()
+
+    # On the unit square the loss is 3 + (1 - m0) / 32 - 2 * m1.
+    gradient, hessian = selector.compute_mask_derivatives(data, loss)
+    np.testing.assert_array_equal(gradient, [-1 / 32, -2])
+    np.testing.assert_array_equal(hessian, np.zeros((2, 2)))
+    assert tuple(selector.update_mask(data, loss)) == (1, 1)
+    assert loss(selector(inputs), target).item() == 1
