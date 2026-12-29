@@ -1,12 +1,25 @@
+import logging
 import os
 import torch
 import numpy as np
 
 from utils.logging import get_logger
-from utils.exception import ValueError, TypeError
 
 logger = get_logger(__name__)
 logger.setLevel("WARNING")
+
+
+def _training_progress(loader, batches_seen, samples_seen):
+    """Report completed work even when the dataset or batch sampler has no length."""
+    try:
+        total_batches = len(loader)
+    except TypeError:
+        total_batches = None
+
+    progress = f"{samples_seen} samples"
+    if total_batches:
+        progress += f", {batches_seen}/{total_batches} batches ({batches_seen / total_batches:.0%})"
+    return progress
 
 
 class ModelTuner(object):
@@ -151,15 +164,12 @@ class ModelTuner(object):
 			total_samples += batch_size
 
 			# Output logging
-			if batch_idx % 100 == 0:
+			if batch_idx % 100 == 0 and logger.isEnabledFor(logging.INFO):
 				logger.info(
-					"Train Epoch: {} [{}/{} ({:.0f}%)]\tLoss: {:.6f}".format(
-						epoch,
-						batch_idx * batch_size,
-						len(self.train_loader.dataset),
-						100.0 * batch_idx / len(self.train_loader),
-						train_loss.item(),
-					)
+					"Train Epoch: %s [%s]\tLoss: %.6f",
+					epoch,
+					_training_progress(self.train_loader, batch_idx + 1, total_samples),
+					train_loss.item(),
 				)
 
 		if total_samples > 0:

@@ -93,6 +93,10 @@ Run the notebooks from inside `example/qvae_mnist/` (they import the local
 This pipeline trains `MnistQVAE` with `--model-type QVAE`. Use the
 [`qvae_cell` example](../qvae_cell/) for CellQVAE training.
 
+When using `ModelTuner.train()` directly, INFO progress reports the number
+of samples processed. If the loader provides a batch count, it also shows
+completed batches and a percentage. A length is optional for this loop.
+
 ### Option A: Notebook
 
 1. **Train the Q-VAE** — open `train_qvae.ipynb` and run the cells. This
