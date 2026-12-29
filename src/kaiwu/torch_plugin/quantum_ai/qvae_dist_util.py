@@ -295,11 +295,11 @@ class MixtureGeneric(FactorialBernoulliUtil):
         Returns:
             torch.Tensor: Log probability matrix, shape (num_samples, num_vars).
         """
-        q = torch.sigmoid(self.logit_mu)
-        pdf_0 = self.smoothing_dist.pdf(samples)
-        pdf_1 = self.smoothing_dist.pdf(1.0 - samples)
-        log_prob = torch.log(q * pdf_1 + (1 - q) * pdf_0)
-        return log_prob
+        log_q = F.logsigmoid(self.logit_mu)
+        log_1mq = F.logsigmoid(-self.logit_mu)
+        log_pdf_0 = self.smoothing_dist.log_pdf(samples)
+        log_pdf_1 = self.smoothing_dist.log_pdf(1.0 - samples)
+        return torch.logaddexp(log_1mq + log_pdf_0, log_q + log_pdf_1)
 
     def log_ratio(self, zeta: torch.Tensor) -> torch.Tensor:
         """Compute log_ratio required for KL gradient (proposed in DVAE++).
