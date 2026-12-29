@@ -224,6 +224,9 @@ class EquilibriumPropagation(nn.Module):
     ) -> torch.Tensor:
         """Return ``E`` for each row.
 
+        The linear input field follows the solver projection precision.
+        Round it back to FP32 only after adding its bias.
+
         Args:
             inputs: Clamped inputs of shape ``(B, n_in)``.
             states: One ``(B, n_l)`` tensor of ``+-1``
@@ -232,12 +235,21 @@ class EquilibriumPropagation(nn.Module):
         Returns:
             Energies of shape ``(B,)``.
         """
+        return self._energy_terms(inputs, states, skip_input=False)
+
+    def _energy_terms(self, inputs, states, *, skip_input):
+        """Sum layer energies, optionally leaving the common projection to objective."""
         total = inputs.new_zeros(inputs.shape[0])
         previous = inputs
-        for layer, state in zip(self.layers, states):
-            total = total - (state * (layer.drive(previous) + layer.bias_vector())).sum(
-                -1
-            )
+        for index, (layer, state) in enumerate(zip(self.layers, states)):
+            if index == 0 and skip_input:
+                previous = state
+                continue
+            if index == 0:
+                field = self._input_drive(layer, previous, bias=layer.bias_vector())
+            else:
+                field = layer.drive(previous) + layer.bias_vector()
+            total = total - (state * field).sum(-1)
             previous = state
         if self.output_penalty > 0.0:
             residual = states[-1].sum(dim=-1) + (self.layer_sizes[-1] - 2)
@@ -262,6 +274,25 @@ class EquilibriumPropagation(nn.Module):
         matrix[out, size] -= bias_term
         matrix[size, out] -= bias_term
 
+    @staticmethod
+    def _input_drive(layer, inputs, *, bias=None):
+        """Project the inputs, optionally folding in the first energy bias."""
+        wide = (
+            isinstance(layer, EPLinear)
+            and type(layer).drive is EPLinear.drive
+            and "drive" not in layer.__dict__
+            and inputs.dtype == layer.weight.dtype == torch.float32
+            and layer.weight.device.type in ("cpu", "cuda")
+            and not torch.is_autocast_enabled(layer.weight.device.type)
+        )
+        # A single row and a batch can use different FP32 reduction orders.
+        # Rounding before adding the bias can reverse the preferred spin.
+        drive = inputs.double() @ layer.weight.double() if wide else layer.drive(inputs)
+        if bias is None:
+            return drive
+        field = drive + bias
+        return field.float() if wide and bias.dtype == torch.float32 else field
+
     def ising_matrix(
         self,
         inputs: torch.Tensor,
@@ -273,7 +304,9 @@ class EquilibriumPropagation(nn.Module):
         For spins ``s`` and ``z = [s, 1]``, ``-z^T J z`` equals
         ``E + beta * 1/2 ||s^L - y||^2`` up to a constant that does not depend
         on ``s``. Columns follow layer order, with each convolutional block
-        flattened in channel, height, width order.
+        flattened in channel, height, width order. Outside autocast, built-in
+        FP32 linear input projections on CPU and CUDA use FP64 to retain
+        residuals through cancellation with the first bias.
 
         Args:
             inputs: One clamped input of shape ``(n_in,)``.
@@ -301,7 +334,9 @@ class EquilibriumPropagation(nn.Module):
                 cols = slice(starts[index], starts[index + 1])
                 field = layer.bias_vector().detach().to(torch.float64)
                 if index == 0:
-                    drive = layer.drive(inputs.reshape(1, -1).to(layer.weight.dtype))
+                    drive = self._input_drive(
+                        layer, inputs.reshape(1, -1).to(layer.weight.dtype)
+                    )
                     field = field + drive.reshape(-1).to(torch.float64)
                 else:
                     # Symmetry counts each coupling twice in the quadratic form.
@@ -359,7 +394,7 @@ class EquilibriumPropagation(nn.Module):
             ).to(device=device, dtype=dtype)
             fields = (0.5 * base_bias).unsqueeze(0).expand(inputs.shape[0], -1).clone()
             first = self.layers[0]
-            drives = first.drive(inputs.to(device=device, dtype=dtype)).detach()
+            drives = self._input_drive(first, inputs.to(device=device, dtype=dtype)).detach()
             fields[:, : first.out_features].add_(drives, alpha=0.5)
             if self.output_penalty > 0.0:
                 classes = self.layer_sizes[-1]
@@ -524,6 +559,35 @@ class EquilibriumPropagation(nn.Module):
         )
         return list(torch.split(states, list(self.layer_sizes[1:]), dim=1))
 
+    def _input_phase_gap(self, inputs, free, nudged):
+        """Cancel unchanged first-layer spins before summing over sites."""
+        if (
+            type(self).energy is not EquilibriumPropagation.energy
+            or "energy" in self.__dict__
+            or self.layers[0].__class__ is not EPLinear
+            or len(free) != len(self.layers)
+            or len(nudged) != len(free)
+        ):
+            return None
+        if (
+            inputs.dtype != torch.float32
+            or inputs.device.type not in ("cpu", "cuda")
+            or torch.is_autocast_enabled(inputs.device.type)
+        ):
+            return None
+        for layer, left, right in zip(self.layers, free, nudged):
+            if (
+                type(layer) not in (EPLinear, EPConv2d)
+                or "drive" in layer.__dict__
+                or "bias_vector" in layer.__dict__
+                or any(t.dtype != torch.float32 for t in (layer.bias, layer.weight, left, right))
+            ):
+                return None
+
+        first = self.layers[0]
+        field = self._input_drive(first, inputs) + first.bias
+        return ((free[0] - nudged[0]) * field).sum(-1)
+
     def objective(
         self,
         inputs: torch.Tensor,
@@ -536,6 +600,11 @@ class EquilibriumPropagation(nn.Module):
         The solver states are constants. Differentiating the energies gives
         the free-minus-nudged correlation difference, so
         minimising it with any PyTorch optimizer applies the EP update.
+
+        For built-in FP32 networks starting with a linear layer on CPU
+        or CUDA outside autocast, subtract first-layer spins before the
+        energy reduction. This can preserve a gap smaller than the
+        spacing between two FP32 row energies.
 
         Args:
             inputs: Clamped inputs of shape ``(B, n_in)``.
@@ -553,6 +622,13 @@ class EquilibriumPropagation(nn.Module):
             raise ValueError("objective requires a strictly positive beta")
         free = [state.detach() for state in free_states]
         nudged = [state.detach() for state in nudged_states]
+        gap = self._input_phase_gap(inputs, free, nudged)
+        if gap is not None:
+            if len(self.layers) > 1 or self.output_penalty > 0.0:
+                rest = self._energy_terms(inputs, nudged, skip_input=True)
+                rest = rest - self._energy_terms(inputs, free, skip_input=True)
+                gap = gap + rest
+            return (gap / float(beta)).mean().float()
         return (
             (self.energy(inputs, nudged) - self.energy(inputs, free)) / float(beta)
         ).mean()
