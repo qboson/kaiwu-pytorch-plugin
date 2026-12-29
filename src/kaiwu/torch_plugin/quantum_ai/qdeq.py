@@ -436,7 +436,9 @@ class QDEQ(nn.Module):
                 retain_graph=True, allow_unused=True
             )
             if state_grad is None:
-                return None
+                # For affine layers the penalty may depend only on the slope.
+                # A zero here would make the optimizer decay an unused bias.
+                return seed, None
             # The task and penalty contributions share one implicit solve.
             return seed, state_grad.reshape(-1).to(output.dtype)
 
@@ -457,6 +459,10 @@ class QDEQ(nn.Module):
         cfg = self.config
 
         def backward_hook(grad):
+            # A penalty-only backward can leave the output edge unused.
+            if grad is None:
+                return None
+
             # y -> J^T y + g, evaluated with one vector-Jacobian product per call.
             def backward_map(y):
                 vjp = torch.autograd.grad(new_z, z_star, y, retain_graph=True, allow_unused=True)[0]

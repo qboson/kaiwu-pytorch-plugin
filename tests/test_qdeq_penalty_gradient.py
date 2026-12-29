@@ -83,3 +83,37 @@ def test_penalty_only_preserves_state_precision(dtype):
     assert model.last_jac_loss.dtype == state.dtype
     gradient, = torch.autograd.grad(model.last_jac_loss, x)
     torch.testing.assert_close(gradient, torch.tensor([[0.5, 1.0]]), atol=0.003, rtol=0)
+
+
+def test_affine_penalty_does_not_apply_weight_decay_to_the_offset():
+    """An unused offset must keep grad=None across a penalty-only update."""
+
+    class Affine(torch.nn.Module):
+        """Only the slope enters the Jacobian."""
+
+        def __init__(self):
+            super().__init__()
+            self.slope = torch.nn.Parameter(torch.tensor(0.5))
+            self.offset = torch.nn.Parameter(torch.tensor(1.0))
+
+        def forward(self, z, x):
+            """The offset shifts the equilibrium without changing the slope."""
+            return self.slope * z + self.offset + x
+
+    layer = Affine()
+    model = QDEQ(layer, object(), QDEQConfig(jac_loss_vecs=1))
+    optimizer = torch.optim.AdamW(layer.parameters(), lr=0.1, weight_decay=0.1)
+    x = torch.tensor([[-1.0]], requires_grad=True)
+    with patch.object(torch, "randn_like", return_value=torch.ones_like(x)):
+        y = model(x)
+    penalty = model.last_jac_loss
+    penalty.backward(retain_graph=True)
+    assert layer.slope.grad.item() == 1.0
+    assert layer.offset.grad is None
+    assert x.grad is None
+
+    # A separate task can still reach the offset through the same graph.
+    offset_grad, = torch.autograd.grad(y.sum(), layer.offset)
+    assert offset_grad.item() == pytest.approx(2.0, abs=0.001)
+    optimizer.step()
+    assert layer.offset.item() == 1.0
