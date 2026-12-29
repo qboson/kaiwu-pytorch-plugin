@@ -31,6 +31,14 @@ from torch.nn import functional as F
 from ..usage_stats import kpp_caller_context
 
 
+def _drive_operand(value: torch.Tensor) -> torch.Tensor:
+    """Avoid caching detached autocast results during no-grad relaxation."""
+    if torch.is_grad_enabled() or not value.requires_grad or value.layout != torch.strided:
+        return value
+    # Autocast excludes views from its leaf cache. Keep forward-mode tangents.
+    return value.view_as(value)
+
+
 class EPLinear(nn.Module):
     """Fully connected layer: ``D(s) = s @ weight``.
 
@@ -63,7 +71,7 @@ class EPLinear(nn.Module):
 
     def drive(self, previous: torch.Tensor) -> torch.Tensor:
         """Return ``previous @ weight`` for rows of shape ``(B, in_features)``."""
-        return previous @ self.weight
+        return _drive_operand(previous) @ _drive_operand(self.weight)
 
     def forward(self, previous: torch.Tensor) -> torch.Tensor:
         """Compute the drive. Same as :meth:`drive`."""
@@ -138,7 +146,10 @@ class EPConv2d(nn.Module):
     def drive(self, previous: torch.Tensor) -> torch.Tensor:
         """Convolve rows of shape ``(B, in_features)`` and flatten the result."""
         images = previous.reshape(-1, *self.in_shape)
-        output = F.conv2d(images, self.weight, stride=self.stride, padding=self.padding)
+        output = F.conv2d(
+            _drive_operand(images), _drive_operand(self.weight),
+            stride=self.stride, padding=self.padding,
+        )
         return output.reshape(images.shape[0], self.out_features)
 
     def forward(self, previous: torch.Tensor) -> torch.Tensor:
@@ -436,6 +447,9 @@ class EquilibriumPropagation(nn.Module):
         beta: float = 0.0,
     ) -> list[torch.Tensor]:
         """Relax each row with ``sampler`` and return the lowest-energy spins.
+
+        For dense inputs, built-in layers preserve autocast precision without
+        caching detached operands for later energy calls in the same region.
 
         Args:
             inputs: Clamped inputs of shape ``(B, n_in)``.
