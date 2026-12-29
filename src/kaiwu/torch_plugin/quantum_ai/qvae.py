@@ -371,11 +371,8 @@ class QVAE(AutoEncoderBase):
         """
         logits = q.detach()
         precision = nullcontext()
-        if (
-            type(self.bm) in (BoltzmannMachine, RestrictedBoltzmannMachine)
-            and self.bm.linear_bias.dtype == self.bm.quadratic_coef.dtype == torch.float32
-            and logits.device.type in ("cpu", "cuda")
-            and logits.dtype in (torch.float16, torch.bfloat16, torch.float32)
+        if self._fp32_prior(logits) and logits.dtype in (
+            torch.float16, torch.bfloat16, torch.float32
         ):
             # Rounding either the probabilities or the phase products can
             # reverse a small difference between the two phase means.
@@ -412,6 +409,8 @@ class QVAE(AutoEncoderBase):
 
         Negative-phase energy supplies a training gradient, not log Z. This
         value must not be interpreted as a normalized KL divergence.
+        For the built-in posterior and FP32 prior on CPU or CUDA, evaluate
+        both terms with FP32 logits even for a half-precision encoder output.
 
         Args:
             posterior (MixtureGeneric): Posterior distribution.
@@ -419,10 +418,34 @@ class QVAE(AutoEncoderBase):
         Returns:
             torch.Tensor: Batch-mean energy difference minus each posterior entropy.
         """
-        entropy = torch.sum(posterior.entropy(), dim=1)
         logit_q = posterior.logit_mu
+        if (
+            type(posterior) in (FactorialBernoulliUtil, MixtureGeneric)
+            and self._fp32_prior(logit_q)
+            and logit_q.dtype in (torch.float16, torch.bfloat16)
+        ):
+            # Use the same logits for both terms of the encoder gradient.
+            logit_q = logit_q.float()
+            entropy = FactorialBernoulliUtil(logit_q).entropy().sum(dim=1)
+        else:
+            entropy = posterior.entropy().sum(dim=1)
         cross_entropy = self._cross_entropy(logit_q)
         return cross_entropy - entropy
+
+    def _fp32_prior(self, logits):
+        """Whether the built-in prior uses FP32 parameters on CPU or CUDA."""
+        return (
+            type(self.bm) in (BoltzmannMachine, RestrictedBoltzmannMachine)
+            and self.bm.linear_bias.dtype == self.bm.quadratic_coef.dtype == torch.float32
+            and logits.device.type in ("cpu", "cuda")
+        )
+
+    def _kl_phase_energy(self, states):
+        """Keep a rounded prior field from reversing the encoder gradient."""
+        if states.dtype == torch.float32 and self._fp32_prior(states):
+            with torch.autocast(states.device.type, enabled=False):
+                return self.bm(states).mean()
+        return self.bm(states).mean()
 
     def _cross_entropy(self, logit_q):
         """Compute the positive-minus-negative energy training surrogate.
@@ -434,9 +457,9 @@ class QVAE(AutoEncoderBase):
             torch.Tensor: Scalar batch-mean energy difference, without log Z.
         """
         q_prob = torch.sigmoid(logit_q)
-        positive = self.bm(q_prob).mean()
+        positive = self._kl_phase_energy(q_prob)
         neg_samples = self.bm.sample(self.sampler)
-        negative = self.bm(neg_samples).mean()
+        negative = self._kl_phase_energy(neg_samples)
         return positive - negative
 
     def _weight_decay_loss(self):
