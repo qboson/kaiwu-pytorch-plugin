@@ -1,6 +1,8 @@
 # Copyright (C) 2022-2025 Beijing QBoson Quantum Technology Co., Ltd.
 #
 # SPDX-License-Identifier: Apache-2.0
+from contextlib import nullcontext
+
 from sklearn.base import BaseEstimator, TransformerMixin
 import numpy as np
 import matplotlib.pyplot as plt
@@ -120,8 +122,16 @@ class DBNTrainer:
                     f"{n_visible} -> {n_hidden}"
                 )
 
-            # Train the current RBM layer
-            input_data = self._train_rbm_layer(rbm, input_data, idx)
+            # Keep FP32 conditional probabilities through the SGD step and
+            # the final projection that supplies the next layer's training data.
+            weight = rbm.quadratic_coef
+            precision = (
+                torch.autocast(device_type=weight.device.type, enabled=False)
+                if weight.dtype == torch.float32 and rbm.linear_bias.dtype == torch.float32
+                else nullcontext()
+            )
+            with precision:
+                input_data = self._train_rbm_layer(rbm, input_data, idx)
 
         # Mark the model as trained
         dbn.mark_as_trained()
