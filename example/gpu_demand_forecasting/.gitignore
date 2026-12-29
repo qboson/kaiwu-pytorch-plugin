@@ -1,0 +1,9 @@
+# Local data and run/model outputs for this example.
+data/*
+outputs/
+*.pt
+*.pth
+*.pkl
+*.npz
+*.npy
+*.log
