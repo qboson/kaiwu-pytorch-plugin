@@ -287,9 +287,9 @@ class QDiffusion(nn.Module):
         Raises:
             TypeError: If the proposal model does not implement ``forward``.
         """
-        if hasattr(self.proposal_model, "forward"):
-            return self.proposal_model.forward(noisy_tokens, **kwargs)
-        raise TypeError("proposal_model must implement forward().")
+        if callable(self.proposal_model):
+            return self.proposal_model(noisy_tokens, **kwargs)
+        raise TypeError("proposal_model must be callable.")
 
     def proposal(self, noisy_tokens: torch.Tensor, **kwargs: Any) -> torch.Tensor:
         """Semantic alias around ``forward`` for proposal-side calls.
