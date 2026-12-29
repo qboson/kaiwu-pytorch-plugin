@@ -275,18 +275,25 @@ class FeatureSelectionWrapper(nn.Module):
         """
         train_epochs = int(train_epochs)
         self.train()
+        train_grad_enabled = torch.is_grad_enabled()
         total_loss = 0.0
         batch_count = 0
 
         for _ in range(train_epochs):
             epoch_batches = 0
-            for input_batch, target_batch in data_loader:
-                input_batch = input_batch.to(self.mask.device)
-                target_batch = target_batch.to(self.mask.device)
-                loss = self._fit_batch(input_batch, target_batch, loss_fn, optimizer)
-                total_loss += float(loss.detach())
-                batch_count += 1
-                epoch_batches += 1
+            # Restore the caller's mode even if a batch fails while the
+            # caller still holds a suspended generator.
+            with torch.set_grad_enabled(train_grad_enabled):
+                for input_batch, target_batch in data_loader:
+                    # A generator can suspend inside no_grad while yielding frozen
+                    # features. Restore its mode before requesting the next batch.
+                    with torch.set_grad_enabled(train_grad_enabled):
+                        input_batch = input_batch.to(self.mask.device)
+                        target_batch = target_batch.to(self.mask.device)
+                        loss = self._fit_batch(input_batch, target_batch, loss_fn, optimizer)
+                    total_loss += float(loss.detach())
+                    batch_count += 1
+                    epoch_batches += 1
             if epoch_batches == 0:
                 raise ValueError("data_loader produced no batches")
             self._trained_epochs += 1

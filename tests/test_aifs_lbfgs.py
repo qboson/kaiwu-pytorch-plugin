@@ -137,3 +137,57 @@ def test_lbfgs_keeps_curvature_when_an_update_preserves_the_mask():
     selector.fit_weights([(inputs, 3 * inputs)], nn.MSELoss(), optimizer, train_epochs=2)
 
     torch.testing.assert_close(selector(inputs), 3 * inputs)
+
+
+@torch.enable_grad()
+def test_sgd_keeps_training_grad_mode_across_frozen_feature_batches():
+    """A generator may suspend inside no_grad while a cached row trains normally."""
+    layer = nn.Linear(2, 1, bias=False)
+    nn.init.ones_(layer.weight)
+    selector = FeatureSelectionWrapper(layer, feature_dim=2, mask_update_epochs=1)
+    optimizer = torch.optim.SGD(selector.parameters(), lr=0.25)
+    modes = []
+
+    class Features:
+        """Yield a cached row, then compute a second row without building a graph."""
+
+        def __len__(self):
+            return 2
+
+        def __iter__(self):
+            yield torch.tensor([[1.0, 0.0]]), torch.tensor([[2.0]])
+            with torch.no_grad():
+                source = torch.tensor([[0.0, 2.0]], requires_grad=True)
+                modes.append(torch.is_grad_enabled())
+                yield source / 2, torch.tensor([[0.0]])
+                modes.append(torch.is_grad_enabled())
+
+    stream = torch.utils.data.datapipes.iter.IterableWrapper(Features(), deepcopy=False)
+    loader = torch.utils.data.DataLoader(stream, batch_size=None, generator=torch.Generator())
+    mean = selector.fit_weights(loader, nn.MSELoss(), optimizer)
+
+    # Both pre-step errors have magnitude one. Only feature zero helps.
+    assert mean == 1.0
+    torch.testing.assert_close(layer.weight, torch.tensor([[1.5, 0.5]]))
+    torch.testing.assert_close(selector.mask, torch.tensor([1.0, 0.0]))
+    assert modes == [False, False] * 2
+    assert torch.is_grad_enabled()
+
+
+@torch.enable_grad()
+def test_failed_batch_restores_caller_grad_mode():
+    """The caller can retain a suspended generator while handling an error."""
+    selector = FeatureSelectionWrapper(nn.Linear(1, 1), feature_dim=1)
+    optimizer = torch.optim.SGD(selector.parameters(), lr=0.25)
+
+    def batches():
+        with torch.no_grad():
+            yield torch.ones(1, 1), torch.zeros(1, 1)
+
+    stream = batches()
+    try:
+        with pytest.raises(ValueError, match="loss_fn must return a scalar tensor"):
+            selector.fit_weights(stream, nn.MSELoss(reduction="none"), optimizer)
+        assert torch.is_grad_enabled()
+    finally:
+        stream.close()
