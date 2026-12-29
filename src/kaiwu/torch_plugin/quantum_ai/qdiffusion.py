@@ -199,25 +199,10 @@ class EnergyModel(nn.Module):
 
 class QDiffusion(nn.Module):
     """Energy-guided discrete diffusion wrapper over generic sequence backbones.
-    Initializes a QDiffusion model.
 
-    The class combines two backbone roles:
-
-    - a proposal model that predicts token logits for the current noisy state
-    - an energy model that reranks candidate reconstructions
-
-    It exposes both training-oriented APIs such as ``objective`` and
-    decoding-oriented APIs such as ``initialize_state``, ``step``, and
-    ``generate``.
-
-    Args:
-        proposal_model: Backbone used to predict proposal logits.
-        energy_model: Energy-side model used to encode and score candidates.
-        token_spec: Special-token metadata required by the generator.
-        config: Optional generation/training configuration.
-        dtype: Floating point dtype tracked by the wrapper.
-        device: Optional target device. When omitted, infer from parameters.
-        freeze_proposal: Whether to freeze proposal model parameters.
+    Combines a proposal model (predicting token logits for the noisy state) and
+    an energy model (reranking candidate reconstructions), exposing training
+    (``objective``) and decoding (``initialize_state``, ``step``, ``generate``) APIs.
     """
 
     def __init__(
@@ -855,8 +840,12 @@ class QDiffusion(nn.Module):
         new_tokens, new_scores = stochastic_sample_from_categorical(
             logits, temperature=0.0
         )
-        resample_input.masked_scatter_(resample_masks, new_tokens[resample_masks])
-        resample_scores.masked_scatter_(resample_masks, new_scores[resample_masks])
+        resample_input.masked_scatter_(
+            resample_masks, new_tokens[resample_masks].to(dtype=resample_input.dtype)
+        )
+        resample_scores.masked_scatter_(
+            resample_masks, new_scores[resample_masks].to(dtype=resample_scores.dtype)
+        )
         tokens[to_be_resampled] = resample_input
         scores[to_be_resampled] = resample_scores
 
@@ -895,8 +884,12 @@ class QDiffusion(nn.Module):
         if not self.config.disable_resample:
             self._resample(selected_tokens, selected_scores, output_masks)
 
-        output_tokens.masked_scatter_(output_masks, selected_tokens[output_masks])
-        output_scores.masked_scatter_(output_masks, selected_scores[output_masks])
+        output_tokens.masked_scatter_(
+            output_masks, selected_tokens[output_masks].to(dtype=output_tokens.dtype)
+        )
+        output_scores.masked_scatter_(
+            output_masks, selected_scores[output_masks].to(dtype=output_scores.dtype)
+        )
 
         history = list(state["history"])
         history.append(output_tokens.clone())
