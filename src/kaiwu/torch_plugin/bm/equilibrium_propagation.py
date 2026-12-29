@@ -224,6 +224,9 @@ class EquilibriumPropagation(nn.Module):
     ) -> torch.Tensor:
         """Return ``E`` for each row.
 
+        The linear input field follows the solver projection precision.
+        Round it back to FP32 only after adding its bias.
+
         Args:
             inputs: Clamped inputs of shape ``(B, n_in)``.
             states: One ``(B, n_l)`` tensor of ``+-1``
@@ -234,10 +237,12 @@ class EquilibriumPropagation(nn.Module):
         """
         total = inputs.new_zeros(inputs.shape[0])
         previous = inputs
-        for layer, state in zip(self.layers, states):
-            total = total - (state * (layer.drive(previous) + layer.bias_vector())).sum(
-                -1
-            )
+        for index, (layer, state) in enumerate(zip(self.layers, states)):
+            if index == 0:
+                field = self._input_drive(layer, previous, bias=layer.bias_vector())
+            else:
+                field = layer.drive(previous) + layer.bias_vector()
+            total = total - (state * field).sum(-1)
             previous = state
         if self.output_penalty > 0.0:
             residual = states[-1].sum(dim=-1) + (self.layer_sizes[-1] - 2)
@@ -263,21 +268,23 @@ class EquilibriumPropagation(nn.Module):
         matrix[size, out] -= bias_term
 
     @staticmethod
-    def _input_drive(layer, inputs):
-        """Keep FP32 dot-product residuals through the first field addition."""
-        if not isinstance(layer, EPLinear) or type(layer).drive is not EPLinear.drive:
-            return layer.drive(inputs)
-        weight = layer.weight
-        if (
-            "drive" not in layer.__dict__
-            and weight.dtype == torch.float32
-            and weight.device.type in ("cpu", "cuda")
-            and not torch.is_autocast_enabled(weight.device.type)
-        ):
-            # A single row and a batch can use different FP32 reduction orders.
-            # Rounding before adding the bias can reverse the preferred spin.
-            return inputs.double() @ weight.double()
-        return layer.drive(inputs)
+    def _input_drive(layer, inputs, *, bias=None):
+        """Project the inputs, optionally folding in the first energy bias."""
+        wide = (
+            isinstance(layer, EPLinear)
+            and type(layer).drive is EPLinear.drive
+            and "drive" not in layer.__dict__
+            and inputs.dtype == layer.weight.dtype == torch.float32
+            and layer.weight.device.type in ("cpu", "cuda")
+            and not torch.is_autocast_enabled(layer.weight.device.type)
+        )
+        # A single row and a batch can use different FP32 reduction orders.
+        # Rounding before adding the bias can reverse the preferred spin.
+        drive = inputs.double() @ layer.weight.double() if wide else layer.drive(inputs)
+        if bias is None:
+            return drive
+        field = drive + bias
+        return field.float() if wide and bias.dtype == torch.float32 else field
 
     def ising_matrix(
         self,

@@ -55,6 +55,36 @@ def test_first_field_and_update_do_not_depend_on_batch_partition(batch_size):
     assert layer.bias.grad.item() == pytest.approx(0, abs=1e-7)
 
 
+@pytest.mark.parametrize("beta", [1.0, 2**-27])
+def test_energy_and_objective_use_the_solver_input_field(beta):
+    """A spin chosen by the solver must also minimize the reported free energy."""
+    model = EquilibriumPropagation(layer_sizes=[6, 1])
+    layer = model.layers[0]
+    with torch.no_grad():
+        layer.weight[:, 0].copy_(torch.tensor([0.14, -0.06, 0.11, 0.27, 0.13, -0.34]))
+        layer.bias.fill_(-0.25)
+
+    inputs = torch.ones(3, 6, requires_grad=True)
+    positive = torch.ones(3, 1)
+    sampler = both_spins()
+    free = model.equilibrate(inputs, sampler)
+    nudged = model.equilibrate(inputs, sampler, -positive, beta=beta)
+    field = 2**-28
+    torch.testing.assert_close(free[0], positive)
+    torch.testing.assert_close(nudged[0], -positive)
+    expected = torch.full((3,), -field)
+    torch.testing.assert_close(model.energy(inputs, free), expected, rtol=0, atol=0)
+    torch.testing.assert_close(model(inputs, nudged), -expected, rtol=0, atol=0)
+    loss = model.objective(inputs, free, nudged, beta=beta)
+    assert loss.dtype == torch.float32
+    assert loss.item() == 2 * field / beta
+    loss.backward()
+    torch.testing.assert_close(layer.weight.grad, torch.full_like(layer.weight, 2 / beta))
+    torch.testing.assert_close(layer.bias.grad, torch.full_like(layer.bias, 2 / beta))
+    expected_grad = layer.weight.detach().T.expand_as(inputs) * (2 / beta / 3)
+    torch.testing.assert_close(inputs.grad, expected_grad)
+
+
 @pytest.mark.parametrize("custom", ["instance", "subclass"])
 def test_custom_drive_is_still_used_for_solver_fields(custom):
     """A user-supplied drive takes precedence over the default matrix product."""
@@ -72,6 +102,7 @@ def test_custom_drive_is_still_used_for_solver_fields(custom):
     model = EquilibriumPropagation([layer])
     inputs = torch.zeros(2, 2)
     sampler = both_spins()
-    model.equilibrate(inputs, sampler)
+    states = model.equilibrate(inputs, sampler)
+    torch.testing.assert_close(model.energy(inputs, states), torch.full((2,), -3.0))
     assert sampler.fields == [3.0, 3.0]
     assert model.ising_matrix(inputs[0])[0, 1] == 1.5
