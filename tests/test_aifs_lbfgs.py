@@ -71,3 +71,32 @@ def test_sgd_keeps_a_single_forward_per_step():
     assert loss.call_count == 2
     assert mean == pytest.approx((2.5 + 0.625) / 2)
     torch.testing.assert_close(selector(inputs), 0.75 * targets)
+
+
+@pytest.mark.parametrize("warmup", [False, True])
+@pytest.mark.parametrize("line_search", [None, "strong_wolfe"])
+def test_lbfgs_autocast_evaluates_each_trial_weight(warmup, line_search):
+    """One full step should solve (w - 2)**2, even after no-grad inference."""
+    layer = nn.Linear(1, 1, bias=False)
+    nn.init.zeros_(layer.weight)
+    selector = FeatureSelectionWrapper(layer, feature_dim=1)
+    inputs = torch.ones(8, 1)
+    optimizer = torch.optim.LBFGS(selector.parameters(), max_iter=5, line_search_fn=line_search)
+    seen = []
+
+    def objective(predictions, targets):
+        seen.append(predictions.dtype)
+        return nn.functional.mse_loss(predictions, targets)
+
+    with torch.autocast("cpu", dtype=torch.bfloat16, cache_enabled=True):
+        if warmup:
+            with torch.no_grad():
+                selector(inputs)
+        mean = selector.fit_weights([(inputs, 2 * inputs)], objective, optimizer)
+        assert torch.is_autocast_cache_enabled()
+        prediction = selector(inputs)
+
+    assert mean == 4.0
+    assert len(seen) > 1 and all(dtype == torch.bfloat16 for dtype in seen)
+    assert layer.weight.item() == pytest.approx(2.0)
+    torch.testing.assert_close(prediction.float(), 2 * inputs)

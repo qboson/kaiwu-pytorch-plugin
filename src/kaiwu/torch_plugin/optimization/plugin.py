@@ -315,6 +315,13 @@ class FeatureSelectionWrapper(nn.Module):
             return loss
 
         if isinstance(optimizer, torch.optim.LBFGS):
+            device = inputs.device.type
+            if torch.is_autocast_enabled(device) and torch.is_autocast_cache_enabled():
+                # Trial weights change within a single step. Discard any pre-step
+                # casts and keep autocast active without reusing trial weights.
+                torch.clear_autocast_cache()
+                with torch.autocast(device, cache_enabled=False):
+                    return optimizer.step(closure)
             return optimizer.step(closure)
         loss = closure()
         optimizer.step()
