@@ -223,15 +223,20 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         """
         with torch.no_grad():
             difference = s_gaussian - self.mu
-            fields = (s_gaussian / self.var) @ self.quadratic_coef + self.linear_bias
-            output_dtype = torch.promote_types(difference.dtype, fields.dtype)
+            projection = (s_gaussian / self.var) @ self.quadratic_coef
+            field_dtype = torch.promote_types(projection.dtype, self.linear_bias.dtype)
+            output_dtype = torch.promote_types(difference.dtype, field_dtype)
+            dtype = self._energy_sum_dtype(output_dtype, difference.device)
             if output_dtype in (torch.float16, torch.bfloat16):
-                difference, fields = difference.float(), fields.float()
+                difference = difference.float()
             deviations = difference.square() / self.var
-            log_partition = F.softplus(fields)
-            dtype = self._energy_sum_dtype(output_dtype, deviations.device)
             gaussian = 0.5 * deviations.sum(dim=-1, dtype=dtype)
-            return (gaussian - log_partition.sum(dim=-1, dtype=dtype)).to(output_dtype)
+            # Add the bias before rounding the field. Subtract the positive
+            # part first so a cancelling Gaussian cost leaves the softplus tail.
+            fields = projection.to(dtype) + self.linear_bias
+            residual = gaussian - fields.clamp_min(0).sum(dim=-1)
+            tail = F.softplus(-fields.abs()).sum(dim=-1)
+            return (residual - tail).to(output_dtype)
 
     def _to_ising_matrix(self):
         """Convert the Bernoulli part to Ising format.

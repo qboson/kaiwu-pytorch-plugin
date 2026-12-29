@@ -128,3 +128,45 @@ def test_marginal_energy_ranks_two_observations(gaussian_visible, dtype, y1, y2)
     expected = -torch.logsumexp(-joint, dim=1)
     actual = model.marginal_energy(samples)
     torch.testing.assert_close(actual, expected.to(dtype), rtol=0, atol=0)
+
+
+@pytest.mark.parametrize(
+    "dtype,first,second,delta",
+    [
+        (torch.float16, 4, 6, 2.0**-7),
+        (torch.bfloat16, 4, 6, 2.0**-4),
+        (torch.float32, 6, 10, 2.0**-19),
+    ],
+)
+def test_marginal_energy_preserves_bias_before_softplus(dtype, first, second, delta):
+    """The occupied bit has energy delta for both readings."""
+    weight = (first + second) / 2
+    bias = -first * second / 2 - delta
+    model = GaussianBernoulliRestrictedBoltzmannMachine(
+        1, 1, device="cpu", dtype=dtype, quadratic_coef=torch.tensor([[weight]]),
+        linear_bias=torch.tensor([bias]),
+    )
+    with torch.no_grad():
+        model.mu.zero_()
+    x = torch.tensor([[first], [second]], dtype=dtype)
+
+    # Sum over the two binary states. The empty bit favors the smaller reading.
+    empty = x.double().square() / 2
+    joint = torch.cat((empty, torch.full_like(empty, delta)), dim=1)
+    expected = -torch.logsumexp(-joint, dim=1)
+    scores = model.marginal_energy(x)
+    assert scores[0] < scores[1]
+    torch.testing.assert_close(scores, expected.to(dtype), rtol=2e-6, atol=0)
+
+
+def test_marginal_energy_keeps_small_partition_correction():
+    """The two joint energies are 32 and 0, giving a small negative score."""
+    model = GaussianBernoulliRestrictedBoltzmannMachine(
+        1, 1, device="cpu", quadratic_coef=torch.tensor([[4.0]]),
+        linear_bias=torch.zeros(1),
+    )
+    with torch.no_grad():
+        model.mu.zero_()
+    score = model.marginal_energy(torch.tensor([[8.0]]))
+    expected = -torch.tensor([-32.0]).exp().log1p()
+    torch.testing.assert_close(score, expected, rtol=1e-6, atol=0)
