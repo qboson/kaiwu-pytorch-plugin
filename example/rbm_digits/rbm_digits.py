@@ -63,6 +63,7 @@ class RBMRunner(TransformerMixin, BaseEstimator):
         self.verbose = verbose
         self.plot_img = plot_img
         self.random_state = random_state
+        self.use_cim = use_cim
 
         if use_cim:
             kw.common.CheckpointManager.save_dir = './tmp'
