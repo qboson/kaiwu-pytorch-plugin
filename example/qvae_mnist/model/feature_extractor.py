@@ -41,10 +41,13 @@ class FeatureExtractor:
         返回: numpy array of shape (n_samples, latent_dim)
         """
         self.model.eval()
+        param = next(self.model.parameters(), None)
+        target_dtype = param.dtype if param is not None else torch.float32
+        target_device = param.device if param is not None else self.device
         if isinstance(X, np.ndarray):
-            X_tensor = torch.FloatTensor(X).to(self.device)
+            X_tensor = torch.as_tensor(X, dtype=target_dtype, device=target_device)
         else:
-            X_tensor = X.to(self.device)
+            X_tensor = X.to(device=target_device, dtype=target_dtype)
 
         with torch.no_grad():
             # QVAE forward 返回: (recon_x, posterior, q, zeta)
