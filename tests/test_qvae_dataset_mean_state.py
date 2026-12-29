@@ -324,3 +324,35 @@ def test_binary_observations_after_frozen_integer_checkpoint_load():
     expected = torch.tensor([[0.25, -0.25]], dtype=torch.float64)
     torch.testing.assert_close(target(rows)[2], expected)
     torch.testing.assert_close(target.energy(rows), torch.tensor([-1.0], dtype=torch.float64))
+
+
+@pytest.mark.parametrize("dtype, count", [(torch.bfloat16, 512), (torch.float16, 4096)])
+def test_low_precision_observations_keep_small_residual_after_load(dtype, count):
+    """A mean one half spacing below one must be subtracted before rounding."""
+    source, target = make_model(1 - 1 / count), make_model()
+    source.encoder = nn.Sequential(FrozenInt8Projection(), Shift())
+    target.encoder = nn.Sequential(FrozenInt8Projection(), Shift())
+    expected = 32 / count
+    with torch.no_grad():
+        source.encoder[0].weight.mul_(64)
+        source.encoder[1].bias.fill_(-expected)
+        source.decoder.weight.zero_()
+        source.bm.linear_bias.fill_(expected / 2)
+    target.load_state_dict(serialize_state(source), strict=True)
+    target.train()
+    target.kl_beta = 1.0
+    target.sampler = SimpleNamespace(solve=lambda _: np.array([[-1, -1, 1]], dtype=np.float32))
+
+    rows = torch.ones(1, 2, dtype=dtype)
+    seen = []
+    target.encoder.register_forward_pre_hook(lambda _, args: seen.append(args[0].dtype))
+    reconstruction, posterior, logits, _ = target(rows)
+    target.loss(rows, reconstruction, posterior).backward()
+
+    # Each logit is 64 / count - 32 / count, with dL/dq = (q-b)*p*(1-p).
+    prob = torch.tensor(expected).sigmoid()
+    gradient = (expected / 2) * prob * (1 - prob)
+    torch.testing.assert_close(logits, torch.full((1, 2), expected))
+    torch.testing.assert_close(target.encoder[1].bias.grad, gradient.expand(2))
+    torch.testing.assert_close(target.energy(rows), torch.tensor([-expected]))
+    assert seen == [dtype, dtype]

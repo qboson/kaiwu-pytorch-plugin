@@ -233,6 +233,17 @@ class QVAE(AutoEncoderBase):
                 self._train_bias.dtype,
             )
             x = x.to(dtype=dtype)
+        if (
+            x.dtype in (torch.float16, torch.bfloat16)
+            and self._dataset_mean.is_floating_point()
+            and self._dataset_mean.dtype != x.dtype
+        ):
+            # Rounding a near-one mean first can erase a representable residual.
+            dtype = torch.float32
+            if self._dataset_mean.dtype == torch.float64 and x.device.type in ("cpu", "cuda"):
+                dtype = torch.float64
+            centered = x.to(dtype) - self._dataset_mean.to(device=x.device, dtype=dtype)
+            return centered.to(x.dtype)
         return x - self._dataset_mean.to(x)
 
     def energy(self, x, loss_type=None):
