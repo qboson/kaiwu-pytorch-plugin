@@ -5,6 +5,7 @@
 """Restricted Boltzmann Machine"""
 import torch
 from .abstract_boltzmann_machine import AbstractBoltzmannMachine
+from ._validation import validate_parameter_tensor, validate_positive_size
 
 
 class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
@@ -18,7 +19,8 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         quadratic_coef (torch.FloatTensor, optional): quadratic coefficent,
             shape is [num_visible, num_hidden]
 
-        linear_bias (torch.FloatTensor, optional): linear bias, shape is [num_hidden]
+        linear_bias (torch.FloatTensor, optional): linear bias,
+            shape is [num_visible + num_hidden]
 
         device (torch.device, optional): Device to construct tensors.
     """
@@ -32,6 +34,14 @@ class RestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         device=None,
     ):
         super().__init__(device=device)
+        num_visible = validate_positive_size("num_visible", num_visible)
+        num_hidden = validate_positive_size("num_hidden", num_hidden)
+        quadratic_coef = validate_parameter_tensor(
+            "quadratic_coef", quadratic_coef, (num_visible, num_hidden)
+        )
+        linear_bias = validate_parameter_tensor(
+            "linear_bias", linear_bias, (num_visible + num_hidden,)
+        )
         self.num_visible = num_visible
         self.num_hidden = num_hidden
         self.num_nodes = num_visible + num_hidden
