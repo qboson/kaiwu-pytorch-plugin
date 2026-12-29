@@ -72,3 +72,27 @@ def test_second_gaussian_contribution_survives_cancellation():
     torch.testing.assert_close(
         model.positive_phase_energy_expectation(state[:, :2]), torch.tensor([0.25])
     )
+
+
+@pytest.mark.parametrize("gaussian_visible", [True, False])
+def test_log_variance_gradient_stays_finite_before_branch_accumulation(gaussian_visible):
+    """Each variance derivative fits in FP16, but their sum overflows before exp backward."""
+    model = GaussianBernoulliRestrictedBoltzmannMachine(
+        1, 1, is_visible_gaussian=gaussian_visible, dtype=torch.float16, device="cpu",
+        quadratic_coef=torch.tensor([[-2.5]]), linear_bias=torch.zeros(1),
+    )
+    with torch.no_grad():
+        model.mu.zero_()
+        model.log_var.fill_(torch.tensor(0.01).log().item())
+    state = torch.tensor([[2.0, 1.0]], dtype=torch.float16)
+    energy = model(state)
+    energy.sum().backward()
+    # E = (2**2 / 2 + 2 * 2.5) / var, so dE / dlog_var = -E.
+    torch.testing.assert_close(model.log_var.grad, -energy.detach(), rtol=1e-3, atol=0)
+
+
+def test_bernoulli_width_is_not_broadcast():
+    """One supplied bit cannot serve as the entire two-bit partition."""
+    model = GaussianBernoulliRestrictedBoltzmannMachine(1, 2, device="cpu")
+    with pytest.raises(ValueError, match="joint state"):
+        model(torch.ones(1, 2))

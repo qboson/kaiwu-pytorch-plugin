@@ -179,15 +179,18 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
 
         """
         with torch.set_grad_enabled(enable_grad):
+            if s_all.ndim != 2 or s_all.size(1) != self.num_nodes:
+                raise ValueError(f"Expected a joint state of shape (batch, {self.num_nodes})")
             s_gaussian = s_all[:, : self.num_gaussian]
             s_bernoulli = s_all[:, self.num_gaussian :]
             return self._joint_energy(s_gaussian, s_bernoulli)
 
     def _joint_energy(self, s_gaussian, s_bernoulli):
         """Keep small energy differences through the final reductions."""
-        var = self.var
-        deviations = (s_gaussian - self.mu).square() / var
-        interactions = (s_gaussian / var) @ self.quadratic_coef
+        # Apply the exp derivative separately to each branch. Sharing one
+        # variance can overflow its FP16 gradient before the chain rule scales it.
+        deviations = (s_gaussian - self.mu).square() / self.var
+        interactions = (s_gaussian / self.var) @ self.quadratic_coef
         # Accumulate all three terms before rounding the energy. Either
         # the bias or the Gaussian cost may cancel a large interaction.
         output_dtype = torch.promote_types(deviations.dtype, interactions.dtype)
