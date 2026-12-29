@@ -336,7 +336,9 @@ class QDEQ(nn.Module):
     ``z*`` with ``layer(z*, x) = z*`` and returns ``layer(z*, x)``. When
     gradients are enabled, both training and evaluation use the implicit
     function theorem to differentiate through the fixed point. The optional
-    Jacobian regularizer is only computed in training mode. The solver
+    Jacobian regularizer is only computed in training mode. Its first
+    derivative includes movement of the equilibrium, with an extra
+    state-gradient calculation during regularized backward. The solver
     iterations run without recording gradients.
 
     ``layer`` must behave identically while solving and during the final
@@ -404,9 +406,42 @@ class QDEQ(nn.Module):
         if self.training and cfg.jac_loss_vecs > 0:
             self.last_jac_loss = self.jacobian_loss(new_z, z_star, cfg.jac_loss_vecs)
         # 3. Replace the one-step gradient with the implicit-function gradient.
-        if new_z.requires_grad:
+        if not new_z.requires_grad:
+            return new_z
+        penalty = self.last_jac_loss
+        if penalty is None or not penalty.requires_grad:
             return self._attach_implicit_backward(new_z, z_star)
-        return new_z
+
+        # The penalty can be used on its own. Keep its implicit solve in a
+        # supported dtype even if the layer casts the output to half precision.
+        reduced = new_z.dtype in (torch.float16, torch.bfloat16)
+        output = self._attach_implicit_backward(new_z.float() if reduced else new_z, z_star)
+        self.last_jac_loss = self._attach_penalty(penalty, z_star, output)
+        # Only the task gradient belongs on the public output.
+        return output.to(dtype=new_z.dtype, copy=True)
+
+    @staticmethod
+    def _attach_penalty(penalty, state, output):
+        """Include equilibrium motion in the penalty's first derivative."""
+        # Keep both edges on one node so we can take the state VJP before
+        # backward frees the probe graph. Only the penalty value is exposed.
+        pair = torch.cat((penalty.reshape(1), output.reshape(-1)))
+
+        def add_state_gradient(inputs, _):
+            seed = inputs[0]
+            if seed is None:
+                return None
+            state_grad, = torch.autograd.grad(
+                penalty, state, seed.reshape_as(penalty).to(penalty.dtype),
+                retain_graph=True, allow_unused=True
+            )
+            if state_grad is None:
+                return None
+            # The task and penalty contributions share one implicit solve.
+            return seed, state_grad.reshape(-1).to(output.dtype)
+
+        pair.grad_fn.register_hook(add_state_gradient)
+        return pair[0].reshape_as(penalty).to(penalty.dtype)
 
     def _attach_implicit_backward(self, new_z: torch.Tensor, z_star: torch.Tensor) -> torch.Tensor:
         """Returns a copy whose backward hook solves ``y = J^T y + g`` for incoming gradient ``g``.
