@@ -130,3 +130,18 @@ def test_conv_penalty_crop_normalize_adam_round_trip(entry, monkeypatch, tmp_pat
     entry.main()
     restored = json.loads((evaluation / "evaluation.json").read_text())
     assert restored["val_accuracy"] == summary["history"][-1]["val_accuracy"]
+
+
+@pytest.mark.parametrize("flag,value", [
+    ("--sa-alpha", "0"), ("--sa-alpha", "1"), ("--sa-alpha", "1.1"),
+    ("--sa-alpha", "nan"), ("--sa-t0", "inf"), ("--sa-t0", "0.01"),
+])
+def test_invalid_cooling_does_not_create_run(entry, tmp_path, monkeypatch, flag, value):
+    """Invalid annealing schedules must fail before loading data."""
+    output = tmp_path / "run"
+    monkeypatch.setattr(sys, "argv", ["train", flag, value, "--output-dir", str(output)])
+    monkeypatch.setattr(entry, "_train", lambda *_: pytest.fail("started an invalid run"))
+    with pytest.raises(SystemExit) as exc:
+        entry.main()
+    assert exc.value.code == 2
+    assert not output.exists()
