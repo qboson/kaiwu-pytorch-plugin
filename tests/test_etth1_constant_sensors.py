@@ -55,3 +55,50 @@ def test_constant_sensor_levels_do_not_change_ot_training(forecaster):
         gradients.append(torch.autograd.grad(loss, forecaster.embed.weight)[0])
     assert gradients[0].norm() > 0
     torch.testing.assert_close(gradients[1], gradients[0], rtol=0, atol=0)
+
+
+def test_adjacent_sensor_levels_preserve_variation_and_ot_gradient(forecaster):
+    """A one-ulp offset must not move an unchanged sensor's prediction."""
+    step = 2.0**-20
+    seen = []
+    handle = forecaster.embed.register_forward_pre_hook(lambda _, args: seen.append(args[0]))
+    results = []
+    for level in (8.0, 8.0 + step):
+        history = _history(level)
+        history[:, 1::2, :-1] += step
+        prediction = forecaster(history)[:, :, -1]
+        loss = torch.nn.functional.mse_loss(prediction, history[:, :, -1])
+        gradient, = torch.autograd.grad(loss, forecaster.embed.weight)
+        results.append((prediction.detach(), gradient))
+    handle.remove()
+
+    # The exact mean lies halfway between the two observed values.
+    half_step = step / 2
+    scale = half_step * (96 / 95) ** 0.5 + 1e-5
+    expected = _history(0.0)[:, :, -1] * (half_step / scale)
+    for tokens in seen:
+        torch.testing.assert_close(tokens[:, 0], expected)
+    torch.testing.assert_close(results[0], results[1], rtol=0, atol=0)
+
+
+def test_small_forecast_correction_survives_rescaling(forecaster):
+    """Add a small positive prediction before rounding a midpoint to FP32."""
+    step = 2.0**-20
+    history = _history(8.0)
+    history[:, 1::2, :-1] += step
+    with torch.no_grad():
+        forecaster.head.weight.zero_()
+        forecaster.head.bias.fill_(0.01)
+        actual = forecaster(history)[:, :, :-1]
+    # A 0.01 prediction moves the midpoint by less than half a step.
+    torch.testing.assert_close(actual, torch.full_like(actual, 8.0 + step), rtol=0, atol=0)
+
+
+def test_large_constant_window_needs_no_sum(forecaster):
+    """Every reading is finite, although adding the 96 values overflows FP32."""
+    level = 2.0**124
+    with torch.no_grad():
+        reference = forecaster(_history(0.0))
+        shifted = forecaster(_history(level))
+    assert torch.isfinite(shifted).all()
+    torch.testing.assert_close(shifted[:, :, -1], reference[:, :, -1], rtol=0, atol=0)
