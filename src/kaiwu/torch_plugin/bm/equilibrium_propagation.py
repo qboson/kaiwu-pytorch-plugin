@@ -32,10 +32,14 @@ from ..usage_stats import kpp_caller_context
 
 
 def _drive_operand(value: torch.Tensor) -> torch.Tensor:
-    """Avoid caching detached autocast results during no-grad relaxation."""
-    if torch.is_grad_enabled() or not value.requires_grad or value.layout != torch.strided:
+    """Avoid detached autocast entries created here or by a shared projection."""
+    if not value.requires_grad or value.dtype != torch.float32 or value.layout != torch.strided:
         return value
-    # Autocast excludes views from its leaf cache. Keep forward-mode tangents.
+    if not torch.jit.is_scripting():
+        device = value.device.type
+        if device == "meta" or not torch.is_autocast_enabled(device):
+            return value
+    # Views bypass the leaf cache in both directions and retain AD tangents.
     return value.view_as(value)
 
 
@@ -448,8 +452,8 @@ class EquilibriumPropagation(nn.Module):
     ) -> list[torch.Tensor]:
         """Relax each row with ``sampler`` and return the lowest-energy spins.
 
-        For dense inputs, built-in layers preserve autocast precision without
-        caching detached operands for later energy calls in the same region.
+        For dense FP32 operands, built-in layers preserve autocast precision
+        and bypass detached casts from other calls in the same region.
 
         Args:
             inputs: Clamped inputs of shape ``(B, n_in)``.

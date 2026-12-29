@@ -95,3 +95,38 @@ def test_no_grad_linear_accepts_sparse_input():
     inputs = torch.eye(2).to_sparse().requires_grad_()
     with torch.no_grad():
         torch.testing.assert_close(layer(inputs), layer.weight)
+
+
+@pytest.mark.parametrize("conv", [False, True])
+@pytest.mark.parametrize("objective", [False, True])
+def test_shared_readout_does_not_hide_ep_updates(conv, objective):
+    """A no-grad projection outside EP may already have cached a detached cast."""
+    first = EPLinear(1, 1)
+    second = EPConv2d((1, 1, 1), 1, 1) if conv else EPLinear(1, 1)
+    model = EquilibriumPropagation([first, second])
+    readout = torch.nn.Conv2d(1, 1, 1, bias=False) if conv else torch.nn.Linear(1, 1, bias=False)
+    readout.weight = second.weight
+    with torch.no_grad():
+        first.weight.fill_(-0.5)
+        second.weight.fill_(1)
+    inputs = torch.tensor([[1.0], [3.0]], requires_grad=True)
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.125)
+    with torch.autocast("cpu", dtype=torch.bfloat16, cache_enabled=True):
+        with torch.no_grad():
+            logits = readout(inputs.reshape(2, 1, 1, 1) if conv else inputs)
+            target = logits.sign().reshape_as(inputs).float()
+        free = model.equilibrate(inputs, SAMPLER)
+        if objective:
+            nudged = model.equilibrate(inputs, SAMPLER, target, beta=2)
+            loss = model.objective(inputs, free, nudged, beta=2)
+        else:
+            loss = model.energy(inputs, free).mean()
+
+    # Both rows start at (-1, -1). Nudging gives (+1, +1) and (-1, +1).
+    loss.backward()
+    optimizer.step()
+    assert loss.item() == (0.75 if objective else -2)
+    assert first.weight.grad.item() == (-0.5 if objective else 2)
+    assert second.weight.item() == (0.9375 if objective else 1.125)
+    expected = [[0.25], [0.0]] if objective else [[-0.25], [-0.25]]
+    torch.testing.assert_close(inputs.grad, inputs.new_tensor(expected))
