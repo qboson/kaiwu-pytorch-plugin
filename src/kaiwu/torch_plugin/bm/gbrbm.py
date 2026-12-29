@@ -174,12 +174,22 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
             for s in (positive, negative)
         ) and all(p.dtype == torch.float32 for p in self.parameters())
 
-    def _phase_moments(self, states):
-        """Return Gaussian mean and variance, cross moments and bit frequencies."""
+    def _phase_origin(self, positive, negative):
+        """Use one observed endpoint for columns far from zero, zero if they span it."""
+        pos_low, pos_high = torch.aminmax(positive[:, :self.num_gaussian], dim=0)
+        neg_low, neg_high = torch.aminmax(negative[:, :self.num_gaussian], dim=0)
+        low = torch.minimum(pos_low, neg_low)
+        high = torch.maximum(pos_high, neg_high)
+        return (low.clamp_min(0) + high.clamp_max(0)).double()
+
+    def _phase_moments(self, states, origin):
+        """Shift only Gaussian costs. Interactions use the original observations."""
         values, bits = states.double().split((self.num_gaussian, self.num_bernoulli), dim=1)
-        mean = values.mean(0)
-        variance = (values - mean).square().mean(0)
-        return mean, variance, values.T @ bits / states.shape[0], bits.mean(0)
+        shifted = values - origin
+        return (
+            shifted.mean(0), shifted.square().mean(0),
+            values.T @ bits / states.shape[0], bits.mean(0),
+        )
 
     def objective(self, s_positive: torch.Tensor, s_negative: torch.Tensor) -> torch.Tensor:
         """Subtract the negative-phase mean energy from the positive-phase mean.
@@ -199,12 +209,13 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         if not self._use_phase_moments(s_positive, s_negative):
             return super().objective(s_positive, s_negative)
 
-        pos_mean, pos_var, pos_cross, pos_bits = self._phase_moments(s_positive)
-        neg_mean, neg_var, neg_cross, neg_bits = self._phase_moments(s_negative)
-        # E[(v - mu)^2] = Var(v) + (E[v] - mu)^2. Factor the difference
-        # of the two squared offsets before differentiating with respect to mu.
-        center = (pos_mean + neg_mean) * 0.5 - self.mu
-        cost = (pos_var - neg_var) * 0.5 + (pos_mean - neg_mean) * center
+        # Centering each batch on its own rounded mean can make even a
+        # permutation change the variance gradient. With one common origin
+        # the constant part of (v - mu)^2 cancels between the two phases.
+        origin = self._phase_origin(s_positive, s_negative)
+        pos_mean, pos_sq, pos_cross, pos_bits = self._phase_moments(s_positive, origin)
+        neg_mean, neg_sq, neg_cross, neg_bits = self._phase_moments(s_negative, origin)
+        cost = (pos_sq - neg_sq) * 0.5 + (pos_mean - neg_mean) * (origin - self.mu)
         coupling = ((pos_cross - neg_cross) * self.quadratic_coef).sum(1)
         bias = ((pos_bits - neg_bits) * self.linear_bias).sum()
         return (((cost - coupling) / self.var).sum() - bias).float()

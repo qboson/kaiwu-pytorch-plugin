@@ -41,6 +41,53 @@ def test_equal_moments_do_not_move_the_gaussian_or_flip_a_bit():
         torch.testing.assert_close(param, before, rtol=0, atol=0)
 
 
+def test_reversing_a_phase_cannot_flip_a_held_out_bit():
+    """Dividing by three before squaring can create a false variance update."""
+    model = unit_model()
+    with torch.no_grad():
+        model.linear_bias.fill_(-1.00025)
+    positive = torch.tensor([[32768., 0.], [12288., 0.], [14336., 0.]])
+    optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
+    loss = model.objective(positive, positive.flip(0))
+    loss.backward()
+    optimizer.step()
+    assert model.log_var.item() == 0
+    assert model.infer_from_gaussian(torch.ones(1, 1), no_random=True)[0, 1].item() == 0
+
+
+@pytest.mark.parametrize("offset", [0., 65536., -65536.])
+def test_small_variance_keeps_permuted_observations_stationary(offset):
+    """The same dyadic offsets in reverse order imply a zero contrast."""
+    model = unit_model()
+    with torch.no_grad():
+        model.mu.fill_(offset)
+        model.log_var.fill_(-18.)
+    positive = torch.tensor([[1., 0.], [0.375, 0.], [0.4375, 0.]])
+    positive[:, 0] += offset
+    loss = model.objective(positive, positive.flip(0))
+    loss.backward()
+    assert loss.item() == 0
+    assert model.log_var.grad.item() == 0
+
+
+@pytest.mark.parametrize("offset", [2**20, -(2**20)])
+def test_large_offset_does_not_swallow_a_real_second_moment_difference(offset):
+    """The two means agree but one pair is farther from the center."""
+    model = unit_model()
+    with torch.no_grad():
+        model.mu.fill_(offset)
+    positive = torch.zeros(1024, 2)
+    positive[:, 0] = offset
+    negative = positive.clone()
+    positive[0, 0] += 0.25
+    positive[1, 0] -= 0.25
+    loss = model.objective(positive, negative)
+    loss.backward()
+    expected = 0.25**2 / len(positive)
+    assert loss.item() == expected
+    assert model.log_var.grad.item() == -expected
+
+
 def test_small_gaussian_shift_survives_the_phase_reduction():
     """Only one observation with its bit off changes the mean by delta / 6."""
     model = unit_model()
