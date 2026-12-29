@@ -232,12 +232,24 @@ class EquilibriumPropagation(nn.Module):
         Returns:
             Energies of shape ``(B,)``.
         """
+        return self._energy(inputs, states, None)
+
+    def _energy(
+        self,
+        inputs: torch.Tensor,
+        states: Sequence[torch.Tensor],
+        first_field: torch.Tensor | None,
+    ) -> torch.Tensor:
+        """Evaluate a phase, optionally reusing the clamped input field."""
         total = inputs.new_zeros(inputs.shape[0])
         previous = inputs
-        for layer, state in zip(self.layers, states):
-            total = total - (state * (layer.drive(previous) + layer.bias_vector())).sum(
-                -1
+        for index, (layer, state) in enumerate(zip(self.layers, states)):
+            field = (
+                first_field
+                if index == 0 and first_field is not None
+                else layer.drive(previous) + layer.bias_vector()
             )
+            total = total - (state * field).sum(-1)
             previous = state
         if self.output_penalty > 0.0:
             residual = states[-1].sum(dim=-1) + (self.layer_sizes[-1] - 2)
@@ -553,6 +565,23 @@ class EquilibriumPropagation(nn.Module):
             raise ValueError("objective requires a strictly positive beta")
         free = [state.detach() for state in free_states]
         nudged = [state.detach() for state in nudged_states]
+        first = self.layers[0]
+        if (
+            getattr(self.energy, "__func__", None) is EquilibriumPropagation.energy
+            and type(first) in (EPLinear, EPConv2d)
+            # With half precision or subnormal beta, combining spins can
+            # overflow even when both phase gradients are finite.
+            and inputs.dtype in (torch.float32, torch.float64)
+            and float(beta) >= torch.finfo(inputs.dtype).tiny
+            and not torch.is_autocast_enabled(inputs.device.type)
+        ):
+            # Share the field so backward subtracts the spins before the
+            # weight gradient reduces over samples and spatial positions.
+            field = first.drive(inputs) + first.bias_vector()
+            difference = self._energy(inputs, nudged, field) - self._energy(
+                inputs, free, field
+            )
+            return (difference / float(beta)).mean()
         return (
             (self.energy(inputs, nudged) - self.energy(inputs, free)) / float(beta)
         ).mean()
