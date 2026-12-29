@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import math
 import shutil
 import tempfile
 from dataclasses import dataclass
+from functools import reduce
 from numbers import Integral
 from pathlib import Path
 from threading import Lock
@@ -196,6 +198,11 @@ class PrecisionSplitExplorer:
         positive_diff = diff[diff > 0]
         if positive_diff.shape[0] == 0:
             return 1
+        rounded = np.round(positive_diff)
+        if np.all(np.isclose(positive_diff, rounded)):
+            int_diffs = [int(val) for val in rounded if int(val) > 0]
+            if int_diffs:
+                return float(reduce(math.gcd, int_diffs))
         return float(positive_diff.min())
 
     @staticmethod
