@@ -14,6 +14,10 @@
 Alternating Ising Feature Selection (AIFS) provides a feature-selection
 wrapper for PyTorch models.
 
+For a `FeatureSelectionWrapper` instance, `num_selected()` returns the number
+of nonzero mask entries as a Python integer. It matches the length of
+`selected_indices()` even for `torch.float16` and `torch.bfloat16` masks.
+
 `QuadraticLinearSolver.solve(Q, l)` represents the binary objective
 `0.5 * x.T @ Q @ x + l @ x`. Its public
 `qubo_matrix_to_ising_matrix(U)` helper takes an upper-triangular QUBO coefficient
