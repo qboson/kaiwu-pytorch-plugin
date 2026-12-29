@@ -7,6 +7,8 @@ import importlib
 import shutil
 import tempfile
 from dataclasses import dataclass
+from fractions import Fraction
+from math import fsum
 from numbers import Integral
 from pathlib import Path
 from threading import Lock
@@ -431,6 +433,8 @@ class QuadraticLinearSolver:
         objective ``s.T @ M @ s``. With ``x = (s[:-1] * s[-1] + 1) / 2``,
         this equals ``x.T @ qubo_matrix @ x`` up to a state-independent constant.
         SDK adapters convert it to ``-(M + M.T) / 2`` for submission.
+        Each auxiliary field is summed from its scaled coefficients with
+        ``math.fsum`` to retain small improvements across opposite couplings.
 
         Args:
             qubo_matrix: Upper-triangular QUBO matrix.
@@ -439,7 +443,8 @@ class QuadraticLinearSolver:
             Ising matrix with one auxiliary spin appended.
 
         Raises:
-            ValueError: If ``qubo_matrix`` is not a finite square matrix.
+            ValueError: If ``qubo_matrix`` is not a finite square matrix or a
+                resulting auxiliary field exceeds the float64 range.
         """
         qubo_matrix = np.asarray(qubo_matrix, dtype=float)
         if qubo_matrix.ndim != 2 or qubo_matrix.shape[0] != qubo_matrix.shape[1]:
@@ -451,15 +456,27 @@ class QuadraticLinearSolver:
         auxiliary_index = num_variables
         ising_matrix = np.zeros((num_variables + 1, num_variables + 1), dtype=float)
 
-        for row in range(num_variables):
-            diagonal = float(qubo_matrix[row, row])
-            ising_matrix[row, auxiliary_index] += 0.5 * diagonal
-            for col in range(row + 1, num_variables):
-                coefficient = float(qubo_matrix[row, col])
-                pair_weight = 0.25 * coefficient
-                ising_matrix[row, col] += pair_weight
-                ising_matrix[row, auxiliary_index] += pair_weight
-                ising_matrix[col, auxiliary_index] += pair_weight
+        # Opposite couplings can erase a small diagonal term even when
+        # every intermediate sum stays finite. Round each field only once.
+        with np.errstate(under="ignore"):
+            for row in range(num_variables):
+                ising_matrix[row, row + 1:num_variables] = (
+                    qubo_matrix[row, row + 1:] * 0.25
+                )
+                terms = (
+                    *ising_matrix[:row, row],
+                    0.5 * qubo_matrix[row, row],
+                    *ising_matrix[row, row + 1:num_variables],
+                )
+                try:
+                    field = fsum(terms)
+                except OverflowError:
+                    # fsum can overflow internally even if the final value fits.
+                    try:
+                        field = float(sum(map(Fraction, terms)))
+                    except OverflowError as error:
+                        raise ValueError("Ising field exceeds float64 range") from error
+                ising_matrix[row, auxiliary_index] = field
 
         return ising_matrix
 
