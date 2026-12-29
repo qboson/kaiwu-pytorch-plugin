@@ -100,3 +100,40 @@ def test_lbfgs_autocast_evaluates_each_trial_weight(warmup, line_search):
     assert len(seen) > 1 and all(dtype == torch.bfloat16 for dtype in seen)
     assert layer.weight.item() == pytest.approx(2.0)
     torch.testing.assert_close(prediction.float(), 2 * inputs)
+
+
+def test_lbfgs_restarts_after_an_automatic_mask_change():
+    """A refreshed mask gives a new objective even with the same full batch."""
+    inputs = torch.tensor([[-3.0, 0.0], [-2.0, 1.0]])
+    targets = torch.tensor([[0.0], [2.0]])
+    layer = nn.Linear(2, 1, bias=False)
+    with torch.no_grad():
+        layer.weight.copy_(inputs.new_tensor([[-0.25, 0.25]]))
+    selector = FeatureSelectionWrapper(
+        layer, feature_dim=2, max_selected_features=1, mask_update_epochs=1,
+    )
+    optimizer = torch.optim.LBFGS(selector.parameters(), max_iter=1)
+    optimizer.state[layer.weight]["tag"] = "keep"
+
+    selector.fit_weights([(inputs, targets)], nn.MSELoss(), optimizer, train_epochs=2)
+
+    # First step reaches (-5/12, 13/12). After pruning column zero,
+    # loss is (w1 - 2)**2 / 2, so one fresh step solves it exactly.
+    torch.testing.assert_close(selector.mask, torch.tensor([0.0, 1.0]))
+    torch.testing.assert_close(layer.weight, inputs.new_tensor([[-5 / 12, 2.0]]))
+    torch.testing.assert_close(selector(inputs), targets)
+    assert optimizer.state[layer.weight]["tag"] == "keep"
+    assert optimizer.state[layer.weight]["func_evals"] == 2
+
+
+def test_lbfgs_keeps_curvature_when_an_update_preserves_the_mask():
+    """A second first step would stop at 2 instead of reaching the optimum 3."""
+    layer = nn.Linear(1, 1, bias=False)
+    nn.init.zeros_(layer.weight)
+    selector = FeatureSelectionWrapper(layer, feature_dim=1, mask_update_epochs=1)
+    optimizer = torch.optim.LBFGS(selector.parameters(), max_iter=1)
+    inputs = torch.ones(1, 1)
+
+    selector.fit_weights([(inputs, 3 * inputs)], nn.MSELoss(), optimizer, train_epochs=2)
+
+    torch.testing.assert_close(selector(inputs), 3 * inputs)

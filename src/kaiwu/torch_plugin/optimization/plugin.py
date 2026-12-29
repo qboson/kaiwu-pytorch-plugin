@@ -256,8 +256,11 @@ class FeatureSelectionWrapper(nn.Module):
             data_loader: Iterable that yields ``(input_batch, target_batch)``.
             loss_fn: Loss function returning a scalar tensor.
             optimizer: Optimizer for the wrapped model parameters. For
-                ``torch.optim.LBFGS``, use a deterministic full batch and
-                a fixed mask. Start a fresh optimizer if the mask changes.
+                ``torch.optim.LBFGS``, use a deterministic full batch.
+                Only an automatic change of mask resets the built-in LBFGS
+                iteration count, restarting its history at the next step.
+                Use a fresh optimizer after changing the mask or objective
+                outside this method.
             train_epochs: Number of training epochs to run.
             hessian_mode: Curvature mode passed to ``update_mask``
                 (``"full"``, ``"diagonal"``, or ``"first_order"``).
@@ -292,7 +295,16 @@ class FeatureSelectionWrapper(nn.Module):
                 and self.mask_update_epochs > 0
                 and self._trained_epochs % self.mask_update_epochs == 0
             ):
+                previous = (
+                    self.mask.clone() if optimizer.__class__ is torch.optim.LBFGS else None
+                )
                 self.update_mask(data_loader, loss_fn, hessian_mode=hessian_mode)
+                if previous is not None and not torch.equal(previous, self.mask):
+                    # PyTorch LBFGS keeps global state on its first parameter.
+                    # Its first iteration rebuilds the direction and curvature
+                    # pairs without mixing gradients from different masks.
+                    first = optimizer.param_groups[0]["params"][0]
+                    optimizer.state[first]["n_iter"] = 0
 
         if batch_count == 0:
             raise ValueError("data_loader produced no batches")
