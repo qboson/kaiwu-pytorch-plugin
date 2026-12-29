@@ -240,7 +240,7 @@ class EquilibriumPropagation(nn.Module):
         return (
             index > 0
             and isinstance(layer, EPLinear)
-            and "drive" not in vars(layer)
+            and "drive" not in layer.__dict__
             and layer.weight.requires_grad
             and layer.weight.device.type != "meta"
             and not torch.is_autocast_enabled(layer.weight.device.type)
@@ -556,9 +556,13 @@ class EquilibriumPropagation(nn.Module):
         )
         return list(torch.split(states, list(self.layer_sizes[1:]), dim=1))
 
+    def _uses_default_energy(self):
+        """Preserve both class and instance overrides under graph capture."""
+        return type(self).energy is EquilibriumPropagation.energy and "energy" not in self.__dict__
+
     def _use_spin_counts(self, inputs, free, nudged):
         """Only the standard FP32 energies have the per-channel bias formula below."""
-        if type(self).energy is not EquilibriumPropagation.energy or "energy" in self.__dict__:
+        if not self._uses_default_energy():
             return False
         batch = inputs.shape[0]
         if not batch or len(free) != len(self.layers) or len(nudged) != len(free):
@@ -611,12 +615,12 @@ class EquilibriumPropagation(nn.Module):
         if (
             inputs.dtype == torch.float16
             and inputs.device.type != "meta"
-            and getattr(self.energy, "__func__", None) is EquilibriumPropagation.energy
+            and self._uses_default_energy()
             and all(state.dtype == torch.float16 for state in free + nudged)
             and all(
                 type(layer) in (EPLinear, EPConv2d)
-                and "drive" not in vars(layer)
-                and "bias_vector" not in vars(layer)
+                and "drive" not in layer.__dict__
+                and "bias_vector" not in layer.__dict__
                 and layer.weight.dtype == layer.bias.dtype == torch.float16
                 for layer in self.layers
             )
