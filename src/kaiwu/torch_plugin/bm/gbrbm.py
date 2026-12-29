@@ -96,13 +96,23 @@ class GaussianBernoulliRestrictedBoltzmannMachine(AbstractBoltzmannMachine):
         )
 
         self.eps = eps
+        self.register_load_state_dict_post_hook(self._sync_metadata_hook)
+
+    def _sync_metadata(self):
+        """Synchronize cached ``dtype`` and ``device`` metadata from parameters."""
+        parameter = next(self.parameters(), None)
+        if parameter is not None:
+            self.dtype = parameter.dtype
+            self.device = parameter.device
+
+    def _sync_metadata_hook(self, _module, _incompatible_keys):
+        """Post-hook for ``load_state_dict`` (e.g. with ``assign=True``)."""
+        self._sync_metadata()
 
     def _apply(self, fn, recurse=True):
         """Synchronize cached ``dtype`` metadata after recursive parameter conversions."""
         module = super()._apply(fn, recurse)
-        parameter = next(self.parameters(), None)
-        if parameter is not None:
-            self.dtype = parameter.dtype
+        self._sync_metadata()
         return module
 
     @property
