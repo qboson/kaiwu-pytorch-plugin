@@ -22,6 +22,7 @@
 详细说明请参见 `example/qdiffusion/README_ZH.md`。
 
 * `run_exact_likelihood.py`：通过 CPU 穷举双节点玻尔兹曼机的全部四种状态，验证 `BoltzmannMachine` 的精确似然梯度；这是对 `objective` 契约的数值检查，不是训练示例。
+* `bm_sampling_diagnostics/run_sampling_diagnostics.py`：将 KPP 的 SA 与内置 Gibbs 采样和 8 自旋模型的精确玻尔兹曼分布对照，报告覆盖质量、总变差距离、能量偏差及能量匹配的逆温度，并在独立求解器种子上验证能量尺度标定。这是经典 CPU 数值诊断；详见 `bm_sampling_diagnostics/README_ZH.md`。
 
 ### 分类任务：手写数字识别
 
