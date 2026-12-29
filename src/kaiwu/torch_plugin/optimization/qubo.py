@@ -502,7 +502,7 @@ class QuadraticLinearSolver:
                 "quadratic_matrix and linear_vector must contain only finite values"
             )
 
-        symmetric_quadratic = 0.5 * (quadratic_matrix + quadratic_matrix.T)
+        symmetric_quadratic = 0.5 * quadratic_matrix + 0.5 * quadratic_matrix.T
         qubo_matrix = np.triu(symmetric_quadratic, 1)
         np.fill_diagonal(
             qubo_matrix,
@@ -514,7 +514,7 @@ class QuadraticLinearSolver:
 def _to_kaiwu_ising_matrix(ising_matrix: np.ndarray) -> np.ndarray:
     """Map the positive spin objective to the SDK's symmetric negative Hamiltonian."""
     matrix = np.asarray(ising_matrix, dtype=float)
-    return -(matrix + matrix.T) / 2
+    return -0.5 * matrix - 0.5 * matrix.T
 
 
 def _solve_ising_local_search(
