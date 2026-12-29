@@ -137,3 +137,45 @@ def test_finite_seed_with_overflowing_internal_vjp_skips_update():
     assert model.layer.bias.item() == pytest.approx(-0.25)
     assert side.item() == 0.875
     assert math.isfinite(model.get_last_stats()["backward_residual"])
+
+
+class TwoRates(nn.Module):
+    """Contraction with exact equilibrium (4*x0, x1)."""
+
+    def __init__(self):
+        super().__init__()
+        self.hidden = nn.Linear(2, 2, bias=False)
+        with torch.no_grad():
+            self.hidden.weight.copy_(torch.diag(torch.tensor([0.75, 0.0])))
+
+    def forward(self, z, x):
+        """The projection runs in FP16 under autocast, while x stays in FP32."""
+        return self.hidden(z) + x
+
+
+def test_overflow_after_finite_mixing_step_skips_update():
+    """A finite but unfinished iterate can reverse the input gradient."""
+    model = QDEQ(TwoRates(), sampler=object())
+    x = nn.Parameter(torch.zeros(1, 2))
+    optimizer = torch.optim.SGD([x, *model.parameters()], lr=0.0625)
+    # Retry below the FP16 limit rather than right at the rounding boundary.
+    scaler = torch.amp.GradScaler("cpu", init_scale=32768.0, backoff_factor=0.25)
+
+    for scale in (32768.0, 8192.0):
+        optimizer.zero_grad()
+        with torch.autocast("cpu", dtype=torch.float16):
+            output = model(x)
+            loss = 0.5 * ((output + 1).square().sum() + (x[:, 0] - 3).square().sum())
+        scaler.scale(loss).backward()
+        scaler.step(optimizer)
+        scaler.update()
+        if scale > 8192.0:
+            stats = model.get_last_stats()
+            assert stats["backward_nstep"] > 1
+            assert stats["backward_residual"] == math.inf
+            assert scaler.get_scale() == 8192.0
+            torch.testing.assert_close(x, torch.zeros_like(x))
+
+    # The adjoint is (4, 1) and the direct term contributes (-3, 0).
+    torch.testing.assert_close(x, torch.full_like(x, -0.0625), rtol=0.01, atol=0)
+    assert math.isfinite(model.get_last_stats()["backward_residual"])

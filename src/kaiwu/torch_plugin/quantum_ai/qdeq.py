@@ -121,7 +121,8 @@ def _anderson_solver(
 
     Returns:
         tuple: The iterate with the lowest tracked residual, and a dict with
-        ``"nstep"`` and ``"residual"``.
+        ``"nstep"`` and ``"residual"``. A non-finite image of a finite mixed
+        iterate signals failure with an infinite residual.
     """
     # Ring buffers of the last m iterates x_i and their images f(x_i), one row
     # per sample; each sample is mixed independently.
@@ -153,7 +154,13 @@ def _anderson_solver(
         f_hist[:, k % m] = func(x_hist[:, k % m].reshape_as(z0)).reshape(bsz, -1)
 
         nstep = k - 1
-        abs_res, rel_res = _residual_norms(f_hist[:, k % m] - x_hist[:, k % m], f_hist[:, k % m])
+        trial, image = x_hist[:, k % m], f_hist[:, k % m]
+        abs_res, rel_res = _residual_norms(image - trial, image)
+        if not math.isfinite(abs_res):
+            # A finite trial can overflow inside the VJP after earlier valid
+            # iterations. Falling back to those would hide it from GradScaler.
+            if torch.isfinite(trial).all() and not torch.isfinite(image).all():
+                return best_z, {"nstep": nstep, "residual": math.inf}
         tracked = rel_res if config.stop_mode == "rel" else abs_res
         # Iterations are not monotone, so the best iterate seen is returned.
         if tracked < best_res:
@@ -439,7 +446,7 @@ class QDEQ(nn.Module):
             )
             self._last_stats.update({f"backward_{key}": value for key, value in stats.items()})
             # Even a finite FP32 seed can overflow a lower-precision VJP.
-            # Without a finite residual, the returned zero is only the initial guess.
+            # The zero initial guess or an earlier finite iterate cannot signal it.
             if not math.isfinite(stats["residual"]):
                 return torch.full_like(grad, math.nan)
             # Autograd continues from new_z with the solved gradient.
@@ -519,8 +526,9 @@ class QDEQ(nn.Module):
             A non-finite incoming gradient skips the implicit solve for the
             whole batch (zero steps, infinite residual). The hook returns NaNs for
             the whole batch to signal the failed solve to loss scaling.
-            The same signal applies when no finite residual was found,
-            even if the incoming gradient was finite.
+            The same signal applies when no finite residual was found or
+            when a finite mixed iterate produces a non-finite backward map,
+            even if an earlier iterate had a finite residual.
             Discard this update even if the layer masks those NaNs.
         """
         return dict(self._last_stats)
