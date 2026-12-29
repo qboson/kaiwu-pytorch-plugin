@@ -449,18 +449,12 @@ class QuadraticLinearSolver:
 
         num_variables = qubo_matrix.shape[0]
         auxiliary_index = num_variables
+        upper = np.triu(qubo_matrix, 1)
         ising_matrix = np.zeros((num_variables + 1, num_variables + 1), dtype=float)
-
-        for row in range(num_variables):
-            diagonal = float(qubo_matrix[row, row])
-            ising_matrix[row, auxiliary_index] += 0.5 * diagonal
-            for col in range(row + 1, num_variables):
-                coefficient = float(qubo_matrix[row, col])
-                pair_weight = 0.25 * coefficient
-                ising_matrix[row, col] += pair_weight
-                ising_matrix[row, auxiliary_index] += pair_weight
-                ising_matrix[col, auxiliary_index] += pair_weight
-
+        ising_matrix[:num_variables, :num_variables] = 0.25 * upper
+        ising_matrix[:num_variables, auxiliary_index] = 0.5 * np.diag(
+            qubo_matrix
+        ) + 0.25 * (upper.sum(axis=1) + upper.sum(axis=0))
         return ising_matrix
 
     def solve(
@@ -555,21 +549,31 @@ def _solve_ising_local_search(
     weights = np.triu(matrix)
     # Objective is sum_{i <= j} weights[i, j] * s[i] * s[j]. Flipping spin k
     # only changes its coupling terms, by delta_k = -2 * s[k] * field[k],
-    # where field[k] sums the couplings from k to every other spin. Scoring
-    # all flips from one matrix-vector product is O(n^2) per iteration,
-    # instead of re-evaluating the O(n^2) objective for each of the n
-    # candidates (O(n^3) per iteration).
+    # where field[k] sums the couplings from k to every other spin. Updating
+    # field incrementally after each single-spin flip reduces the loop from
+    # O(n^2) per iteration to O(n) per iteration (O(n^2 + iters * n) total).
     coupling = weights + weights.T
     np.fill_diagonal(coupling, 0.0)
 
-    for _ in range(int(max_iter)):
-        if spins.size == 0:
-            break
-        deltas = -2.0 * spins * (coupling @ spins)
-        best_index = int(np.argmin(deltas))
-        if deltas[best_index] >= 0.0:
-            break
-        spins[best_index] *= -1
+    if spins.size > 0:
+        field = coupling @ spins
+        for _ in range(int(max_iter)):
+            deltas = -2.0 * spins * field
+            best_index = int(np.argmin(deltas))
+            if deltas[best_index] >= 0.0:
+                field = coupling @ spins
+                deltas = -2.0 * spins * field
+                best_index = int(np.argmin(deltas))
+                if deltas[best_index] >= 0.0:
+                    break
+            elif -2.0 * spins[best_index] * float(coupling[best_index] @ spins) >= 0.0:
+                field = coupling @ spins
+                deltas = -2.0 * spins * field
+                best_index = int(np.argmin(deltas))
+                if deltas[best_index] >= 0.0:
+                    break
+            spins[best_index] *= -1
+            field += 2.0 * spins[best_index] * coupling[best_index]
 
     return spins.reshape(1, -1).astype(int)
 
