@@ -86,14 +86,23 @@ def sample_from_categorical(
         if 0 < temperature < 1 and logits.numel():
             logits = logits - logits.detach().amax(dim=-1, keepdim=True)
         logits = logits.div(temperature)
-        tokens = torch.distributions.Categorical(logits=logits).sample()
-    else:
-        # Normalization can round distinct logits to equal log probabilities.
-        tokens = logits.argmax(dim=-1)
-    # A rounded log normalizer can distort confidence and change which
-    # positions get remasked. Score the actual draw with stable log-softmax.
-    scores = logits.log_softmax(dim=-1).gather(-1, tokens.unsqueeze(-1)).squeeze(-1)
-    return tokens, scores
+    # Exclude the winner before summing. Even in FP32, 1 + exp(-18)
+    # rounds to one and makes two distinct high confidences look identical.
+    # In half precision individual alternatives can underflow even when
+    # their combined probability and the winner's gradient are representable.
+    values = logits.float() if logits.dtype in (torch.float16, torch.bfloat16) else logits
+    peak, winner = values.max(dim=-1)
+    gaps = values - peak.unsqueeze(-1)
+    gaps.scatter_(-1, winner.unsqueeze(-1), -torch.inf)
+    scores = -gaps.exp_().sum(dim=-1).log1p()
+    if not temperature:
+        return winner, scores.to(logits.dtype)
+    # A sampled winner needs no correction. Avoid subtracting its own
+    # logit again, which would cancel its small score gradient.
+    tokens = torch.distributions.Categorical(logits=logits).sample()
+    selected = values.gather(-1, tokens.unsqueeze(-1)).squeeze(-1)
+    correction = (selected - peak).masked_fill(tokens == winner, 0.0)
+    return tokens, (scores + correction).to(logits.dtype)
 
 
 def _center_for_greedy_noise(

@@ -176,3 +176,61 @@ def test_decode_preserves_the_scaled_gap_before_narrowing():
         state = model.generate(torch.tensor([[4, 5]]), max_steps=1, return_state=True)
     expected = torch.tensor([0.0, 2.0]).log_softmax(0)
     torch.testing.assert_close(state["output_scores"], expected[state["output_tokens"] - 4])
+
+
+class NeighborColors(nn.Module):
+    """The more certain blue cell is on opposite sides in the two rows."""
+
+    def forward(self, tokens):
+        """The other cell turns blue when its neighbor is visible."""
+        blue = torch.tensor([[True, False], [False, True]], device=tokens.device)
+        weak = torch.where(tokens.flip(1).eq(5), 18.0, -18.0)
+        logits = torch.zeros(*tokens.shape, 6, device=tokens.device)
+        logits[..., 5] = torch.where(blue, 20.0, weak)
+        return logits
+
+
+def test_high_confidences_remain_ordered_during_decoding():
+    """Greedy proposals are correct, but their scores can both round to zero."""
+    model = QDiffusion(
+        NeighborColors(),
+        PaletteEnergy(),
+        SequenceTokenSpec(mask_id=0, pad_id=1, bos_id=2, eos_id=3),
+        QDiffusionConfig(proposal_noise_scale=0, disable_resample=True),
+    )
+    with torch.random.fork_rng(devices=[]):
+        initial = model.initialize_state(torch.full((2, 2), 4), max_steps=2)
+        first = model.step(initial)
+        final = model.step(first)
+    torch.testing.assert_close(final["output_tokens"], torch.full((2, 2), 5))
+    torch.testing.assert_close(first["output_tokens"], torch.tensor([[5, 0], [0, 5]]))
+
+
+@pytest.mark.parametrize("temperature", [0.0, 0.25, 2.0])
+def test_high_confidence_scores_keep_the_winner_gradient(temperature):
+    """The most likely token has log probability -log1p(exp(-18))."""
+    scale = temperature or 1.0
+    logits = torch.tensor([[18 * scale, 0.0, -torch.inf]], requires_grad=True)
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(0)
+        tokens, scores = sample_from_categorical(logits, temperature)
+    scores.sum().backward()
+    torch.testing.assert_close(tokens, torch.tensor([0]))
+    ratio = torch.tensor([18.0], dtype=torch.float64).neg().exp()
+    expected = (ratio / (1 + ratio) / scale).float()
+    gradient = torch.stack((expected, -expected, torch.zeros_like(expected)), dim=-1)
+    torch.testing.assert_close(scores, -ratio.log1p().float(), atol=0, rtol=1e-6)
+    torch.testing.assert_close(logits.grad, gradient, atol=0, rtol=1e-6)
+
+
+def test_small_half_precision_alternatives_add_up():
+    """Each exp(-18) rounds to zero in FP16, but their total is representable."""
+    logits = torch.full((1, 1025), -18.0, dtype=torch.float16)
+    logits[:, 0] = 0
+    logits.requires_grad_()
+    tokens, scores = sample_from_categorical(logits, temperature=0.0)
+    scores.sum().backward()
+    tail = 1024 * torch.tensor([-18.0], dtype=torch.float64).exp()
+    torch.testing.assert_close(tokens, torch.tensor([0]))
+    torch.testing.assert_close(scores, -tail.log1p().half(), atol=0, rtol=0.005)
+    torch.testing.assert_close(logits.grad[:, 0], (tail / (1 + tail)).half(), atol=0, rtol=0.005)
