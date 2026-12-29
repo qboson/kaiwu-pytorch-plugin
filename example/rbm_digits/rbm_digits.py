@@ -303,10 +303,16 @@ class RBMRunner(TransformerMixin, BaseEstimator):
                 rotation=-270,
             )
 
+        width = int(images[0].numel())
+        side = int(round(width**0.5))
+        if side * side != width:
+            raise ValueError(
+                f"Expected square image width for plot_images, got {width}"
+            )
         for n in range(num_samples):
-            axes[0, n].imshow(images[n].view(8, 8).cpu().numpy(), cmap=plt.cm.gray)
+            axes[0, n].imshow(images[n].view(side, side).cpu().numpy(), cmap=plt.cm.gray)
             axes[1, n].imshow(
-                reconstructions[n].view(8, 8).cpu().numpy(), cmap=plt.cm.gray
+                reconstructions[n].view(side, side).cpu().numpy(), cmap=plt.cm.gray
             )
             axes[0, n].set_title(f"Label: {labels[n]}", fontsize=18)
             axes[0, n].axis("off")
