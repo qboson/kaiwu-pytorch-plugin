@@ -4,6 +4,7 @@ import os
 import sys
 
 import numpy as np
+import pytest
 import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
@@ -225,11 +226,84 @@ def test_ema_cardinality_penalty_and_support_change_cap(monkeypatch) -> None:
 
 def test_invalid_aifs_options_raise_value_error() -> None:
     """测试非法 AIFS 扩展参数会抛出 ValueError。"""
-    import pytest
-
     with pytest.raises(ValueError, match="cardinality_penalty"):
         FeatureSelectionWrapper(nn.Identity(), feature_dim=3, cardinality_penalty=-0.1)
     with pytest.raises(ValueError, match="ema_decay"):
         FeatureSelectionWrapper(nn.Identity(), feature_dim=3, ema_decay=1.0)
     with pytest.raises(ValueError, match="max_support_changes"):
         FeatureSelectionWrapper(nn.Identity(), feature_dim=3, max_support_changes=-1)
+
+
+@pytest.mark.parametrize("hessian_mode", ["full", "diagonal", "first_order"])
+@pytest.mark.parametrize("max_samples", [None, 3])
+def test_mask_derivatives_snapshot_reused_batches(hessian_mode, max_samples) -> None:
+    """Mask derivatives must reflect each observed batch, not later buffer contents."""
+    selector = FeatureSelectionWrapper(nn.Identity(), feature_dim=2)
+    first_inputs = torch.tensor([[1.0, 2.0], [2.0, 1.0]])
+    second_inputs = torch.tensor([[3.0, 4.0], [5.0, 6.0]])
+    first_targets = torch.tensor([[0.0, 0.0], [1.0, 0.0]])
+    second_targets = torch.tensor([[1.0, 1.0], [2.0, 3.0]])
+
+    def reused_batches():
+        input_buffer = torch.empty_like(first_inputs)
+        target_buffer = torch.empty_like(first_targets)
+        for inputs, targets in (
+            (first_inputs, first_targets), (second_inputs, second_targets)
+        ):
+            input_buffer.copy_(inputs)
+            target_buffer.copy_(targets)
+            yield input_buffer, target_buffer
+
+    all_inputs = torch.cat((first_inputs, second_inputs))[:max_samples]
+    all_targets = torch.cat((first_targets, second_targets))[:max_samples]
+    # For elementwise MSE at the all-ones mask, the analytic gradient is
+    # 2 * sum(x * (x - y)) / numel and the Hessian is diagonal.
+    expected_gradient = (
+        2 * (all_inputs * (all_inputs - all_targets)).sum(0) / all_inputs.numel()
+    )
+    expected_diagonal = 2 * all_inputs.square().sum(0) / all_inputs.numel()
+    expected_hessian = (
+        torch.zeros(2, 2)
+        if hessian_mode == "first_order"
+        else torch.diag(expected_diagonal)
+    )
+    gradient, hessian = selector.compute_mask_derivatives(
+        reused_batches(), nn.MSELoss(), hessian_mode=hessian_mode,
+        max_samples=max_samples, hessian_chunk_size=1,
+    )
+    np.testing.assert_allclose(gradient, expected_gradient.numpy(), rtol=1e-6, atol=1e-6)
+    np.testing.assert_allclose(hessian, expected_hessian.numpy(), rtol=1e-6, atol=1e-6)
+    assert torch.equal(selector.mask, torch.ones(2))
+
+
+def test_mask_update_uses_all_reused_observations() -> None:
+    """Reusing a batch buffer must not make the selector keep the wrong feature."""
+    selector = FeatureSelectionWrapper(
+        nn.Identity(), feature_dim=2, cardinality_k=1,
+        min_selected_features=1, max_selected_features=1,
+        solver="local_search",
+    )
+    batches = (
+        (torch.tensor([[10.0, 1.0]]), torch.tensor([[10.0, 0.0]])),
+        (torch.tensor([[1.0, 2.0]]), torch.tensor([[0.0, 2.0]])),
+    )
+
+    def reused_batches():
+        input_buffer = torch.empty_like(batches[0][0])
+        target_buffer = torch.empty_like(batches[0][1])
+        for inputs, targets in batches:
+            input_buffer.copy_(inputs)
+            target_buffer.copy_(targets)
+            yield input_buffer, target_buffer
+
+    inputs = torch.cat([batch[0] for batch in batches])
+    targets = torch.cat([batch[1] for batch in batches])
+    loss_fn = nn.MSELoss()
+    losses = [
+        loss_fn(selector.apply_mask(inputs, candidate), targets).item()
+        for candidate in torch.eye(2)
+    ]
+    assert losses == [1.25, 25.25]
+    selected = selector.update_mask(reused_batches(), loss_fn)
+    np.testing.assert_array_equal(selected, np.array([1, 0]))
+    assert loss_fn(selector(inputs), targets).item() == losses[0]
