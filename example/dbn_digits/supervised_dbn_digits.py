@@ -443,7 +443,11 @@ class SupervisedDBNClassification(AbstractSupervisedDBNClassifier, ClassifierMix
         self._build_fine_tune_network()
 
         # 转换为PyTorch张量
-        X_tensor = torch.FloatTensor(X).to(self.unsupervised_dbn.device)
+        # PyTorch needs native byte order and nonnegative NumPy strides.
+        features = np.asarray(X, dtype=np.float32)
+        if any(stride < 0 for stride in features.strides):
+            features = features.copy()
+        X_tensor = torch.from_numpy(features).to(self.unsupervised_dbn.device)
         y_tensor = torch.LongTensor(y).to(self.unsupervised_dbn.device)
 
         # 训练微调网络
