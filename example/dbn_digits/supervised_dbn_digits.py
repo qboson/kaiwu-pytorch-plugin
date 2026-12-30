@@ -142,18 +142,28 @@ class AbstractSupervisedDBN(BaseEstimator, ABC):
 
     def pre_train(self, X):
         """预训练无监督网络"""
+        # Pretraining rebuilds the feature space in place. A previously
+        # fitted head can still accept its width while predicting wrong labels.
+        if not self.fine_tuning:
+            self.classifier = None
+            self.label_encoder = LabelEncoder()
+            if hasattr(self, "classes_"):
+                del self.classes_
         self.unsupervised_dbn.fit(X)
         return self
 
     def fit(self, X, y, pre_train=True):
         """训练模型 - 支持两种模式"""
         X, y = check_X_y(X, y)
-        y_encoded = self.label_encoder.fit_transform(y)
-        self.classes_ = self.label_encoder.classes_
+        encoder = LabelEncoder()
+        y_encoded = encoder.fit_transform(y)
 
         # 预训练阶段
         if pre_train:
             self.pre_train(X)
+
+        self.label_encoder = encoder
+        self.classes_ = encoder.classes_
 
         # 根据模式选择训练方式
         if self.fine_tuning:

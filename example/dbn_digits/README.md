@@ -44,6 +44,10 @@ Run from inside `example/dbn_digits/`. The notebook (`supervised_dbn_digits.ipyn
 1. **Fine-tuning mode** (`fine_tuning=True`): pre-train each RBM layer greedily with `DBNPretrainer`, initialize a feed-forward network with the pre-trained weights, then train it end-to-end with backpropagation (`CrossEntropyLoss`, SGD, optional dropout).
 2. **Classifier mode** (`fine_tuning=False`): extract features from the pre-trained DBN and train a traditional classifier (`classifier_type`: `logistic`, `svm`, or `random_forest`).
 
+In classifier mode, calling `pre_train(X)` again replaces the features learned
+by the previous classifier. Refit its head with `fit(X, y, pre_train=False)`
+before calling `predict` or `predict_proba`.
+
 The DBN pretraining uses `UnsupervisedDBN` from `kaiwu.torch_plugin.dbn` with a `SimulatedAnnealingOptimizer` (or `CIMOptimizer` when `use_cim=True`, requiring real-machine access).
 
 ## Outputs
