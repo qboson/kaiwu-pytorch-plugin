@@ -235,12 +235,15 @@ class DBNTrainer:
         if self.verbose:
             print("[DBN] Pre-training finished")
 
-        # Extract features as input for the next layer
+        # Preserve input order and all rows, even with shuffled or drop-last
+        # training. Do not retain the visible columns behind a NumPy view.
+        features = np.empty((len(data_in), rbm.num_hidden), dtype=np.float32)
         with torch.no_grad():
-            hidden_output = rbm.get_hidden(data_in)
-            return (
-                hidden_output[:, rbm.num_visible :].cpu().numpy()
-            )  # Extract only the hidden part
+            for start in range(0, len(data_in), self.batch_size):
+                batch = data_in[start : start + self.batch_size]
+                hidden = rbm.get_hidden(batch)[:, rbm.num_visible :]
+                features[start : start + len(batch)] = hidden.cpu().numpy()
+        return features
 
     def _train_batch(self, rbm, optimizer, batch_x):
         """Trains a single batch.
