@@ -82,6 +82,33 @@ def test_dataset_mean_tracks_the_selected_training_subset(example, rows, monkeyp
     torch.testing.assert_close(trainer.dataset_mean, rows[indices].mean(dim=0))
 
 
+@pytest.mark.parametrize("model_dtype, input_dtype", [
+    (torch.float64, torch.float32),
+    (torch.float32, torch.float64),
+    (torch.float32, torch.float32),
+])
+def test_energy_input_dtype(example, rows, tmp_path, model_dtype, input_dtype):
+    """Score batches in the model precision, including a short final batch."""
+    trainer = _trainer(example, tmp_path, rows)
+    trainer._setup_data()
+    model = trainer._create_model().to(dtype=model_dtype)
+    model.set_dataset_mean(trainer.dataset_mean)
+    with torch.no_grad():
+        for layer in model.encoder._layers:
+            torch.nn.init.eye_(layer.weight)
+            layer.bias.zero_()
+        model.bm.quadratic_coef.zero_()
+        model.bm.linear_bias.zero_()
+        model.bm.linear_bias[1] = 1
+
+    inputs = rows.to(input_dtype)
+    loader = DataLoader(TensorDataset(inputs, torch.arange(len(rows))), batch_size=3)
+    # Only the second feature contributes, and only above its mean of 0.5.
+    assert trainer.compute_energy(model, loader) == [0.0, 0.0, -1.0, -1.0, 0.0]
+    assert next(model.parameters()).dtype == model_dtype
+    assert inputs.dtype == input_dtype
+
+
 def test_bernoulli_centering_and_bias_use_feature_means(example, rows, tmp_path):
     trainer = _trainer(example, tmp_path, rows)
     trainer._setup_data()
