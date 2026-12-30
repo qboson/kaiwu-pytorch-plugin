@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import warnings
 
 import numpy as np
 import pandas as pd
@@ -68,7 +69,15 @@ def build_loaders(
         raise FileNotFoundError(
             f"{data_path} not found. Download ETTh1.csv as described in example/qdeq/README.md."
         )
-    values = pd.read_csv(data_path).drop(columns=["date"]).to_numpy(dtype=np.float32)
+    # With extra fields pandas may silently turn the timestamp into an index
+    # and shift the readings. Disabling inference alone can drop the tail.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", pd.errors.ParserWarning)
+        try:
+            frame = pd.read_csv(data_path, index_col=False)
+        except pd.errors.ParserWarning as exc:
+            raise ValueError("ETTh1 data has more fields than its CSV header") from exc
+    values = frame.drop(columns=["date"]).to_numpy(dtype=np.float32)
     train = values[:TRAIN_ROWS]
     mean, std = train.mean(axis=0), train.std(axis=0) + 1e-8
     scaled = (values - mean) / std
