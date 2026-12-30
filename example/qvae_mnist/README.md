@@ -81,6 +81,9 @@ qvae_mnist/
 `name` supports `mnist` (default), `fashion-mnist`, and `kmnist`; the data
 is downloaded automatically to `data_path` on first use.
 
+After `MNISTDataLoader.load()`, calling `get_input_size()` inspects one
+example without advancing the training loader's shuffle generator.
+
 For Bernoulli training, the trainer computes one mean per input feature (per
 pixel for MNIST) from the selected training examples. The Q-VAE uses these
 means to center encoder inputs and initialize the reconstruction bias.

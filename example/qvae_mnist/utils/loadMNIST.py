@@ -3,7 +3,7 @@
 MNIST Data Loader
 """
 import torch
-from torch.utils.data import DataLoader, Subset
+from torch.utils.data import DataLoader, IterableDataset, Subset, default_collate
 from torchvision import datasets, transforms
 from torchvision.datasets import MNIST, FashionMNIST, KMNIST
 
@@ -126,8 +126,14 @@ class MNISTDataLoader:
         if self.train_loader is None:
             raise ValueError("Data not loaded yet. Call load() first.")
         
-        # Get first batch to determine input size
-        sample_batch, _ = next(iter(self.train_loader))
+        # Starting a shuffled iterator advances both the worker seed and the
+        # sampler. Inspect one row of the map-style MNIST dataset instead.
+        loader = self.train_loader
+        if (isinstance(loader, DataLoader) and loader.collate_fn is default_collate
+                and not isinstance(loader.dataset, IterableDataset)):
+            sample_batch, _ = default_collate([loader.dataset[0]])
+        else:
+            sample_batch, _ = next(iter(loader))
         if isinstance(sample_batch, list):
             # For multi-input models, return list of dimensions
             return [data.shape[1] for data in sample_batch]
