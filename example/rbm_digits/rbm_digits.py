@@ -104,6 +104,7 @@ class RBMRunner(TransformerMixin, BaseEstimator):
             X: 训练数据，形状为 (n_samples, n_features)
             y: 忽略，为兼容scikit-learn接口
         """
+        X = np.ascontiguousarray(X)
         # 初始化受限玻尔兹曼机（RBM）模型
         rbm = RestrictedBoltzmannMachine(
             X.shape[1],  # 可见层单元数（特征维度）
@@ -251,6 +252,7 @@ class RBMRunner(TransformerMixin, BaseEstimator):
         """
         if self.rbm is None:
             raise ValueError("RBM model not trained yet. Call fit first.")
+        X = np.ascontiguousarray(X)
         X_torch = torch.FloatTensor(X).to(self.device)
         with torch.no_grad():
             hidden_output = self.rbm.get_hidden(X_torch)
