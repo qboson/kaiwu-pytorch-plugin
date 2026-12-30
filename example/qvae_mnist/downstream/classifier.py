@@ -203,13 +203,27 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
             # 选择最佳模型
             if val_acc > best_val_acc:
                 best_val_acc = val_acc
-                best_state = self.model.state_dict()
+                # state_dict() is a shallow view: its tensors share storage with
+                # the live parameters, so the snapshot must be cloned (and moved
+                # to CPU) to survive the in-place updates of later epochs.
+                best_state = {
+                    key: value.detach().cpu().clone()
+                    for key, value in self.model.state_dict().items()
+                }
                 if self.save_path is not None:
                     model_save_path = os.path.join(self.save_path, "best_mlp_classifier.pth")
                     torch.save(best_state, model_save_path)
 
         # 加载最佳模型
-        self.model.load_state_dict(best_state)
+        if best_state is None:
+            # No epoch beat the 0.0 baseline; keep the final-epoch weights
+            # instead of calling load_state_dict(None).
+            logger.warning(
+                "No epoch exceeded the initial validation accuracy (0.00%); "
+                "keeping the final-epoch weights."
+            )
+        else:
+            self.model.load_state_dict(best_state)
         logger.info(f"Best Validation Accuracy: {best_val_acc:.2f}%")
 
         # 绘制训练曲线
