@@ -386,6 +386,20 @@ def _train(args, output_dir):
     print(f"wrote {summary_path}", flush=True)
 
 
+def _load_checkpoint(path):
+    """Load and validate the checkpoint structure required for evaluation."""
+    checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+    if not isinstance(checkpoint, dict):
+        raise ValueError("evaluation checkpoint must be a mapping")
+    required = {"config", "epoch", "state_dict", "eval_sampler"}
+    missing = sorted(required.difference(checkpoint))
+    if missing:
+        raise ValueError(
+            "evaluation checkpoint is missing required fields: " + ", ".join(missing)
+        )
+    return checkpoint
+
+
 def main() -> None:
     """Train or evaluate MNIST EP in a new output directory."""
     args = _parse_args()
@@ -396,7 +410,7 @@ def main() -> None:
     torch.backends.cudnn.deterministic = True
     checkpoint = None
     if args.evaluate is not None:
-        checkpoint = torch.load(args.evaluate, map_location="cpu", weights_only=True)
+        checkpoint = _load_checkpoint(args.evaluate)
     if checkpoint is not None:
         default_name = "evaluation"
     else:
