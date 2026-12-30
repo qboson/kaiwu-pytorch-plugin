@@ -1,5 +1,7 @@
 """Repetition decisions depend on editable content, independently of fixed context."""
 
+import math
+
 import pytest
 import torch
 from torch import nn
@@ -23,13 +25,13 @@ class ContextProposal(nn.Module):
     def __init__(self, preferences, context_start=1, context_stop=None):
         super().__init__()
         self.embedding = nn.Embedding(40, 1)
-        self.positions = nn.Embedding(24, 40)
+        self.positions = nn.Embedding(max(24, len(preferences) + 2), 40)
         self.head = nn.Linear(1, 40, bias=False)
         self.context_start = context_start
         self.context_stop = context_stop
         self.calls = []
         choices = [10] + preferences + [11]
-        choices += list(range(12, 12 + 24 - len(choices)))
+        choices += list(range(12, 12 + self.positions.num_embeddings - len(choices)))
         with torch.no_grad():
             self.embedding.weight.zero_()
             self.embedding.weight[5:] = 1
@@ -240,3 +242,22 @@ def test_disabling_resampling_keeps_original_proposal(padding):
 
     assert len(proposal.calls) == 1
     torch.testing.assert_close(state["output_tokens"], inputs)
+
+
+@pytest.mark.parametrize("ratio, other_count, expected_first, expected_other", [
+    (0.29, 24, 5, 6),
+    (0.29, 30, 5, 8),
+    (math.nextafter(0.29, 0.0), 24, 8, 6),
+])
+def test_strict_resample_ratio(ratio, other_count, expected_first, expected_other):
+    """29 of 100 editable tokens tie at 0.29, even if another token exceeds it."""
+    suffix = [7] * 24 + [9] * (47 - other_count)
+    content = [5] * 29 + [6] * other_count + suffix
+    model, proposal, _ = _generator(content, ratio=ratio)
+    inputs = torch.tensor([[1] + content + [2]])
+
+    state = model.generate(inputs, max_steps=1, return_state=True)
+
+    expected = [expected_first] * 29 + [expected_other] * other_count + suffix
+    assert state["output_tokens"].tolist() == [[1] + expected + [2]]
+    assert len(proposal.calls) == (1 if expected == content else 2)
