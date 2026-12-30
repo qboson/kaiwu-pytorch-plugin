@@ -38,8 +38,9 @@ def get_full_pipeline(config):
     qvae_transformer = PipelineTransformer(config)
 
     # Create MLPClassifier (using config.classifier_kwargs if present)
-    classifier_kwargs = getattr(config, 'classifier_kwargs', {})
-    clf = MLPClassifier(save_path=config.output_dir, **classifier_kwargs)
+    classifier_kwargs = dict(getattr(config, 'classifier_kwargs', {}))
+    classifier_kwargs.setdefault('save_path', config.output_dir)
+    clf = MLPClassifier(**classifier_kwargs)
     return Pipeline([('qvae', qvae_transformer), ('classifier', clf)])
 
 class PipelineTransformer:
