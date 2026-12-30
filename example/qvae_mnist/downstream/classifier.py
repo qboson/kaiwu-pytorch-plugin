@@ -1,3 +1,4 @@
+import math
 import os
 from tqdm import tqdm
 import logging
@@ -81,10 +82,13 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
 
             outputs = model(batch_x)
             loss = criterion(outputs, batch_y)
+            loss_value = loss.item()
+            if not math.isfinite(loss_value):
+                raise FloatingPointError("Non-finite MLP training loss")
             loss.backward()
             optimizer.step()
 
-            train_loss += loss.item()
+            train_loss += loss_value
             _, predicted = torch.max(outputs.data, 1)
             train_total += batch_y.size(0)
             train_correct += (predicted == batch_y).sum().item()
@@ -115,7 +119,10 @@ class MLPClassifier(BaseEstimator, ClassifierMixin):
 
                 outputs = model(batch_x)
                 loss = criterion(outputs, batch_y)  # 计算验证损失
-                val_loss += loss.item()
+                loss_value = loss.item()
+                if not math.isfinite(loss_value):
+                    raise FloatingPointError("Non-finite MLP validation loss")
+                val_loss += loss_value
 
                 _, predicted = torch.max(outputs.data, 1)
                 val_total += batch_y.size(0)
