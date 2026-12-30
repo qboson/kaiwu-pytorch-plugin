@@ -100,7 +100,8 @@ This pipeline trains `MnistQVAE` with `--model-type QVAE`. Use the
    reconstructions and the training curve, optionally produces a final
    t-SNE plot (`run_tsne=True`) and a training-evolution animation
    (`generate_animation=True`), then generates a grid of new images and
-   evaluates the FID score.
+   evaluates the FID score on the trainer's device. With `use_cuda=False`,
+   FID runs on the CPU even when CUDA is available.
 2. **Train Q-VAE + downstream classifier** — open
    `train_qvae_classifier.ipynb`. It trains the Q-VAE, extracts latent
    features (`feature_type='q'`), trains an MLP classifier on them, and
