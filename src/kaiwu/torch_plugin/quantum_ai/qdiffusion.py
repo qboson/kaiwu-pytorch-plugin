@@ -817,7 +817,7 @@ class QDiffusion(nn.Module):
         token_rows = tokens.tolist()
         editable_rows = editable_token_mask.tolist()
         for batch_index, (token_row, editable) in enumerate(zip(token_rows, editable_rows)):
-            threshold = sum(editable) * self.config.resample_ratio
+            count = sum(editable)
             token_positions = {}
             max_frequency = -1
             for position, token in enumerate(token_row):
@@ -826,13 +826,13 @@ class QDiffusion(nn.Module):
                 token_positions.setdefault(token, []).append(position)
                 max_frequency = max(max_frequency, len(token_positions[token]))
 
-            if max_frequency < 2 or max_frequency <= threshold:
+            if max_frequency < 2 or max_frequency / count <= self.config.resample_ratio:
                 continue
 
             sequence = tokens[batch_index]
             mask = torch.zeros_like(sequence).bool()
             for token, positions in token_positions.items():
-                if len(positions) >= 2 and len(positions) > threshold:
+                if len(positions) >= 2 and len(positions) / count > self.config.resample_ratio:
                     mask |= sequence.eq(token)
 
             mask &= editable_token_mask[batch_index]
