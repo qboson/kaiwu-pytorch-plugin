@@ -68,6 +68,10 @@ def build_loaders(
         raise FileNotFoundError(
             f"{data_path} not found. Download ETTh1.csv as described in example/qdeq/README.md."
         )
+    # Read the header as data before pandas turns a repeated OT into OT.1.
+    header = pd.read_csv(data_path, header=None, nrows=1, dtype=str, keep_default_na=False).iloc[0]
+    if header.duplicated().any():
+        raise ValueError("ETTh1 CSV contains duplicate column names")
     values = pd.read_csv(data_path).drop(columns=["date"]).to_numpy(dtype=np.float32)
     train = values[:TRAIN_ROWS]
     mean, std = train.mean(axis=0), train.std(axis=0) + 1e-8

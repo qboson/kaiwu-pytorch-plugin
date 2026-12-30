@@ -43,7 +43,8 @@ The example uses the ETTh1 electricity transformer dataset
 example/qdeq/data/ETTh1.csv
 ```
 
-Use `--data-path` for another location.
+Use `--data-path` for another location. Column names must be unique. The loader
+rejects repeated sensors so that each variable contributes once to the error metrics.
 
 ## Quick start
 
