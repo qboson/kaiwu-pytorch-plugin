@@ -312,6 +312,8 @@ class FeatureSelectionWrapper(nn.Module):
 
         Args:
             data_loader: Iterable that yields ``(input_batch, target_batch)``.
+                Batch values are captured when yielded, including when the
+                loader reuses its tensor storage.
             loss_fn: Loss function returning a scalar tensor.
             hessian_mode: ``"full"`` for the full Hessian, ``"diagonal"`` for
                 diagonal-only entries, or ``"first_order"`` for zero curvature.
@@ -337,8 +339,10 @@ class FeatureSelectionWrapper(nn.Module):
         target_batches: list[torch.Tensor] = []
         count = 0
         for input_batch, target_batch in data_loader:
-            input_batches.append(input_batch)
-            target_batches.append(target_batch)
+            # Some streaming loaders reuse their tensor storage on the next
+            # iteration. Snapshot inputs and targets together before advancing.
+            input_batches.append(input_batch.detach().clone())
+            target_batches.append(target_batch.detach().clone())
             count += len(input_batch)
             if max_samples is not None and count >= max_samples:
                 break
