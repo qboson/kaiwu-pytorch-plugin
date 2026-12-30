@@ -111,9 +111,13 @@ class Trainer:
         input_dim = self.train_loader.dataset[0][0].numel()
         logger.info(f"Input dimension: {input_dim}")
 
+        # Share the activation within one model, not across runs using the same config.
+        activation = self.config.activation_fct
+        if isinstance(activation, torch.nn.Module):
+            activation = deepcopy(activation)
         model = QVAE(
             input_dimension=input_dim,
-            activation_fct=self.config.activation_fct,
+            activation_fct=activation,
             config=self.config,
         )
 

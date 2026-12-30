@@ -99,3 +99,24 @@ def test_bernoulli_centering_and_bias_use_feature_means(example, rows, tmp_path)
     with model.encoder.register_forward_pre_hook(record_encoder_input):
         model(rows[:2])
     torch.testing.assert_close(centered[0], rows[:2] - expected)
+
+
+def test_shared_config_gives_models_independent_activation_modes(example, rows, tmp_path):
+    """Evaluating one run must not turn off dropout in another run."""
+    first = _trainer(example, tmp_path, rows)
+    first.config.activation_fct = torch.nn.Dropout(p=1.0)
+    second = example.Trainer(first.config, first.custom_train_data, first.custom_test_data)
+    first._setup_data()
+    second._setup_data()
+    training = first._create_model().train()
+    evaluating = second._create_model()
+    with torch.no_grad():
+        for layer in training.encoder._layers:
+            torch.nn.init.eye_(layer.weight)
+            layer.bias.zero_()
+        expected = torch.zeros_like(rows)
+        torch.testing.assert_close(training.encoder(rows), expected)
+        evaluating.eval()
+        torch.testing.assert_close(training.encoder(rows), expected)
+    assert training.encoder._activation_fct is training.decoder._activation_fct
+    assert first.config.activation_fct.training
