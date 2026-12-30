@@ -598,6 +598,7 @@ class RBMVisualizer:
         fig, axes = plt.subplots(
             grid_shape[0],
             grid_shape[1],
+            squeeze=False,
             gridspec_kw={"wspace": 0.1, "hspace": 0.1},
             figsize=figsize,
         )
