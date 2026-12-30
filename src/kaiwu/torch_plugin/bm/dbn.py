@@ -176,7 +176,10 @@ class UnsupervisedDBN(nn.Module):
         if device is None:
             device = rbm.device
 
-        # Convert to PyTorch tensor
+        # Reversed rows and mirrored feature arrays have negative strides,
+        # unsupported by the NumPy-to-tensor bridge, even on singleton axes.
+        if isinstance(data_in, np.ndarray) and any(stride < 0 for stride in data_in.strides):
+            data_in = data_in.copy()
         data_in = torch.FloatTensor(data_in).to(device)
 
         with torch.no_grad():
