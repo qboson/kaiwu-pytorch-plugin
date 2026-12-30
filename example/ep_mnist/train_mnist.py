@@ -394,19 +394,22 @@ def main() -> None:
     torch.backends.cudnn.allow_tf32 = False
     torch.backends.cudnn.benchmark = False
     torch.backends.cudnn.deterministic = True
-    checkpoint = None
     if args.evaluate is not None:
         checkpoint = torch.load(args.evaluate, map_location="cpu", weights_only=True)
-    if checkpoint is not None:
+        if (not isinstance(checkpoint, dict) or "epoch" not in checkpoint
+                or not all(isinstance(checkpoint.get(key), dict)
+                           for key in ("config", "state_dict", "eval_sampler"))):
+            raise ValueError("Invalid evaluation checkpoint: expected epoch, config, "
+                             "state_dict and eval_sampler")
         default_name = "evaluation"
     else:
         default_name = "conv" if args.conv else "linear"
     output_dir = args.output_dir or Path(__file__).resolve().parent / "results" / default_name
     output_dir.mkdir(parents=True, exist_ok=False)
-    if checkpoint is None:
-        _train(args, output_dir)
-    else:
+    if args.evaluate is not None:
         _evaluate(args, checkpoint, output_dir)
+    else:
+        _train(args, output_dir)
 
 
 if __name__ == "__main__":

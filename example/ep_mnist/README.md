@@ -80,6 +80,8 @@ Always use a new output directory. Each epoch saves `checkpoint.pt` and
 `summary.json` (`summary_conv.json` for convolution). Evaluation restores model
 configuration and sampler settings, takes the device from the command line,
 and writes `evaluation.json`. Checkpoints support evaluation, not training resume.
+Pass the complete `checkpoint.pt` to `--evaluate`. A null payload or a file
+containing only weights is rejected before creating the evaluation directory.
 
 ## Reference results
 

@@ -66,6 +66,8 @@ python example/ep_mnist/train_mnist.py --device cuda --data-dir data --evaluate 
 每次使用新输出目录；每轮保存 `checkpoint.pt` 和 `summary.json`（卷积为 `summary_conv.json`）。
 评估恢复模型配置和采样设置，设备由当前命令指定，输出 `evaluation.json`。
 checkpoint 支持跨设备评估，不支持断点续训。
+`--evaluate` 需要完整的 `checkpoint.pt`。如果文件内容为 `None` 或仅包含权重，
+程序会在创建评估目录前报错退出。
 
 ## 参考结果
 
