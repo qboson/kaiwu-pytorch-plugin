@@ -332,6 +332,7 @@ class EquilibriumPropagation(nn.Module):
         parameter = self.layers[0].weight
         device, dtype = parameter.device, parameter.dtype
         with torch.no_grad():
+            # Only the solver needs float64. Some devices (e.g. MPS) cannot cast to it.
             template = np.zeros((size + 1, size + 1), dtype=np.float64)
             for index in range(1, len(self.layers)):
                 block = (
@@ -339,8 +340,8 @@ class EquilibriumPropagation(nn.Module):
                     * self.layers[index]
                     .coupling()
                     .detach()
-                    .to(torch.float64)
                     .cpu()
+                    .to(torch.float64)
                     .numpy()
                 )
                 rows = slice(starts[index - 1], starts[index])
@@ -372,7 +373,7 @@ class EquilibriumPropagation(nn.Module):
                     .reshape(inputs.shape[0], -1)
                 )
                 fields[:, -classes:].add_(target_tensor, alpha=0.5 * beta)
-            fields_cpu = fields.to(torch.float64).cpu().numpy()
+            fields_cpu = fields.cpu().to(torch.float64).numpy()
         return template, fields, fields_cpu
 
     def _select_best_candidates(
