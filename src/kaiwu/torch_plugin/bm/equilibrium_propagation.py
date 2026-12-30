@@ -240,8 +240,12 @@ class EquilibriumPropagation(nn.Module):
             )
             previous = state
         if self.output_penalty > 0.0:
-            residual = states[-1].sum(dim=-1) + (self.layer_sizes[-1] - 2)
-            total = total + self.output_penalty * residual.square()
+            # Avoid losing spins in the sum or overflowing before scaling the square.
+            output = states[-1]
+            if output.dtype in (torch.float16, torch.bfloat16):
+                output = output.float()
+            residual = output.sum(dim=-1) + (self.layer_sizes[-1] - 2)
+            total = (total + self.output_penalty * residual.square()).to(total.dtype)
         return total
 
     def forward(

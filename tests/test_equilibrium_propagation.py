@@ -94,6 +94,25 @@ def predictions(model, sampler, inputs):
         return (output.drive(states[-2]) + output.bias_vector()).argmax(dim=1), states
 
 
+@pytest.mark.parametrize("dtype,width", [(torch.float16, 161), (torch.bfloat16, 514)])
+def test_low_precision_output_penalty(dtype, width):
+    """Count active outputs exactly and scale before narrowing the penalty."""
+    model = EquilibriumPropagation(
+        layer_sizes=(1, width), output_penalty=0.25, device="cpu", dtype=dtype
+    )
+    with torch.no_grad():
+        for parameter in model.parameters():
+            parameter.zero_()
+    inputs = torch.zeros(3, 1, dtype=dtype, device="cpu")
+    spins = torch.full((3, width), -1, dtype=dtype, device="cpu")
+    spins[1, 0] = 1
+    spins[2].fill_(1)
+
+    # With zero fields and penalty 1/4 the energy is (number of active spins - 1)^2.
+    expected = inputs.new_tensor([1, 0, (width - 1) ** 2])
+    torch.testing.assert_close(model(inputs, [spins]), expected, rtol=0, atol=0)
+
+
 class TestEquilibriumPropagation(unittest.TestCase):
     """Energy, Ising mapping and the EP objective."""
 
