@@ -362,7 +362,7 @@ class Trainer:
         energies = []
         with torch.no_grad():
             for x, _ in dataloader:
-                x = x.to(next(model.parameters()).device)
+                x = x.to(next(model.parameters()))
                 energy = model.energy(x, self.config.loss_type)
                 energies.extend(energy.cpu().numpy().tolist())
         return energies
