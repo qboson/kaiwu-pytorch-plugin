@@ -76,7 +76,10 @@ class RBMRunner(TransformerMixin, BaseEstimator):
             )
             print("Using CIM optimizer")
         else:
-            self.sampler = SimulatedAnnealingOptimizer(alpha=0.999, size_limit=100)
+            sampler_kwargs = {"alpha": 0.999, "size_limit": 100}
+            if random_state is not None:
+                sampler_kwargs["rand_seed"] = random_state
+            self.sampler = SimulatedAnnealingOptimizer(**sampler_kwargs)
             print("Using Simulated Annealing optimizer")
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.rbm = None  # 用于存储训练好的RBM模型
@@ -105,6 +108,9 @@ class RBMRunner(TransformerMixin, BaseEstimator):
             y: 忽略，为兼容scikit-learn接口
         """
         # 初始化受限玻尔兹曼机（RBM）模型
+        if self.random_state is not None:
+            torch.manual_seed(self.random_state)
+            np.random.seed(self.random_state)
         rbm = RestrictedBoltzmannMachine(
             X.shape[1],  # 可见层单元数（特征维度）
             self.n_components,  # 隐层单元数
