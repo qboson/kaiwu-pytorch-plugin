@@ -68,7 +68,9 @@ python example/qdeq/simple/simple_forecast_example.py --sampler sa
 `simple/` is a minimal runnable example on ETTh1 (96-step look-back, 96-step horizon):
 
 - `simple/etth1_common.py`: data split, model, sampler construction and the Anderson baseline
-- `simple/simple_train_example.py`: trains and saves a checkpoint
+- `simple/simple_train_example.py`: trains and saves a checkpoint. Choose a
+  `--checkpoint` distinct from the input CSV. The trainer rejects paths that
+  point to the same file, including hard links, before training starts.
 - `simple/simple_forecast_example.py`: loads the checkpoint and evaluates the test split with the chosen solver
 
 The model follows iTransformer: the history of each variable is embedded as one

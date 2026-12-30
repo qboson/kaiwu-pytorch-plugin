@@ -57,7 +57,8 @@ python example/qdeq/simple/simple_forecast_example.py --sampler sa
 `simple/` 是 ETTh1 上的最小可运行示例（回看 96 步，预测 96 步）：
 
 - `simple/etth1_common.py`：数据切分、模型、sampler 构建和 Anderson 对照组
-- `simple/simple_train_example.py`：训练并保存 checkpoint
+- `simple/simple_train_example.py`：训练并保存 checkpoint。请将 `--checkpoint`
+  指向输入 CSV 以外的文件。若两者指向同一文件（包括硬链接），脚本会在训练前报错。
 - `simple/simple_forecast_example.py`：加载 checkpoint，用指定的求解器在测试集上评估
 
 模型参照 iTransformer：每个变量的历史序列嵌入为一个 token，编码器是一个 `QDEQ`

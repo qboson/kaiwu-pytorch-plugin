@@ -37,7 +37,15 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-train-batches", type=int, default=60)
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--seed", type=int, default=0)
-    return parser.parse_args()
+    args = parser.parse_args()
+    # Different spellings, symlinks and hard links can all refer to the CSV.
+    if (
+        args.checkpoint.exists()
+        and args.data_path.exists()
+        and args.checkpoint.samefile(args.data_path)
+    ):
+        parser.error("--checkpoint must not refer to the same file as --data-path")
+    return args
 
 
 def main() -> None:
