@@ -44,3 +44,26 @@ def test_cuda_matches_cpu(factory):
     torch.optim.SGD(gpu.parameters(), lr=0.05).step()
     for a, b in zip(cpu.parameters(), gpu.parameters()):
         torch.testing.assert_close(a, b.cpu(), rtol=1e-10, atol=1e-10)
+
+
+@pytest.mark.parametrize("factory", [reference.linear_model, reference.conv_model])
+def test_ising_matrix_aligns_cross_device_inputs_and_target(factory):
+    """CPU inputs and labels are accepted by a model on an accelerator."""
+    if torch.cuda.is_available():
+        device = torch.device("cuda")
+    elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        device = torch.device("mps")
+    else:
+        pytest.skip("CUDA or MPS unavailable")
+
+    cpu = factory().float()
+    accelerated = copy.deepcopy(cpu).to(device)
+    x_cpu = torch.linspace(-0.7, 0.9, cpu.layer_sizes[0], dtype=torch.float32)
+    y_cpu = torch.tensor([1.0, -1.0], dtype=torch.float32)
+    expected = cpu.ising_matrix(x_cpu, y_cpu, beta=0.7)
+
+    # Check the first-layer input and the nudging target can each start on CPU.
+    from_cpu = accelerated.ising_matrix(x_cpu, y_cpu, beta=0.7)
+    from_device = accelerated.ising_matrix(x_cpu.to(device), y_cpu, beta=0.7)
+    np.testing.assert_allclose(from_cpu, expected, rtol=1e-6, atol=1e-6)
+    np.testing.assert_allclose(from_device, expected, rtol=1e-6, atol=1e-6)
