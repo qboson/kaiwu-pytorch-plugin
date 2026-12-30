@@ -325,8 +325,12 @@ class RBMRunner(TransformerMixin, BaseEstimator):
         """绘制权重"""
         weights = self.rbm.quadratic_coef.detach().cpu().numpy()
 
+        # Keep the original panel size and add rows for larger hidden layers.
+        columns = 16
+        rows = max(8, (weights.shape[1] + columns - 1) // columns)
         fig, axes = plt.subplots(
-            8, 16, gridspec_kw={"wspace": 0.1, "hspace": 0.1}, figsize=(16, 7)
+            rows, columns, gridspec_kw={"wspace": 0.1, "hspace": 0.1},
+            figsize=(16, 7 * rows / 8),
         )
         fig.suptitle(f"{self.n_components} components extracted by QBM", fontsize=16)
         fig.subplots_adjust()
