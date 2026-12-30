@@ -326,11 +326,15 @@ def generate_qvae_images(model, save_path, grid_size=8):
 
 def get_real_images(dataloader, n_images=10000):
     images = []
+    remaining = n_images
     for batch_imgs, _ in dataloader:
-        images.append(batch_imgs)
-        if sum(img.shape[0] for img in images) >= n_images:
+        # The next collate call can overwrite this batch's storage.
+        selected = batch_imgs[:remaining].clone()
+        images.append(selected)
+        remaining -= len(selected)
+        if remaining <= 0:
             break
-    return torch.cat(images, dim=0)[:n_images]
+    return torch.cat(images, dim=0)
 
 
 def generate_qvae_samples(model, dist_beta, n_images=10000, batch_size=64):
