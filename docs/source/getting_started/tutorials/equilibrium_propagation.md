@@ -76,7 +76,11 @@ official 10,000-image test set, so the hardware result is not directly comparabl
 
 `EquilibriumPropagation.equilibrate` batches Ising local-field construction,
 transfers candidate spins as `int8`, and performs gauge decoding and layerwise
-candidate scoring on the model device. Excluding solver time (`batch_size=64`,
+candidate scoring on the model device. The batched path converts the couplings
+and local fields to `float64` on the CPU for the solver, so a `float32` model
+can run this step on devices without double precision, including MPS.
+
+Excluding solver time (`batch_size=64`,
 `K=1`, RTX 3060), CUDA is **1.20x** faster than single-thread CPU on
 `Conv 12ch (768-10)` and **1.35x–1.97x** faster on 3-layer networks under
 3000 spins (`Conv16-512-10`, `Linear 784-512-256-10`).

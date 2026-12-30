@@ -1,5 +1,6 @@
 """Equilibrium propagation energy, Ising matrix, relaxation and gradient tests."""
 
+import copy
 import importlib
 import itertools
 import os
@@ -92,6 +93,39 @@ def predictions(model, sampler, inputs):
         states = model.equilibrate(inputs, sampler)
         output = model.layers[-1]
         return (output.drive(states[-2]) + output.bias_vector()).argmax(dim=1), states
+
+
+@pytest.mark.parametrize("device", ["cpu", "mps", "xpu"])
+@pytest.mark.parametrize("sizes", [(2, 2), (2, 2, 2)])
+def test_equilibrate_exports_float64_matrices_from_float32_layers(device, sizes):
+    """Export solver matrices on the host while ranking spins on the model device."""
+    if device == "mps" and not torch.backends.mps.is_available():
+        pytest.skip("MPS unavailable")
+    if device == "xpu" and not torch.xpu.is_available():
+        pytest.skip("XPU unavailable")
+
+    class RecordingSampler(EnumerateSampler):
+        def solve(self, ising_mat):
+            matrices.append(ising_mat.copy())
+            return super().solve(ising_mat)
+
+    reference = EquilibriumPropagation(layer_sizes=sizes)
+    with torch.no_grad():
+        for layer in reference.layers:
+            layer.weight.copy_(torch.eye(2))
+    model = copy.deepcopy(reference).to(device)
+    inputs = torch.tensor([[0.5, -0.5], [-0.5, 0.5]], dtype=torch.float32)
+    targets = -inputs.sign()
+    for beta in (0.0, 2.0):
+        matrices = []
+        states = model.equilibrate(inputs, RecordingSampler(), targets, beta)
+        assert len(matrices) == len(inputs)
+        for matrix, x, y in zip(matrices, inputs, targets):
+            assert matrix.dtype == np.float64
+            np.testing.assert_array_equal(matrix, reference.ising_matrix(x, y, beta))
+        for state in states:
+            assert state.device == model.layers[0].weight.device
+            torch.testing.assert_close(state.cpu(), targets if beta else inputs.sign())
 
 
 class TestEquilibriumPropagation(unittest.TestCase):
