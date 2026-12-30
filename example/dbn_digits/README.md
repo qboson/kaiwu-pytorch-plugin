@@ -57,6 +57,10 @@ The DBN pretraining uses `UnsupervisedDBN` from `kaiwu.torch_plugin.dbn` with a 
   - `*_finetune_layer{i}_weights.npy` / `*_bias.npy` — fine-tuned layers
   - `*_classifier.pkl` — saved classifier (classifier mode only)
 
+`save_parameters` exports `torch.bfloat16` weights and biases as float32
+in the NumPy files. Float16, float32 and float64 parameters keep their
+original precision. Exporting leaves the model's dtype unchanged.
+
 ## Evaluation
 
 Each mode reports test accuracy / `score()` on the held-out set; the notebook also supports per-layer activation inspection (`get_layer_activations`), feature importance (`get_feature_importance`, classifier mode), and reconstruction-error analysis (`RBMVisualizer.plot_reconstructed_images`).
