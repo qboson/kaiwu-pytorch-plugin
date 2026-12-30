@@ -112,4 +112,7 @@ class PipelineTransformer:
 
         # Extract features
         features, _ = self.trainer.extract_features(loader, feature_type=self.config.feature_type)
+        # NumPy has no native bfloat16 array type.
+        if features.dtype == torch.bfloat16:
+            features = features.float()
         return features.numpy()
