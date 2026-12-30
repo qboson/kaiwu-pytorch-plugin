@@ -6,6 +6,8 @@
 
 Alternating Ising Feature Selection (AIFS) uses the gradient and Hessian of the task loss with respect to the mask to build a quadratic approximation. The solver updates the mask by solving a quadratic unconstrained binary optimization (QUBO) problem that includes a penalty for deviating from the target feature count.
 
+With `ema_decay` enabled, only successful mask updates advance the gradient and Hessian averages. If solving or feature-count projection fails, retrying the batch uses the previous averages.
+
 ![Training and QUBO mask-update sequence for FeatureSelectionWrapper](feature-selection-sequence.svg)
 
 ## Run the examples

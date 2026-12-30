@@ -6,6 +6,8 @@
 
 交替伊辛特征选择（AIFS）利用任务损失对输入掩码的梯度和 Hessian 矩阵构建二次近似，再将特征数量约束加入 QUBO，由求解器选择下一轮训练使用的特征。
 
+启用 `ema_decay` 后，只有成功更新掩码才会更新梯度和 Hessian 的移动平均值。若求解或调整特征数量失败，重试该批数据时仍使用上一次成功更新的平均值。
+
 ![FeatureSelectionWrapper 的权重训练与 QUBO 掩码更新时序图](feature-selection-sequence.svg)
 
 ## 运行示例
