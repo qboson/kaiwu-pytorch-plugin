@@ -462,7 +462,7 @@ class SupervisedDBNClassification(AbstractSupervisedDBNClassifier, ClassifierMix
             rbm = self.unsupervised_dbn.get_rbm_layer(i)
             hidden_size = self.hidden_layers_structure[i]
 
-            linear_layer = nn.Linear(input_size, hidden_size)
+            linear_layer = nn.Linear(input_size, hidden_size, dtype=torch.float32)
             self._initialize_layer_with_pretrained(linear_layer, rbm)
             layers.append(linear_layer)
             layers.append(self._get_activation_layer())
@@ -473,7 +473,7 @@ class SupervisedDBNClassification(AbstractSupervisedDBNClassifier, ClassifierMix
             input_size = hidden_size
 
         # 输出层
-        output_layer = nn.Linear(input_size, len(self.classes_))
+        output_layer = nn.Linear(input_size, len(self.classes_), dtype=torch.float32)
         layers.append(output_layer)
 
         self.fine_tune_network = nn.Sequential(*layers)
