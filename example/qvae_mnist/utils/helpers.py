@@ -145,6 +145,9 @@ def t_SNE(
     # 执行t-SNE
     logger.info("Running t-SNE...")
     tsne = TSNE(n_components=2, verbose=1, perplexity=30, max_iter=500, random_state=42)
+    if len(feat_cols) == 1:
+        # PCA cannot initialize a two-dimensional embedding from one latent feature.
+        tsne.set_params(init="random")
     tsne_results = tsne.fit_transform(df[feat_cols].values)
 
     df_tsne = df.copy()
