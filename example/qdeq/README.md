@@ -109,6 +109,16 @@ The two solvers give the same forecasts to within 0.01% in MSE, so the fixed
 points found through CIM match the classical solver. The iTransformer example
 used here will be added in a follow-up.
 
+## Evaluate prediction intervals
+
+Run `python example/qdeq/simple/evaluate_intervals.py --level 0.9` to
+estimate a separate symmetric interval for each forecast lead and feature.
+The script selects the nearest-rank quantile of absolute validation errors
+and measures coverage on the subsequent test split. The JSON contains the
+radii (lead first, feature second) and mean interval width in standardized
+units. Coverage counts individual forecast values, including overlapping
+windows. The requested validation quantile does not guarantee future coverage.
+
 ## Use with quantized models
 
 `QDEQ` provides two hooks that a subclass can override to switch the state of
