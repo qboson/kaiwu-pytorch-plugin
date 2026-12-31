@@ -478,18 +478,17 @@ class EquilibriumPropagation(nn.Module):
                         f"sampler must return spin rows of length {width}, "
                         f"got shape {spins.shape}"
                     )
-                if pools is not None:
-                    pools.append(spins)
-                elif buffer is None:
+                if buffer is None:
                     buffer = np.empty(
                         (batch_size, spins.shape[0], width), dtype=np.int8
                     )
-                    buffer[0] = spins
-                elif spins.shape[0] == buffer.shape[1]:
+                if pools is None and spins.shape[0] == buffer.shape[1]:
                     buffer[index] = spins
-                else:
-                    pools = [buffer[j] for j in range(index)]
-                    pools.append(spins)
+                    continue
+                if pools is None:
+                    pools = list(buffer[:index])
+                # Some optimizers reuse the same result buffer on the next call.
+                pools.append(spins.copy())
             if pools is None:
                 states = self._select_best_candidates(buffer, fields)
             else:
