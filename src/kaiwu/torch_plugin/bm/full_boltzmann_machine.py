@@ -123,6 +123,7 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
         with torch.no_grad():
             linear_bias = self.linear_bias
             quadratic_coef = self.symmetrized_quadratic_coef()
+            s_visible = s_visible.to(device=self.device, dtype=linear_bias.dtype)
             n_vis = s_visible.shape[-1]
             num_nodes = self.num_nodes
             n_hid = num_nodes - n_vis
@@ -161,19 +162,35 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
             # raise error
             if s_visible is None and num_sample is None:
                 raise ValueError("Either s_visible or num_sample must be provided.")
+            model_dtype = self.linear_bias.dtype
             if s_visible is not None:
+                if s_visible.ndim != 2 or s_visible.size(1) > self.num_nodes:
+                    raise ValueError(
+                        f"s_visible must have shape (B, <= {self.num_nodes}), "
+                        f"got {tuple(s_visible.shape)}"
+                    )
                 # Initialize all units (visible + hidden) with Bernoulli(0.5)
                 s_all = torch.bernoulli(
                     torch.full(
-                        (s_visible.size(0), self.num_nodes), 0.5, device=self.device
+                        (s_visible.size(0), self.num_nodes),
+                        0.5,
+                        dtype=model_dtype,
+                        device=self.device,
                     )
                 )
                 # Replace visible part with given visible unit state
-                s_all[:, : s_visible.size(1)] = s_visible.clone()
+                s_all[:, : s_visible.size(1)] = s_visible.to(
+                    device=self.device, dtype=model_dtype
+                )
             else:
                 # If no visible units, initialize all randomly
                 s_all = torch.bernoulli(
-                    torch.full((num_sample, self.num_nodes), 0.5, device=self.device)
+                    torch.full(
+                        (num_sample, self.num_nodes),
+                        0.5,
+                        dtype=model_dtype,
+                        device=self.device,
+                    )
                 )
 
             # Number of visible units
@@ -193,7 +210,9 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
                     # Get activation probability via sigmoid
                     prob = torch.sigmoid(activation)
                     # Sample current unit state according to probability
-                    s_all[:, unit] = (prob > torch.rand_like(prob)).float()
+                    s_all[:, unit] = (prob > torch.rand_like(prob)).to(
+                        dtype=model_dtype
+                    )
             # Return sampled states of all units
             return s_all
 
@@ -208,6 +227,9 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
             torch.Tensor: Spins sampled from the model
                 (shape determined by ``sampler`` and ``sample_params``).
         """
+        if s_visible.size(0) == 0:
+            return torch.empty((0, self.num_nodes), dtype=dtype, device=self.device)
+
         solutions = []
         for i in range(s_visible.size(0)):
             ising_mat = self._hidden_to_ising_matrix(s_visible[i])
@@ -217,10 +239,13 @@ class BoltzmannMachine(AbstractBoltzmannMachine):
 
             solution = (solution[:, :-1] * solution[:, [-1]] + 1) / 2
             solution = torch.tensor(solution, dtype=dtype, device=self.device)
-            solution = torch.cat(
-                [s_visible[i].unsqueeze(0).expand(solution.shape[0], -1), solution],
-                dim=-1,
+            visible_row = (
+                s_visible[i]
+                .to(device=self.device, dtype=dtype)
+                .unsqueeze(0)
+                .expand(solution.shape[0], -1)
             )
+            solution = torch.cat([visible_row, solution], dim=-1)
             solutions.append(solution)
 
         solutions = torch.cat(solutions, dim=0)
