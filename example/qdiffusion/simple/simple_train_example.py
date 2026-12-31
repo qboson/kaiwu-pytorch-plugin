@@ -5,8 +5,8 @@
 
 This script intentionally keeps only the smallest useful training path:
 
-1. build generator
-2. read a few FASTA sequences
+1. read a few FASTA sequences
+2. build generator
 3. tokenize one mini-batch
 4. call ``objective()``
 5. optimize ``energy_objective.mean()``
@@ -115,6 +115,21 @@ def main() -> None:
     num_steps = 3
     learning_rate = 1e-4
 
+    if not fasta_path.is_file():
+        raise FileNotFoundError(
+            f"Example FASTA file not found: {fasta_path}. "
+            "See example/qdiffusion/README.md for dataset instructions."
+        )
+    records = select_records(
+        read_fasta_records(fasta_path),
+        min_length=50,
+        max_length=256,
+        max_records=batch_size,
+    )
+    sequences = [sequence for _, sequence in records]
+    if not sequences:
+        raise ValueError(f"No usable sequences (length 50–256) in FASTA: {fasta_path}")
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Using device: {device}")
 
@@ -124,14 +139,6 @@ def main() -> None:
         num_candidates=4,
         freeze_proposal=True,
     ).to(device)
-
-    records = select_records(
-        read_fasta_records(fasta_path),
-        min_length=50,
-        max_length=256,
-        max_records=batch_size,
-    )
-    sequences = [sequence for _, sequence in records]
 
     encoded = generator.tokenizer(
         sequences,
