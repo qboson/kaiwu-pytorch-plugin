@@ -493,6 +493,20 @@ class DBNPretrainer(BaseEstimator, TransformerMixin):
         """特征变换"""
         return self._dbn.transform(X)
 
+    @torch.no_grad()
+    def sample_visible(self, sampler=None):
+        """Generate binary inputs from a top-RBM solver pool and the lower conditionals."""
+        if not self._dbn._is_trained or not self._dbn.rbm_layers:
+            raise ValueError("Fit the DBN before generating samples")
+        layers = self._dbn.rbm_layers
+        top = layers[-1]
+        joint = top.sample(self._trainer.sampler if sampler is None else sampler)
+        visible = joint[:, :top.num_visible]
+        for lower in reversed(layers[:-1]):
+            hidden = visible.to(lower.quadratic_coef)
+            visible = lower.get_visible(hidden, bernoulli=True)[:, :lower.num_visible]
+        return visible.cpu().numpy()
+
     # 提供访问RBM层的方法
     def get_rbm_layer(self, index):
         """获取指定RBM层"""
