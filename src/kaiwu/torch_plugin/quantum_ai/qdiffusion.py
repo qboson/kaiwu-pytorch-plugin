@@ -422,7 +422,7 @@ class QDiffusion(nn.Module):
 
         Args:
             input_tokens: Initial token tensor.
-            partial_masks: Optional boolean mask of fixed positions.
+            partial_masks: Optional fixed positions, copied into the decode state.
             max_steps: Planned number of decode iterations.
             temperature: Sampling temperature stored in the state payload.
 
@@ -442,7 +442,7 @@ class QDiffusion(nn.Module):
             "max_steps": max_steps,
             "history": [output_tokens.clone()],
             "temperature": temperature,
-            "partial_masks": partial_masks,
+            "partial_masks": None if partial_masks is None else partial_masks.clone(),
         }
 
     def step(
@@ -480,6 +480,8 @@ class QDiffusion(nn.Module):
             noise=self.mask_id,
         )
 
+        if partial_masks is not None and partial_masks is not state.get("partial_masks"):
+            partial_masks = partial_masks.clone()
         new_state = dict(state)
         new_state.update(
             output_tokens=result_tokens,
@@ -519,11 +521,9 @@ class QDiffusion(nn.Module):
             temperature=temperature,
         )
         for _ in range(max_steps):
-            state = self.step(state, partial_masks=partial_masks)
+            state = self.step(state, partial_masks=state.get("partial_masks"))
 
-        if return_state:
-            return state
-        return state["output_tokens"]
+        return state if return_state else state["output_tokens"]
 
     # Internal decode and training helpers follow. These stay in the model
     # class for now, but they are not part of the intended public surface.
