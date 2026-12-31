@@ -130,6 +130,55 @@ def test_repetition_check_has_bounded_scalar_reads(device, length):
     torch.testing.assert_close(scores, original_scores)
 
 
+@pytest.mark.parametrize("reuse", [False, True])
+def test_decode_mask_snapshot_after_initialization(reuse):
+    """Reusing the boolean input for a second request cannot freeze the first."""
+    model, _, _ = _generator([5, 6], disable=True, context_stop=1)
+    tokens = torch.tensor([[1, 7, 7, 2]])
+    fixed = torch.zeros_like(tokens, dtype=torch.bool)
+    state = model.initialize_state(tokens, partial_masks=fixed, max_steps=1)
+    if reuse:
+        fixed[:, 1] = True
+        other = model.initialize_state(tokens, partial_masks=fixed, max_steps=1)
+        assert model.step(other)["output_tokens"].tolist() == [[1, 7, 6, 2]]
+
+    assert model.step(state)["output_tokens"].tolist() == [[1, 5, 6, 2]]
+
+
+def test_decode_mask_snapshot_after_explicit_step():
+    """A new mask passed to step remains part of the returned state."""
+    model, _, _ = _generator([5, 6], disable=True, context_stop=1)
+    tokens = torch.tensor([[1, 7, 7, 2]])
+    fixed = torch.tensor([[False, True, False, False]])
+    state = model.initialize_state(tokens, partial_masks=torch.zeros_like(fixed), max_steps=2)
+    override = fixed.clone()
+    updated = model.step(state, partial_masks=override)
+    override.zero_()
+
+    assert torch.equal(updated["partial_masks"], fixed)
+    assert torch.equal(model.step(updated)["partial_masks"], fixed)
+
+
+def test_generate_forwards_owned_mask(monkeypatch):
+    """The generator forwards its own fixed positions without copying per step."""
+    model, _, _ = _generator([5, 6], disable=True, context_stop=1)
+    tokens = torch.tensor([[1, 7, 7, 2]])
+    fixed = torch.tensor([[False, True, False, False]])
+    seen = []
+    step = model.step
+
+    def record(state, partial_masks=None):
+        seen.append(partial_masks)
+        return step(state, partial_masks=partial_masks)
+
+    monkeypatch.setattr(model, "step", record)
+    result = model.generate(tokens, partial_masks=fixed, max_steps=2, return_state=True)
+    assert len(seen) == 2
+    assert seen[0] is seen[1] is result["partial_masks"]
+    assert seen[0] is not fixed
+    assert torch.equal(seen[0], fixed)
+
+
 def test_neural_proposal_and_generated_prefix_are_padding_invariant():
     """The backbone prefix logits match exactly, so padding cannot alter refinement."""
     outputs = []
