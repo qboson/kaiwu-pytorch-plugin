@@ -29,10 +29,16 @@ def _tensor_to_numpy(
     Returns:
         The tensor values as a NumPy array.
     """
-    array = np.array(tensor.detach().cpu().tolist())
-    if dtype is not None:
-        return array.astype(dtype)
-    return array
+    cpu = tensor.detach().cpu()
+    if cpu.ndim == 2 and dtype is not None and cpu.numel() > 65536:
+        # Avoid expanding a dense Hessian into one Python object per entry
+        # all at once. Transfer to CPU once and bound the temporary lists.
+        output = np.empty(tuple(cpu.shape), dtype=dtype)
+        rows = max(1, 65536 // cpu.shape[1])
+        for start in range(0, cpu.shape[0], rows):
+            output[start : start + rows] = cpu[start : start + rows].tolist()
+        return output
+    return np.asarray(cpu.tolist(), dtype=dtype)
 
 
 class FeatureSelectionWrapper(nn.Module):
@@ -409,7 +415,7 @@ class FeatureSelectionWrapper(nn.Module):
                 device=gradient.device,
                 dtype=gradient.dtype,
             )
-        rows: list[torch.Tensor] = []
+        hessian = gradient.new_empty((num_features, num_features))
         for start in range(0, num_features, chunk_size):
             stop = min(start + chunk_size, num_features)
             size = stop - start
@@ -434,8 +440,8 @@ class FeatureSelectionWrapper(nn.Module):
                     device=gradient.device,
                     dtype=gradient.dtype,
                 )
-            rows.append(chunk)
-        hessian = torch.cat(rows, dim=0)
+            hessian[start:stop].copy_(chunk)
+            del chunk
         if hessian_mode == "diagonal":
             return torch.diag(torch.diagonal(hessian))
         return hessian
