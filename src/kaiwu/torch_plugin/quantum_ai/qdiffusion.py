@@ -324,10 +324,7 @@ class QDiffusion(nn.Module):
         if attention_mask is None:
             attention_mask = candidate_tokens.ne(self.pad_id)
 
-        scores = self.energy_model.score_conditioned(
-            noisy_tokens=noisy_tokens, candidate_tokens=candidate_tokens,
-            attention_mask=attention_mask,
-        )
+        scores = self.energy_model(noisy_tokens, candidate_tokens, attention_mask)
         batch_size = candidate_tokens.size(0)
         if not torch.is_tensor(scores) or scores.numel() != batch_size or scores.squeeze().ndim > 1:
             raise ValueError("score_conditioned must return one scalar energy per candidate")
