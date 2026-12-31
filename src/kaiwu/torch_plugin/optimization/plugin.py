@@ -320,6 +320,8 @@ class FeatureSelectionWrapper(nn.Module):
 
         Returns:
             A tuple containing the mask gradient and Hessian as NumPy arrays.
+            First-order mode returns a dense zero Hessian allocated directly
+            on the host.
 
         Raises:
             ValueError: If ``hessian_mode`` or ``hessian_chunk_size`` is
@@ -388,11 +390,12 @@ class FeatureSelectionWrapper(nn.Module):
                 parameter.requires_grad_(requires_grad)
             self.train(was_training)
 
+        gradient_array = _tensor_to_numpy(gradient, dtype=float)
+        if hessian is None:
+            size = gradient_array.size
+            return gradient_array, np.zeros((size, size), dtype=float)
         hessian = 0.5 * (hessian + hessian.T)
-        return (
-            _tensor_to_numpy(gradient, dtype=float),
-            _tensor_to_numpy(hessian, dtype=float),
-        )
+        return gradient_array, _tensor_to_numpy(hessian, dtype=float)
 
     @staticmethod
     def _compute_hessian(
@@ -400,15 +403,11 @@ class FeatureSelectionWrapper(nn.Module):
         continuous_mask: torch.Tensor,
         hessian_mode: str,
         chunk_size: int,
-    ) -> torch.Tensor:
-        """Compute the mask Hessian in vectorized VJP chunks."""
-        num_features = continuous_mask.numel()
+    ) -> torch.Tensor | None:
+        """Compute Hessian rows in VJP chunks, or return None for known zero curvature."""
         if hessian_mode == "first_order" or not gradient.requires_grad:
-            return torch.zeros(
-                (num_features, num_features),
-                device=gradient.device,
-                dtype=gradient.dtype,
-            )
+            return None
+        num_features = continuous_mask.numel()
         rows: list[torch.Tensor] = []
         for start in range(0, num_features, chunk_size):
             stop = min(start + chunk_size, num_features)

@@ -177,6 +177,53 @@ def test_chunked_hessian_and_first_order_mode() -> None:
     np.testing.assert_array_equal(hess_first, np.zeros((5, 5)))
 
 
+def test_zero_curvature_avoids_square_tensors(monkeypatch) -> None:
+    """Do not allocate or export a device Hessian when its entries are known."""
+    selector = FeatureSelectionWrapper(nn.Identity(), feature_dim=3)
+    x = torch.tensor([[2.0, -1.0, 3.0], [5.0, 4.0, -6.0]])
+    loader = [(x, torch.zeros_like(x))]
+    export = plugin._tensor_to_numpy
+    zeros = torch.zeros
+
+    def check_export(tensor, dtype=None):
+        assert tensor.shape != (3, 3)
+        return export(tensor, dtype=dtype)
+
+    def check_zeros(*args, **kwargs):
+        result = zeros(*args, **kwargs)
+        assert result.shape != (3, 3)
+        return result
+
+    def linear_loss(prediction, _target):
+        return prediction.sum()
+
+    monkeypatch.setattr(plugin, "_tensor_to_numpy", check_export)
+    monkeypatch.setattr(torch, "zeros", check_zeros)
+    for mode, loss, expected in [
+        ("first_order", nn.MSELoss(reduction="sum"), [58.0, 34.0, 90.0]),
+        ("full", linear_loss, [7.0, 3.0, -3.0]),
+        ("diagonal", linear_loss, [7.0, 3.0, -3.0]),
+    ]:
+        gradient, hessian = selector.compute_mask_derivatives(loader, loss, hessian_mode=mode)
+        np.testing.assert_array_equal(gradient, expected)
+        np.testing.assert_array_equal(hessian, np.zeros((3, 3)))
+        assert hessian.dtype == np.float64
+        hessian[0, 0] = 1.0
+        assert selector.training
+
+
+def test_stationary_mask_keeps_nonzero_curvature() -> None:
+    """A gradient that vanishes at the current mask can still have nonzero derivatives."""
+    selector = FeatureSelectionWrapper(nn.Identity(), feature_dim=3)
+    x = torch.tensor([[2.0, -1.0, 3.0], [5.0, 4.0, -6.0]])
+    for mode in ("full", "diagonal"):
+        gradient, hessian = selector.compute_mask_derivatives(
+            [(x, x)], nn.MSELoss(reduction="sum"), hessian_mode=mode
+        )
+        np.testing.assert_array_equal(gradient, np.zeros(3))
+        np.testing.assert_array_equal(hessian, np.diag([58.0, 34.0, 90.0]))
+
+
 def test_ema_cardinality_penalty_and_support_change_cap(monkeypatch) -> None:
     """测试 EMA 平滑、可配置基数惩罚以及每次更新的最大翻转数上限。"""
     recorded_qubos: list[tuple[np.ndarray, np.ndarray]] = []
