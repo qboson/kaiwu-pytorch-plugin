@@ -1,6 +1,8 @@
 # Copyright (C) 2022-2025 Beijing QBoson Quantum Technology Co., Ltd.
 #
 # SPDX-License-Identifier: Apache-2.0
+from contextlib import contextmanager
+
 from sklearn.base import BaseEstimator, TransformerMixin
 import numpy as np
 import matplotlib.pyplot as plt
@@ -17,6 +19,24 @@ from kaiwu.torch_plugin._kaiwu_compat import PrecisionReducer
 
 
 # =================== Unsupervised DBN Trainer =====================
+@contextmanager
+def _pretraining_rng(seed):
+    """Keep seeded CPU initialization, batch shuffling and NumPy draws local."""
+    if seed is None:
+        yield
+        return
+
+    numpy_state = np.random.get_state()
+    with torch.random.fork_rng(devices=[]):
+        try:
+            np.random.seed(seed)
+            # torch.manual_seed also resets unrelated accelerator generators.
+            torch.default_generator.manual_seed(int(seed))
+            yield
+        finally:
+            np.random.set_state(numpy_state)
+
+
 class DBNTrainer:
     """A trainer for the DBN model.
 
@@ -100,10 +120,11 @@ class DBNTrainer:
         # Save DBN reference
         self.dbn_ref = dbn
 
-        # Set random seed
-        if self.random_state is not None:
-            self._set_random_seed()
+        with _pretraining_rng(self.random_state):
+            return self._train_layers(dbn, data_in)
 
+    def _train_layers(self, dbn, data_in):
+        """Train each RBM on the preceding layer's activations."""
         input_data = data_in.astype(np.float32)
 
         # Create RBM layers if they don't exist
@@ -433,13 +454,6 @@ class DBNTrainer:
         image = np.hstack(digits)
         return image
 
-    def _set_random_seed(self):
-        """Sets the random seed for reproducibility."""
-        torch.manual_seed(self.random_state)
-        np.random.seed(self.random_state)
-        if torch.cuda.is_available():
-            torch.cuda.manual_seed(self.random_state)
-
 
 class DBNPretrainer(BaseEstimator, TransformerMixin):
     """
@@ -468,6 +482,7 @@ class DBNPretrainer(BaseEstimator, TransformerMixin):
         self.drop_last = drop_last
         self.plot_img = plot_img
         self.random_state = random_state
+        self.use_cim = use_cim
 
         # 创建模型和训练器
         self._dbn = UnsupervisedDBN(hidden_layers_structure)
@@ -485,7 +500,10 @@ class DBNPretrainer(BaseEstimator, TransformerMixin):
 
     def fit(self, X, y=None):
         """训练模型"""
-        self._dbn.create_rbm_layer(X.shape[1])
+        # Initialize weights separately so their draws do not shift the training stream.
+        self._trainer.random_state = self.random_state
+        with _pretraining_rng(self.random_state):
+            self._dbn.create_rbm_layer(X.shape[1])
         self._trainer.train(self._dbn, X)
         return self
 

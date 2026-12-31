@@ -46,6 +46,13 @@ Run from inside `example/dbn_digits/`. The notebook (`supervised_dbn_digits.ipyn
 
 The DBN pretraining uses `UnsupervisedDBN` from `kaiwu.torch_plugin.dbn` with a `SimulatedAnnealingOptimizer` (or `CIMOptimizer` when `use_cim=True`, requiring real-machine access).
 
+With an integer `random_state`, `DBNPretrainer.fit` seeds RBM initialization
+and layer training separately. Both `fit` and `DBNTrainer.train` restore the
+caller's NumPy and CPU PyTorch random states, even if sampling fails. They
+leave accelerator seeds alone. With `random_state=None`, pretraining uses
+the current random streams as usual. A stochastic solver can still have its
+own source of randomness. Supervised fine-tuning uses its own training code.
+
 ## Outputs
 
 - **Console**: per-layer pre-training stats, fine-tuning loss/accuracy, and final test accuracy per mode.
