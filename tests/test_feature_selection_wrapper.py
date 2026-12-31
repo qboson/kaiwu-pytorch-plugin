@@ -227,9 +227,24 @@ def test_invalid_aifs_options_raise_value_error() -> None:
     """测试非法 AIFS 扩展参数会抛出 ValueError。"""
     import pytest
 
-    with pytest.raises(ValueError, match="cardinality_penalty"):
-        FeatureSelectionWrapper(nn.Identity(), feature_dim=3, cardinality_penalty=-0.1)
+    for penalty in (-0.1, float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ValueError, match="cardinality_penalty"):
+            FeatureSelectionWrapper(nn.Identity(), feature_dim=3, cardinality_penalty=penalty)
     with pytest.raises(ValueError, match="ema_decay"):
         FeatureSelectionWrapper(nn.Identity(), feature_dim=3, ema_decay=1.0)
     with pytest.raises(ValueError, match="max_support_changes"):
         FeatureSelectionWrapper(nn.Identity(), feature_dim=3, max_support_changes=-1)
+
+
+def test_finite_cardinality_penalty_keeps_qubo_finite() -> None:
+    """Finite non-negative cardinality weights keep valid QUBO terms."""
+    for penalty in (0.0, 0.5, 10.0):
+        selector = FeatureSelectionWrapper(
+            nn.Identity(), feature_dim=2, cardinality_k=1,
+            cardinality_penalty=penalty,
+        )
+        quadratic, linear = selector._build_qubo(np.array([1.0, 2.0]), np.eye(2))
+        np.testing.assert_allclose(quadratic, np.eye(2) + 2.0 * penalty)
+        np.testing.assert_allclose(linear, np.array([0.0, 1.0]) - 2.0 * penalty)
+        assert np.isfinite(quadratic).all()
+        assert np.isfinite(linear).all()
