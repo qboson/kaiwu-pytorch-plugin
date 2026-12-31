@@ -57,7 +57,7 @@ python example/ep_mnist/train_mnist.py --device cuda --conv --channels 12 --outp
 
 卷积 EP 配合纯全图 Kaiwu 模拟退火在官方 10000 测试集上达到 90% 以上准确率时，
 需开启平方 one-hot 输出惩罚（`--output-penalty 1.0`）、数字中心裁剪与标准化
-（`--crop --normalize`）以及 Adam 优化器（`--optimizer adam`）。
+（`--crop --normalize`）以及 Adam 优化器（`--optimizer adam`）。新训练会在数字周围补零形成正方形，贴近边界的数字也能保持缩放比例。评估早期检查点时仍使用其原有的裁剪方式。复现归档训练配置时请加上 `--crop-version 1`。
 
 ```sh
 python example/ep_mnist/train_mnist.py --device cuda --data-dir data --evaluate runs/ep-conv12-cuda/checkpoint.pt --output-dir runs/ep-evaluation

@@ -36,7 +36,7 @@ from kaiwu.classical import SimulatedAnnealingOptimizer
 from kaiwu.torch_plugin import EPConv2d, EPLinear, EquilibriumPropagation
 
 
-def _crop_images(raw_images, padding=2):
+def _crop_images(raw_images, padding=2, *, legacy_crop=False):
     """Center-crop each digit to its bounding box and resize back to 28x28."""
     images = raw_images.numpy()
     out = np.empty((len(images), 28, 28), dtype=np.float32)
@@ -45,14 +45,20 @@ def _crop_images(raw_images, padding=2):
         if len(ys) == 0:
             out[idx] = img.astype(np.float32) / 255.0
             continue
-        cy = (int(ys.min()) + int(ys.max())) // 2
-        cx = (int(xs.min()) + int(xs.max())) // 2
-        size = max(
-            int(ys.max() - ys.min()) + 1 + 2 * padding,
-            int(xs.max() - xs.min()) + 1 + 2 * padding,
-        )
-        half = size // 2
-        patch = img[max(0, cy - half) : min(28, cy + half), max(0, cx - half) : min(28, cx + half)]
+        top, bottom = int(ys.min()), int(ys.max()) + 1
+        left, right = int(xs.min()), int(xs.max()) + 1
+        height, width = bottom - top, right - left
+        size = max(height, width) + 2 * padding
+        if legacy_crop:
+            cy, cx = (top + bottom - 1) // 2, (left + right - 1) // 2
+            half = size // 2
+            patch = img[max(0, cy - half):min(28, cy + half),
+                        max(0, cx - half):min(28, cx + half)]
+        else:
+            gap_y, gap_x = size - height, size - width
+            patch = np.pad(img[top:bottom, left:right],
+                           ((gap_y // 2, gap_y - gap_y // 2),
+                            (gap_x // 2, gap_x - gap_x // 2)))
         tensor = torch.from_numpy(patch.astype(np.float32) / 255.0)[None, None]
         out[idx] = torch.nn.functional.interpolate(
             tensor, size=(28, 28), mode="bilinear", align_corners=False
@@ -60,10 +66,10 @@ def _crop_images(raw_images, padding=2):
     return out.reshape(len(images), -1)
 
 
-def _prepare_features(raw_images, crop=False, normalize=False):
+def _prepare_features(raw_images, crop=False, normalize=False, *, legacy_crop=False):
     """Convert uint8 MNIST images to float32 feature rows."""
     if crop:
-        features = _crop_images(raw_images)
+        features = _crop_images(raw_images, legacy_crop=legacy_crop)
     else:
         features = raw_images.reshape(len(raw_images), -1).numpy().astype(np.float32) / 255.0
     if normalize:
@@ -71,7 +77,8 @@ def _prepare_features(raw_images, crop=False, normalize=False):
     return features
 
 
-def _load_splits(data_dir, n_val, seed, include_test=True, crop=False, normalize=False):
+def _load_splits(data_dir, n_val, seed, include_test=True, crop=False, normalize=False,
+                 legacy_crop=False):
     """Return MNIST train, validation and test arrays.
 
     The official 10000 test images are the test split. ``n_val`` images drawn
@@ -80,14 +87,14 @@ def _load_splits(data_dir, n_val, seed, include_test=True, crop=False, normalize
     train = MNIST(data_dir, train=True, download=True)
     if not 0 < n_val < len(train):
         raise ValueError("validation size must be smaller than the training set")
-    features = _prepare_features(train.data, crop=crop, normalize=normalize)
+    features = _prepare_features(train.data, crop=crop, normalize=normalize, legacy_crop=legacy_crop)
     labels = train.targets.numpy()
     order = np.random.default_rng(seed).permutation(len(features))
     val, fit = order[:n_val], order[n_val:]
     test_split = None
     if include_test:
         test = MNIST(data_dir, train=False, download=True)
-        test_x = _prepare_features(test.data, crop=crop, normalize=normalize)
+        test_x = _prepare_features(test.data, crop=crop, normalize=normalize, legacy_crop=legacy_crop)
         test_split = (test_x, test.targets.numpy())
     return (features[fit], labels[fit]), (features[val], labels[val]), test_split
 
@@ -182,6 +189,8 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--output-penalty", type=float, default=0.0,
                         help="squared one-hot output penalty weight")
     parser.add_argument("--crop", action="store_true", help="center-crop MNIST digits")
+    parser.add_argument("--crop-version", type=int, choices=(1, 2), default=2,
+                        help="digit cropping for training: 1 for archived runs, 2 for padded squares")
     parser.add_argument("--normalize", action="store_true", help="standardize MNIST pixels")
     parser.add_argument("--optimizer", choices=("sgd", "adam"), default="sgd")
     parser.add_argument("--sa-t0", type=float, default=10.0, help="SA initial temperature")
@@ -252,6 +261,7 @@ def _loaders(config, data_dir, include_test):
         include_test=include_test,
         crop=getattr(config, "crop", False),
         normalize=getattr(config, "normalize", False),
+        legacy_crop=getattr(config, "crop_version", 1) == 1,
     )
     train = _dataset(train, config.limit_train)
     val = _dataset(val, config.limit_eval)
