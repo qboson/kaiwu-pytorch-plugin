@@ -61,7 +61,8 @@ class SmoothingDist:
 class Exponential(SmoothingDist):
     """Exponential smoothing distribution class.
 
-    Implements PDF, CDF, sampling, and log PDF for exponential smoothing distribution.
+    Implements PDF, CDF, sampling, and log PDF for the truncated exponential
+    smoothing distribution supported on ``[0, 1]``.
     """
 
     def __init__(self, beta):
@@ -72,27 +73,43 @@ class Exponential(SmoothingDist):
         """
         self.beta = torch.tensor(beta, dtype=torch.float32)
 
+    def _prepare_support_inputs(
+        self, zeta: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Convert input to a tensor, align beta device, and clamp to ``[0, 1]``."""
+        zeta_tensor = torch.as_tensor(zeta)
+        beta = self.beta.to(device=zeta_tensor.device)
+        safe_zeta = zeta_tensor.clamp(0, 1)
+        return zeta_tensor, beta, safe_zeta
+
     def pdf(self, zeta: torch.Tensor) -> torch.Tensor:
-        """Probability density function.
+        """Probability density function on ``[0, 1]``.
 
         Args:
             zeta (torch.Tensor): Input variable.
 
         Returns:
-            torch.Tensor: Probability density value.
+            torch.Tensor: Probability density value, ``0`` outside ``[0, 1]``.
         """
-        return self.beta * torch.exp(-self.beta * zeta) / (1 - torch.exp(-self.beta))
+        zeta_tensor, beta, safe_zeta = self._prepare_support_inputs(zeta)
+        density = beta * torch.exp(-beta * safe_zeta) / (1 - torch.exp(-beta))
+        out_of_support = (zeta_tensor < 0.0) | (zeta_tensor > 1.0)
+        return torch.where(out_of_support, torch.zeros_like(density), density)
 
     def cdf(self, zeta: torch.Tensor) -> torch.Tensor:
-        """Cumulative distribution function.
+        """Cumulative distribution function on ``[0, 1]``.
 
         Args:
             zeta (torch.Tensor): Input variable.
 
         Returns:
-            torch.Tensor: Cumulative distribution value.
+            torch.Tensor: Cumulative distribution value, ``0`` for ``zeta < 0``
+                and ``1`` for ``zeta > 1``.
         """
-        return (1.0 - torch.exp(-self.beta * zeta)) / (1 - torch.exp(-self.beta))
+        zeta_tensor, beta, safe_zeta = self._prepare_support_inputs(zeta)
+        prob = (1.0 - torch.exp(-beta * safe_zeta)) / (1 - torch.exp(-beta))
+        prob = torch.where(zeta_tensor < 0.0, torch.zeros_like(prob), prob)
+        return torch.where(zeta_tensor > 1.0, torch.ones_like(prob), prob)
 
     def sample(self, shape: tuple) -> torch.Tensor:
         """Sampling.
@@ -108,18 +125,26 @@ class Exponential(SmoothingDist):
         return zeta
 
     def log_pdf(self, zeta: torch.Tensor) -> torch.Tensor:
-        """Log probability density.
+        """Log probability density on ``[0, 1]``.
 
         Args:
             zeta (torch.Tensor): Input variable.
 
         Returns:
-            torch.Tensor: Log probability density value.
+            torch.Tensor: Log probability density value, ``-inf`` outside
+                ``[0, 1]``.
         """
-        return (
-            torch.log(self.beta)
-            - self.beta * zeta
-            - torch.log(1 - torch.exp(-self.beta))
+        zeta_tensor, beta, safe_zeta = self._prepare_support_inputs(zeta)
+        log_density = (
+            torch.log(beta)
+            - beta * safe_zeta
+            - torch.log(1 - torch.exp(-beta))
+        )
+        out_of_support = (zeta_tensor < 0.0) | (zeta_tensor > 1.0)
+        return torch.where(
+            out_of_support,
+            torch.full_like(log_density, float("-inf")),
+            log_density,
         )
 
 
