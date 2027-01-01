@@ -1,0 +1,4 @@
+job_name,organization,gpu_model,gpu_request,worker_num,submit_time,duration,job_type,hp_deadline_time
+a,tenant,A,0.5,1,0,3,Spot,
+b,tenant,A,1,1,0,1,Spot,
+h,tenant,A,1,1,1,1,HP,1
