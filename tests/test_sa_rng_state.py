@@ -24,10 +24,10 @@ class _RecordingSA:
     draws = []
 
     def __init__(self, **kwargs):
-        self.kwargs = kwargs
+        self.init_draw = np.random.random()
 
     def solve(self, ising_matrix):
-        _RecordingSA.draws.append(np.random.random())
+        _RecordingSA.draws.append((self.init_draw, np.random.random()))
         return np.array([[1, -1, 1]])
 
 
@@ -51,11 +51,16 @@ def _solve(random_state=7):
         LINEAR,
         INITIAL,
         solver="sa",
-        solver_kwargs={"random_state": random_state},
+        random_state=random_state,
     )
 
 
-def test_sa_solve_preserves_caller_rng_state(fake_sa):
+def test_sa_solve_preserves_caller_rng_state(monkeypatch):
+    """Exercise real SDK initialization without running the licensed solver."""
+    def offline_solve(self, ising_matrix):
+        return np.ones((1, ising_matrix.shape[0]), dtype=int)
+
+    monkeypatch.setattr(kw.classical.SimulatedAnnealingOptimizer, "solve", offline_solve)
     np.random.seed(20261210)
     state_before = np.random.get_state()
 
@@ -80,10 +85,25 @@ def test_sa_solve_restores_rng_when_solver_raises(monkeypatch, fake_sa):
     _assert_rng_state_equal(state_before, np.random.get_state())
 
 
-def test_sa_solve_keeps_local_reproducibility(fake_sa):
-    def draws():
-        fake_sa.draws = []
-        _solve(random_state=7)
-        return list(fake_sa.draws)
+def test_sa_restores_rng_when_constructor_raises(monkeypatch):
+    def fail_init(**kwargs):
+        np.random.random()
+        raise RuntimeError("initialization failed")
 
-    assert draws() == draws()
+    monkeypatch.setattr(kw.classical, "SimulatedAnnealingOptimizer", fail_init)
+    np.random.seed(123)
+    state_before = np.random.get_state()
+
+    with pytest.raises(RuntimeError, match="initialization failed"):
+        _solve()
+
+    _assert_rng_state_equal(state_before, np.random.get_state())
+
+
+@pytest.mark.parametrize("seed", [7, 19])
+def test_sa_solve_keeps_local_reproducibility(fake_sa, seed):
+    """Construction and solving draw from the same requested stream."""
+    expected = np.random.RandomState(seed).random_sample(2)
+    _solve(random_state=seed)
+    _solve(random_state=seed)
+    np.testing.assert_array_equal(fake_sa.draws, [expected, expected])
