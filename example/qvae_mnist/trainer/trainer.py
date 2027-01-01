@@ -76,6 +76,8 @@ class Trainer:
         # 训练历史
         self.train_losses = []
         self.test_losses = []
+        self.train_recon_losses = []
+        self.test_recon_losses = []
 
     def _setup_data(self):
         """加载数据并计算均值"""
@@ -187,6 +189,8 @@ class Trainer:
             if hasattr(test_loss, 'item'):
                 test_loss = test_loss.item()
             self.test_losses.append(test_loss)
+            self.train_recon_losses.append(self.tuner.last_train_recon_loss)
+            self.test_recon_losses.append(self.tuner.last_test_recon_loss)
 
             epoch_pbar.set_description(f"Epoch {epoch}/{self.config.num_epochs} - Train Loss: {train_loss:.2f}, Test Loss: {test_loss:.2f}")
 
@@ -240,15 +244,21 @@ class Trainer:
 
     def _plot_training_curve(self):
         """绘制训练曲线并保存"""
-        plt.figure(figsize=(6, 5))
-        plt.plot(self.train_losses, label='Training Loss', color="blue", alpha=0.7)
-        plt.plot(self.test_losses, label='Test Loss', color="red", alpha=0.7)
-        plt.xlabel('Epoch')
-        plt.ylabel('Loss')
-        plt.title(f'{self.config.type} Training Curve')
-        plt.legend()
-        plt.grid(True, alpha=0.3)
-        plt.savefig(os.path.join(self.output_dir, 'qvae_training_curve.png'))
+        fig, (objective, reconstruction) = plt.subplots(2, 1, figsize=(7, 7), sharex=True)
+        epochs = range(1, len(self.train_losses) + 1)
+        objective.plot(epochs, self.train_losses, label='Train (QVAE + BM)')
+        objective.plot(epochs, self.test_losses, label='Test (QVAE)')
+        objective.set_title(f'{self.config.type} Training Curve')
+        objective.set_ylabel('Objective')
+        reconstruction.plot(epochs, self.train_recon_losses, label='Train')
+        reconstruction.plot(epochs, self.test_recon_losses, label='Test')
+        reconstruction.set_ylabel('Reconstruction loss per image')
+        reconstruction.set_xlabel('Epoch')
+        for axis in (objective, reconstruction):
+            axis.legend()
+            axis.grid(True, alpha=0.3)
+        fig.tight_layout()
+        fig.savefig(os.path.join(self.output_dir, 'qvae_training_curve.png'))
         plt.show()
 
     def _save_energy_plot(self, energies, labels, output_path):
@@ -346,6 +356,8 @@ class Trainer:
         results = {
             'train_losses': self.train_losses,
             'test_losses': self.test_losses,
+            'train_recon_losses': self.train_recon_losses,
+            'test_recon_losses': self.test_recon_losses,
             'config': config_dict
         }
         with open(os.path.join(self.output_dir, 'results.json'), 'w') as f:

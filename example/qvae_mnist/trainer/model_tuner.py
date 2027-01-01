@@ -17,6 +17,8 @@ class ModelTuner(object):
 		self._vae_optimiser = None      # VAE 部分优化器（两阶段）
 		self._bm_optimiser = None       # BM 部分优化器（两阶段）
 		self._use_two_optimisers = False
+		self.last_train_recon_loss = None
+		self.last_test_recon_loss = None
 
 		self.train_loader=None
 		self.test_loader=None
@@ -99,6 +101,13 @@ class ModelTuner(object):
 			self._model.eval()
 		return
 
+	def _add_reconstruction(self, total, batch_size):
+		"""Keep the epoch unavailable if any batch omits its reconstruction mean."""
+		mean = getattr(self._model, "last_recon_loss", None)
+		if total is None or mean is None:
+			return None
+		return total + float(mean) * batch_size
+
 	def train(self, epoch):
 		logger.info("Training Model")
 		# set pytorch train mode
@@ -107,6 +116,7 @@ class ModelTuner(object):
 
 		total_train_loss = 0.0
 		total_samples = 0
+		recon_total = 0.0
 		for batch_idx, (inputData, label) in enumerate(self.train_loader):
 			inputData = inputData.to(device)
 			batch_size = len(inputData)
@@ -148,6 +158,8 @@ class ModelTuner(object):
 				total_train_loss += (train_loss.item() + bm_loss.item()) * batch_size  # 记录总损失
 			else:
 				total_train_loss += train_loss.item() * batch_size
+			# QVAE.loss records a detached mean over this batch, before KL and BM terms.
+			recon_total = self._add_reconstruction(recon_total, batch_size)
 			total_samples += batch_size
 
 			# Output logging
@@ -162,6 +174,9 @@ class ModelTuner(object):
 					)
 				)
 
+		self.last_train_recon_loss = (
+			recon_total / total_samples if total_samples and recon_total is not None else None
+		)
 		if total_samples > 0:
 			total_train_loss /= total_samples
 		logger.info("Train Loss: {0}".format(total_train_loss))
@@ -173,6 +188,7 @@ class ModelTuner(object):
 
 		test_loss = 0.0
 		total_samples = 0
+		recon_total = 0.0
 		zeta_list = None
 		label_list = None
 		inputData = None
@@ -188,6 +204,7 @@ class ModelTuner(object):
 					batch_loss = self._model.loss(inputData, output_logits, posterior)
 					batch_size = len(inputData)
 					test_loss += batch_loss.item() * batch_size
+					recon_total = self._add_reconstruction(recon_total, batch_size)
 					total_samples += batch_size
 
 					# 设置 outputData 为概率值（用于绘图）
@@ -195,6 +212,9 @@ class ModelTuner(object):
 					# # 记录 label_list
 					# label_list = label.detach().numpy() if label_list is None else np.append(label_list, label.detach().numpy(), axis=0)
 
+		self.last_test_recon_loss = (
+			recon_total / total_samples if total_samples and recon_total is not None else None
+		)
 		if total_samples > 0:
 			test_loss /= total_samples
 		logger.info("Test Loss: {0}".format(test_loss))

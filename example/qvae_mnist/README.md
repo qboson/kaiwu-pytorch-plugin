@@ -136,7 +136,7 @@ Results are written under `--output-dir` (or
 `./output/<TYPE>_<timestamp>` by default):
 
 ```text
-qvae_training_curve.png          # Train/test loss curves
+qvae_training_curve.png          # Objectives and per-image reconstruction losses
 reconstruction_epoch_*.png       # Original vs reconstructed images (every ~10% of epochs)
 QVAE_t-SNE_epochs_*.png          # t-SNE of the latent space (when --run-tsne)
 qvae_training_evolution.gif      # t-SNE animation over epochs (notebook)
@@ -146,6 +146,20 @@ generated_x.png                  # Grid of generated images (notebook)
 fid_results.txt                  # FID evaluation result (notebook)
 results.json                     # Config + losses, or test accuracy (CLI)
 ```
+
+The training objective includes a separate BM update term. The test objective
+omits that term, so their gap alone cannot measure reconstruction quality.
+Use the lower panel to compare reconstruction on the two splits. Each point
+averages per-image losses over the examples seen in that epoch, including
+a shorter final batch. For Bernoulli outputs the loss sums pixel negative
+log likelihoods. For MSE it sums squared pixel errors. Neither curve includes
+the KL surrogate, weight decay or the BM update term. Both reuse the forward
+passes already performed, with training weights changing between batches.
+If a custom model omits the reconstruction term for any batch, that split
+has a gap in the curve and a null value for the epoch in the JSON file.
+
+`Trainer.save_results()` includes `train_recon_losses` and `test_recon_losses`
+alongside the original objective histories. The CLI still writes test accuracy.
 
 ## Evaluation
 
