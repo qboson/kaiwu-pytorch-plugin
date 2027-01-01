@@ -32,6 +32,60 @@ def restore_candidate_context(
 
 # Skeptical-remasking helpers.
 
+_INTEGER_DTYPES = (
+    torch.uint8,
+    torch.int8,
+    torch.int16,
+    torch.int32,
+    torch.int64,
+)
+
+
+def _validate_topk_masking_inputs(
+    scores: torch.Tensor,
+    cutoff_len: torch.Tensor,
+) -> torch.Tensor:
+    """Validate ``scores`` and ``cutoff_len`` for :func:`topk_masking`.
+
+    Returns:
+        torch.Tensor: ``cutoff_len`` cast to ``torch.long`` for ``gather``.
+    """
+    if not isinstance(scores, torch.Tensor):
+        raise TypeError(f"scores must be a torch.Tensor, got {type(scores).__name__}")
+    if scores.ndim < 1 or scores.shape[-1] == 0:
+        raise ValueError(
+            "scores must have at least 1 dimension and a non-empty last dimension, "
+            f"got shape {tuple(scores.shape)}"
+        )
+
+    if not isinstance(cutoff_len, torch.Tensor):
+        raise TypeError(
+            f"cutoff_len must be a torch.Tensor, got {type(cutoff_len).__name__}"
+        )
+    if cutoff_len.dtype not in _INTEGER_DTYPES:
+        raise ValueError(
+            f"cutoff_len must have an integer dtype, got {cutoff_len.dtype}"
+        )
+
+    expected_shape = (*scores.shape[:-1], 1)
+    if cutoff_len.ndim != scores.ndim or tuple(cutoff_len.shape) != expected_shape:
+        raise ValueError(
+            f"cutoff_len must have shape {expected_shape} to match scores of shape "
+            f"{tuple(scores.shape)}, got {tuple(cutoff_len.shape)}"
+        )
+
+    seq_len = scores.shape[-1]
+    if cutoff_len.numel() > 0 and (
+        bool((cutoff_len < 0).any()) or bool((cutoff_len >= seq_len).any())
+    ):
+        raise ValueError(
+            f"cutoff_len values must be in [0, {seq_len - 1}] for scores with "
+            f"last dimension {seq_len}"
+        )
+
+    return cutoff_len.to(dtype=torch.long)
+
+
 def topk_masking(
     scores: torch.Tensor,
     cutoff_len: torch.Tensor,
@@ -42,22 +96,30 @@ def topk_masking(
 
     Args:
         scores: Per-position scores used to rank editable token positions.
-        cutoff_len: Per-sample cutoff lengths that determine how many
-            positions remain masked.
+        cutoff_len: Per-sample integer cutoff lengths with shape
+            ``(*scores.shape[:-1], 1)`` and values in ``[0, scores.shape[-1] - 1]``
+            that determine how many positions remain masked.
         stochastic: Whether to perturb the ranking with Gumbel noise.
         temp: Noise temperature applied when ``stochastic`` is enabled.
 
     Returns:
         torch.Tensor: A boolean mask where ``True`` marks positions below the per-sample
         cutoff.
+
+    Raises:
+        TypeError: If ``scores`` or ``cutoff_len`` is not a ``torch.Tensor``.
+        ValueError: If ``scores`` has no sequence dimension, or if ``cutoff_len``
+            has a non-integer dtype, mismatched shape, or values outside
+            ``[0, scores.shape[-1] - 1]``.
     """
+    cutoff_index = _validate_topk_masking_inputs(scores, cutoff_len)
     if stochastic:
         gumbel_noise = -torch.log(-torch.log(torch.rand_like(scores) + 1e-8) + 1e-8)
         ranked_scores = scores + temp * gumbel_noise
     else:
         ranked_scores = scores
     sorted_scores = ranked_scores.sort(-1)[0]
-    cutoff = sorted_scores.gather(dim=-1, index=cutoff_len)
+    cutoff = sorted_scores.gather(dim=-1, index=cutoff_index)
     return ranked_scores < cutoff
 
 
