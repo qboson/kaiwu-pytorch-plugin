@@ -188,14 +188,35 @@ class QVAE(AutoEncoderBase):
         self.last_kl_loss = None
         self.create_networks()
 
+    def _validate_bm_latent_dim(self):
+        """Verify that the Boltzmann machine node count matches latent units."""
+        if self.bm is None:
+            return
+        bm_num_nodes = getattr(self.bm, "num_nodes", None)
+        if bm_num_nodes is not None and (
+            isinstance(bm_num_nodes, bool)
+            or bm_num_nodes != self._latent_dimensions
+        ):
+            raise ValueError(
+                "The number of variables in the Boltzmann machine "
+                f"({bm_num_nodes}) does not match num_latent_units "
+                f"({self._latent_dimensions})."
+            )
+
     def create_networks(self):
-        """Create components that were not supplied to the constructor."""
+        """Create components that were not supplied to the constructor.
+
+        Raises:
+            ValueError: If the Boltzmann machine's ``num_nodes`` does not match
+                ``config.num_latent_units``.
+        """
         if self.encoder is None:
             self.encoder = self._create_encoder()
         if self.decoder is None:
             self.decoder = self._create_decoder()
         if self.bm is None:
             self.bm = self._create_bm()
+        self._validate_bm_latent_dim()
         if self.sampler is None:
             self.sampler = self._create_sampler(self.sampler_type)
         if self._dataset_mean is not None:
