@@ -129,7 +129,8 @@ def test_energy_preserves_float64_dtype(loss_type, dataset_mean):
 
 def test_energy_still_rejects_unsupported_loss_type():
     """Unsupported configured loss_type must still raise ValueError."""
-    model = _make_qvae(loss_type="unsupported")
+    model = _make_qvae(loss_type="bernoulli")
+    model.config.loss_type = "unsupported"
     with pytest.raises(ValueError, match="Unsupported loss type"):
         model.energy(torch.zeros(2, 8))
 
