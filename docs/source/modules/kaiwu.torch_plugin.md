@@ -30,6 +30,14 @@ variable splitting, so splitting penalties retain their intended sign.
 Precision settings still control quantization; the conversion does not make a
 heuristic solver exact.
 
+## AIFS simulated annealing seed
+
+Pass `random_state` directly to `solve_qubo(..., solver="sa", random_state=7)`
+or set `solver_kwargs={"random_state": 7}` on `FeatureSelectionWrapper`.
+The seed covers both optimizer initialization and solving. The adapter restores
+NumPy's global random state on return or error. An explicit SDK `rand_seed`
+still takes precedence for the optimizer's own seed.
+
 ## AIFS CIM Checkpoint Records
 
 `FeatureSelectionWrapper` accepts CIM checkpoint options through
