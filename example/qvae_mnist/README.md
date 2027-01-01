@@ -147,6 +147,10 @@ fid_results.txt                  # FID evaluation result (notebook)
 results.json                     # Config + losses, or test accuracy (CLI)
 ```
 
+When redirecting console logs to a legacy code page, characters that
+cannot be written are escaped (for example, `🚀` becomes `\U0001f680`).
+Use UTF-8 output to keep the original characters.
+
 ## Evaluation
 
 - **Generation quality (FID)**: `train_qvae.ipynb` computes the FID score

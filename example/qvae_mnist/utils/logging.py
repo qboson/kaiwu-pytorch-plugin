@@ -10,8 +10,24 @@ from logging.handlers import TimedRotatingFileHandler
 FORMATTER = logging.Formatter("%(asctime)s - %(name)s — %(levelname)s — %(message)s")
 LOG_FILE = "training.log"
 
+
+class _ConsoleHandler(logging.StreamHandler):
+    """Keep redirected console messages readable on legacy code pages."""
+
+    def format(self, record):
+        text = super().format(record)
+        encoding = getattr(self.stream, "encoding", None)
+        errors = getattr(self.stream, "errors", None) or "strict"
+        if encoding and errors in ("strict", "surrogateescape"):
+            try:
+                text.encode(encoding, errors)
+            except UnicodeEncodeError:
+                return text.encode(encoding, "backslashreplace").decode(encoding)
+        return text
+
+
 def get_console_handler():
-    handler = logging.StreamHandler(sys.stdout)
+    handler = _ConsoleHandler(sys.stdout)
     handler.setFormatter(FORMATTER)
     return handler
 
