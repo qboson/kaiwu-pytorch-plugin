@@ -101,6 +101,10 @@ def is_usage_stats_enabled() -> bool:
 # A save/restore pattern supports nested sample() calls within the same thread.
 # ---------------------------------------------------------------------------
 
+# Sentinel distinguishing an absent attribute from an explicit ``None`` value.
+_MISSING = object()
+
+
 @contextmanager
 def kpp_caller_context(source: str = "kpp"):
     """Context manager that sets the caller identity and restores on exit.
@@ -115,9 +119,13 @@ def kpp_caller_context(source: str = "kpp"):
         yield
         return
 
-    old_value = getattr(_kpp_caller_context, "source", None)
+    old_value = getattr(_kpp_caller_context, "source", _MISSING)
     _kpp_caller_context.source = source
     try:
         yield
     finally:
-        _kpp_caller_context.source = old_value
+        if old_value is _MISSING:
+            if hasattr(_kpp_caller_context, "source"):
+                delattr(_kpp_caller_context, "source")
+        else:
+            _kpp_caller_context.source = old_value
