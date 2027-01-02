@@ -54,8 +54,10 @@ def jsd_from_counts(
 
     reference_total = sum(reference_counts.values())
     candidate_total = sum(candidate_counts.values())
-    if reference_total == 0 or candidate_total == 0:
+    if reference_total == 0 and candidate_total == 0:
         return 0.0
+    if reference_total == 0 or candidate_total == 0:
+        return math.log(2.0)
 
     reference_probs = [
         reference_counts.get(token, 0) / reference_total for token in vocabulary
