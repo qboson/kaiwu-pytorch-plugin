@@ -44,6 +44,11 @@ free = model.equilibrate(inputs, sampler)
 nudged = model.equilibrate(inputs, sampler, targets, beta=2.0)
 ```
 
+Custom EP convolutional layers accept rectangular kernels and separate spatial
+stride, padding, or dilation. For example, `EPConv2d((1, 9, 12), 2, (2, 3),
+stride=(2, 1), dilation=(2, 1))` uses PyTorch's convolution layout for both its
+drive and the coupling matrix passed to the sampler.
+
 ## Quick start (Kaiwu SA)
 
 Initialize your Kaiwu SDK license locally before running simulated annealing.
